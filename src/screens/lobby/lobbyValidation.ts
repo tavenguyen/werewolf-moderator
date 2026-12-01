@@ -14,6 +14,7 @@ export const DEFAULT_INITIAL_ROLES: RoleSelectionMap = {
 };
 
 export type BalanceStatus = 'BALANCED' | 'LEAN_VILLAGE' | 'LEAN_WOLF';
+export type InfoStatus = 'LOW_INFO' | 'BALANCED_INFO' | 'HIGH_INFO';
 
 export const NIGHT_HUNTING_WOLF_IDS = [
   'werewolf',
@@ -39,6 +40,9 @@ export interface DeckMetrics {
   balanceScore: number;
   balanceStatus: BalanceStatus;
   balanceLabel: string;
+  infoScore: number;
+  infoStatus: InfoStatus;
+  infoLabel: string;
   hasAtLeastOneWolf: boolean;
   hasNightHuntingWolf: boolean;
   isValidCardCount: boolean; // 6 <= totalCards <= 16
@@ -60,6 +64,7 @@ export function computeDeckMetrics(
   let villagersCount = 0;
   let thirdPartyCount = 0;
   let balanceScore = 0;
+  let infoScore = 0;
 
   for (const [roleId, count] of Object.entries(selectedRoles)) {
     if (!count || count <= 0) continue;
@@ -68,6 +73,7 @@ export function computeDeckMetrics(
 
     totalCards += count;
     balanceScore += roleDef.balanceWeight * count;
+    infoScore += roleDef.infoScore * count;
 
     if (roleDef.faction === 'WEREWOLF') {
       wolvesCount += count;
@@ -95,6 +101,20 @@ export function computeDeckMetrics(
   } else {
     balanceStatus = 'BALANCED';
     balanceLabel = balanceScore === 0 ? 'Cân bằng tuyệt đối (0)' : `Cân bằng (${balanceScore > 0 ? `+${balanceScore}` : balanceScore})`;
+  }
+
+  let infoStatus: InfoStatus = 'BALANCED_INFO';
+  let infoLabel = '';
+  const formattedInfoScore = infoScore > 0 ? `+${infoScore}` : `${infoScore}`;
+  if (infoScore <= -1) {
+    infoStatus = 'LOW_INFO';
+    infoLabel = `Đấu tâm lý mù (${formattedInfoScore})`;
+  } else if (infoScore >= 3) {
+    infoStatus = 'HIGH_INFO';
+    infoLabel = `Giàu manh mối (${formattedInfoScore})`;
+  } else {
+    infoStatus = 'BALANCED_INFO';
+    infoLabel = `Cân bằng (${formattedInfoScore})`;
   }
 
   const hasNightHuntingWolf = nightHuntingWolvesCount >= 1;
@@ -151,6 +171,9 @@ export function computeDeckMetrics(
     balanceScore,
     balanceStatus,
     balanceLabel,
+    infoScore,
+    infoStatus,
+    infoLabel,
     hasAtLeastOneWolf: wolvesCount >= 1,
     hasNightHuntingWolf,
     isValidCardCount,

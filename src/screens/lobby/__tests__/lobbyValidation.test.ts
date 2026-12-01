@@ -34,6 +34,9 @@ describe('lobbyValidation - Deck & Balance Computation', () => {
     expect(metrics.thirdPartyCount).toBe(0);
     expect(metrics.balanceScore).toBe(0); // 2*(-6) + 7 + 3 + 2*(1) = 0
     expect(metrics.balanceStatus).toBe('BALANCED');
+    expect(metrics.infoScore).toBe(2); // seer (+2) + 0
+    expect(metrics.infoStatus).toBe('BALANCED_INFO');
+    expect(metrics.infoLabel).toBe('Cân bằng (+2)');
     expect(metrics.hasAtLeastOneWolf).toBe(true);
     expect(metrics.isValidCardCount).toBe(true);
     expect(metrics.isReadyToStart).toBe(true);
@@ -53,6 +56,36 @@ describe('lobbyValidation - Deck & Balance Computation', () => {
     const m1 = computeDeckMetrics(villageHeavy, players, true);
     expect(m1.balanceScore).toBe(9);
     expect(m1.balanceStatus).toBe('LEAN_VILLAGE');
+
+    // Kiểm tra 3 ngưỡng infoScore & toàn bộ 39 vai trò đều có infoScore hợp lệ
+    expect(ROLES).toHaveLength(39);
+    for (const role of ROLES) {
+      expect(Number.isInteger(role.infoScore)).toBe(true);
+      expect(role.infoScore).toBeGreaterThanOrEqual(-2);
+      expect(role.infoScore).toBeLessThanOrEqual(4);
+    }
+
+    const lowInfoDeck: RoleSelectionMap = {
+      wolf_accursed: 1, // -2
+      cursed: 1, // -1
+      werewolf: 1, // 0
+      villager: 3, // 0
+    };
+    const mLow = computeDeckMetrics(lowInfoDeck, createMockPlayers(6), true);
+    expect(mLow.infoScore).toBe(-3);
+    expect(mLow.infoStatus).toBe('LOW_INFO');
+    expect(mLow.infoLabel).toBe('Đấu tâm lý mù (-3)');
+
+    const highInfoDeck: RoleSelectionMap = {
+      werewolf: 2, // 0
+      seer: 1, // +2
+      fox: 1, // +2
+      villager: 2, // 0
+    };
+    const mHigh = computeDeckMetrics(highInfoDeck, createMockPlayers(6), true);
+    expect(mHigh.infoScore).toBe(4);
+    expect(mHigh.infoStatus).toBe('HIGH_INFO');
+    expect(mHigh.infoLabel).toBe('Giàu manh mối (+4)');
 
     // Nghiêng Sói < -2: 3 Sói (-18) + 1 Sói con (-8) + 1 Tiên tri (+7) + 3 Dân (+3) = -16
     const wolfHeavy: RoleSelectionMap = {

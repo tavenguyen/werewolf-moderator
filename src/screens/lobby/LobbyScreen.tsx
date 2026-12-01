@@ -743,8 +743,34 @@ export default function LobbyScreen({ onNavigate, onOpenRules }: Props) {
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: '#94a3b8', marginBottom: '4px' }}>
                       <span>🐺 Phe Sói ({metrics.wolvesCount})</span>
-                      <span style={{ color: '#e2e8f0', fontWeight: 600 }}>
-                        {metrics.balanceLabel} ({metrics.balanceScore > 0 ? `+${metrics.balanceScore}` : metrics.balanceScore})
+                      <span style={{ color: '#e2e8f0', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                        <span>
+                          {metrics.balanceLabel} ({metrics.balanceScore > 0 ? `+${metrics.balanceScore}` : metrics.balanceScore})
+                        </span>
+                        <span aria-hidden="true" style={{ color: '#64748b' }}>·</span>
+                        <span
+                          title="Độ minh bạch thông tin của bộ bài (tổng infoScore các vai)"
+                          style={{
+                            padding: '1px 6px',
+                            borderRadius: '999px',
+                            fontSize: '10px',
+                            fontWeight: 600,
+                            background:
+                              metrics.infoStatus === 'LOW_INFO'
+                                ? 'rgba(245, 158, 11, 0.16)'
+                                : metrics.infoStatus === 'HIGH_INFO'
+                                ? 'rgba(56, 189, 248, 0.16)'
+                                : 'rgba(16, 185, 129, 0.14)',
+                            color:
+                              metrics.infoStatus === 'LOW_INFO'
+                                ? '#fbbf24'
+                                : metrics.infoStatus === 'HIGH_INFO'
+                                ? '#38bdf8'
+                                : '#6ee7b7',
+                          }}
+                        >
+                          Thông tin: {metrics.infoLabel}
+                        </span>
                       </span>
                       <span>☀️ Phe Dân ({metrics.villagersCount})</span>
                     </div>
