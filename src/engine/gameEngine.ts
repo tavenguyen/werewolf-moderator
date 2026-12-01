@@ -8,7 +8,11 @@ import {
 import { resolveNight, type NightResolutionOutput } from './nightResolution';
 import { isBitingWolf, ROLES_BY_ID } from './roles';
 import { getAliveNeighbors } from './seating';
-import { createInitialLunarState, resetDayLunarFlagsOnNightStart } from './lunarEvents';
+import {
+  createInitialLunarState,
+  emitExecutionerRevealIfNeeded,
+  resetDayLunarFlagsOnNightStart,
+} from './lunarEvents';
 import type {
   GameState,
   MatchEventMetadata,
@@ -537,6 +541,10 @@ export function executeDayVote(
     processDeathCascade(nextState, [
       { playerId: target.id, cause: 'VILLAGE_VOTE', parentEventId: execEvt.id },
     ]);
+
+    if (!target.isAlive) {
+      emitExecutionerRevealIfNeeded(nextState, target);
+    }
 
     const immediateWin = checkWinCondition(nextState);
     if (immediateWin && (immediateWin.winner === 'ANGEL' || immediateWin.winner === 'TANNER')) {

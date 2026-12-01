@@ -99,6 +99,9 @@ export type MatchActionType =
   | 'LUNAR_LAST_ECHO'
   | 'LUNAR_MIRROR_REFLECTION'
   | 'LUNAR_BLOOD_OATH_TRIGGERED'
+  | 'LUNAR_MIRACLE'
+  | 'LUNAR_SLEEPWALKER'
+  | 'LUNAR_EXECUTIONER_REVEAL'
   | 'MAYOR_ELECTED'
   | 'MAYOR_TIE'
   | 'MAYOR_SUCCESSION'
@@ -193,6 +196,9 @@ export interface MatchEventMetadata {
     questionText?: string;
     answer?: 'YES' | 'NO' | null;
     forceReveal?: boolean;
+    revealedRoleName?: string;
+    targetRoleId?: string;
+    targetRoleName?: string;
   };
   win?: {
     winner: NonNullable<WinOutcome['winner']>;
@@ -328,7 +334,10 @@ export type LunarEventId =
   | 'misty_moon'
   | 'mirror_moon'
   | 'last_echo'
-  | 'seance';
+  | 'seance'
+  | 'miracle'
+  | 'sleepwalker'
+  | 'executioner';
 
 export type SeanceQuestionId =
   | 'Q1_SUSPECT_ALIVE'
@@ -381,6 +390,12 @@ export interface LunarEventState {
   penaltyVotesNextDay: Record<PlayerId, number>;
   todayPenaltyVotes: Record<PlayerId, number>;
   seanceState: LunarSeanceState | null;
+  miracleActiveTonight: boolean;
+  miracleSavedPlayerId: PlayerId | null;
+  silencedAbilityPlayerIds: PlayerId[];
+  sleepwalkerActive: boolean;
+  sleepwalkerRevealedRoleName: string | null;
+  executionerPlayerId: PlayerId | null;
 }
 
 export interface NightActions {

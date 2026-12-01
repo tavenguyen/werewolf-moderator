@@ -101,6 +101,27 @@ const LUNAR_EVENT_CATALOG: readonly LunarEventDefinition[] = [
     titleVi: 'Cầu Hồn',
     summaryVi: 'Linh hồn người mới khuất được triệu hồi để trả lời một câu hỏi Có/Không từ làng.',
   },
+  {
+    id: 'miracle',
+    category: 'CRESCENT',
+    titleVi: 'Phép Màu',
+    summaryVi:
+      'Đêm nay nạn nhân đầu tiên bị Sói cắn sẽ thoát chết nhưng mất năng lực đặc biệt vĩnh viễn (trừ Già làng, Thợ săn và Người thổi sáo).',
+  },
+  {
+    id: 'sleepwalker',
+    category: 'NEW_MOON',
+    titleVi: 'Tiên Tri Mộng Du',
+    summaryVi:
+      'Từ nay đến hết ván, mỗi sáng loa công bố tên vai trò mà Tiên tri vừa soi được đêm qua (ẩn tên người chơi).',
+  },
+  {
+    id: 'executioner',
+    category: 'NEW_MOON',
+    titleVi: 'Đao Phủ',
+    summaryVi:
+      'Từ nay đến hết ván, 1 người sống được chọn làm Đao Phủ và sẽ thấy bí mật vai trò thật của mỗi người bị treo cổ ban ngày.',
+  },
 ];
 
 function createSeededRng(seed: number): () => number {
@@ -198,6 +219,20 @@ function isEventEligible(
         state.deaths.length >= 1 &&
         living.length >= 1
       );
+    case 'miracle':
+      return true;
+    case 'sleepwalker':
+      return (
+        !lunarState?.sleepwalkerActive &&
+        !state.villagePowerStripped &&
+        (hasAliveRole('seer') || hasAliveRole('apprentice_seer'))
+      );
+    case 'executioner':
+      return (
+        deviceMode === 'MULTI_DEVICE' &&
+        !lunarState?.executionerPlayerId &&
+        living.length >= 4
+      );
     default:
       return false;
   }
@@ -224,6 +259,12 @@ export function createInitialLunarState(): LunarEventState {
     penaltyVotesNextDay: {},
     todayPenaltyVotes: {},
     seanceState: null,
+    miracleActiveTonight: false,
+    miracleSavedPlayerId: null,
+    silencedAbilityPlayerIds: [],
+    sleepwalkerActive: false,
+    sleepwalkerRevealedRoleName: null,
+    executionerPlayerId: null,
   };
 }
 
@@ -244,6 +285,7 @@ export function resetDayLunarFlagsOnNightStart(state: GameState): void {
   state.lunarState.todayPenaltyVotes = {};
   state.lunarState.seanceState = null;
   state.lunarState.lastEchoState = null;
+  state.lunarState.miracleSavedPlayerId = null;
 }
 
 export function drawLunarEventIfNeeded(
@@ -287,6 +329,76 @@ export function drawLunarEventIfNeeded(
     nextState.lunarState.mirrorMoonReflectedPending = false;
   }
 
+  // Phát thông báo Tiên Tri Mộng Du (Sleepwalker) nếu có kết quả soi từ đêm qua
+  if (nextState.lunarState.sleepwalkerRevealedRoleName) {
+    const revealedRoleName = nextState.lunarState.sleepwalkerRevealedRoleName;
+    const sleepText = `Trong giấc mơ, có người vừa gọi tên vai trò: ${revealedRoleName}.`;
+    nextState.historyLogs.push(sleepText);
+    appendMatchEvent(nextState, {
+      roundNumber: nextState.roundNumber,
+      stage: 'DAY_ANNOUNCEMENT',
+      actionType: 'LUNAR_SLEEPWALKER',
+      visibility: 'PUBLIC',
+      actor: null,
+      targets: [],
+      outcome: 'SUCCESS',
+      metadata: {
+        lunar: {
+          eventId: 'sleepwalker',
+          category: 'NEW_MOON',
+          titleVi: 'Tiên Tri Mộng Du',
+          revealedRoleName,
+        },
+      },
+    });
+    nextState.lunarState.sleepwalkerRevealedRoleName = null;
+  }
+
+  // Phát thông báo Phép Màu nếu đêm qua có người thoát chết nhờ sự kiện này
+  if (nextState.lunarState.miracleSavedPlayerId) {
+    const savedPlayer = nextState.players.find(
+      (p) => p.id === nextState.lunarState!.miracleSavedPlayerId
+    );
+    if (deviceMode === 'SINGLE_DEVICE') {
+      const miracleText =
+        'Đêm qua có một Phép Màu: nạn nhân bị Sói cắn đã thoát chết nhưng có thể đã mất năng lực đặc biệt.';
+      nextState.historyLogs.push(miracleText);
+      appendMatchEvent(nextState, {
+        roundNumber: nextState.roundNumber,
+        stage: 'DAY_ANNOUNCEMENT',
+        actionType: 'LUNAR_MIRACLE',
+        visibility: 'PUBLIC',
+        actor: null,
+        targets: [],
+        outcome: 'SUCCESS',
+        metadata: {
+          lunar: {
+            eventId: 'miracle',
+            category: 'CRESCENT',
+            titleVi: 'Phép Màu',
+          },
+        },
+      });
+    } else if (savedPlayer) {
+      appendMatchEvent(nextState, {
+        roundNumber: nextState.roundNumber,
+        stage: 'DAY_ANNOUNCEMENT',
+        actionType: 'LUNAR_MIRACLE',
+        visibility: 'PRIVATE',
+        actor: null,
+        targets: [snapshotPlayer(savedPlayer)],
+        outcome: 'SUCCESS',
+        metadata: {
+          lunar: {
+            eventId: 'miracle',
+            category: 'CRESCENT',
+            titleVi: 'Phép Màu',
+          },
+        },
+      });
+    }
+  }
+
   if (!shouldDrawLunarEvent(nextState)) {
     return nextState;
   }
@@ -297,9 +409,11 @@ export function drawLunarEventIfNeeded(
   );
 
   if (pool.length === 0) {
-    nextState.lunarState.usedEventIds = nextState.lunarState.lastEchoPermanentActive
-      ? ['last_echo']
-      : [];
+    const permanentUsed: LunarEventId[] = [];
+    if (nextState.lunarState.lastEchoPermanentActive) permanentUsed.push('last_echo');
+    if (nextState.lunarState.sleepwalkerActive) permanentUsed.push('sleepwalker');
+    if (nextState.lunarState.executionerPlayerId) permanentUsed.push('executioner');
+    nextState.lunarState.usedEventIds = permanentUsed;
     usedSet = new Set(nextState.lunarState.usedEventIds);
     pool = LUNAR_EVENT_CATALOG.filter(
       (ev) => !usedSet.has(ev.id) && isEventEligible(ev.id, nextState, deviceMode)
@@ -390,6 +504,21 @@ export function drawLunarEventIfNeeded(
       };
       nextState.phase = 'LUNAR_SEANCE';
       detailLineVi = `[${medium.name}] triệu hồi linh hồn [${deadTarget?.name ?? deadTargetId}] để hỏi 1 câu Có/Không.`;
+      break;
+    }
+    case 'miracle': {
+      nextState.lunarState.miracleActiveTonight = true;
+      nextState.lunarState.miracleSavedPlayerId = null;
+      break;
+    }
+    case 'sleepwalker': {
+      nextState.lunarState.sleepwalkerActive = true;
+      break;
+    }
+    case 'executioner': {
+      const chosenExec = living[Math.floor(rng() * living.length) % living.length]!;
+      nextState.lunarState.executionerPlayerId = chosenExec.id;
+      detailLineVi = 'Một người sống trong làng đã bí mật được chọn làm Đao Phủ.';
       break;
     }
   }
@@ -608,6 +737,45 @@ export function applyLastEchoChoice(
   }
 
   return nextState;
+}
+
+export function isAbilitySilencedByMiracle(state: GameState, playerId: PlayerId): boolean {
+  return Boolean(state.lunarState?.silencedAbilityPlayerIds?.includes(playerId));
+}
+
+export function emitExecutionerRevealIfNeeded(
+  state: GameState,
+  executedPlayer: PlayerState
+): void {
+  const execId = state.lunarState?.executionerPlayerId;
+  if (!execId || execId === executedPlayer.id) return;
+  const execPlayer = state.players.find((p) => p.id === execId && p.isAlive);
+  if (!execPlayer) return;
+
+  const targetRoleId =
+    executedPlayer.roleId === 'drunk' && executedPlayer.drunkRealRoleId
+      ? executedPlayer.drunkRealRoleId
+      : executedPlayer.roleId;
+  const targetRoleName = ROLES_BY_ID[targetRoleId]?.nameVi ?? targetRoleId;
+
+  appendMatchEvent(state, {
+    roundNumber: state.roundNumber,
+    stage: 'DAY_VOTE',
+    actionType: 'LUNAR_EXECUTIONER_REVEAL',
+    visibility: 'PRIVATE',
+    actor: snapshotPlayer(execPlayer),
+    targets: [snapshotPlayer(executedPlayer)],
+    outcome: 'SUCCESS',
+    metadata: {
+      lunar: {
+        eventId: 'executioner',
+        category: 'NEW_MOON',
+        titleVi: 'Đao Phủ',
+        targetRoleId,
+        targetRoleName,
+      },
+    },
+  });
 }
 
 export function resolveLastEchoTimeout(state: GameState): GameState {

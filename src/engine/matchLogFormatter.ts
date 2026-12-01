@@ -1094,6 +1094,33 @@ export function formatMatchEventSegments(
     case 'LUNAR_MIRROR_REFLECTION':
       return [emp('Ánh trăng đêm qua đã phản chiếu một cặp mắt đỏ.', 'warn')];
 
+    case 'LUNAR_MIRACLE': {
+      if (t0) {
+        return [
+          txt('Phép Màu: '),
+          playerSeg(event, t0, options),
+          txt(' thoát chết trước bầy Sói nhưng mất năng lực đặc biệt.'),
+        ];
+      }
+      return [emp('Phép Màu: Nạn nhân đêm qua đã thoát chết nhưng có thể mất năng lực.', 'safe')];
+    }
+
+    case 'LUNAR_SLEEPWALKER': {
+      const roleName = event.metadata?.lunar?.revealedRoleName ?? 'một vai trò bí ẩn';
+      return [txt('Tiên Tri Mộng Du: Trong giấc mơ có tiếng gọi tên '), emp(roleName, 'warn')];
+    }
+
+    case 'LUNAR_EXECUTIONER_REVEAL': {
+      const roleName = event.metadata?.lunar?.targetRoleName ?? 'không rõ';
+      if (!t0) return [txt('Đao Phủ: Đã kiểm tra vai trò người bị treo cổ.')];
+      return [
+        txt('Đao Phủ: '),
+        playerSeg(event, t0, options),
+        txt(' mang vai trò thật là '),
+        emp(roleName, 'warn'),
+      ];
+    }
+
     case 'LUNAR_BLOOD_OATH_TRIGGERED':
       return [emp('Lời Thề Máu ứng nghiệm: Đêm nay bầy Sói được cắn 2 nạn nhân.', 'wolf')];
 
