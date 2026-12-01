@@ -444,7 +444,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
               : isLunarSeancePhase
               ? ' · THUẬT CHIÊU HỒN'
               : isLastEchoMarkPhase
-              ? ' · DẤU ẤN DI NGÔN'
+              ? ' · LỜI TRĂNG TRỐI'
               : isMayorElectionPhase
               ? ' · BẦU TRƯỞNG LÀNG'
               : isRunoffPhase
@@ -695,16 +695,18 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
               </div>
               <strong className="lunar-event-title">{ev.titleVi}</strong>
               <p className="lunar-event-summary">{ev.summaryVi}</p>
-              {ev.detailLineVi && <p className="lunar-event-detail">{ev.detailLineVi}</p>}
+              {ev.detailLineVi && ev.detailLineVi !== ev.summaryVi && (
+                <p className="lunar-event-detail">{ev.detailLineVi}</p>
+              )}
             </section>
           );
         })()}
 
-        {/* Pill Dấu Ấn Di Ngôn */}
+        {/* Pill Lời Trăng Trối */}
         {lunarView?.lastEchoPermanentActive && (
           <div className="lunar-last-echo-pill" role="status">
             <span aria-hidden="true">🌑</span>
-            <span>Dấu Ấn Di Ngôn đang hiệu lực</span>
+            <span>Lời Trăng Trối đang hiệu lực</span>
           </div>
         )}
 
@@ -1076,13 +1078,13 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
               <div className="day-panel-heading">
                 <div className="heading-group">
                   <span className="heading-dot" />
-                  <strong id="last-echo-title">🌑 DẤU ẤN DI NGÔN</strong>
+                  <strong id="last-echo-title">🌑 LỜI TRĂNG TRỐI</strong>
                 </div>
                 <span className="unlocked-label">⏱ {remainingTime}s</span>
               </div>
 
               <p className="special-phase-desc">
-                Dấu Ấn Di Ngôn: Chọn 1 người chơi còn sống nhận +1 phiếu bất lợi ngày mai
+                Lời Trăng Trối: Chọn 1 người chơi còn sống để gán sẵn 1 phiếu treo cổ cho ngày mai
               </p>
 
               {canMark ? (

@@ -33,25 +33,25 @@ const LUNAR_EVENT_CATALOG: readonly LunarEventDefinition[] = [
     id: 'dawns_guarantee',
     category: 'FULL_MOON',
     titleVi: 'Bình Minh Chỉ Điểm',
-    summaryVi: 'Ánh sáng bình minh chỉ điểm một cặp đôi trong làng có ít nhất một Dân làng thật sự.',
+    summaryVi: 'Bình minh chỉ ra 2 người chơi trong làng, đảm bảo ít nhất 1 trong 2 người là Dân làng thật sự.',
   },
   {
     id: 'midnight_echo',
     category: 'FULL_MOON',
     titleVi: 'Vọng Âm Đêm Khuya',
-    summaryVi: 'Dư âm phép thuật đêm qua vang vọng khắp ngôi làng.',
+    summaryVi: 'Tiết lộ tổng số người còn sống đã dùng năng lực đặc biệt trong đêm qua (không nêu tên).',
   },
   {
     id: 'neighbors_fury',
     category: 'FULL_MOON',
     titleVi: 'Hàng Xóm Phẫn Nộ',
-    summaryVi: 'Những người ngồi cạnh nạn nhân đêm qua phẫn nộ, mang gấp đôi trọng lượng phiếu hôm nay.',
+    summaryVi: 'Những người ngồi ngay cạnh nạn nhân vừa chết đêm qua sẽ có lá phiếu tính gấp đôi trọng lượng trong hôm nay.',
   },
   {
     id: 'flash_trial',
     category: 'FULL_MOON',
     titleVi: 'Phiên Xử Gấp',
-    summaryVi: 'Phiên thảo luận hôm nay bị rút ngắn gấp rút trước khi màn đêm buông xuống.',
+    summaryVi: 'Thời gian thảo luận ban ngày hôm nay bị rút ngắn một nửa.',
   },
   {
     id: 'open_ballot',
@@ -87,13 +87,13 @@ const LUNAR_EVENT_CATALOG: readonly LunarEventDefinition[] = [
     id: 'mirror_moon',
     category: 'CRESCENT',
     titleVi: 'Trăng Phản Chiếu',
-    summaryVi: 'Nếu Tiên tri soi trúng Ma Sói đêm nay, ánh trăng sẽ phản chiếu cặp mắt đỏ vào sáng mai.',
+    summaryVi: 'Nếu đêm nay Tiên tri soi trúng Ma Sói, sáng mai sẽ có thông báo ẩn danh về cặp mắt đỏ (không lộ ai bị soi).',
   },
   {
     id: 'last_echo',
     category: 'NEW_MOON',
     titleVi: 'Lời Trăng Trối',
-    summaryVi: 'Từ nay về sau, mỗi người bị treo cổ sẽ để lại 1 phiếu phạt cho ngày hôm sau.',
+    summaryVi: 'Từ nay đến hết ván, mỗi người bị treo cổ được chọn 1 người còn sống để gán sẵn 1 phiếu treo cổ cho ngày hôm sau.',
   },
   {
     id: 'seance',
@@ -314,7 +314,7 @@ export function drawLunarEventIfNeeded(
   nextState.lunarState.usedEventIds.push(chosen.id);
 
   const living = nextState.players.filter((p) => p.isAlive);
-  let detailLineVi = chosen.summaryVi;
+  let detailLineVi = '';
 
   switch (chosen.id) {
     case 'dawns_guarantee': {

@@ -195,7 +195,7 @@ describe('Lunar Events - Wave 2C Verification Suite', () => {
       outcome: 'SUCCESS',
     };
     expect(formatMatchEventText(lastEchoEvt, { mode: 'PUBLIC', revealOnDeath: false })).toBe(
-      'Dấu Ấn Di Ngôn: An đánh dấu +1 phiếu bất lợi cho Bình'
+      'Lời Trăng Trối: An đánh dấu +1 phiếu bất lợi cho Bình'
     );
 
     const mirrorEvt: MatchEvent = {

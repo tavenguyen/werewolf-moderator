@@ -1081,10 +1081,10 @@ export function formatMatchEventSegments(
 
     case 'LUNAR_LAST_ECHO': {
       if (!actor || !t0) {
-        return [txt('Dấu Ấn Di Ngôn: Lượt đánh dấu đã qua.')];
+        return [txt('Lời Trăng Trối: Lượt đánh dấu đã qua.')];
       }
       return [
-        txt('Dấu Ấn Di Ngôn: '),
+        txt('Lời Trăng Trối: '),
         playerSeg(event, actor, options),
         txt(' đánh dấu +1 phiếu bất lợi cho '),
         playerSeg(event, t0, options),
