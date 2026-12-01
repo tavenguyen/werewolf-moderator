@@ -32,25 +32,25 @@ const LUNAR_EVENT_CATALOG: readonly LunarEventDefinition[] = [
   {
     id: 'dawns_guarantee',
     category: 'FULL_MOON',
-    titleVi: 'Ánh Bình Minh Bảo Chứng',
+    titleVi: 'Bình Minh Chỉ Điểm',
     summaryVi: 'Ánh sáng bình minh chỉ điểm một cặp đôi trong làng có ít nhất một Dân làng thật sự.',
   },
   {
     id: 'midnight_echo',
     category: 'FULL_MOON',
-    titleVi: 'Tiếng Vọng Nửa Đêm',
+    titleVi: 'Vọng Âm Đêm Khuya',
     summaryVi: 'Dư âm phép thuật đêm qua vang vọng khắp ngôi làng.',
   },
   {
     id: 'neighbors_fury',
     category: 'FULL_MOON',
-    titleVi: 'Cơn Thịnh Nộ Của Hàng Xóm',
+    titleVi: 'Hàng Xóm Phẫn Nộ',
     summaryVi: 'Những người ngồi cạnh nạn nhân đêm qua phẫn nộ, mang gấp đôi trọng lượng phiếu hôm nay.',
   },
   {
     id: 'flash_trial',
     category: 'FULL_MOON',
-    titleVi: 'Phiên Xử Chớp Nhoáng',
+    titleVi: 'Phiên Xử Gấp',
     summaryVi: 'Phiên thảo luận hôm nay bị rút ngắn gấp rút trước khi màn đêm buông xuống.',
   },
   {
@@ -86,13 +86,13 @@ const LUNAR_EVENT_CATALOG: readonly LunarEventDefinition[] = [
   {
     id: 'mirror_moon',
     category: 'CRESCENT',
-    titleVi: 'Trăng Soi Gương',
+    titleVi: 'Trăng Phản Chiếu',
     summaryVi: 'Nếu Tiên tri soi trúng Ma Sói đêm nay, ánh trăng sẽ phản chiếu cặp mắt đỏ vào sáng mai.',
   },
   {
     id: 'last_echo',
     category: 'NEW_MOON',
-    titleVi: 'Dư Âm Cuối Cùng',
+    titleVi: 'Lời Trăng Trối',
     summaryVi: 'Từ nay về sau, mỗi người bị treo cổ sẽ để lại 1 phiếu phạt cho ngày hôm sau.',
   },
   {
@@ -278,7 +278,7 @@ export function drawLunarEventIfNeeded(
         lunar: {
           eventId: 'mirror_moon',
           category: 'CRESCENT',
-          titleVi: 'Trăng Soi Gương',
+          titleVi: 'Trăng Phản Chiếu',
           summaryVi: mirrorText,
           detailLineVi: mirrorText,
         },
@@ -569,7 +569,7 @@ export function applyLastEchoChoice(
     nextState.lunarState.penaltyVotesNextDay[target.id] =
       (nextState.lunarState.penaltyVotesNextDay[target.id] ?? 0) + 1;
     nextState.historyLogs.push(
-      `Dư Âm Cuối Cùng: [${executor?.name ?? executorId}] để lại 1 phiếu phạt cho [${target.name}] vào ngày mai.`
+      `Lời Trăng Trối: [${executor?.name ?? executorId}] để lại 1 phiếu phạt cho [${target.name}] vào ngày mai.`
     );
     appendMatchEvent(nextState, {
       roundNumber: nextState.roundNumber,
@@ -583,7 +583,7 @@ export function applyLastEchoChoice(
         lunar: {
           eventId: 'last_echo',
           category: 'NEW_MOON',
-          titleVi: 'Dư Âm Cuối Cùng',
+          titleVi: 'Lời Trăng Trối',
         },
       },
     });
