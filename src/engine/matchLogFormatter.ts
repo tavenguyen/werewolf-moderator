@@ -1138,6 +1138,36 @@ export function formatMatchEventSegments(
         emp('Thừa Thắng Xông Lên: Treo cổ trúng Ma Sói, làng mở thêm lượt bỏ phiếu thứ 2!', 'safe'),
       ];
 
+    case 'LUNAR_RETRIBUTION_ACCUSE': {
+      if (!t0) return [txt('Oan Hồn Chỉ Mặt: Đã chỉ định người lên giàn.')];
+      return [
+        txt('Oan Hồn Chỉ Mặt: '),
+        ...(actor ? [playerSeg(event, actor, options), txt(' chỉ định ')] : []),
+        playerSeg(event, t0, options),
+        txt(' lên giàn treo cổ.'),
+      ];
+    }
+
+    case 'LUNAR_RETRIBUTION_GUARANTEE': {
+      if (!actor || !t0) return [txt('Oan Hồn Chỉ Mặt: Có người đứng ra bảo lãnh.')];
+      return [
+        txt('Oan Hồn Chỉ Mặt: '),
+        playerSeg(event, actor, options),
+        txt(' bảo lãnh vô tội cho '),
+        playerSeg(event, t0, options),
+      ];
+    }
+
+    case 'LUNAR_NIGHTMARE_POINT': {
+      if (!actor || !t0) return [txt('Ác Mộng: Hết giờ chỉ điểm.')];
+      return [
+        txt('Ác Mộng: '),
+        playerSeg(event, actor, options),
+        txt(' chỉ mặt '),
+        playerSeg(event, t0, options),
+      ];
+    }
+
     case 'LUNAR_BLOOD_OATH_TRIGGERED':
       return [emp('Lời Thề Máu ứng nghiệm: Đêm nay bầy Sói được cắn 2 nạn nhân.', 'wolf')];
 

@@ -35,6 +35,9 @@ export interface GameSessionContextValue {
     sendSeancePickQuestion: (questionId: SeanceQuestionId) => Promise<void>;
     sendSeanceAnswer: (answer: 'YES' | 'NO') => Promise<void>;
     sendLastEchoTarget: (targetPlayerId: PlayerId | null) => Promise<void>;
+    sendRetributionPickTarget: (targetPlayerId: PlayerId) => Promise<void>;
+    sendRetributionGuarantee: (guarantorPlayerId?: PlayerId) => Promise<void>;
+    sendNightmarePoint: (targetPlayerId: PlayerId | null) => Promise<void>;
     finalizePublicVote: () => Promise<void>;
     hostPause: () => Promise<void>;
     hostResume: () => Promise<void>;
@@ -278,6 +281,21 @@ export function GameSessionProvider({
       sendLastEchoTarget: async (targetPlayerId: PlayerId | null) => {
         if (activeAdapter.sendLastEchoTarget) {
           return activeAdapter.sendLastEchoTarget(targetPlayerId);
+        }
+      },
+      sendRetributionPickTarget: async (targetPlayerId: PlayerId) => {
+        if (activeAdapter.sendRetributionPickTarget) {
+          return activeAdapter.sendRetributionPickTarget(targetPlayerId);
+        }
+      },
+      sendRetributionGuarantee: async (guarantorPlayerId?: PlayerId) => {
+        if (activeAdapter.sendRetributionGuarantee) {
+          return activeAdapter.sendRetributionGuarantee(guarantorPlayerId);
+        }
+      },
+      sendNightmarePoint: async (targetPlayerId: PlayerId | null) => {
+        if (activeAdapter.sendNightmarePoint) {
+          return activeAdapter.sendNightmarePoint(targetPlayerId);
         }
       },
       finalizePublicVote: async () => {

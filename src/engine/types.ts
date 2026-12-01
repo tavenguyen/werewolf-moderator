@@ -104,6 +104,9 @@ export type MatchActionType =
   | 'LUNAR_EXECUTIONER_REVEAL'
   | 'LUNAR_COIN_FLIP'
   | 'LUNAR_EUPHORIA'
+  | 'LUNAR_RETRIBUTION_ACCUSE'
+  | 'LUNAR_RETRIBUTION_GUARANTEE'
+  | 'LUNAR_NIGHTMARE_POINT'
   | 'MAYOR_ELECTED'
   | 'MAYOR_TIE'
   | 'MAYOR_SUCCESSION'
@@ -343,7 +346,9 @@ export type LunarEventId =
   | 'executioner'
   | 'total_mistrust'
   | 'euphoria'
-  | 'heads_or_tails';
+  | 'heads_or_tails'
+  | 'retribution'
+  | 'nightmare';
 
 export type LunarDayVoteVariant = 'NORMAL' | 'TOTAL_MISTRUST' | 'NIGHTMARE' | 'RETRIBUTION';
 
@@ -378,6 +383,19 @@ export interface LunarLastEchoState {
   hasPendingMayorAfter: boolean;
 }
 
+export interface LunarRetributionState {
+  stage: 'PICK_TARGET' | 'GUARANTEE' | 'RESOLVED';
+  accuserId: PlayerId;
+  targetId: PlayerId | null;
+  guarantorIds: PlayerId[];
+}
+
+export interface LunarNightmareState {
+  queuePlayerIds: PlayerId[];
+  activeVoterId: PlayerId | null;
+  votes: Record<PlayerId, PlayerId | null>;
+}
+
 export interface LunarEventState {
   usedEventIds: LunarEventId[];
   currentDayEvent: ActiveLunarAnnouncement | null;
@@ -409,6 +427,8 @@ export interface LunarEventState {
   euphoriaUsedToday: boolean;
   headsOrTailsActiveToday: boolean;
   lastCoinFlipResult: 'HEADS' | 'TAILS' | null;
+  retributionState: LunarRetributionState | null;
+  nightmareState: LunarNightmareState | null;
 }
 
 export interface NightActions {

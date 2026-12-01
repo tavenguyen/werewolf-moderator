@@ -4,6 +4,9 @@ import type {
   DeathRecord,
   GamePhase,
   GameState,
+  LunarDayVoteVariant,
+  LunarNightmareState,
+  LunarRetributionState,
   MatchEvent,
   NightActions,
   NightResolutionEvent,
@@ -172,6 +175,9 @@ export interface PublicLunarView {
     answer: 'YES' | 'NO' | null;
   } | null;
   activeLastEchoExecutorId: PlayerId | null;
+  dayVoteVariant?: LunarDayVoteVariant;
+  retribution?: LunarRetributionState | null;
+  nightmare?: LunarNightmareState | null;
 }
 
 export interface PublicRoomView {

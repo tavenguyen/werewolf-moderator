@@ -10,7 +10,8 @@ import type {
   PlayerState,
   SeanceQuestionId,
 } from './types';
-import { createInitialDayState } from './voting';
+import { createInitialDayState, tallyDayVotes } from './voting';
+import { executeDayVote } from './gameEngine';
 
 export const SEANCE_QUESTIONS: Record<SeanceQuestionId, string> = {
   Q1_SUSPECT_ALIVE: 'Người làm bạn nghi ngờ nhất khi còn sống hiện vẫn đang sống đúng không?',
@@ -143,6 +144,20 @@ const LUNAR_EVENT_CATALOG: readonly LunarEventDefinition[] = [
     summaryVi:
       'Sau khi chốt người bị treo cổ, tung đồng xu công khai: Ngửa thì được tha sống, Sấp thì bị treo cổ.',
   },
+  {
+    id: 'retribution',
+    category: 'FULL_MOON',
+    titleVi: 'Oan Hồn Chỉ Mặt',
+    summaryVi:
+      'Người chết gần nhất chỉ định 1 người sống lên giàn. Phải có ít nhất 2 người sống khác bảo lãnh trong 45 giây để cứu người này.',
+  },
+  {
+    id: 'nightmare',
+    category: 'FULL_MOON',
+    titleVi: 'Ác Mộng',
+    summaryVi:
+      'Bỏ qua thời gian thảo luận: cả làng chỉ điểm tuần tự theo vòng tròn (10 giây/người) từ người bên trái nạn nhân gần nhất.',
+  },
 ];
 
 function createSeededRng(seed: number): () => number {
@@ -260,6 +275,10 @@ function isEventEligible(
       return living.length >= 7 && !state.doubleVoteDay;
     case 'heads_or_tails':
       return living.length >= 4;
+    case 'retribution':
+      return state.deaths.length >= 1 && living.length >= 5;
+    case 'nightmare':
+      return state.deaths.length >= 1 && living.length >= 4;
     default:
       return false;
   }
@@ -297,6 +316,8 @@ export function createInitialLunarState(): LunarEventState {
     euphoriaUsedToday: false,
     headsOrTailsActiveToday: false,
     lastCoinFlipResult: null,
+    retributionState: null,
+    nightmareState: null,
   };
 }
 
@@ -323,6 +344,8 @@ export function resetDayLunarFlagsOnNightStart(state: GameState): void {
   state.lunarState.euphoriaUsedToday = false;
   state.lunarState.headsOrTailsActiveToday = false;
   state.lunarState.lastCoinFlipResult = null;
+  state.lunarState.retributionState = null;
+  state.lunarState.nightmareState = null;
 }
 
 export function drawLunarEventIfNeeded(
@@ -570,6 +593,45 @@ export function drawLunarEventIfNeeded(
     case 'heads_or_tails': {
       nextState.lunarState.headsOrTailsActiveToday = true;
       nextState.lunarState.lastCoinFlipResult = null;
+      break;
+    }
+    case 'retribution': {
+      const accuserId = nextState.deaths[nextState.deaths.length - 1]!.playerId;
+      const accuser = nextState.players.find((p) => p.id === accuserId);
+      nextState.lunarState.dayVoteVariant = 'RETRIBUTION';
+      nextState.lunarState.retributionState = {
+        stage: 'PICK_TARGET',
+        accuserId,
+        targetId: null,
+        guarantorIds: [],
+      };
+      nextState.phase = 'DAY_VOTE';
+      detailLineVi = `[${accuser?.name ?? accuserId}] sẽ chỉ mặt 1 người sống lên giàn; cần 2 người sống khác bảo lãnh trong 45 giây.`;
+      break;
+    }
+    case 'nightmare': {
+      const deadId = nextState.deaths[nextState.deaths.length - 1]!.playerId;
+      const deadPlayer = nextState.players.find((p) => p.id === deadId);
+      const aliveSorted = [...living].sort((a, b) => a.seatIndex - b.seatIndex);
+      let startIdx = 0;
+      if (deadPlayer) {
+        const idxAfter = aliveSorted.findIndex((p) => p.seatIndex > deadPlayer.seatIndex);
+        startIdx = idxAfter === -1 ? 0 : idxAfter;
+      }
+      const queuePlayerIds = [
+        ...aliveSorted.slice(startIdx),
+        ...aliveSorted.slice(0, startIdx),
+      ].map((p) => p.id);
+      nextState.lunarState.dayVoteVariant = 'NIGHTMARE';
+      nextState.lunarState.nightmareState = {
+        queuePlayerIds,
+        activeVoterId: queuePlayerIds[0] ?? null,
+        votes: {},
+      };
+      nextState.dayState = createInitialDayState();
+      nextState.phase = 'DAY_VOTE';
+      const firstVoter = aliveSorted[startIdx];
+      detailLineVi = `Bỏ qua thảo luận! Bắt đầu chỉ điểm tuần tự từ [${firstVoter?.name ?? queuePlayerIds[0]}].`;
       break;
     }
   }
@@ -827,6 +889,189 @@ export function emitExecutionerRevealIfNeeded(
       },
     },
   });
+}
+
+export function pickRetributionTarget(
+  state: GameState,
+  accuserId: PlayerId,
+  targetId: PlayerId
+): GameState {
+  const nextState: GameState = structuredClone(state);
+  const ret = nextState.lunarState?.retributionState;
+  if (!ret || ret.stage !== 'PICK_TARGET' || ret.accuserId !== accuserId) {
+    return nextState;
+  }
+  const target = nextState.players.find((p) => p.id === targetId && p.isAlive);
+  if (!target) return nextState;
+
+  ret.targetId = target.id;
+  ret.stage = 'GUARANTEE';
+  ret.guarantorIds = [];
+
+  const accuser = nextState.players.find((p) => p.id === accuserId);
+  nextState.historyLogs.push(
+    `Oan Hồn Chỉ Mặt: [${accuser?.name ?? accuserId}] chỉ định [${target.name}] lên giàn. Cần 2 người sống bảo lãnh trong 45s!`
+  );
+  appendMatchEvent(nextState, {
+    roundNumber: nextState.roundNumber,
+    stage: 'DAY_VOTE',
+    actionType: 'LUNAR_RETRIBUTION_ACCUSE',
+    visibility: 'PUBLIC',
+    actor: accuser ? snapshotPlayer(accuser) : null,
+    targets: [snapshotPlayer(target)],
+    outcome: 'SUCCESS',
+    metadata: {
+      lunar: {
+        eventId: 'retribution',
+        category: 'FULL_MOON',
+        titleVi: 'Oan Hồn Chỉ Mặt',
+      },
+    },
+  });
+  return nextState;
+}
+
+export function submitRetributionGuarantee(
+  state: GameState,
+  guarantorId: PlayerId
+): GameState {
+  const nextState: GameState = structuredClone(state);
+  const ret = nextState.lunarState?.retributionState;
+  if (!ret || ret.stage !== 'GUARANTEE' || !ret.targetId) {
+    return nextState;
+  }
+  if (guarantorId === ret.targetId) return nextState;
+  const guarantor = nextState.players.find((p) => p.id === guarantorId && p.isAlive);
+  if (!guarantor) return nextState;
+  if (ret.guarantorIds.includes(guarantorId)) return nextState;
+
+  ret.guarantorIds.push(guarantorId);
+  const target = nextState.players.find((p) => p.id === ret.targetId);
+
+  appendMatchEvent(nextState, {
+    roundNumber: nextState.roundNumber,
+    stage: 'DAY_VOTE',
+    actionType: 'LUNAR_RETRIBUTION_GUARANTEE',
+    visibility: 'PUBLIC',
+    actor: snapshotPlayer(guarantor),
+    targets: target ? [snapshotPlayer(target)] : [],
+    outcome: 'SUCCESS',
+    metadata: {
+      lunar: {
+        eventId: 'retribution',
+        category: 'FULL_MOON',
+        titleVi: 'Oan Hồn Chỉ Mặt',
+      },
+    },
+  });
+
+  if (ret.guarantorIds.length >= 2) {
+    ret.stage = 'RESOLVED';
+    nextState.historyLogs.push(
+      `Oan Hồn Chỉ Mặt: Đủ 2 người bảo lãnh — [${target?.name ?? ret.targetId}] thoát án treo cổ!`
+    );
+    return executeDayVote(nextState, null).nextState;
+  }
+
+  return nextState;
+}
+
+export function resolveRetributionTimeout(
+  state: GameState,
+  randomSeed: number = 42
+): GameState {
+  const nextState: GameState = structuredClone(state);
+  const ret = nextState.lunarState?.retributionState;
+  if (!ret || ret.stage === 'RESOLVED') return nextState;
+
+  if (ret.stage === 'PICK_TARGET') {
+    const living = nextState.players.filter((p) => p.isAlive);
+    if (living.length === 0) {
+      ret.stage = 'RESOLVED';
+      return executeDayVote(nextState, null).nextState;
+    }
+    const rng = createSeededRng(randomSeed + nextState.roundNumber * 53);
+    const chosen = living[Math.floor(rng() * living.length) % living.length]!;
+    return pickRetributionTarget(nextState, ret.accuserId, chosen.id);
+  }
+
+  // stage === 'GUARANTEE': hết 45s
+  ret.stage = 'RESOLVED';
+  if (ret.guarantorIds.length >= 2 || !ret.targetId) {
+    return executeDayVote(nextState, null).nextState;
+  }
+
+  const target = nextState.players.find((p) => p.id === ret.targetId);
+  nextState.historyLogs.push(
+    `Oan Hồn Chỉ Mặt: Không đủ 2 người bảo lãnh — [${target?.name ?? ret.targetId}] bị treo cổ!`
+  );
+  return executeDayVote(nextState, [ret.targetId]).nextState;
+}
+
+export function submitNightmarePoint(
+  state: GameState,
+  voterId: PlayerId,
+  targetId: PlayerId | null
+): GameState {
+  const nextState: GameState = structuredClone(state);
+  const nm = nextState.lunarState?.nightmareState;
+  if (!nm || nm.activeVoterId !== voterId) {
+    return nextState;
+  }
+
+  const voter = nextState.players.find((p) => p.id === voterId && p.isAlive);
+  let validTargetId: PlayerId | null = null;
+  if (targetId) {
+    const target = nextState.players.find((p) => p.id === targetId && p.isAlive);
+    if (target) {
+      validTargetId = target.id;
+      if (voter) {
+        appendMatchEvent(nextState, {
+          roundNumber: nextState.roundNumber,
+          stage: 'DAY_VOTE',
+          actionType: 'LUNAR_NIGHTMARE_POINT',
+          visibility: 'PUBLIC',
+          actor: snapshotPlayer(voter),
+          targets: [snapshotPlayer(target)],
+          outcome: 'SUCCESS',
+          metadata: {
+            lunar: {
+              eventId: 'nightmare',
+              category: 'FULL_MOON',
+              titleVi: 'Ác Mộng',
+            },
+          },
+        });
+      }
+    }
+  }
+
+  nm.votes[voterId] = validTargetId;
+  nm.queuePlayerIds = nm.queuePlayerIds.filter((id) => id !== voterId);
+  nm.activeVoterId = nm.queuePlayerIds[0] ?? null;
+
+  if (nm.activeVoterId !== null) {
+    return nextState;
+  }
+
+  // Hết vòng chỉ điểm: đổ kết quả sang dayState.ballots và tally theo tieVoteMode phòng
+  if (!nextState.dayState) {
+    nextState.dayState = createInitialDayState();
+  }
+  for (const [vId, tId] of Object.entries(nm.votes)) {
+    if (tId) {
+      nextState.dayState.ballots[vId] = tId;
+    }
+  }
+
+  const tally = tallyDayVotes(nextState);
+  if (tally.outcome.type === 'EXECUTE') {
+    return executeDayVote(tally.nextState, [tally.outcome.targetPlayerId]).nextState;
+  }
+  if (tally.outcome.type === 'RUNOFF') {
+    return tally.nextState;
+  }
+  return executeDayVote(tally.nextState, null).nextState;
 }
 
 export function resolveLastEchoTimeout(state: GameState): GameState {

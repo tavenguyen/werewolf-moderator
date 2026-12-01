@@ -18,8 +18,11 @@ import {
   applySeanceAnswer,
   applySeancePickQuestion,
   drawLunarEventIfNeeded,
+  pickRetributionTarget,
   resolveLastEchoTimeout,
   resolveSeanceTimeout,
+  submitNightmarePoint,
+  submitRetributionGuarantee,
 } from '../engine/lunarEvents';
 import { ROLES_BY_ID } from '../engine/roles';
 import { getAliveNeighbors } from '../engine/seating';
@@ -608,6 +611,86 @@ export class SocketGateway {
             payload.targetPlayerId ?? null
           );
           this.routePostLastEchoPhase(room);
+          return { submitted: true };
+        });
+      }
+    );
+
+    socket.on(
+      'lunar:retributionPickTarget',
+      (
+        payload: { roomCode: string; token: string; targetPlayerId: PlayerId },
+        cb?: (res: ServerResponse) => void
+      ) => {
+        this.runInQueue(payload.roomCode, cb, async (room) => {
+          const player = room.players.find((p) => p.playerToken === payload.token);
+          if (!player) {
+            throw { code: 'INVALID_TOKEN', message: 'Người chơi không hợp lệ.' };
+          }
+          const ret = room.gameState?.lunarState?.retributionState;
+          if (!room.gameState || !ret || ret.stage !== 'PICK_TARGET') {
+            throw { code: 'INVALID_PHASE', message: 'Hiện không ở pha Oan Hồn Chỉ Mặt.' };
+          }
+          if (ret.accuserId !== player.id) {
+            throw { code: 'NOT_YOUR_TURN', message: 'Chỉ người vừa chết mới được chỉ định.' };
+          }
+          room.gameState = pickRetributionTarget(room.gameState, player.id, payload.targetPlayerId);
+          this.broadcastRoom(room);
+          return { submitted: true };
+        });
+      }
+    );
+
+    socket.on(
+      'lunar:retributionGuarantee',
+      (payload: ClientHostControlPayload, cb?: (res: ServerResponse) => void) => {
+        this.runInQueue(payload.roomCode, cb, async (room) => {
+          const player = room.players.find((p) => p.playerToken === payload.token);
+          if (!player) {
+            throw { code: 'INVALID_TOKEN', message: 'Người chơi không hợp lệ.' };
+          }
+          const ret = room.gameState?.lunarState?.retributionState;
+          if (!room.gameState || !ret || ret.stage !== 'GUARANTEE') {
+            throw { code: 'INVALID_PHASE', message: 'Hiện không ở pha bảo lãnh.' };
+          }
+          room.gameState = submitRetributionGuarantee(room.gameState, player.id);
+          if (room.gameState.phase !== 'DAY_VOTE') {
+            this.routePostLastEchoPhase(room);
+          } else {
+            this.broadcastRoom(room);
+          }
+          return { submitted: true };
+        });
+      }
+    );
+
+    socket.on(
+      'lunar:nightmarePoint',
+      (
+        payload: { roomCode: string; token: string; targetPlayerId: PlayerId | null },
+        cb?: (res: ServerResponse) => void
+      ) => {
+        this.runInQueue(payload.roomCode, cb, async (room) => {
+          const player = room.players.find((p) => p.playerToken === payload.token);
+          if (!player) {
+            throw { code: 'INVALID_TOKEN', message: 'Người chơi không hợp lệ.' };
+          }
+          const nm = room.gameState?.lunarState?.nightmareState;
+          if (!room.gameState || !nm || nm.activeVoterId !== player.id) {
+            throw { code: 'NOT_YOUR_TURN', message: 'Chưa tới lượt chỉ điểm của bạn.' };
+          }
+          room.gameState = submitNightmarePoint(
+            room.gameState,
+            player.id,
+            payload.targetPlayerId ?? null
+          );
+          if (room.gameState.phase === 'DAY_RUNOFF') {
+            this.broadcastRoom(room);
+          } else if (room.gameState.phase !== 'DAY_VOTE') {
+            this.routePostLastEchoPhase(room);
+          } else {
+            this.broadcastRoom(room);
+          }
           return { submitted: true };
         });
       }

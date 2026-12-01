@@ -49,8 +49,21 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
   const isLastEchoMarkPhase = phase === 'LAST_ECHO_MARK';
   const isMayorElectionPhase = phase === 'DAY_MAYOR_ELECTION';
   const isRunoffPhase = phase === 'DAY_RUNOFF';
+  const isRetributionPhase =
+    phase === 'DAY_VOTE' &&
+    lunarView?.dayVoteVariant === 'RETRIBUTION' &&
+    Boolean(lunarView.retribution && lunarView.retribution.stage !== 'RESOLVED');
+  const isNightmarePhase =
+    phase === 'DAY_VOTE' &&
+    lunarView?.dayVoteVariant === 'NIGHTMARE' &&
+    Boolean(lunarView.nightmare && lunarView.nightmare.activeVoterId);
   const isSpecialInstantPhase =
-    isHunterShotPhase || isMayorSuccessionPhase || isLunarSeancePhase || isLastEchoMarkPhase;
+    isHunterShotPhase ||
+    isMayorSuccessionPhase ||
+    isLunarSeancePhase ||
+    isLastEchoMarkPhase ||
+    isRetributionPhase ||
+    isNightmarePhase;
 
   const players = publicView?.players ?? [];
   const livingPlayers = players.filter((p) => p.isAlive);
@@ -1126,6 +1139,183 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
           );
         })()}
 
+        {/* Pha đặc biệt: Oan Hồn Chỉ Mặt (Retribution) */}
+        {isRetributionPhase && lunarView?.retribution && (() => {
+          const ret = lunarView.retribution!;
+          const accuserName = players.find((p) => p.id === ret.accuserId)?.name ?? ret.accuserId;
+          const targetPlayer = ret.targetId ? players.find((p) => p.id === ret.targetId) : undefined;
+          const canPickTarget =
+            ret.stage === 'PICK_TARGET' && (isSingleDevice || state.playerId === ret.accuserId);
+          const alreadyGuaranteed = Boolean(
+            state.playerId && ret.guarantorIds.includes(state.playerId)
+          );
+          const canGuarantee =
+            ret.stage === 'GUARANTEE' &&
+            (isSingleDevice ||
+              (isCurrentPlayerAlive &&
+                state.playerId !== ret.targetId &&
+                !alreadyGuaranteed));
+
+          return (
+            <section className="day-players-panel special-instant-panel" role="region" aria-label="Oan Hồn Chỉ Mặt">
+              <div className="day-panel-heading">
+                <div className="heading-group">
+                  <span className="heading-dot" />
+                  <strong>🌕 OAN HỒN CHỈ MẶT</strong>
+                </div>
+                <span className="unlocked-label">⏱ {remainingTime}s</span>
+              </div>
+              {ret.stage === 'PICK_TARGET' ? (
+                <>
+                  <p className="special-phase-desc">
+                    <strong>{accuserName}</strong> được chỉ định 1 người sống lên giàn treo cổ.
+                  </p>
+                  {canPickTarget ? (
+                    <div className="day-vote-grid">
+                      {livingPlayers.map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          disabled={isSubmittingSpecial}
+                          className="day-vote-card"
+                          onClick={async () => {
+                            setIsSubmittingSpecial(true);
+                            try {
+                              await actions.sendRetributionPickTarget(p.id);
+                            } finally {
+                              setIsSubmittingSpecial(false);
+                            }
+                          }}
+                        >
+                          <span className="vote-seat">#{String(p.seatIndex).padStart(2, '0')}</span>
+                          <span className="vote-name">{p.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="special-phase-wait">Đang chờ {accuserName} chỉ mặt...</p>
+                  )}
+                </>
+              ) : (
+                <>
+                  <p className="special-phase-desc">
+                    <strong>{targetPlayer?.name ?? ret.targetId}</strong> bị đưa lên giàn! Cần 2 người làm chứng bảo lãnh (hôn má hoặc đập tay tùy luật bàn):{' '}
+                    <strong>{ret.guarantorIds.length}/2</strong>
+                  </p>
+                  {isSingleDevice ? (
+                    <div className="day-vote-grid">
+                      {livingPlayers
+                        .filter((p) => p.id !== ret.targetId && !ret.guarantorIds.includes(p.id))
+                        .map((p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            disabled={isSubmittingSpecial}
+                            className="day-vote-card"
+                            onClick={async () => {
+                              setIsSubmittingSpecial(true);
+                              try {
+                                await actions.sendRetributionGuarantee(p.id);
+                              } finally {
+                                setIsSubmittingSpecial(false);
+                              }
+                            }}
+                          >
+                            <span className="vote-seat">#{String(p.seatIndex).padStart(2, '0')}</span>
+                            <span className="vote-name">Bảo lãnh: {p.name}</span>
+                          </button>
+                        ))}
+                    </div>
+                  ) : canGuarantee ? (
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      disabled={isSubmittingSpecial}
+                      onClick={async () => {
+                        setIsSubmittingSpecial(true);
+                        try {
+                          await actions.sendRetributionGuarantee();
+                        } finally {
+                          setIsSubmittingSpecial(false);
+                        }
+                      }}
+                    >
+                      Tôi đứng ra bảo lãnh vô tội ({ret.guarantorIds.length}/2)
+                    </button>
+                  ) : (
+                    <p className="special-phase-wait">Đang chờ đủ 2 người sống khác bảo lãnh...</p>
+                  )}
+                </>
+              )}
+            </section>
+          );
+        })()}
+
+        {/* Pha đặc biệt: Ác Mộng (Nightmare) */}
+        {isNightmarePhase && lunarView?.nightmare && (() => {
+          const nm = lunarView.nightmare!;
+          const activeVoterName =
+            players.find((p) => p.id === nm.activeVoterId)?.name ?? nm.activeVoterId;
+          const canPoint = isSingleDevice || state.playerId === nm.activeVoterId;
+
+          return (
+            <section className="day-players-panel special-instant-panel" role="region" aria-label="Ác Mộng">
+              <div className="day-panel-heading">
+                <div className="heading-group">
+                  <span className="heading-dot" />
+                  <strong>🌕 ÁC MỘNG — CHỈ ĐIỂM TUẦN TỰ</strong>
+                </div>
+                <span className="unlocked-label">⏱ {remainingTime}s</span>
+              </div>
+              <p className="special-phase-desc">
+                Lượt chỉ điểm: <strong>{activeVoterName}</strong> (còn {nm.queuePlayerIds.length} lượt, không được bỏ phiếu trắng).
+              </p>
+              {canPoint ? (
+                <div className="day-vote-grid">
+                  {livingPlayers.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      disabled={isSubmittingSpecial}
+                      className="day-vote-card"
+                      onClick={async () => {
+                        setIsSubmittingSpecial(true);
+                        try {
+                          await actions.sendNightmarePoint(p.id);
+                        } finally {
+                          setIsSubmittingSpecial(false);
+                        }
+                      }}
+                    >
+                      <span className="vote-seat">#{String(p.seatIndex).padStart(2, '0')}</span>
+                      <span className="vote-name">{p.name}</span>
+                    </button>
+                  ))}
+                  {isSingleDevice && (
+                    <button
+                      type="button"
+                      disabled={isSubmittingSpecial}
+                      className="day-vote-card"
+                      onClick={async () => {
+                        setIsSubmittingSpecial(true);
+                        try {
+                          await actions.sendNightmarePoint(null);
+                        } finally {
+                          setIsSubmittingSpecial(false);
+                        }
+                      }}
+                    >
+                      <span className="vote-name">Hết 10s — Bỏ qua lượt</span>
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <p className="special-phase-wait">Đang chờ {activeVoterName} chỉ điểm...</p>
+              )}
+            </section>
+          );
+        })()}
+
         {/* Danh sách người chơi / Bỏ phiếu */}
         {!isSpecialInstantPhase && !isVerdictPendingNextNight && (mode === 'player' ? (
           <section className="day-players-panel">
@@ -1136,6 +1326,8 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
                     ? 'Bầu Trưởng làng'
                     : isRunoffPhase
                     ? 'Bỏ phiếu lại'
+                    : lunarView?.dayVoteVariant === 'TOTAL_MISTRUST'
+                    ? 'Bỏ phiếu TIN TƯỞNG (Ít nhất bị treo)'
                     : 'Bỏ phiếu'}
                 </strong>
                 {isSingleDevice && (

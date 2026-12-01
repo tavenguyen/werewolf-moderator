@@ -146,6 +146,9 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
             }
           : null,
         activeLastEchoExecutorId: lunarState.lastEchoState?.activeExecutorId ?? null,
+        dayVoteVariant: lunarState.dayVoteVariant ?? 'NORMAL',
+        retribution: lunarState.retributionState ?? null,
+        nightmare: lunarState.nightmareState ?? null,
       }
     : null;
 
