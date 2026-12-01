@@ -15,7 +15,7 @@ describe('AudioController & Fallbacks', () => {
 
     expect(NARRATION_PROMPTS.night_wild_child).toBeDefined();
     expect(NARRATION_PROMPTS.night_wild_child.subtitle).toBe(
-      'Đứa con hoang thức dậy, chọn người làm thần tượng.'
+      'Đứa con hoang dậy đi! Chọn đại một người làm idol đi nè. Idol mà chết... là bạn hóa Sói luôn đó nha!'
     );
     expect(NARRATION_PROMPTS.night_hoodlum).toBeDefined();
     expect(NARRATION_PROMPTS.night_hoodlum.subtitle).toBe(
@@ -66,25 +66,25 @@ describe('AudioController & Fallbacks', () => {
 
     expect(NARRATION_PROMPTS.night_pi).toBeDefined();
     expect(NARRATION_PROMPTS.night_pi.subtitle).toBe(
-      'Thám tử thức dậy, chọn một người để điều tra.'
+      'Thám tử dậy đi! Ngó thử xem xung quanh một đứa có mùi lông Sói không nè?'
     );
-    expect(NARRATION_PROMPTS.night_pi.durationMs).toBe(6000);
+    expect(NARRATION_PROMPTS.night_pi.durationMs).toBe(6500);
     expect(NARRATION_PROMPTS.pi).toBeDefined();
     expect(NARRATION_PROMPTS.pi.subtitle).toBe(
-      'Thám tử thức dậy, chọn một người để điều tra.'
+      'Thám tử dậy đi! Ngó thử xem xung quanh một đứa có mùi lông Sói không nè?'
     );
-    expect(NARRATION_PROMPTS.pi.durationMs).toBe(6000);
+    expect(NARRATION_PROMPTS.pi.durationMs).toBe(6500);
 
     expect(NARRATION_PROMPTS.night_fox).toBeDefined();
     expect(NARRATION_PROMPTS.night_fox.subtitle).toBe(
-      'Con Cáo thức dậy, chọn một người để đánh hơi tìm Sói.'
+      'Cáo ơi! Dậy đánh hơi đi nè! Soi trúng Sói là giữ phép, trật là... mất nghề đó nha!'
     );
-    expect(NARRATION_PROMPTS.night_fox.durationMs).toBe(6000);
+    expect(NARRATION_PROMPTS.night_fox.durationMs).toBe(7000);
     expect(NARRATION_PROMPTS.fox).toBeDefined();
     expect(NARRATION_PROMPTS.fox.subtitle).toBe(
-      'Con Cáo thức dậy, chọn một người để đánh hơi tìm Sói.'
+      'Cáo ơi! Dậy đánh hơi đi nè! Soi trúng Sói là giữ phép, trật là... mất nghề đó nha!'
     );
-    expect(NARRATION_PROMPTS.fox.durationMs).toBe(6000);
+    expect(NARRATION_PROMPTS.fox.durationMs).toBe(7000);
 
     expect(NARRATION_PROMPTS.night_spellcaster).toBeDefined();
     expect(NARRATION_PROMPTS.night_spellcaster.subtitle).toBe(
@@ -111,25 +111,25 @@ describe('AudioController & Fallbacks', () => {
     // Phase 5: 4 vai Phe Thứ Ba & Biến đổi Động
     expect(NARRATION_PROMPTS.night_doppelganger).toBeDefined();
     expect(NARRATION_PROMPTS.night_doppelganger.subtitle).toBe(
-      'Nhân bản thức dậy, chọn một người để sao chép vai trò.'
+      'Nhân bản dậy đi! Ngắm xem thích nhân cách của đứa nào... thì copy sẵn đi nè!'
     );
-    expect(NARRATION_PROMPTS.night_doppelganger.durationMs).toBe(6000);
+    expect(NARRATION_PROMPTS.night_doppelganger.durationMs).toBe(6500);
     expect(NARRATION_PROMPTS.doppelganger).toBeDefined();
     expect(NARRATION_PROMPTS.doppelganger.subtitle).toBe(
-      'Nhân bản thức dậy, chọn một người để sao chép vai trò.'
+      'Nhân bản dậy đi! Ngắm xem thích nhân cách của đứa nào... thì copy sẵn đi nè!'
     );
-    expect(NARRATION_PROMPTS.doppelganger.durationMs).toBe(6000);
+    expect(NARRATION_PROMPTS.doppelganger.durationMs).toBe(6500);
 
     expect(NARRATION_PROMPTS.night_pied_piper).toBeDefined();
     expect(NARRATION_PROMPTS.night_pied_piper.subtitle).toBe(
-      'Người thổi sáo thức dậy, chọn hai người để thôi miên.'
+      'Thổi sáo dậy đi nè! Thổi kèn dụ thêm hai đứa nữa vào team đi?'
     );
-    expect(NARRATION_PROMPTS.night_pied_piper.durationMs).toBe(6000);
+    expect(NARRATION_PROMPTS.night_pied_piper.durationMs).toBe(6500);
     expect(NARRATION_PROMPTS.pied_piper).toBeDefined();
     expect(NARRATION_PROMPTS.pied_piper.subtitle).toBe(
-      'Người thổi sáo thức dậy, chọn hai người để thôi miên.'
+      'Thổi sáo dậy đi nè! Thổi kèn dụ thêm hai đứa nữa vào team đi?'
     );
-    expect(NARRATION_PROMPTS.pied_piper.durationMs).toBe(6000);
+    expect(NARRATION_PROMPTS.pied_piper.durationMs).toBe(6500);
 
     expect(NARRATION_PROMPTS.night_cult_leader).toBeDefined();
     expect(NARRATION_PROMPTS.night_cult_leader.subtitle).toBe(
@@ -157,12 +157,17 @@ describe('AudioController & Fallbacks', () => {
     expect(NARRATION_PROMPTS.apprentice_seer).toBeDefined();
     expect(NARRATION_PROMPTS.apprentice_seer.audioKey).toBe('seer');
     expect(NARRATION_PROMPTS.apprentice_seer.subtitle).toBe(
-      'Tiên tri thức dậy, chọn một người để soi phe.'
+      'Tiên tri dậy đi nè! Đêm nay linh cảm mách bảo ai đáng nghi... thì soi lẹ coi mặt mũi sao đi?'
     );
 
-    expect(NARRATION_PROMPTS.wolf_pack.subtitle).toContain('Ma Sói');
+    expect(NARRATION_PROMPTS.wolf_pack.subtitle).toContain('Sói');
     expect(NARRATION_PROMPTS.seer.subtitle).toContain('Tiên tri');
     expect(NARRATION_PROMPTS.minion.subtitle).toContain('Kẻ phản bội');
+    expect(NARRATION_PROMPTS.night_werewolf_sleep).toBeDefined();
+    expect(NARRATION_PROMPTS.night_peaceful).toBeDefined();
+    expect(NARRATION_PROMPTS.night_casualties).toBeDefined();
+    expect(NARRATION_PROMPTS.day_twilight).toBeDefined();
+    expect(NARRATION_PROMPTS.day_vote).toBeDefined();
   });
 
   it('lắng nghe và cập nhật phụ đề qua listener subscription', () => {
@@ -244,48 +249,39 @@ describe('AudioController & Fallbacks', () => {
     expect(audioController.getCurrentSubtitle()).toBe('');
   });
 
-  it('NARRATION_VARIATIONS có đủ biến thể tự nhiên với audioKey chuẩn và không lặp lại biến thể liền kề', () => {
-    const requiredKeys = [
-      'night_start',
-      'wolf_pack',
-      'seer',
-      'witch',
-      'bodyguard',
-      'night_end',
-      'day_discuss',
-    ];
+  it('không sử dụng Web Speech API TTS khi thiếu file MP3 và dùng trực tiếp NARRATION_PROMPTS', () => {
+    expect(Object.keys(NARRATION_VARIATIONS)).toHaveLength(0);
 
-    for (const key of requiredKeys) {
-      const list = NARRATION_VARIATIONS[key];
-      expect(Array.isArray(list)).toBe(true);
-      expect(list.length).toBeGreaterThanOrEqual(2);
-      list.forEach((item, idx) => {
-        expect(item.audioKey).toBe(`${key}_${idx + 1}`);
-        expect(item.subtitle.length).toBeGreaterThan(0);
+    const originalWindow = (globalThis as Record<string, unknown>).window;
+    let speakCalled = 0;
+    (globalThis as Record<string, unknown>).window = {
+      speechSynthesis: {
+        cancel: () => {},
+        speak: () => {
+          speakCalled += 1;
+        },
+      },
+    };
+
+    try {
+      let ended = false;
+      audioController.speakTTS('Test', () => {
+        ended = true;
       });
+      expect(ended).toBe(true);
+      expect(speakCalled).toBe(0);
+
+      audioController.resetLastPlayedTurn();
+      audioController.playTurnNarration('night_start', undefined, true);
+      expect(audioController.getCurrentSubtitle()).toBe(NARRATION_PROMPTS.night_start.subtitle);
+      expect(speakCalled).toBe(0);
+    } finally {
+      if (originalWindow === undefined) {
+        delete (globalThis as Record<string, unknown>).window;
+      } else {
+        (globalThis as Record<string, unknown>).window = originalWindow;
+      }
     }
-
-    const nightStartSubtitles = NARRATION_VARIATIONS.night_start.map((v) => v.subtitle);
-    expect(nightStartSubtitles).toContain(
-      'Mọi người ngủ đi, tui chuẩn bị gọi role đầu tiên nha.'
-    );
-    expect(nightStartSubtitles).toContain(
-      'Cả làng nhắm mắt lại nào, đêm xuống rồi, chuẩn bị gọi vai đầu tiên nhé.'
-    );
-    expect(nightStartSubtitles).toContain(
-      'Tối rồi tối rồi, mọi người ngủ say đi để tui bắt đầu gọi vai đây.'
-    );
-
-    // Kiểm tra chọn biến thể khác lần gần nhất
-    audioController.resetLastPlayedTurn();
-    audioController.playTurnNarration('night_start', undefined, true);
-    const firstSub = audioController.getCurrentSubtitle();
-    expect(nightStartSubtitles).toContain(firstSub);
-
-    audioController.playTurnNarration('night_start', undefined, true);
-    const secondSub = audioController.getCurrentSubtitle();
-    expect(nightStartSubtitles).toContain(secondSub);
-    expect(secondSub).not.toBe(firstSub);
   });
 
   it('setDeviceMode: SINGLE_DEVICE tắt hoàn toàn chime & confirm SFX, MULTI_DEVICE phát đầy đủ', () => {

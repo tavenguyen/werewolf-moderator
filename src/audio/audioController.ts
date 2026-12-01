@@ -12,12 +12,12 @@ export interface NarrationPrompt {
 export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   night_start: {
     audioKey: 'night_start',
-    subtitle: 'Đêm đã buông xuống, cả làng nhắm mắt đi ngủ.',
-    durationMs: 4000,
+    subtitle: 'Đêm tới rồi, ngủ đi mấy bạn ơi! Nhắm mắt kỹ vào nha... ai hé mắt bị cắn ráng chịu á?',
+    durationMs: 6000,
   },
   cupid: {
     audioKey: 'cupid',
-    subtitle: 'Cupid thức dậy, chọn hai người để ghép đôi.',
+    subtitle: 'Cupid ơi thức dậy đi! Chọn hai đứa để ghép đôi cho có tụ đi nè!',
     durationMs: 6000,
   },
   lovers: {
@@ -27,28 +27,38 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   },
   bodyguard: {
     audioKey: 'bodyguard',
-    subtitle: 'Bảo vệ thức dậy, chọn một người để bảo vệ đêm nay.',
-    durationMs: 6000,
+    subtitle: 'Bảo vệ ơi! Thức dậy đi làm ca đêm nè! Đêm nay định che cho ai đây? Nhớ né người hôm qua ra nha!',
+    durationMs: 7000,
   },
   wolf_pack: {
     audioKey: 'wolf_pack',
-    subtitle: 'Bầy Ma Sói thức dậy, nhận diện đồng đội và thống nhất cắn một người.',
-    durationMs: 8000,
+    subtitle: 'Mấy con Sói ơi dậy đi, đói chưa? Chọn lẹ một đứa tối nay ăn khuya đi nè!',
+    durationMs: 7000,
+  },
+  night_werewolf: {
+    audioKey: 'wolf_pack',
+    subtitle: 'Mấy con Sói ơi dậy đi, đói chưa? Chọn lẹ một đứa tối nay ăn khuya đi nè!',
+    durationMs: 7000,
+  },
+  night_werewolf_sleep: {
+    audioKey: 'night_werewolf_sleep',
+    subtitle: 'Chốt kèo rồi nha Sói... ngủ ngoan đi mấy đứa!',
+    durationMs: 4500,
   },
   white_wolf: {
     audioKey: 'white_wolf',
-    subtitle: 'Sói Trắng thức dậy, chọn một con Sói để cắn nếu muốn.',
-    durationMs: 6000,
+    subtitle: 'Sói trắng dậy đánh lẻ đi nè! Đêm nay có muốn tiễn đồng đội nào đi trước không?',
+    durationMs: 6500,
   },
   night_wild_child: {
     audioKey: 'night_wild_child',
-    subtitle: 'Đứa con hoang thức dậy, chọn người làm thần tượng.',
-    durationMs: 6000,
+    subtitle: 'Đứa con hoang dậy đi! Chọn đại một người làm idol đi nè. Idol mà chết... là bạn hóa Sói luôn đó nha!',
+    durationMs: 7500,
   },
   wild_child: {
     audioKey: 'night_wild_child',
-    subtitle: 'Đứa con hoang thức dậy, chọn người làm thần tượng.',
-    durationMs: 6000,
+    subtitle: 'Đứa con hoang dậy đi! Chọn đại một người làm idol đi nè. Idol mà chết... là bạn hóa Sói luôn đó nha!',
+    durationMs: 7500,
   },
   night_hoodlum: {
     audioKey: 'night_hoodlum',
@@ -112,23 +122,23 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   },
   night_pi: {
     audioKey: 'night_pi',
-    subtitle: 'Thám tử thức dậy, chọn một người để điều tra.',
-    durationMs: 6000,
+    subtitle: 'Thám tử dậy đi! Ngó thử xem xung quanh một đứa có mùi lông Sói không nè?',
+    durationMs: 6500,
   },
   pi: {
     audioKey: 'night_pi',
-    subtitle: 'Thám tử thức dậy, chọn một người để điều tra.',
-    durationMs: 6000,
+    subtitle: 'Thám tử dậy đi! Ngó thử xem xung quanh một đứa có mùi lông Sói không nè?',
+    durationMs: 6500,
   },
   night_fox: {
     audioKey: 'night_fox',
-    subtitle: 'Con Cáo thức dậy, chọn một người để đánh hơi tìm Sói.',
-    durationMs: 6000,
+    subtitle: 'Cáo ơi! Dậy đánh hơi đi nè! Soi trúng Sói là giữ phép, trật là... mất nghề đó nha!',
+    durationMs: 7000,
   },
   fox: {
     audioKey: 'night_fox',
-    subtitle: 'Con Cáo thức dậy, chọn một người để đánh hơi tìm Sói.',
-    durationMs: 6000,
+    subtitle: 'Cáo ơi! Dậy đánh hơi đi nè! Soi trúng Sói là giữ phép, trật là... mất nghề đó nha!',
+    durationMs: 7000,
   },
   night_spellcaster: {
     audioKey: 'night_spellcaster',
@@ -152,23 +162,23 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   },
   night_doppelganger: {
     audioKey: 'night_doppelganger',
-    subtitle: 'Nhân bản thức dậy, chọn một người để sao chép vai trò.',
-    durationMs: 6000,
+    subtitle: 'Nhân bản dậy đi! Ngắm xem thích nhân cách của đứa nào... thì copy sẵn đi nè!',
+    durationMs: 6500,
   },
   doppelganger: {
     audioKey: 'night_doppelganger',
-    subtitle: 'Nhân bản thức dậy, chọn một người để sao chép vai trò.',
-    durationMs: 6000,
+    subtitle: 'Nhân bản dậy đi! Ngắm xem thích nhân cách của đứa nào... thì copy sẵn đi nè!',
+    durationMs: 6500,
   },
   night_pied_piper: {
     audioKey: 'night_pied_piper',
-    subtitle: 'Người thổi sáo thức dậy, chọn hai người để thôi miên.',
-    durationMs: 6000,
+    subtitle: 'Thổi sáo dậy đi nè! Thổi kèn dụ thêm hai đứa nữa vào team đi?',
+    durationMs: 6500,
   },
   pied_piper: {
     audioKey: 'night_pied_piper',
-    subtitle: 'Người thổi sáo thức dậy, chọn hai người để thôi miên.',
-    durationMs: 6000,
+    subtitle: 'Thổi sáo dậy đi nè! Thổi kèn dụ thêm hai đứa nữa vào team đi?',
+    durationMs: 6500,
   },
   night_cult_leader: {
     audioKey: 'night_cult_leader',
@@ -192,48 +202,73 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   },
   night_apprentice_seer: {
     audioKey: 'seer',
-    subtitle: 'Tiên tri thức dậy, chọn một người để soi phe.',
-    durationMs: 6000,
+    subtitle: 'Tiên tri dậy đi nè! Đêm nay linh cảm mách bảo ai đáng nghi... thì soi lẹ coi mặt mũi sao đi?',
+    durationMs: 6500,
   },
   apprentice_seer: {
     audioKey: 'seer',
-    subtitle: 'Tiên tri thức dậy, chọn một người để soi phe.',
-    durationMs: 6000,
+    subtitle: 'Tiên tri dậy đi nè! Đêm nay linh cảm mách bảo ai đáng nghi... thì soi lẹ coi mặt mũi sao đi?',
+    durationMs: 6500,
   },
   minion: {
     audioKey: 'minion',
-    subtitle: 'Kẻ phản bội thức dậy, nhận diện bầy Ma Sói.',
-    durationMs: 5000,
+    subtitle: 'Kẻ phản bội dậy ngó mặt chủ nhân Sói đi nè! Nhớ kỹ nha, để sáng mai còn biết đường bênh?',
+    durationMs: 6500,
   },
   seer: {
     audioKey: 'seer',
-    subtitle: 'Tiên tri thức dậy, chọn một người để soi phe.',
-    durationMs: 6000,
+    subtitle: 'Tiên tri dậy đi nè! Đêm nay linh cảm mách bảo ai đáng nghi... thì soi lẹ coi mặt mũi sao đi?',
+    durationMs: 6500,
   },
   sorcerer: {
     audioKey: 'sorcerer',
-    subtitle: 'Pháp sư thức dậy, chọn một người để tìm Tiên tri.',
-    durationMs: 6000,
+    subtitle: 'Pháp sư sói dậy đi! Đi săn xem ai là Tiên tri thật... để còn báo bầy nè!',
+    durationMs: 6500,
   },
   witch: {
     audioKey: 'witch',
-    subtitle: 'Phù thủy thức dậy. Bạn có muốn dùng bình cứu hay bình độc đêm nay không?',
+    subtitle: 'Phù thủy dậy đi! Có tính cứu vớt cuộc đời ai... hay quăng bình độc tiễn luôn một đứa không?',
     durationMs: 7000,
   },
   night_end: {
     audioKey: 'night_end',
-    subtitle: 'Trời sáng rồi, cả làng thức dậy!',
-    durationMs: 5000,
+    subtitle: 'Sáng rồi! Dậy đi mấy keo ơi! Ngồi thẳng dậy coi đêm qua có ai bay màu không nè?',
+    durationMs: 6500,
+  },
+  night_peaceful: {
+    audioKey: 'night_peaceful',
+    subtitle: 'Ủa... đêm qua êm ru luôn á? Chắc Bảo vệ gánh còng lưng, hoặc là... bầy Sói ngủ quên rồi!',
+    durationMs: 7000,
+  },
+  night_casualties: {
+    audioKey: 'night_casualties',
+    subtitle: 'Xin chia buồn nha... đêm qua có người chính thức đăng xuất khỏi làng rồi! Ngước lên màn hình coi ai xui nhất hôm nay đi?',
+    durationMs: 7500,
   },
   day_discuss: {
     audioKey: 'day_discuss',
-    subtitle: 'Cả làng bắt đầu thảo luận. Hòm phiếu sẽ mở sau khi hết thời gian thảo luận.',
-    durationMs: 5000,
+    subtitle: 'Rồi! Tới giờ combat! Cả làng có ba phút cãi nhau, ai nghi ai thì lôi ra nói lẹ đi nha!',
+    durationMs: 6500,
+  },
+  day_twilight: {
+    audioKey: 'day_twilight',
+    subtitle: 'Ê! Sắp tối rồi mấy bạn ơi! Còn đúng một phút nữa thôi, chốt kèo lẹ đi không hết giờ giờ!',
+    durationMs: 6500,
+  },
+  day_vote: {
+    audioKey: 'day_vote',
+    subtitle: 'Hết giờ giải trình rồi nha! Tới công chuyện bỏ phiếu tiễn một người lên đường nè!',
+    durationMs: 6500,
   },
   hunter_shot: {
     audioKey: 'hunter_shot',
-    subtitle: 'Thợ săn đã ngã xuống! Mời Thợ săn nổ phát súng cuối cùng.',
-    durationMs: 6000,
+    subtitle: 'Khoan đã! Thợ săn vừa ngã xuống nhưng vẫn còn đạn nha! Cho mười lăm giây kéo theo một đứa đi cùng cho đỡ buồn nè!',
+    durationMs: 7500,
+  },
+  day_hunter_shoot: {
+    audioKey: 'hunter_shot',
+    subtitle: 'Khoan đã! Thợ săn vừa ngã xuống nhưng vẫn còn đạn nha! Cho mười lăm giây kéo theo một đứa đi cùng cho đỡ buồn nè!',
+    durationMs: 7500,
   },
   mayor_election: {
     audioKey: 'mayor_election',
@@ -242,13 +277,13 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   },
   mayor_succession: {
     audioKey: 'mayor_succession',
-    subtitle: 'Trưởng làng khi ngã xuống, hãy trao lại huy hiệu cho người kế nhiệm.',
-    durationMs: 6000,
+    subtitle: 'Ối dồi ôi! Trưởng làng bay màu rồi! Chọn lẹ người kế nhiệm trong mười giây đi, không mất cái mũ bây giờ!',
+    durationMs: 7000,
   },
   day_bear_growl: {
     audioKey: 'day_bear_growl',
-    subtitle: 'Tiếng gấu gầm vang vọng khắp làng! Có Ma Sói ngồi cạnh Người thuần gấu!',
-    durationMs: 5000,
+    subtitle: 'Ối dồi ôi! Sáng nay Gấu gầm ầm trời rồi! Chắc chắn có Sói đang ngồi sát bên Người thuần gấu đó nha!',
+    durationMs: 7000,
   },
   day_prince_reveal: {
     audioKey: 'day_prince_reveal',
@@ -257,8 +292,8 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   },
   day_lunar_event: {
     audioKey: 'day_lunar_event',
-    subtitle: 'Bầu trời sáng nay nhuốm ánh trăng lạ. Một sự kiện Tuần Trăng vừa được hé lộ.',
-    durationMs: 5000,
+    subtitle: 'Khoan! Dừng lại hai giây! Trăng hôm nay đổi màu rồi mấy bạn ơi... nghe kỹ luật mới nè!',
+    durationMs: 6500,
   },
   angel_win: {
     audioKey: 'angel_win',
@@ -267,132 +302,7 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   },
 };
 
-export const NARRATION_VARIATIONS: Record<string, NarrationPrompt[]> = {
-  night_start: [
-    {
-      audioKey: 'night_start_1',
-      subtitle: 'Mọi người ngủ đi, tui chuẩn bị gọi role đầu tiên nha.',
-      durationMs: 4500,
-    },
-    {
-      audioKey: 'night_start_2',
-      subtitle: 'Cả làng nhắm mắt lại nào, đêm xuống rồi, chuẩn bị gọi vai đầu tiên nhé.',
-      durationMs: 5000,
-    },
-    {
-      audioKey: 'night_start_3',
-      subtitle: 'Tối rồi tối rồi, mọi người ngủ say đi để tui bắt đầu gọi vai đây.',
-      durationMs: 4500,
-    },
-    {
-      audioKey: 'night_start_4',
-      subtitle: 'Màn đêm buông xuống rồi, cả làng nhắm mắt ngủ kỹ nha, đừng có he hé đó!',
-      durationMs: 5000,
-    },
-  ],
-  wolf_pack: [
-    {
-      audioKey: 'wolf_pack_1',
-      subtitle: 'Bầy Sói ơi, mở mắt ra nhìn nhau rồi chọn một người xấu số đêm nay đi nào.',
-      durationMs: 7500,
-    },
-    {
-      audioKey: 'wolf_pack_2',
-      subtitle: 'Tới lượt bầy Ma Sói rồi, nhẹ nhàng mở mắt và thống nhất mục tiêu cắn nhé.',
-      durationMs: 7500,
-    },
-    {
-      audioKey: 'wolf_pack_3',
-      subtitle: 'Ma Sói thức dậy đi, nhìn mặt đồng đội rồi chỉ cho tui biết đêm nay cắn ai nha.',
-      durationMs: 7500,
-    },
-  ],
-  seer: [
-    {
-      audioKey: 'seer_1',
-      subtitle: 'Tiên tri mở mắt ra nào, đêm nay bạn muốn soi xem ai là người tốt hay Sói đây?',
-      durationMs: 6000,
-    },
-    {
-      audioKey: 'seer_2',
-      subtitle: 'Tới lượt Tiên tri rồi, chọn một người để tui cho bạn biết phe của họ nhé.',
-      durationMs: 6000,
-    },
-    {
-      audioKey: 'seer_3',
-      subtitle: 'Tiên tri dậy đi, nhanh tay chỉ một người bạn đang nghi ngờ nhất nào.',
-      durationMs: 6000,
-    },
-  ],
-  witch: [
-    {
-      audioKey: 'witch_1',
-      subtitle: 'Phù thủy ơi thức dậy đi, đêm nay có muốn xài bình cứu hay bình độc không nào?',
-      durationMs: 7000,
-    },
-    {
-      audioKey: 'witch_2',
-      subtitle: 'Tới lượt Phù thủy rồi, mở mắt xem tình hình và quyết định dùng thuốc nhé.',
-      durationMs: 7000,
-    },
-    {
-      audioKey: 'witch_3',
-      subtitle: 'Phù thủy dậy thôi, bạn có muốn cứu người bị cắn hay tiễn ai đó đi luôn không?',
-      durationMs: 7000,
-    },
-  ],
-  bodyguard: [
-    {
-      audioKey: 'bodyguard_1',
-      subtitle: 'Bảo vệ mở mắt ra nào, đêm nay bạn muốn che chở cho ai?',
-      durationMs: 6000,
-    },
-    {
-      audioKey: 'bodyguard_2',
-      subtitle: 'Tới lượt Bảo vệ rồi, chọn một người để đứng ra bảo vệ đêm nay nhé.',
-      durationMs: 6000,
-    },
-    {
-      audioKey: 'bodyguard_3',
-      subtitle: 'Bảo vệ dậy đi, nhanh tay chọn một người để giữ an toàn qua đêm nay nha.',
-      durationMs: 6000,
-    },
-  ],
-  night_end: [
-    {
-      audioKey: 'night_end_1',
-      subtitle: 'Trời sáng rồi, cả làng mở mắt ra nào! Để xem đêm qua có chuyện gì xảy ra nhé.',
-      durationMs: 5500,
-    },
-    {
-      audioKey: 'night_end_2',
-      subtitle: 'Bình minh lên rồi, mọi người thức dậy hết đi!',
-      durationMs: 4500,
-    },
-    {
-      audioKey: 'night_end_3',
-      subtitle: 'Hết đêm rồi cả nhà ơi, mở mắt ra đón ngày mới nào.',
-      durationMs: 4500,
-    },
-  ],
-  day_discuss: [
-    {
-      audioKey: 'day_discuss_1',
-      subtitle: 'Cả làng bắt đầu thảo luận đi nào, hết giờ mình sẽ mở hòm phiếu nhé.',
-      durationMs: 5000,
-    },
-    {
-      audioKey: 'day_discuss_2',
-      subtitle: 'Thời gian tranh luận bắt đầu! Mọi người suy luận thật kỹ trước khi bỏ phiếu nha.',
-      durationMs: 5500,
-    },
-    {
-      audioKey: 'day_discuss_3',
-      subtitle: 'Giờ thảo luận tới rồi, ai có thông tin gì thì lên tiếng đi nào!',
-      durationMs: 5000,
-    },
-  ],
-};
+export const NARRATION_VARIATIONS: Record<string, NarrationPrompt[]> = {};
 
 export class AudioController {
   private bgmHowl: Howl | null = null;
@@ -783,59 +693,36 @@ export class AudioController {
         onEnded?.();
       };
 
-      this.voiceSafetyTimer = setTimeout(finishVoice, 7000);
-      this.speakTTS(announcementText, finishVoice, 5000);
+      this.voiceSafetyTimer = setTimeout(finishVoice, 8500);
+      try {
+        const lunarSound = new Howl({
+          src: ['/audio/day_lunar_event.mp3'],
+          volume: this.voiceVolume,
+          onloaderror: () => {
+            finishVoice();
+          },
+          onplayerror: () => {
+            this.setAudioStatus('blocked');
+            finishVoice();
+          },
+          onend: () => {
+            finishVoice();
+          },
+        });
+        this.currentVoiceHowl = lunarSound;
+        lunarSound.play();
+      } catch {
+        finishVoice();
+      }
     });
   }
 
   /**
-   * Đọc câu lệnh bằng Web Speech API TTS tiếng Việt (fallback khi thiếu mp3).
-   * Đi kèm Safety Fallback Timer để tránh treo nếu browser nuốt onend/onerror.
+   * Đã tắt Web Speech API TTS để tránh giọng đọc máy khi thiếu file MP3.
+   * Giữ method rỗng an toàn để tương thích các caller cũ.
    */
-  public speakTTS(text: string, onEnd?: () => void, durationMs?: number): void {
-    if (this.ttsTimer) {
-      clearTimeout(this.ttsTimer);
-      this.ttsTimer = null;
-    }
-
-    if (this.isMuted || typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      onEnd?.();
-      return;
-    }
-
-    const seq = this.narrationSeq;
-    let settled = false;
-
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      if (this.ttsTimer) {
-        clearTimeout(this.ttsTimer);
-        this.ttsTimer = null;
-      }
-      if (seq !== this.narrationSeq) return;
-      onEnd?.();
-    };
-
-    // Safety fallback: Mobile browser WebKit hay nuốt mất sự kiện onend.
-    // Đảm bảo luôn hoàn tất trong khoảng durationMs hoặc tối đa 6s.
-    const maxWaitMs = Math.max(3000, (durationMs ?? 6000));
-    this.ttsTimer = setTimeout(finish, maxWaitMs);
-
-    try {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = 'vi-VN';
-      utterance.rate = 0.95;
-      utterance.volume = this.voiceVolume;
-
-      utterance.onend = finish;
-      utterance.onerror = finish;
-
-      window.speechSynthesis.speak(utterance);
-    } catch {
-      finish();
-    }
+  public speakTTS(_text: string, onEnd?: () => void, _durationMs?: number): void {
+    onEnd?.();
   }
 
   /**
@@ -1036,7 +923,7 @@ export class AudioController {
         onloaderror: onLoadFail,
         onplayerror: () => {
           this.setAudioStatus('blocked');
-          this.speakTTS(prompt.subtitle, finishVoice, prompt.durationMs);
+          finishVoice();
         },
         onend: () => {
           finishVoice();
@@ -1048,22 +935,21 @@ export class AudioController {
     };
 
     try {
-      // 4. Thử tải MP3 biến thể; nếu thiếu file biến thể thì fallback về NARRATION_PROMPTS[turnKey]
+      // 4. Thử tải MP3 biến thể; nếu thiếu file biến thể thì fallback về NARRATION_PROMPTS[turnKey].
+      // Nếu vẫn thiếu file MP3 thì chỉ hiện phụ đề và hoàn tất luôn (không gọi Web Speech TTS).
       playHowlFile(prompt.audioKey, () => {
         if (fallbackPrompt && fallbackPrompt.audioKey !== prompt.audioKey) {
           try {
-            playHowlFile(fallbackPrompt.audioKey, () => {
-              this.speakTTS(prompt.subtitle, finishVoice, prompt.durationMs);
-            });
+            playHowlFile(fallbackPrompt.audioKey, finishVoice);
           } catch {
-            this.speakTTS(prompt.subtitle, finishVoice, prompt.durationMs);
+            finishVoice();
           }
         } else {
-          this.speakTTS(prompt.subtitle, finishVoice, prompt.durationMs);
+          finishVoice();
         }
       });
     } catch {
-      this.speakTTS(prompt.subtitle, finishVoice, prompt.durationMs);
+      finishVoice();
     }
   }
 
