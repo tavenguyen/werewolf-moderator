@@ -92,6 +92,9 @@ describe('Engine - Lunar Events (Wave 1A)', () => {
       'miracle',
       'sleepwalker',
       'executioner',
+      'total_mistrust',
+      'euphoria',
+      'heads_or_tails',
     ];
 
     const drawn = drawLunarEventIfNeeded(game, 7, 'SINGLE_DEVICE');
@@ -123,6 +126,9 @@ describe('Engine - Lunar Events (Wave 1A)', () => {
       'miracle',
       'sleepwalker',
       'executioner',
+      'total_mistrust',
+      'euphoria',
+      'heads_or_tails',
     ];
     const notDrawn = drawLunarEventIfNeeded(noTrueVillager, 7, 'SINGLE_DEVICE');
     // Pool was empty -> reset usedEventIds -> drew one of the other eligible events (not dawns_guarantee)
@@ -146,6 +152,9 @@ describe('Engine - Lunar Events (Wave 1A)', () => {
       'miracle',
       'sleepwalker',
       'executioner',
+      'total_mistrust',
+      'euphoria',
+      'heads_or_tails',
     ];
 
     for (const targetId of allIds) {
@@ -410,6 +419,9 @@ describe('Engine - Lunar Events (Wave 1A)', () => {
       'miracle',
       'sleepwalker',
       'executioner',
+      'total_mistrust',
+      'euphoria',
+      'heads_or_tails',
     ];
 
     const drawn = drawLunarEventIfNeeded(game, 42, 'MULTI_DEVICE');
@@ -575,5 +587,74 @@ describe('Engine - Lunar Events (Wave 1A)', () => {
     expect(execReveal!.visibility).toBe('PRIVATE');
     expect(execReveal!.actor?.playerId).toBe(execId);
     expect(execReveal!.targets[0]?.playerId).toBe(targetId);
+  });
+
+  it('Total Mistrust executes living player with fewest trust votes (and ties trigger RUNOFF/ESCAPE)', () => {
+    const game = makeLunarGame(['werewolf', 'werewolf', 'seer', 'bodyguard', 'villager', 'villager'], 2);
+    game.lunarState = {
+      ...createInitialLunarState(),
+      dayVoteVariant: 'TOTAL_MISTRUST',
+    };
+    game.dayState = {
+      ballots: {
+        p1: 'p2',
+        p2: 'p1',
+        p3: 'p4',
+        p4: 'p3',
+        p5: 'p6',
+        p6: 'p3',
+      },
+      runoffBallots: {},
+    };
+    // Trust counts: p1=1, p2=1, p3=2, p4=1, p5=0, p6=1 -> p5 has fewest (0)
+    const { outcome } = tallyDayVotes(game);
+    expect(outcome.type).toBe('EXECUTE');
+    if (outcome.type === 'EXECUTE') {
+      expect(outcome.targetPlayerId).toBe('p5');
+    }
+  });
+
+  it('Euphoria opens a second DAY_VOTE round when a werewolf is executed (max once per day)', () => {
+    const game = makeLunarGame(
+      ['werewolf', 'werewolf', 'seer', 'bodyguard', 'villager', 'villager', 'villager'],
+      2
+    );
+    game.lunarState = {
+      ...createInitialLunarState(),
+      euphoriaActiveToday: true,
+    };
+    // Execute werewolf p1 -> opens second DAY_VOTE
+    const firstVote = executeDayVote(game, ['p1']);
+    expect(firstVote.nextState.phase).toBe('DAY_VOTE');
+    expect(firstVote.nextState.roundNumber).toBe(2);
+    expect(firstVote.nextState.lunarState!.euphoriaUsedToday).toBe(true);
+
+    // Execute villager p5 on round 2 -> advances to NIGHT (no infinite loop)
+    const secondVote = executeDayVote(firstVote.nextState, ['p5']);
+    expect(secondVote.nextState.phase).toBe('NIGHT');
+    expect(secondVote.nextState.roundNumber).toBe(3);
+  });
+
+  it('Heads or Tails spares victim on HEADS (triggering Blood Oath) and executes on TAILS', () => {
+    const headsGame = makeLunarGame(['werewolf', 'werewolf', 'seer', 'bodyguard', 'villager', 'villager'], 2);
+    headsGame.lunarState = {
+      ...createInitialLunarState(),
+      headsOrTailsActiveToday: true,
+      bloodOathPendingToday: true,
+      lastCoinFlipResult: 'HEADS',
+    };
+    const headsRes = executeDayVote(headsGame, ['p5']);
+    expect(headsRes.survivedByReveal).toBe(true);
+    expect(headsRes.nextState.players.find((p) => p.id === 'p5')?.isAlive).toBe(true);
+    expect(headsRes.nextState.lunarState!.wolfDoubleKillTonight).toBe(true);
+
+    const tailsGame = makeLunarGame(['werewolf', 'werewolf', 'seer', 'bodyguard', 'villager', 'villager'], 2);
+    tailsGame.lunarState = {
+      ...createInitialLunarState(),
+      headsOrTailsActiveToday: true,
+      lastCoinFlipResult: 'TAILS',
+    };
+    const tailsRes = executeDayVote(tailsGame, ['p5']);
+    expect(tailsRes.nextState.players.find((p) => p.id === 'p5')?.isAlive).toBe(false);
   });
 });

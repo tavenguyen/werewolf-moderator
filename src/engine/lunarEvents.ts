@@ -122,6 +122,27 @@ const LUNAR_EVENT_CATALOG: readonly LunarEventDefinition[] = [
     summaryVi:
       'Từ nay đến hết ván, 1 người sống được chọn làm Đao Phủ và sẽ thấy bí mật vai trò thật của mỗi người bị treo cổ ban ngày.',
   },
+  {
+    id: 'total_mistrust',
+    category: 'FULL_MOON',
+    titleVi: 'Hoài Nghi Tuyệt Đối',
+    summaryVi:
+      'Hôm nay cả làng bỏ phiếu chọn người mình tin tưởng nhất; người nhận được ít phiếu tin tưởng nhất sẽ bị treo cổ.',
+  },
+  {
+    id: 'euphoria',
+    category: 'FULL_MOON',
+    titleVi: 'Thừa Thắng Xông Lên',
+    summaryVi:
+      'Nếu người bị treo cổ hôm nay thuộc phe Ma Sói, làng lập tức mở thêm 1 lượt bỏ phiếu treo cổ nữa (30 giây).',
+  },
+  {
+    id: 'heads_or_tails',
+    category: 'CRESCENT',
+    titleVi: 'Sấp Hay Ngửa',
+    summaryVi:
+      'Sau khi chốt người bị treo cổ, tung đồng xu công khai: Ngửa thì được tha sống, Sấp thì bị treo cổ.',
+  },
 ];
 
 function createSeededRng(seed: number): () => number {
@@ -233,6 +254,12 @@ function isEventEligible(
         !lunarState?.executionerPlayerId &&
         living.length >= 4
       );
+    case 'total_mistrust':
+      return living.length >= 4;
+    case 'euphoria':
+      return living.length >= 7 && !state.doubleVoteDay;
+    case 'heads_or_tails':
+      return living.length >= 4;
     default:
       return false;
   }
@@ -265,6 +292,11 @@ export function createInitialLunarState(): LunarEventState {
     sleepwalkerActive: false,
     sleepwalkerRevealedRoleName: null,
     executionerPlayerId: null,
+    dayVoteVariant: 'NORMAL',
+    euphoriaActiveToday: false,
+    euphoriaUsedToday: false,
+    headsOrTailsActiveToday: false,
+    lastCoinFlipResult: null,
   };
 }
 
@@ -286,6 +318,11 @@ export function resetDayLunarFlagsOnNightStart(state: GameState): void {
   state.lunarState.seanceState = null;
   state.lunarState.lastEchoState = null;
   state.lunarState.miracleSavedPlayerId = null;
+  state.lunarState.dayVoteVariant = 'NORMAL';
+  state.lunarState.euphoriaActiveToday = false;
+  state.lunarState.euphoriaUsedToday = false;
+  state.lunarState.headsOrTailsActiveToday = false;
+  state.lunarState.lastCoinFlipResult = null;
 }
 
 export function drawLunarEventIfNeeded(
@@ -519,6 +556,20 @@ export function drawLunarEventIfNeeded(
       const chosenExec = living[Math.floor(rng() * living.length) % living.length]!;
       nextState.lunarState.executionerPlayerId = chosenExec.id;
       detailLineVi = 'Một người sống trong làng đã bí mật được chọn làm Đao Phủ.';
+      break;
+    }
+    case 'total_mistrust': {
+      nextState.lunarState.dayVoteVariant = 'TOTAL_MISTRUST';
+      break;
+    }
+    case 'euphoria': {
+      nextState.lunarState.euphoriaActiveToday = true;
+      nextState.lunarState.euphoriaUsedToday = false;
+      break;
+    }
+    case 'heads_or_tails': {
+      nextState.lunarState.headsOrTailsActiveToday = true;
+      nextState.lunarState.lastCoinFlipResult = null;
       break;
     }
   }

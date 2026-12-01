@@ -102,6 +102,8 @@ export type MatchActionType =
   | 'LUNAR_MIRACLE'
   | 'LUNAR_SLEEPWALKER'
   | 'LUNAR_EXECUTIONER_REVEAL'
+  | 'LUNAR_COIN_FLIP'
+  | 'LUNAR_EUPHORIA'
   | 'MAYOR_ELECTED'
   | 'MAYOR_TIE'
   | 'MAYOR_SUCCESSION'
@@ -199,6 +201,7 @@ export interface MatchEventMetadata {
     revealedRoleName?: string;
     targetRoleId?: string;
     targetRoleName?: string;
+    coinFlipResult?: 'HEADS' | 'TAILS';
   };
   win?: {
     winner: NonNullable<WinOutcome['winner']>;
@@ -337,7 +340,12 @@ export type LunarEventId =
   | 'seance'
   | 'miracle'
   | 'sleepwalker'
-  | 'executioner';
+  | 'executioner'
+  | 'total_mistrust'
+  | 'euphoria'
+  | 'heads_or_tails';
+
+export type LunarDayVoteVariant = 'NORMAL' | 'TOTAL_MISTRUST' | 'NIGHTMARE' | 'RETRIBUTION';
 
 export type SeanceQuestionId =
   | 'Q1_SUSPECT_ALIVE'
@@ -396,6 +404,11 @@ export interface LunarEventState {
   sleepwalkerActive: boolean;
   sleepwalkerRevealedRoleName: string | null;
   executionerPlayerId: PlayerId | null;
+  dayVoteVariant: LunarDayVoteVariant;
+  euphoriaActiveToday: boolean;
+  euphoriaUsedToday: boolean;
+  headsOrTailsActiveToday: boolean;
+  lastCoinFlipResult: 'HEADS' | 'TAILS' | null;
 }
 
 export interface NightActions {

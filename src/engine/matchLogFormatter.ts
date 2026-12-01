@@ -1121,6 +1121,23 @@ export function formatMatchEventSegments(
       ];
     }
 
+    case 'LUNAR_COIN_FLIP': {
+      const isHeads = event.metadata?.lunar?.coinFlipResult === 'HEADS';
+      const targetSeg = t0 ? playerSeg(event, t0, options) : txt('Nạn nhân');
+      return [
+        txt('Sấp Hay Ngửa: Đồng xu ra mặt '),
+        emp(isHeads ? 'NGỬA' : 'SẤP', isHeads ? 'safe' : 'danger'),
+        txt(' — '),
+        targetSeg,
+        txt(isHeads ? ' được tha sống.' : ' bị treo cổ.'),
+      ];
+    }
+
+    case 'LUNAR_EUPHORIA':
+      return [
+        emp('Thừa Thắng Xông Lên: Treo cổ trúng Ma Sói, làng mở thêm lượt bỏ phiếu thứ 2!', 'safe'),
+      ];
+
     case 'LUNAR_BLOOD_OATH_TRIGGERED':
       return [emp('Lời Thề Máu ứng nghiệm: Đêm nay bầy Sói được cắn 2 nạn nhân.', 'wolf')];
 
