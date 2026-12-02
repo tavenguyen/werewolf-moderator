@@ -1,4 +1,5 @@
-import { Howl, Howler } from 'howler';
+import { AUDIO_MANIFEST } from './audioManifest';
+import { decodePackedAudio } from './audioCipher';
 
 export type AudioStatus = 'unlocked' | 'blocked' | 'interrupted';
 export type AudioDeviceMode = 'SINGLE_DEVICE' | 'MULTI_DEVICE';
@@ -13,12 +14,12 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   night_start: {
     audioKey: 'night_start',
     subtitle: 'Đêm tới rồi, ngủ đi mấy bạn ơi! Nhắm mắt kỹ vào nha... ai hé mắt bị cắn ráng chịu á?',
-    durationMs: 6000,
+    durationMs: 7400,
   },
   cupid: {
     audioKey: 'cupid',
     subtitle: 'Cupid ơi thức dậy đi! Chọn hai đứa để ghép đôi cho có tụ đi nè!',
-    durationMs: 6000,
+    durationMs: 5700,
   },
   lovers: {
     audioKey: 'lovers',
@@ -28,17 +29,17 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   bodyguard: {
     audioKey: 'bodyguard',
     subtitle: 'Bảo vệ ơi! Thức dậy đi làm ca đêm nè! Đêm nay định che cho ai đây? Nhớ né người hôm qua ra nha!',
-    durationMs: 7000,
+    durationMs: 9000,
   },
   wolf_pack: {
     audioKey: 'wolf_pack',
     subtitle: 'Mấy con Sói ơi dậy đi, đói chưa? Chọn lẹ một đứa tối nay ăn khuya đi nè!',
-    durationMs: 7000,
+    durationMs: 6200,
   },
   night_werewolf: {
     audioKey: 'wolf_pack',
     subtitle: 'Mấy con Sói ơi dậy đi, đói chưa? Chọn lẹ một đứa tối nay ăn khuya đi nè!',
-    durationMs: 7000,
+    durationMs: 6200,
   },
   night_werewolf_sleep: {
     audioKey: 'night_werewolf_sleep',
@@ -48,17 +49,17 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   white_wolf: {
     audioKey: 'white_wolf',
     subtitle: 'Sói trắng dậy đánh lẻ đi nè! Đêm nay có muốn tiễn đồng đội nào đi trước không?',
-    durationMs: 6500,
+    durationMs: 6800,
   },
   night_wild_child: {
     audioKey: 'night_wild_child',
     subtitle: 'Đứa con hoang dậy đi! Chọn đại một người làm idol đi nè. Idol mà chết... là bạn hóa Sói luôn đó nha!',
-    durationMs: 7500,
+    durationMs: 11000,
   },
   wild_child: {
     audioKey: 'night_wild_child',
     subtitle: 'Đứa con hoang dậy đi! Chọn đại một người làm idol đi nè. Idol mà chết... là bạn hóa Sói luôn đó nha!',
-    durationMs: 7500,
+    durationMs: 11000,
   },
   night_hoodlum: {
     audioKey: 'night_hoodlum',
@@ -123,22 +124,22 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   night_pi: {
     audioKey: 'night_pi',
     subtitle: 'Thám tử dậy đi! Ngó thử xem xung quanh một đứa có mùi lông Sói không nè?',
-    durationMs: 6500,
+    durationMs: 6800,
   },
   pi: {
     audioKey: 'night_pi',
     subtitle: 'Thám tử dậy đi! Ngó thử xem xung quanh một đứa có mùi lông Sói không nè?',
-    durationMs: 6500,
+    durationMs: 6800,
   },
   night_fox: {
     audioKey: 'night_fox',
     subtitle: 'Cáo ơi! Dậy đánh hơi đi nè! Soi trúng Sói là giữ phép, trật là... mất nghề đó nha!',
-    durationMs: 7000,
+    durationMs: 9500,
   },
   fox: {
     audioKey: 'night_fox',
     subtitle: 'Cáo ơi! Dậy đánh hơi đi nè! Soi trúng Sói là giữ phép, trật là... mất nghề đó nha!',
-    durationMs: 7000,
+    durationMs: 9500,
   },
   night_spellcaster: {
     audioKey: 'night_spellcaster',
@@ -163,22 +164,22 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   night_doppelganger: {
     audioKey: 'night_doppelganger',
     subtitle: 'Nhân bản dậy đi! Ngắm xem thích nhân cách của đứa nào... thì copy sẵn đi nè!',
-    durationMs: 6500,
+    durationMs: 7900,
   },
   doppelganger: {
     audioKey: 'night_doppelganger',
     subtitle: 'Nhân bản dậy đi! Ngắm xem thích nhân cách của đứa nào... thì copy sẵn đi nè!',
-    durationMs: 6500,
+    durationMs: 7900,
   },
   night_pied_piper: {
     audioKey: 'night_pied_piper',
     subtitle: 'Thổi sáo dậy đi nè! Thổi kèn dụ thêm hai đứa nữa vào team đi?',
-    durationMs: 6500,
+    durationMs: 6000,
   },
   pied_piper: {
     audioKey: 'night_pied_piper',
     subtitle: 'Thổi sáo dậy đi nè! Thổi kèn dụ thêm hai đứa nữa vào team đi?',
-    durationMs: 6500,
+    durationMs: 6000,
   },
   night_cult_leader: {
     audioKey: 'night_cult_leader',
@@ -203,72 +204,72 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   night_apprentice_seer: {
     audioKey: 'seer',
     subtitle: 'Tiên tri dậy đi nè! Đêm nay linh cảm mách bảo ai đáng nghi... thì soi lẹ coi mặt mũi sao đi?',
-    durationMs: 6500,
+    durationMs: 8900,
   },
   apprentice_seer: {
     audioKey: 'seer',
     subtitle: 'Tiên tri dậy đi nè! Đêm nay linh cảm mách bảo ai đáng nghi... thì soi lẹ coi mặt mũi sao đi?',
-    durationMs: 6500,
+    durationMs: 8900,
   },
   minion: {
     audioKey: 'minion',
     subtitle: 'Kẻ phản bội dậy ngó mặt chủ nhân Sói đi nè! Nhớ kỹ nha, để sáng mai còn biết đường bênh?',
-    durationMs: 6500,
+    durationMs: 8000,
   },
   seer: {
     audioKey: 'seer',
     subtitle: 'Tiên tri dậy đi nè! Đêm nay linh cảm mách bảo ai đáng nghi... thì soi lẹ coi mặt mũi sao đi?',
-    durationMs: 6500,
+    durationMs: 8900,
   },
   sorcerer: {
     audioKey: 'sorcerer',
     subtitle: 'Pháp sư sói dậy đi! Đi săn xem ai là Tiên tri thật... để còn báo bầy nè!',
-    durationMs: 6500,
+    durationMs: 7100,
   },
   witch: {
     audioKey: 'witch',
     subtitle: 'Phù thủy dậy đi! Có tính cứu vớt cuộc đời ai... hay quăng bình độc tiễn luôn một đứa không?',
-    durationMs: 7000,
+    durationMs: 8700,
   },
   night_end: {
     audioKey: 'night_end',
     subtitle: 'Sáng rồi! Dậy đi mấy keo ơi! Ngồi thẳng dậy coi đêm qua có ai bay màu không nè?',
-    durationMs: 6500,
+    durationMs: 7000,
   },
   night_peaceful: {
     audioKey: 'night_peaceful',
     subtitle: 'Ủa... đêm qua êm ru luôn á? Chắc Bảo vệ gánh còng lưng, hoặc là... bầy Sói ngủ quên rồi!',
-    durationMs: 7000,
+    durationMs: 9800,
   },
   night_casualties: {
     audioKey: 'night_casualties',
     subtitle: 'Xin chia buồn nha... đêm qua có người chính thức đăng xuất khỏi làng rồi! Ngước lên màn hình coi ai xui nhất hôm nay đi?',
-    durationMs: 7500,
+    durationMs: 11600,
   },
   day_discuss: {
     audioKey: 'day_discuss',
     subtitle: 'Rồi! Tới giờ combat! Cả làng có ba phút cãi nhau, ai nghi ai thì lôi ra nói lẹ đi nha!',
-    durationMs: 6500,
+    durationMs: 8700,
   },
   day_twilight: {
     audioKey: 'day_twilight',
     subtitle: 'Ê! Sắp tối rồi mấy bạn ơi! Còn đúng một phút nữa thôi, chốt kèo lẹ đi không hết giờ giờ!',
-    durationMs: 6500,
+    durationMs: 8800,
   },
   day_vote: {
     audioKey: 'day_vote',
     subtitle: 'Hết giờ giải trình rồi nha! Tới công chuyện bỏ phiếu tiễn một người lên đường nè!',
-    durationMs: 6500,
+    durationMs: 7300,
   },
   hunter_shot: {
     audioKey: 'hunter_shot',
     subtitle: 'Khoan đã! Thợ săn vừa ngã xuống nhưng vẫn còn đạn nha! Cho mười lăm giây kéo theo một đứa đi cùng cho đỡ buồn nè!',
-    durationMs: 7500,
+    durationMs: 10800,
   },
   day_hunter_shoot: {
     audioKey: 'hunter_shot',
     subtitle: 'Khoan đã! Thợ săn vừa ngã xuống nhưng vẫn còn đạn nha! Cho mười lăm giây kéo theo một đứa đi cùng cho đỡ buồn nè!',
-    durationMs: 7500,
+    durationMs: 10800,
   },
   mayor_election: {
     audioKey: 'mayor_election',
@@ -278,12 +279,12 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   mayor_succession: {
     audioKey: 'mayor_succession',
     subtitle: 'Ối dồi ôi! Trưởng làng bay màu rồi! Chọn lẹ người kế nhiệm trong mười giây đi, không mất cái mũ bây giờ!',
-    durationMs: 7000,
+    durationMs: 8000,
   },
   day_bear_growl: {
     audioKey: 'day_bear_growl',
     subtitle: 'Ối dồi ôi! Sáng nay Gấu gầm ầm trời rồi! Chắc chắn có Sói đang ngồi sát bên Người thuần gấu đó nha!',
-    durationMs: 7000,
+    durationMs: 9700,
   },
   day_prince_reveal: {
     audioKey: 'day_prince_reveal',
@@ -293,7 +294,7 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   day_lunar_event: {
     audioKey: 'day_lunar_event',
     subtitle: 'Khoan! Dừng lại hai giây! Trăng hôm nay đổi màu rồi mấy bạn ơi... nghe kỹ luật mới nè!',
-    durationMs: 6500,
+    durationMs: 10100,
   },
   angel_win: {
     audioKey: 'angel_win',
@@ -305,8 +306,15 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
 export const NARRATION_VARIATIONS: Record<string, NarrationPrompt[]> = {};
 
 export class AudioController {
-  private bgmHowl: Howl | null = null;
-  private currentVoiceHowl: Howl | null = null;
+  private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
+  private bgmGain: GainNode | null = null;
+  private voiceGain: GainNode | null = null;
+  private bgmSource: AudioBufferSourceNode | null = null;
+  private currentVoiceSource: AudioBufferSourceNode | null = null;
+  private bufferCache: Map<string, AudioBuffer> = new Map();
+  private bgmActive = false;
+  private bgmSeq = 0;
   private audioStatus: AudioStatus = 'blocked';
   private deviceMode: AudioDeviceMode = 'MULTI_DEVICE';
   private isMuted: boolean = false;
@@ -353,16 +361,55 @@ export class AudioController {
     }
   }
 
+  private getAudioContextCtor(): (typeof AudioContext) | null {
+    if (typeof window === 'undefined') return null;
+    const ctor =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    return ctor ?? null;
+  }
+
+  private ensureContext(): AudioContext | null {
+    if (typeof window === 'undefined') return null;
+    if (this.ctx) return this.ctx;
+
+    const AudioCtx = this.getAudioContextCtor();
+    if (!AudioCtx) return null;
+
+    try {
+      const ctx = new AudioCtx();
+      const masterGain = ctx.createGain();
+      masterGain.gain.setValueAtTime(this.isMuted ? 0 : 1, ctx.currentTime);
+      masterGain.connect(ctx.destination);
+
+      const bgmGain = ctx.createGain();
+      bgmGain.gain.setValueAtTime(this.isDucked ? this.bgmVolume * 0.25 : this.bgmVolume, ctx.currentTime);
+      bgmGain.connect(masterGain);
+
+      const voiceGain = ctx.createGain();
+      voiceGain.gain.setValueAtTime(this.voiceVolume, ctx.currentTime);
+      voiceGain.connect(masterGain);
+
+      this.ctx = ctx;
+      this.masterGain = masterGain;
+      this.bgmGain = bgmGain;
+      this.voiceGain = voiceGain;
+      this.attachContextListener();
+      return ctx;
+    } catch {
+      return null;
+    }
+  }
+
   /**
    * Tự động mở khóa Web Audio context ngay lần đầu tiên user chạm / click vào màn hình.
    */
   public setupAutoplayUnlock(): void {
     if (typeof window === 'undefined') return;
 
-    // Kiểm tra trạng thái khởi tạo của AudioContext nếu Howler đã sinh
-    if (Howler.ctx) {
+    if (this.ctx) {
       this.attachContextListener();
-      if (Howler.ctx.state === 'running') {
+      if (this.ctx.state === 'running') {
         this.setAudioStatus('unlocked');
       } else {
         this.setAudioStatus('blocked');
@@ -386,7 +433,7 @@ export class AudioController {
    */
   private attachContextListener(): void {
     if (typeof window === 'undefined') return;
-    const ctx = Howler.ctx;
+    const ctx = this.ctx;
     if (ctx && !ctx.onstatechange) {
       ctx.onstatechange = () => {
         if (ctx.state === 'running') {
@@ -407,12 +454,7 @@ export class AudioController {
     if (typeof window === 'undefined') return true;
 
     try {
-      if (!Howler.ctx) {
-        // Khởi tạo Howler.ctx ngay trong user gesture để tránh iOS/mobile chặn Howl.play() về sau
-        Howler.volume(Howler.volume());
-      }
-
-      const ctx = Howler.ctx;
+      const ctx = this.ensureContext();
       if (!ctx) {
         this.setAudioStatus('blocked');
         return false;
@@ -465,7 +507,14 @@ export class AudioController {
 
   public toggleMute(): boolean {
     this.isMuted = !this.isMuted;
-    Howler.mute(this.isMuted);
+    if (this.masterGain && this.ctx) {
+      const target = this.isMuted ? 0 : 1;
+      try {
+        this.masterGain.gain.setValueAtTime(target, this.ctx.currentTime);
+      } catch {
+        this.masterGain.gain.value = target;
+      }
+    }
     if (this.isMuted && typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
@@ -495,8 +544,13 @@ export class AudioController {
   public setBgmVolume(volume: number): void {
     const clamped = Math.max(0, Math.min(1, volume));
     this.bgmVolume = clamped;
-    if (this.bgmHowl && !this.isMuted) {
-      this.bgmHowl.volume(this.isDucked ? clamped * 0.25 : clamped);
+    if (this.bgmGain && this.ctx) {
+      const target = this.isDucked ? clamped * 0.25 : clamped;
+      try {
+        this.bgmGain.gain.setValueAtTime(target, this.ctx.currentTime);
+      } catch {
+        this.bgmGain.gain.value = target;
+      }
     }
   }
 
@@ -507,8 +561,12 @@ export class AudioController {
   public setVoiceVolume(volume: number): void {
     const clamped = Math.max(0, Math.min(1, volume));
     this.voiceVolume = clamped;
-    if (this.currentVoiceHowl && !this.isMuted) {
-      this.currentVoiceHowl.volume(clamped);
+    if (this.voiceGain && this.ctx) {
+      try {
+        this.voiceGain.gain.setValueAtTime(clamped, this.ctx.currentTime);
+      } catch {
+        this.voiceGain.gain.value = clamped;
+      }
     }
   }
 
@@ -516,13 +574,9 @@ export class AudioController {
     if (this.deviceMode === 'SINGLE_DEVICE' || this.isMuted || typeof window === 'undefined') return;
 
     try {
-      const isReused = Boolean(Howler.ctx);
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!Howler.ctx && !AudioCtx) return;
+      const ctx = this.ensureContext();
+      if (!ctx) return;
 
-      const ctx = Howler.ctx || new AudioCtx();
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
 
@@ -535,23 +589,17 @@ export class AudioController {
       gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + durationSec);
 
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.masterGain ?? ctx.destination);
 
       osc.start();
       osc.stop(ctx.currentTime + durationSec);
-
-      if (!isReused) {
-        setTimeout(() => {
-          void ctx.close();
-        }, Math.ceil(durationSec * 1000) + 100);
-      }
     } catch {
       // ignore web audio errors
     }
   }
 
   /**
-   * Phát tiếng chuông transition chime chuyển lượt bằng Web Audio oscillator (không cần file mp3).
+   * Phát tiếng chuông transition chime chuyển lượt bằng Web Audio oscillator.
    * Ở chế độ SINGLE_DEVICE sẽ im lặng hoàn toàn.
    */
   public playTransitionChime(): void {
@@ -576,16 +624,13 @@ export class AudioController {
     }
 
     try {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!Howler.ctx && !AudioCtx) {
+      const ctx = this.ensureContext();
+      if (!ctx) {
         return Promise.resolve();
       }
 
-      const isReused = Boolean(Howler.ctx);
-      const ctx = Howler.ctx || new AudioCtx!();
       const now = ctx.currentTime;
+      const outputNode = this.masterGain ?? ctx.destination;
 
       const scheduleNote = (freq: number, startOffsetSec: number, durationSec: number, peakGain: number) => {
         const osc = ctx.createOscillator();
@@ -598,7 +643,7 @@ export class AudioController {
         gain.gain.exponentialRampToValueAtTime(0.001, now + startOffsetSec + durationSec);
 
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(outputNode);
         osc.start(now + startOffsetSec);
         osc.stop(now + startOffsetSec + durationSec);
       };
@@ -607,17 +652,84 @@ export class AudioController {
       scheduleNote(523.25, 0, 0.24, 0.14);
       scheduleNote(783.99, 0.14, 0.34, 0.12);
 
-      if (!isReused) {
-        setTimeout(() => {
-          void ctx.close().catch(() => {});
-        }, 600);
-      }
-
       return new Promise((resolve) => {
         setTimeout(resolve, 480);
       });
     } catch {
       return Promise.resolve();
+    }
+  }
+
+  private async loadAudioBuffer(audioKey: string, ctx: AudioContext): Promise<AudioBuffer | null> {
+    const cached = this.bufferCache.get(audioKey);
+    if (cached) return cached;
+
+    const entry = AUDIO_MANIFEST[audioKey];
+    if (!entry) return null;
+    if (typeof fetch !== 'function' || typeof ctx.decodeAudioData !== 'function') return null;
+
+    try {
+      const response = await fetch(entry.path, { cache: 'no-store' });
+      if (!response.ok) return null;
+
+      const packed = await response.arrayBuffer();
+      const decoded = decodePackedAudio(packed, entry.seed);
+      const audioBuffer = await ctx.decodeAudioData(decoded);
+      this.bufferCache.set(audioKey, audioBuffer);
+      return audioBuffer;
+    } catch {
+      return null;
+    }
+  }
+
+  private stopCurrentVoice(): void {
+    if (this.currentVoiceSource) {
+      try {
+        this.currentVoiceSource.onended = null;
+        this.currentVoiceSource.stop();
+        this.currentVoiceSource.disconnect();
+      } catch {
+        // ignore
+      }
+      this.currentVoiceSource = null;
+    }
+  }
+
+  private async playVoiceBuffer(
+    audioKey: string,
+    ctx: AudioContext,
+    seq: number,
+    onEnd: () => void,
+  ): Promise<boolean> {
+    const buffer = await this.loadAudioBuffer(audioKey, ctx);
+    if (!buffer || seq !== this.narrationSeq || this.isMuted || !this.voiceGain) {
+      return false;
+    }
+
+    try {
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(this.voiceGain);
+      source.onended = () => {
+        if (this.currentVoiceSource === source) {
+          this.currentVoiceSource = null;
+        }
+        try {
+          source.disconnect();
+        } catch {
+          // ignore
+        }
+        onEnd();
+      };
+
+      this.stopCurrentVoice();
+      this.currentVoiceSource = source;
+      source.start(0);
+      return true;
+    } catch {
+      this.currentVoiceSource = null;
+      this.setAudioStatus('blocked');
+      return false;
     }
   }
 
@@ -641,15 +753,7 @@ export class AudioController {
       clearTimeout(this.ttsTimer);
       this.ttsTimer = null;
     }
-    if (this.currentVoiceHowl) {
-      try {
-        this.currentVoiceHowl.stop();
-        this.currentVoiceHowl.unload();
-      } catch {
-        // ignore
-      }
-      this.currentVoiceHowl = null;
-    }
+    this.stopCurrentVoice();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
@@ -672,7 +776,8 @@ export class AudioController {
     void this.playLunarChime().then(() => {
       if (seq !== this.narrationSeq) return;
 
-      if (this.isMuted || typeof window === 'undefined' || typeof window.Audio === 'undefined') {
+      const ctx = this.ensureContext();
+      if (this.isMuted || !ctx || !this.voiceGain) {
         this.duckBGM(false);
         onEnded?.();
         return;
@@ -693,32 +798,27 @@ export class AudioController {
         onEnded?.();
       };
 
-      this.voiceSafetyTimer = setTimeout(finishVoice, 8500);
-      try {
-        const lunarSound = new Howl({
-          src: ['/audio/day_lunar_event.mp3'],
-          volume: this.voiceVolume,
-          onloaderror: () => {
+      const lunarSafetyMs = Math.max(
+        4000,
+        (NARRATION_PROMPTS.day_lunar_event?.durationMs ?? 10100) + 2000
+      );
+      this.voiceSafetyTimer = setTimeout(finishVoice, lunarSafetyMs);
+
+      void (async () => {
+        try {
+          const played = await this.playVoiceBuffer('day_lunar_event', ctx, seq, finishVoice);
+          if (!played && seq === this.narrationSeq) {
             finishVoice();
-          },
-          onplayerror: () => {
-            this.setAudioStatus('blocked');
-            finishVoice();
-          },
-          onend: () => {
-            finishVoice();
-          },
-        });
-        this.currentVoiceHowl = lunarSound;
-        lunarSound.play();
-      } catch {
-        finishVoice();
-      }
+          }
+        } catch {
+          finishVoice();
+        }
+      })();
     });
   }
 
   /**
-   * Đã tắt Web Speech API TTS để tránh giọng đọc máy khi thiếu file MP3.
+   * Đã tắt Web Speech API TTS để tránh giọng đọc máy khi thiếu file audio.
    * Giữ method rỗng an toàn để tương thích các caller cũ.
    */
   public speakTTS(_text: string, onEnd?: () => void, _durationMs?: number): void {
@@ -729,66 +829,100 @@ export class AudioController {
    * Bắt đầu phát BGM ban đêm với âm lượng 20%, lặp lại.
    */
   public playNightBGM(): void {
-    if (this.isMuted) return;
-    if (typeof window === 'undefined' || typeof window.Audio === 'undefined') return;
+    if (this.isMuted || typeof window === 'undefined') return;
+    if (this.bgmActive) return;
 
-    if (this.bgmHowl) {
-      if (!this.bgmHowl.playing()) {
-        try {
-          this.bgmHowl.play();
-        } catch {
-          this.setAudioStatus('blocked');
+    const ctx = this.ensureContext();
+    if (!ctx || !this.bgmGain) return;
+
+    this.bgmActive = true;
+    const seq = ++this.bgmSeq;
+
+    void this.loadAudioBuffer('bgm_night', ctx).then((buffer) => {
+      if (!buffer || !this.bgmActive || seq !== this.bgmSeq || this.isMuted || !this.bgmGain) {
+        if (!buffer && seq === this.bgmSeq) {
+          this.bgmActive = false;
         }
+        return;
       }
-      return;
-    }
 
-    try {
-      this.bgmHowl = new Howl({
-        src: ['/audio/bgm_night.mp3'],
-        loop: true,
-        volume: this.isDucked ? 0.05 : this.bgmVolume,
-        html5: true,
-        onloaderror: () => {
-          this.bgmHowl = null;
-        },
-        onplayerror: () => {
-          this.setAudioStatus('blocked');
-        },
-      });
+      try {
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.loop = true;
+        source.connect(this.bgmGain);
 
-      this.bgmHowl.play();
-    } catch {
-      this.bgmHowl = null;
-      this.setAudioStatus('blocked');
-    }
+        const targetVol = this.isDucked ? this.bgmVolume * 0.25 : this.bgmVolume;
+        try {
+          this.bgmGain.gain.setValueAtTime(targetVol, ctx.currentTime);
+        } catch {
+          this.bgmGain.gain.value = targetVol;
+        }
+
+        source.onended = () => {
+          if (this.bgmSource === source) {
+            this.bgmSource = null;
+            this.bgmActive = false;
+          }
+        };
+
+        this.bgmSource = source;
+        source.start(0);
+      } catch {
+        this.bgmSource = null;
+        this.bgmActive = false;
+        this.setAudioStatus('blocked');
+      }
+    });
   }
 
   public stopNightBGM(): void {
-    if (this.bgmHowl) {
+    this.bgmActive = false;
+    this.bgmSeq += 1;
+    if (this.bgmSource) {
       try {
-        this.bgmHowl.stop();
-        this.bgmHowl.unload();
+        this.bgmSource.onended = null;
+        this.bgmSource.stop();
+        this.bgmSource.disconnect();
       } catch {
         // ignore
       }
-      this.bgmHowl = null;
+      this.bgmSource = null;
     }
     this.isDucked = false;
+    if (this.bgmGain && this.ctx) {
+      try {
+        this.bgmGain.gain.cancelScheduledValues?.(this.ctx.currentTime);
+        this.bgmGain.gain.setValueAtTime(this.bgmVolume, this.ctx.currentTime);
+      } catch {
+        // ignore
+      }
+    }
   }
 
   /**
    * Giảm âm lượng BGM (audio ducking) khi có voice đọc và khôi phục an toàn.
    */
   public duckBGM(duck: boolean): void {
-    if (!this.bgmHowl) return;
+    if (!this.bgmActive && !this.bgmSource) return;
     if (this.isDucked === duck) return;
     this.isDucked = duck;
-    const targetVol = duck ? 0.05 : this.bgmVolume;
+    if (!this.bgmGain || !this.ctx) return;
+
+    const targetVol = duck ? this.bgmVolume * 0.25 : this.bgmVolume;
+    const now = this.ctx.currentTime;
     try {
-      this.bgmHowl.fade(this.bgmHowl.volume(), targetVol, 300);
+      const currentVal =
+        typeof this.bgmGain.gain.value === 'number' ? this.bgmGain.gain.value : targetVol;
+      this.bgmGain.gain.cancelScheduledValues?.(now);
+      this.bgmGain.gain.setValueAtTime(currentVal, now);
+      this.bgmGain.gain.linearRampToValueAtTime(targetVol, now + 0.3);
     } catch {
-      // ignore fade error
+      try {
+        this.bgmGain.gain.setValueAtTime(targetVol, now);
+      } catch {
+        // ignore fade error
+      }
     }
   }
 
@@ -865,14 +999,8 @@ export class AudioController {
       this.ttsTimer = null;
     }
 
-    if (this.currentVoiceHowl) {
-      try {
-        this.currentVoiceHowl.stop();
-        this.currentVoiceHowl.unload();
-      } catch {
-        // ignore
-      }
-      this.currentVoiceHowl = null;
+    if (this.currentVoiceSource) {
+      this.stopCurrentVoice();
     }
 
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -889,8 +1017,9 @@ export class AudioController {
       return;
     }
 
-    // Nếu môi trường không có HTMLAudioElement (như bun test / node), dừng ở đây và hoàn tất
-    if (typeof window === 'undefined' || typeof window.Audio === 'undefined') {
+    // Nếu môi trường không có AudioContext (như bun test / node), dừng ở đây và hoàn tất
+    const ctx = this.ensureContext();
+    if (!ctx || !this.voiceGain) {
       this.duckBGM(false);
       onComplete?.();
       return;
@@ -916,41 +1045,27 @@ export class AudioController {
     const maxSafetyMs = Math.max(4000, (prompt.durationMs ?? 6000) + 2000);
     this.voiceSafetyTimer = setTimeout(finishVoice, maxSafetyMs);
 
-    const playHowlFile = (audioKey: string, onLoadFail: () => void) => {
-      const sound = new Howl({
-        src: [`/audio/${audioKey}.mp3`],
-        volume: this.voiceVolume,
-        onloaderror: onLoadFail,
-        onplayerror: () => {
-          this.setAudioStatus('blocked');
-          finishVoice();
-        },
-        onend: () => {
-          finishVoice();
-        },
-      });
+    // 4. Thử tải audio biến thể qua Web Audio; nếu thiếu thì fallback về NARRATION_PROMPTS[turnKey].
+    // Nếu vẫn thiếu thì chỉ hiện phụ đề và hoàn tất luôn.
+    void (async () => {
+      try {
+        const played = await this.playVoiceBuffer(prompt.audioKey, ctx, seq, finishVoice);
+        if (played || seq !== this.narrationSeq) return;
 
-      this.currentVoiceHowl = sound;
-      sound.play();
-    };
-
-    try {
-      // 4. Thử tải MP3 biến thể; nếu thiếu file biến thể thì fallback về NARRATION_PROMPTS[turnKey].
-      // Nếu vẫn thiếu file MP3 thì chỉ hiện phụ đề và hoàn tất luôn (không gọi Web Speech TTS).
-      playHowlFile(prompt.audioKey, () => {
         if (fallbackPrompt && fallbackPrompt.audioKey !== prompt.audioKey) {
-          try {
-            playHowlFile(fallbackPrompt.audioKey, finishVoice);
-          } catch {
-            finishVoice();
-          }
-        } else {
-          finishVoice();
+          const fallbackPlayed = await this.playVoiceBuffer(
+            fallbackPrompt.audioKey,
+            ctx,
+            seq,
+            finishVoice,
+          );
+          if (fallbackPlayed || seq !== this.narrationSeq) return;
         }
-      });
-    } catch {
-      finishVoice();
-    }
+        finishVoice();
+      } catch {
+        finishVoice();
+      }
+    })();
   }
 
   /**
@@ -966,17 +1081,10 @@ export class AudioController {
       clearTimeout(this.ttsTimer);
       this.ttsTimer = null;
     }
-    if (this.currentVoiceHowl) {
-      try {
-        this.currentVoiceHowl.stop();
-        this.currentVoiceHowl.unload();
-      } catch {
-        // ignore
-      }
-      this.currentVoiceHowl = null;
-    }
+    this.stopCurrentVoice();
     this.duckBGM(false);
     this.stopNightBGM();
+    this.bufferCache.clear();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();

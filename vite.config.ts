@@ -10,6 +10,12 @@ function werewolfSocketPlugin(): Plugin {
   return {
     name: 'werewolf-socket-plugin',
     configureServer(server) {
+      server.middlewares.use('/media', (_req, res, next) => {
+        res.setHeader('Content-Type', 'application/octet-stream');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cache-Control', 'no-store');
+        next();
+      });
       if (!server.httpServer) return;
       const io = new SocketIOServer(server.httpServer, {
         path: '/socket.io/',

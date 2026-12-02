@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { audioController, NARRATION_PROMPTS, NARRATION_VARIATIONS } from '../audioController';
+import { AUDIO_MANIFEST } from '../audioManifest';
+import { decodePackedAudio } from '../audioCipher';
 import { requestWakeLock, releaseWakeLock } from '../../utils/wakeLock';
 
 describe('AudioController & Fallbacks', () => {
@@ -68,23 +70,23 @@ describe('AudioController & Fallbacks', () => {
     expect(NARRATION_PROMPTS.night_pi.subtitle).toBe(
       'Thám tử dậy đi! Ngó thử xem xung quanh một đứa có mùi lông Sói không nè?'
     );
-    expect(NARRATION_PROMPTS.night_pi.durationMs).toBe(6500);
+    expect(NARRATION_PROMPTS.night_pi.durationMs).toBe(6800);
     expect(NARRATION_PROMPTS.pi).toBeDefined();
     expect(NARRATION_PROMPTS.pi.subtitle).toBe(
       'Thám tử dậy đi! Ngó thử xem xung quanh một đứa có mùi lông Sói không nè?'
     );
-    expect(NARRATION_PROMPTS.pi.durationMs).toBe(6500);
+    expect(NARRATION_PROMPTS.pi.durationMs).toBe(6800);
 
     expect(NARRATION_PROMPTS.night_fox).toBeDefined();
     expect(NARRATION_PROMPTS.night_fox.subtitle).toBe(
       'Cáo ơi! Dậy đánh hơi đi nè! Soi trúng Sói là giữ phép, trật là... mất nghề đó nha!'
     );
-    expect(NARRATION_PROMPTS.night_fox.durationMs).toBe(7000);
+    expect(NARRATION_PROMPTS.night_fox.durationMs).toBe(9500);
     expect(NARRATION_PROMPTS.fox).toBeDefined();
     expect(NARRATION_PROMPTS.fox.subtitle).toBe(
       'Cáo ơi! Dậy đánh hơi đi nè! Soi trúng Sói là giữ phép, trật là... mất nghề đó nha!'
     );
-    expect(NARRATION_PROMPTS.fox.durationMs).toBe(7000);
+    expect(NARRATION_PROMPTS.fox.durationMs).toBe(9500);
 
     expect(NARRATION_PROMPTS.night_spellcaster).toBeDefined();
     expect(NARRATION_PROMPTS.night_spellcaster.subtitle).toBe(
@@ -113,23 +115,23 @@ describe('AudioController & Fallbacks', () => {
     expect(NARRATION_PROMPTS.night_doppelganger.subtitle).toBe(
       'Nhân bản dậy đi! Ngắm xem thích nhân cách của đứa nào... thì copy sẵn đi nè!'
     );
-    expect(NARRATION_PROMPTS.night_doppelganger.durationMs).toBe(6500);
+    expect(NARRATION_PROMPTS.night_doppelganger.durationMs).toBe(7900);
     expect(NARRATION_PROMPTS.doppelganger).toBeDefined();
     expect(NARRATION_PROMPTS.doppelganger.subtitle).toBe(
       'Nhân bản dậy đi! Ngắm xem thích nhân cách của đứa nào... thì copy sẵn đi nè!'
     );
-    expect(NARRATION_PROMPTS.doppelganger.durationMs).toBe(6500);
+    expect(NARRATION_PROMPTS.doppelganger.durationMs).toBe(7900);
 
     expect(NARRATION_PROMPTS.night_pied_piper).toBeDefined();
     expect(NARRATION_PROMPTS.night_pied_piper.subtitle).toBe(
       'Thổi sáo dậy đi nè! Thổi kèn dụ thêm hai đứa nữa vào team đi?'
     );
-    expect(NARRATION_PROMPTS.night_pied_piper.durationMs).toBe(6500);
+    expect(NARRATION_PROMPTS.night_pied_piper.durationMs).toBe(6000);
     expect(NARRATION_PROMPTS.pied_piper).toBeDefined();
     expect(NARRATION_PROMPTS.pied_piper.subtitle).toBe(
       'Thổi sáo dậy đi nè! Thổi kèn dụ thêm hai đứa nữa vào team đi?'
     );
-    expect(NARRATION_PROMPTS.pied_piper.durationMs).toBe(6500);
+    expect(NARRATION_PROMPTS.pied_piper.durationMs).toBe(6000);
 
     expect(NARRATION_PROMPTS.night_cult_leader).toBeDefined();
     expect(NARRATION_PROMPTS.night_cult_leader.subtitle).toBe(
@@ -339,6 +341,34 @@ describe('AudioController & Fallbacks', () => {
         (globalThis as Record<string, unknown>).window = originalWindow;
       }
     }
+  });
+
+  it('AUDIO_MANIFEST không chứa đường dẫn .mp3 và decodePackedAudio giải mã round-trip chính xác', () => {
+    const entries = Object.values(AUDIO_MANIFEST);
+    expect(entries.length).toBeGreaterThan(0);
+    for (const entry of entries) {
+      expect(entry.path.toLowerCase()).not.toContain('.mp3');
+      expect(entry.path).toMatch(/^\/media\/[a-f0-9]+\.dat$/);
+      expect(Number.isFinite(entry.seed)).toBe(true);
+    }
+
+    const header = new Uint8Array([0x57, 0x4d, 0x45, 0x44, 0x49, 0x41, 0x30, 0x31]);
+    const sample = new Uint8Array([0x49, 0x44, 0x33, 0x04, 0x00, 0xde, 0xad, 0xbe, 0xef]);
+    const seed = AUDIO_MANIFEST.night_start?.seed ?? 332388870;
+
+    // Trích xuất keystream qua payload toàn 0 rồi mã hóa lại sample để kiểm tra round-trip
+    const zeroPacked = new Uint8Array(header.length + sample.length);
+    zeroPacked.set(header, 0);
+    const keystream = new Uint8Array(decodePackedAudio(zeroPacked.buffer, seed));
+
+    const packed = new Uint8Array(header.length + sample.length);
+    packed.set(header, 0);
+    for (let i = 0; i < sample.length; i += 1) {
+      packed[header.length + i] = sample[i] ^ keystream[i];
+    }
+
+    const decoded = new Uint8Array(decodePackedAudio(packed.buffer, seed));
+    expect(decoded).toEqual(sample);
   });
 });
 
