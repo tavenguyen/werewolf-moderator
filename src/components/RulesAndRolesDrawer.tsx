@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useGameSession } from '../adapters/useGameSession';
 import { gameRoles, type GameRole, type RoleSide } from '../screens/home/rolesData';
+import { GameIcon } from './GameIcons';
 import './rulesRolesDrawer.css';
 
 type Props = {
@@ -409,7 +410,7 @@ export default function RulesAndRolesDrawer({ isOpen, onClose, initialTab = 'rol
 
                   <div className="masa-rules-list">
                     <article className="masa-rule-step">
-                      <div className="masa-step-index" aria-hidden="true">🌕</div>
+                      <div className="masa-step-index" aria-hidden="true"><GameIcon name="moon" size={16} /></div>
                       <div className="masa-step-content">
                         <h3>Trăng Tròn (Full Moon)</h3>
                         <p>
@@ -419,7 +420,7 @@ export default function RulesAndRolesDrawer({ isOpen, onClose, initialTab = 'rol
                     </article>
 
                     <article className="masa-rule-step">
-                      <div className="masa-step-index" aria-hidden="true">🌒</div>
+                      <div className="masa-step-index" aria-hidden="true"><GameIcon name="moon" size={16} /></div>
                       <div className="masa-step-content">
                         <h3>Trăng Lưỡi Liềm (Crescent)</h3>
                         <p>
@@ -429,7 +430,7 @@ export default function RulesAndRolesDrawer({ isOpen, onClose, initialTab = 'rol
                     </article>
 
                     <article className="masa-rule-step">
-                      <div className="masa-step-index" aria-hidden="true">🌑</div>
+                      <div className="masa-step-index" aria-hidden="true"><GameIcon name="moon" size={16} /></div>
                       <div className="masa-step-content">
                         <h3>Trăng Non (New Moon)</h3>
                         <p>
@@ -439,7 +440,7 @@ export default function RulesAndRolesDrawer({ isOpen, onClose, initialTab = 'rol
                     </article>
 
                     <article className="masa-rule-step">
-                      <div className="masa-step-index" aria-hidden="true">🕯️</div>
+                      <div className="masa-step-index" aria-hidden="true"><GameIcon name="candle" size={16} /></div>
                       <div className="masa-step-content">
                         <h3>Thuật Chiêu Hồn (Spiritism)</h3>
                         <p>

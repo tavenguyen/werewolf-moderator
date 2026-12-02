@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 
 export type GameIconName =
   | 'unlock'
+  | 'lock'
   | 'target'
   | 'wind'
   | 'crown'
@@ -19,20 +20,38 @@ export type GameIconName =
   | 'flask'
   | 'skull'
   | 'alert'
-  | 'fog';
+  | 'fog'
+  | 'play'
+  | 'pause'
+  | 'clock'
+  | 'eye'
+  | 'check'
+  | 'close'
+  | 'edit'
+  | 'expand'
+  | 'megaphone'
+  | 'scale'
+  | 'trophy'
+  | 'dice'
+  | 'swords'
+  | 'crystal'
+  | 'heart'
+  | 'music'
+  | 'mask';
 
 interface GameIconProps {
   name: GameIconName;
   size?: number;
   className?: string;
   style?: CSSProperties;
+  title?: string;
 }
 
 /**
  * Crisp stroke-based SVG icons for Dark Folk Horror UI controls and badges.
- * Decorative by default (`aria-hidden="true"`) so adjacent text carries semantics.
+ * Decorative by default (`aria-hidden="true"`) unless `title` is provided.
  */
-export function GameIcon({ name, size = 16, className, style }: GameIconProps) {
+export function GameIcon({ name, size = 16, className, style, title }: GameIconProps) {
   const baseProps = {
     width: size,
     height: size,
@@ -42,7 +61,7 @@ export function GameIcon({ name, size = 16, className, style }: GameIconProps) {
     strokeWidth: 1.85,
     strokeLinecap: 'round' as const,
     strokeLinejoin: 'round' as const,
-    'aria-hidden': true as const,
+    ...(title ? { role: 'img' as const, 'aria-label': title } : { 'aria-hidden': true as const }),
     className,
     style: {
       display: 'inline-block',
@@ -58,6 +77,13 @@ export function GameIcon({ name, size = 16, className, style }: GameIconProps) {
         <svg {...baseProps}>
           <rect x="3" y="11" width="18" height="11" rx="2" />
           <path d="M7 11V7a5 5 0 0 1 9.9-1" />
+        </svg>
+      );
+    case 'lock':
+      return (
+        <svg {...baseProps}>
+          <rect x="3" y="11" width="18" height="11" rx="2" />
+          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
         </svg>
       );
     case 'target':
@@ -177,6 +203,120 @@ export function GameIcon({ name, size = 16, className, style }: GameIconProps) {
       return (
         <svg {...baseProps}>
           <path d="M4 10h16M2 14h14M6 18h16" />
+        </svg>
+      );
+    case 'play':
+      return (
+        <svg {...baseProps}>
+          <polygon points="6 4 20 12 6 20 6 4" />
+        </svg>
+      );
+    case 'pause':
+      return (
+        <svg {...baseProps}>
+          <rect x="6" y="4" width="4" height="16" rx="1" />
+          <rect x="14" y="4" width="4" height="16" rx="1" />
+        </svg>
+      );
+    case 'clock':
+      return (
+        <svg {...baseProps}>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" />
+        </svg>
+      );
+    case 'eye':
+      return (
+        <svg {...baseProps}>
+          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+      );
+    case 'check':
+      return (
+        <svg {...baseProps}>
+          <path d="M5 12l5 5L20 7" />
+        </svg>
+      );
+    case 'close':
+      return (
+        <svg {...baseProps}>
+          <path d="M18 6L6 18M6 6l12 12" />
+        </svg>
+      );
+    case 'edit':
+      return (
+        <svg {...baseProps}>
+          <path d="M12 20h9" />
+          <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+        </svg>
+      );
+    case 'expand':
+      return (
+        <svg {...baseProps}>
+          <path d="M8 3H4v4M16 3h4v4M8 21H4v-4M16 21h4v-4" />
+        </svg>
+      );
+    case 'megaphone':
+      return (
+        <svg {...baseProps}>
+          <path d="M3 11v2a1 1 0 0 0 1 1h3l8 4V6l-8 4H4a1 1 0 0 0-1 1z" />
+          <path d="M19 9a5 5 0 0 1 0 6" />
+        </svg>
+      );
+    case 'scale':
+      return (
+        <svg {...baseProps}>
+          <path d="M12 3v18M5 7h14M7 7l-3 7h6l-3-7zM17 7l-3 7h6l-3-7zM8 21h8" />
+        </svg>
+      );
+    case 'trophy':
+      return (
+        <svg {...baseProps}>
+          <path d="M6 4h12v5a6 6 0 0 1-12 0V4z" />
+          <path d="M6 6H3v2a3 3 0 0 0 3 3M18 6h3v2a3 3 0 0 1-3 3M12 15v6M8 21h8" />
+        </svg>
+      );
+    case 'dice':
+      return (
+        <svg {...baseProps}>
+          <rect x="4" y="4" width="16" height="16" rx="2.5" />
+          <path d="M9 9h.01M15 9h.01M12 12h.01M9 15h.01M15 15h.01" />
+        </svg>
+      );
+    case 'swords':
+      return (
+        <svg {...baseProps}>
+          <path d="M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2" />
+          <path d="M9.5 17.5L21 6V3h-3L6.5 14.5M11 19l-6-6M8 16l-4 4M5 21l-2-2" />
+        </svg>
+      );
+    case 'crystal':
+      return (
+        <svg {...baseProps}>
+          <circle cx="12" cy="10" r="6" />
+          <path d="M7 19h10M9 16l-1 3M15 16l1 3" />
+        </svg>
+      );
+    case 'heart':
+      return (
+        <svg {...baseProps}>
+          <path d="M12 20s-7-4.5-9-8.5A5 5 0 0 1 12 6.5a5 5 0 0 1 9 5c-2 4-9 8.5-9 8.5z" />
+        </svg>
+      );
+    case 'music':
+      return (
+        <svg {...baseProps}>
+          <path d="M9 18V5l10-2v13" />
+          <circle cx="6" cy="18" r="3" />
+          <circle cx="16" cy="16" r="3" />
+        </svg>
+      );
+    case 'mask':
+      return (
+        <svg {...baseProps}>
+          <path d="M4 5c4-1 12-1 16 0v5c0 5-3.5 9-8 10-4.5-1-8-5-8-10V5z" />
+          <path d="M8.5 10h2M13.5 10h2M9.5 15a4 4 0 0 0 5 0" />
         </svg>
       );
   }

@@ -386,17 +386,17 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
   const neighborsFurySet = new Set(lunarView?.neighborsFuryPlayerIds ?? []);
   const todayPenaltyVotes = lunarView?.todayPenaltyVotes ?? {};
 
-  const getMoonCategoryBadge = (category: LunarEventCategory): { icon: string; label: string } => {
+  const getMoonCategoryBadge = (category: LunarEventCategory): { iconName: 'moon' | 'candle'; label: string } => {
     switch (category) {
       case 'FULL_MOON':
-        return { icon: '🌕', label: 'Trăng Tròn' };
+        return { iconName: 'moon', label: 'Trăng Tròn' };
       case 'CRESCENT':
-        return { icon: '🌒', label: 'Trăng Lưỡi Liềm' };
+        return { iconName: 'moon', label: 'Trăng Lưỡi Liềm' };
       case 'NEW_MOON':
-        return { icon: '🌑', label: 'Trăng Non' };
+        return { iconName: 'moon', label: 'Trăng Non' };
       case 'SPIRITISM':
       default:
-        return { icon: '🕯️', label: 'Thuật Chiêu Hồn' };
+        return { iconName: 'candle', label: 'Thuật Chiêu Hồn' };
     }
   };
 
@@ -596,7 +596,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
               }}
               onContextMenu={(e) => e.preventDefault()}
             >
-              <span aria-hidden="true">👁</span>
+              <span aria-hidden="true"><GameIcon name="eye" size={16} /></span>
               <span>{isPeekingRole ? 'Thả tay để ẩn vai' : 'Giữ để xem vai'}</span>
             </button>
           </div>
@@ -731,7 +731,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
             <section className={`lunar-event-card category-${ev.category.toLowerCase()}`} aria-live="polite">
               <div className="lunar-event-header">
                 <span className="lunar-category-badge">
-                  <span aria-hidden="true">{badge.icon}</span>
+                  <span aria-hidden="true"><GameIcon name={badge.iconName} size={14} /></span>
                   <span>{badge.label}</span>
                 </span>
               </div>
@@ -747,7 +747,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
         {/* Pill Lời Trăng Trối */}
         {lunarView?.lastEchoPermanentActive && (
           <div className="lunar-last-echo-pill" role="status">
-            <span aria-hidden="true">🌑</span>
+            <span aria-hidden="true"><GameIcon name="moon" size={14} /></span>
             <span>Lời Trăng Trối đang hiệu lực</span>
           </div>
         )}
@@ -833,7 +833,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
                   <strong><GameIcon name="target" /> THỢ SĂN NGÃ XUỐNG · PHÁT SÚNG CUỐI CÙNG</strong>
                 </div>
                 {publicView?.deadlineAt && (
-                  <span className="unlocked-label">⏱ {remainingTime}S</span>
+                  <span className="unlocked-label"><GameIcon name="clock" size={13} /> {remainingTime}S</span>
                 )}
               </div>
               <p className="special-phase-desc">
@@ -1006,7 +1006,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
                   <span className="heading-dot" />
                   <strong id="lunar-seance-title"><GameIcon name="candle" /> THUẬT CHIÊU HỒN</strong>
                 </div>
-                <span className="unlocked-label">⏱ {remainingTime}s</span>
+                <span className="unlocked-label"><GameIcon name="clock" size={13} /> {remainingTime}s</span>
               </div>
 
               <div className="lunar-seance-status">
@@ -1060,7 +1060,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
                         className="lunar-action-btn lunar-answer-yes"
                         onClick={() => handleSeanceAnswer('YES')}
                       >
-                        ✓ Có
+                        <GameIcon name="check" size={14} /> Có
                       </button>
                       <button
                         type="button"
@@ -1068,7 +1068,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
                         className="lunar-action-btn lunar-answer-no"
                         onClick={() => handleSeanceAnswer('NO')}
                       >
-                        ✕ Không
+                        <GameIcon name="close" size={14} /> Không
                       </button>
                     </div>
                   ) : (
@@ -1122,7 +1122,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
                   <span className="heading-dot" />
                   <strong id="last-echo-title"><GameIcon name="moon" /> LỜI TRĂNG TRỐI</strong>
                 </div>
-                <span className="unlocked-label">⏱ {remainingTime}s</span>
+                <span className="unlocked-label"><GameIcon name="clock" size={13} /> {remainingTime}s</span>
               </div>
 
               <p className="special-phase-desc">
@@ -1192,7 +1192,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
                   <span className="heading-dot" />
                   <strong><GameIcon name="moon" /> OAN HỒN CHỈ MẶT</strong>
                 </div>
-                <span className="unlocked-label">⏱ {remainingTime}s</span>
+                <span className="unlocked-label"><GameIcon name="clock" size={13} /> {remainingTime}s</span>
               </div>
               {ret.stage === 'PICK_TARGET' ? (
                 <>
@@ -1294,7 +1294,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
                   <span className="heading-dot" />
                   <strong><GameIcon name="moon" /> ÁC MỘNG — CHỈ ĐIỂM TUẦN TỰ</strong>
                 </div>
-                <span className="unlocked-label">⏱ {remainingTime}s</span>
+                <span className="unlocked-label"><GameIcon name="clock" size={13} /> {remainingTime}s</span>
               </div>
               <p className="special-phase-desc">
                 Lượt chỉ điểm: <strong>{activeVoterName}</strong> (còn {nm.queuePlayerIds.length} lượt, không được bỏ phiếu trắng).
@@ -1396,7 +1396,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
 
             {isRunoffPhase && (
               <div className="day-event-banner double-vote-banner" role="status">
-                <span className="banner-icon" aria-hidden="true">⚖️</span>
+                <span className="banner-icon" aria-hidden="true"><GameIcon name="scale" size={18} /></span>
                 <div className="banner-text">
                   <strong>VÒNG BỎ PHIẾU LẠI (RUN-OFF)</strong>
                   <span>Vòng trước hòa phiếu. Chỉ bỏ phiếu cho các ứng viên đang hòa phiếu dưới đây.</span>
@@ -1406,7 +1406,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
 
             {isMayorElectionPhase && (
               <div className="day-event-banner prince-revealed" role="status">
-                <span className="banner-icon" aria-hidden="true">👑</span>
+                <span className="banner-icon" aria-hidden="true"><GameIcon name="crown" size={18} /></span>
                 <div className="banner-text">
                   <strong>BẦU TRƯỞNG LÀNG NGÀY 1</strong>
                   <span>Người thắng cử sẽ nhận huy hiệu Trưởng làng với 2 phiếu biểu quyết.</span>
@@ -1504,7 +1504,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
                               <span className="vote-seat">#{String(player.seatIndex).padStart(2, '0')}</span>
                               <span className="vote-name crossed-out">{player.name}</span>
                             </div>
-                            <small className="dead-tag">☠ Đã chết</small>
+                            <small className="dead-tag"><GameIcon name="skull" size={12} /> Đã chết</small>
                           </div>
                         )
                       )}
@@ -1519,7 +1519,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
                 <>
                   {cannotVoteReason && (
                     <div className="cannot-vote-warning" role="status">
-                      <span>⚠️ {cannotVoteReason}</span>
+                      <span><GameIcon name="alert" size={14} /> {cannotVoteReason}</span>
                     </div>
                   )}
 
@@ -1533,7 +1533,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
                       className={`day-vote-card abstain-card ${selectedPlayerId === null ? 'vote-selected' : ''}`}
                     >
                       <div className="vote-card-header">
-                        <span className="vote-seat">⚪</span>
+                        <span className="vote-seat">○</span>
                         <span className="vote-name">Bỏ phiếu trắng</span>
                       </div>
                       <small className="vote-weight">
@@ -1588,7 +1588,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
                             <span className="vote-seat">#{String(player.seatIndex).padStart(2, '0')}</span>
                             <span className="vote-name crossed-out">{player.name}</span>
                           </div>
-                          <small className="dead-tag">☠ Đã chết</small>
+                          <small className="dead-tag"><GameIcon name="skull" size={12} /> Đã chết</small>
                         </div>
                       )
                     )}
@@ -1603,7 +1603,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
                     >
                       <span>
                         {effectiveVoteSubmitted
-                          ? '✓ ĐÃ BỎ PHIẾU XONG'
+                          ? <><GameIcon name="check" size={14} /> ĐÃ BỎ PHIẾU XONG</>
                           : isMayorElectionPhase
                           ? selectedPlayerId
                             ? `BẦU TRƯỞNG LÀNG: ${players.find((p) => p.id === selectedPlayerId)?.name}`
@@ -1659,7 +1659,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
                     <b className="mayor-badge"><GameIcon name="crown" size={14} /> TRƯỞNG LÀNG</b>
                   ) : (
                     <span className={player.isAlive ? 'alive-label' : 'dead-label'}>
-                      {player.isAlive ? 'CÒN SỐNG' : '☠ ĐÃ CHẾT'}
+                      {player.isAlive ? 'CÒN SỐNG' : <><GameIcon name="skull" size={12} /> ĐÃ CHẾT</>}
                     </span>
                   )}
                 </div>

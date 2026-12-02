@@ -5,6 +5,8 @@ import { audioController } from '../../audio/audioController';
 import QuickEndGameModal from '../../components/QuickEndGameModal';
 import { ROLES_BY_ID } from '../../engine/roles';
 import { getRoleImage } from '../../assets/roles';
+import { GameIcon } from '../../components/GameIcons';
+import { getRoleSymbol } from '../home/rolesData';
 import './reveal.css';
 
 type Props = {
@@ -191,47 +193,6 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
   // Lấy câu mô tả kỹ năng ngắn gọn (1 dòng)
   const conciseDesc = roleDef ? roleDef.shortDesc.split('.')[0] + '.' : '';
   const isCardLocked = handoffStage !== 'idle' || !isConfirmedReady || !isRoleReady;
-
-  // Icon nghệ thuật theo vai
-  const getRoleIcon = (roleId: string, faction: string) => {
-    if (faction === 'WEREWOLF') return '🐺';
-    switch (roleId) {
-      case 'seer':
-        return '🔮';
-      case 'witch':
-        return '🧪';
-      case 'bodyguard':
-        return '⚔️';
-      case 'hunter':
-        return '🎯';
-      case 'cupid':
-        return '🏹';
-      case 'elder':
-        return '👴';
-      case 'village_idiot':
-        return '🤡';
-      case 'lycan':
-        return '🐾';
-      case 'mason':
-        return '🏛️';
-      case 'wild_child':
-        return '👶';
-      case 'doppelganger':
-        return '👥';
-      case 'drunk':
-        return '🍺';
-      case 'tanner':
-        return '🎭';
-      case 'white_wolf':
-        return '🐺❄️';
-      case 'pied_piper':
-        return '🎵';
-      case 'cult_leader':
-        return '🕯️';
-      default:
-        return '🛡️';
-    }
-  };
 
   // =========================================================================
   // THAO TÁC NHẤN GIỮ (PRESS & HOLD TO REVEAL — TỐI THIỂU 250ms)
@@ -570,7 +531,7 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
                     </span>
                   ) : (
                     <span className="ritual-role-icon">
-                      <span>{getRoleIcon(myRoleId, roleDef.faction)}</span>
+                      <span>{getRoleSymbol(myRoleId, roleDef.faction)}</span>
                     </span>
                   )}
                 </span>
@@ -618,7 +579,7 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
             onClick={handlePassOrStartNight}
           >
             {isLastPlayer
-              ? 'Tất cả đã nhớ vai · Bắt đầu Đêm 1 🌙'
+              ? <>Tất cả đã nhớ vai · Bắt đầu Đêm 1 <GameIcon name="moon" size={14} /></>
               : `Đã nhớ · Chuyền cho ${nextPlayer?.name}`}
           </button>
         )}

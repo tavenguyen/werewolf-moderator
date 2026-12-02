@@ -5,6 +5,7 @@ import DayNightAtmosphereCanvas from './DayNightAtmosphereCanvas';
 import forestBg from '../../assets/dark-forest.jpg';
 import { useGameSession } from '../../adapters/useGameSession';
 import { audioController } from '../../audio/audioController';
+import { GameIcon } from '../../components/GameIcons';
 import './home.css';
 
 type Props = {
@@ -414,7 +415,7 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
 
             {notice && !activeModal && (
               <div className="home-modal-alert home-hero-alert" role="alert">
-                <span className="home-alert-icon">⚠️</span>
+                <span className="home-alert-icon"><GameIcon name="alert" size={14} /></span>
                 <span>{notice}</span>
               </div>
             )}
@@ -482,7 +483,7 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
             }}
             title={dayNightFactor > 0.5 ? 'Chuyển sang Ban Ngày' : 'Chuyển sang Ban Đêm'}
           >
-            <span className="ambient-icon" aria-hidden="true">{dayNightFactor > 0.5 ? '🌙' : '☀️'}</span>
+            <span className="ambient-icon" aria-hidden="true"><GameIcon name={dayNightFactor > 0.5 ? 'moon' : 'sun'} size={15} /></span>
             <span>{dayNightFactor > 0.5 ? 'Ban Đêm' : 'Ban Ngày'}</span>
           </button>
         </div>
@@ -589,7 +590,7 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
 
               {notice && (
                 <div className="home-modal-alert" role="alert">
-                  <span className="home-alert-icon">⚠️</span>
+                  <span className="home-alert-icon"><GameIcon name="alert" size={14} /></span>
                   <span>{notice}</span>
                 </div>
               )}
@@ -699,7 +700,7 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
                   onClick={handleTestSpeaker}
                   title="Kiểm tra âm lượng loa ngoài"
                 >
-                  <span className="speaker-glyph" aria-hidden="true">{isTestingSpeaker ? '🔊' : '🔈'}</span>
+                  <span className="speaker-glyph" aria-hidden="true"><GameIcon name={isTestingSpeaker ? 'volumeOn' : 'volumeOff'} size={15} /></span>
                   <span>{isTestingSpeaker ? 'Đang phát thử âm thanh...' : 'Thử loa quản trò'}</span>
                 </button>
               </div>
@@ -735,7 +736,7 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
 
               {notice && (
                 <div className="home-modal-alert" role="alert">
-                  <span className="home-alert-icon">⚠️</span>
+                  <span className="home-alert-icon"><GameIcon name="alert" size={14} /></span>
                   <span>{notice}</span>
                 </div>
               )}

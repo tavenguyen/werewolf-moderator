@@ -78,7 +78,7 @@ export default function CompactHostControlBar() {
         <div className="compact-host-subtitle" aria-live="polite">
           {subtitle ? (
             <span className="subtitle-text">
-              <span className="subtitle-icon" aria-hidden="true">📣</span>
+              <span className="subtitle-icon" aria-hidden="true"><GameIcon name="megaphone" size={14} /></span>
               {subtitle}
             </span>
           ) : (
@@ -112,7 +112,7 @@ export default function CompactHostControlBar() {
             title={isMuted ? 'Bật âm thanh hiệu lệnh' : 'Tắt âm thanh (Mute)'}
             aria-label={isMuted ? 'Bật âm thanh' : 'Tắt âm thanh'}
           >
-            <span aria-hidden="true">{isMuted ? '🔇' : '🔊'}</span>
+            <span aria-hidden="true"><GameIcon name={isMuted ? 'volumeOff' : 'volumeOn'} size={14} /></span>
           </button>
 
           {/* Pause / Resume (khả dụng các pha ngày có đồng hồ) */}
@@ -124,7 +124,7 @@ export default function CompactHostControlBar() {
               title={isPaused ? 'Tiếp tục đồng hồ' : 'Tạm dừng đồng hồ'}
               aria-label={isPaused ? 'Tiếp tục' : 'Tạm dừng'}
             >
-              <span aria-hidden="true">{isPaused ? '▶' : '⏸'}</span>
+              <span aria-hidden="true"><GameIcon name={isPaused ? 'play' : 'pause'} size={14} /></span>
             </button>
           )}
 
@@ -176,7 +176,7 @@ export default function CompactHostControlBar() {
               title="Menu trục xuất người chơi rời bàn khẩn cấp"
               aria-label="Trục xuất khẩn cấp"
             >
-              <span aria-hidden="true">⚠️</span>
+              <span aria-hidden="true"><GameIcon name="alert" size={14} /></span>
             </button>
 
             {emergencyOpen && (

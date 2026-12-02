@@ -493,7 +493,7 @@ export default function LobbyScreen({ onNavigate, onOpenRules }: Props) {
                     className="share-btn copy-btn"
                     onClick={handleCopyDeepLink}
                   >
-                    {copiedLink ? '✓ Đã chép' : 'Sao chép link'}
+                    {copiedLink ? <><GameIcon name="check" size={14} /> Đã chép</> : 'Sao chép link'}
                   </button>
                   <button
                     type="button"
@@ -597,7 +597,7 @@ export default function LobbyScreen({ onNavigate, onOpenRules }: Props) {
                                 title="Lưu tên"
                                 aria-label={`Lưu tên ${player.name}`}
                               >
-                                ✓
+                                <GameIcon name="check" size={14} />
                               </button>
                               <button
                                 type="button"
@@ -606,7 +606,7 @@ export default function LobbyScreen({ onNavigate, onOpenRules }: Props) {
                                 title="Hủy sửa"
                                 aria-label="Hủy sửa tên"
                               >
-                                ✕
+                                <GameIcon name="close" size={14} />
                               </button>
                             </>
                           ) : isConfirmingDelete ? (
@@ -659,7 +659,7 @@ export default function LobbyScreen({ onNavigate, onOpenRules }: Props) {
                                     title={`Sửa tên ${player.name}`}
                                     aria-label={`Sửa tên ${player.name}`}
                                   >
-                                    ✎
+                                    <GameIcon name="edit" size={14} />
                                   </button>
                                 </>
                               )}
@@ -963,7 +963,7 @@ export default function LobbyScreen({ onNavigate, onOpenRules }: Props) {
           </strong>
           <span className={`footer-hint-text status-${metrics.statusType}`}>
             {metrics.isReadyToStart
-              ? '✓ Khớp số lượng, sẵn sàng!'
+              ? <><GameIcon name="check" size={14} /> Khớp số lượng, sẵn sàng!</>
               : metrics.playerCardDiff < 0
                 ? `Thiếu ${Math.abs(metrics.playerCardDiff)} người (hoặc bớt bài)`
                 : metrics.playerCardDiff > 0
@@ -1222,7 +1222,7 @@ export default function LobbyScreen({ onNavigate, onOpenRules }: Props) {
                 className="qr-copy-btn"
                 onClick={handleCopyDeepLink}
               >
-                {copiedLink ? '✓ Đã chép' : 'Sao chép link'}
+                {copiedLink ? <><GameIcon name="check" size={14} /> Đã chép</> : 'Sao chép link'}
               </button>
             </div>
 
