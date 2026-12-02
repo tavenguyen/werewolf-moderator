@@ -100,10 +100,15 @@
 
 /* 3-column layout */
 .host-layout {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   display: grid;
   grid-template-columns: minmax(240px, 1fr) minmax(440px, 2.3fr) minmax(220px, 0.9fr);
+  align-content: start;
   gap: 18px;
-  min-height: calc(100vh - 120px);
+  padding-bottom: 16px;
 }
 
 .host-panel {

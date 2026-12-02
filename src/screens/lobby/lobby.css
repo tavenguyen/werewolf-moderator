@@ -163,6 +163,9 @@
 /* 3. Main Content Layout */
 .lobby-main-layout {
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   display: flex;
   flex-direction: column;
   padding: 12px clamp(12px, 3vw, 24px);

@@ -106,14 +106,15 @@
 
 .day-main {
   width: min(100%, 540px);
-  margin: auto;
+  margin: 0 auto;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 14px 0;
+  padding: 14px 0 calc(96px + env(safe-area-inset-bottom, 0px));
 }
 
 .day-col-status,
@@ -129,7 +130,8 @@
     width: min(100%, 860px);
     display: grid;
     grid-template-columns: 320px 1fr;
-    align-items: center;
+    align-items: start;
+    align-content: start;
     gap: 24px;
   }
 }
