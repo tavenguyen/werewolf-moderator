@@ -489,7 +489,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   }
 
   public async startFirstNight(): Promise<void> {
-    if (!this.roomState.gameState) return;
+    if (!this.roomState.gameState || this.roomState.gameState.phase !== 'FIRST_NIGHT_SETUP') return;
     this.clearUnlockVoteNotice();
     this.roomState.gameState.phase = 'NIGHT';
     this.roomState.timers.phase = 'NIGHT';
