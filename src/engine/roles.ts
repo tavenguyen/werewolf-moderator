@@ -852,7 +852,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     pack: 'CHAOS',
     faction: 'THIRD_PARTY',
     seerResult: 'VILLAGER',
-    balanceWeight: -8,
+    balanceWeight: -7,
     infoScore: -1,
     wakeFrequency: 'EVERY_NIGHT',
     wakePriority: 62,
