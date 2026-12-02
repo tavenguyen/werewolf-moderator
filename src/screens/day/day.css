@@ -890,6 +890,12 @@
   color: #fde047;
 }
 
+.day-event-banner.idiot-revealed {
+  background: rgba(122, 82, 124, 0.2);
+  border: 1px solid rgba(182, 142, 214, 0.42);
+  color: #eadcf5;
+}
+
 .special-phase-panel {
   border: 1px solid rgba(201, 134, 56, 0.45);
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
@@ -1739,6 +1745,66 @@
   .lunar-answer-actions {
     grid-template-columns: 1fr;
   }
+}
+
+/* Multi-device animated vote reveal spotlight */
+.vote-reveal-spotlight-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(8, 10, 14, 0.82);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.vote-reveal-spotlight-dialog {
+  width: 100%;
+  max-width: 460px;
+  max-height: 92dvh;
+  overflow-y: auto;
+  background: var(--surface, #15181f);
+  border: 1px solid rgba(201, 134, 56, 0.45);
+  border-radius: 16px;
+  padding: 20px 18px;
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.78);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+}
+
+.vote-reveal-spotlight-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--parchment, #ede7dc);
+}
+
+.vote-reveal-spotlight-close {
+  margin-top: 6px;
+  min-height: 44px;
+  min-width: 140px;
+  padding: 10px 22px;
+  border-radius: 10px;
+  border: 1px solid rgba(201, 134, 56, 0.6);
+  background: rgba(201, 134, 56, 0.2);
+  color: #f6dcb4;
+  font-weight: 700;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.vote-reveal-spotlight-close:hover {
+  background: rgba(201, 134, 56, 0.3);
+}
+
+.vote-reveal-spotlight-close:focus-visible {
+  outline: 2px solid var(--lantern, #c98638);
+  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {

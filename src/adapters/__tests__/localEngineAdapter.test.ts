@@ -2061,4 +2061,52 @@ describe('LocalEngineAdapter - 100% Offline Single Device Mode', () => {
       await s2.cleanup();
     }
   });
+
+  it('submitPublicHandVotes trả về dayVerdict.reveals và voteRevealCards cho Hoàng tử và Thằng ngốc', async () => {
+    const adapter = createPopulatedAdapter(6);
+    await adapter.updateSettings({ hasMayor: false });
+    await adapter.startGame(['werewolf', 'prince', 'village_idiot', 'seer', 'villager', 'villager']);
+    await adapter.startFirstNight();
+
+    const roomState = (adapter as unknown as { roomState: any }).roomState;
+    const prince = roomState.gameState.players.find((p: any) => p.roleId === 'prince');
+    const idiot = roomState.gameState.players.find((p: any) => p.roleId === 'village_idiot');
+    roomState.gameState.phase = 'DAY_DISCUSS';
+    (adapter as unknown as { emitState: () => void }).emitState();
+
+    // Vote Hoàng tử thoát chết
+    await adapter.submitPublicHandVotes({ [prince.id]: 4 });
+    const stateAfterPrince = adapter.getState();
+    expect(stateAfterPrince.publicView?.dayVerdict?.reveals).toEqual([
+      {
+        playerId: prince.id,
+        playerName: prince.name,
+        seatIndex: prince.seatIndex,
+        roleId: 'prince',
+        losesVote: false,
+        roundNumber: 1,
+      },
+    ]);
+    expect(stateAfterPrince.publicView?.voteRevealCards).toHaveLength(1);
+
+    await adapter.proceedToNextNight();
+    roomState.gameState.phase = 'DAY_DISCUSS';
+    (adapter as unknown as { emitState: () => void }).emitState();
+
+    // Vote Thằng ngốc thoát chết và mất quyền bỏ phiếu
+    await adapter.submitPublicHandVotes({ [idiot.id]: 4 });
+    const stateAfterIdiot = adapter.getState();
+    expect(stateAfterIdiot.publicView?.dayVerdict?.reveals).toEqual([
+      {
+        playerId: idiot.id,
+        playerName: idiot.name,
+        seatIndex: idiot.seatIndex,
+        roleId: 'village_idiot',
+        losesVote: true,
+        roundNumber: 2,
+      },
+    ]);
+    expect(stateAfterIdiot.publicView?.voteRevealCards).toHaveLength(2);
+    await adapter.leaveRoom();
+  });
 });

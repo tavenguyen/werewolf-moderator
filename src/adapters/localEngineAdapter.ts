@@ -51,7 +51,7 @@ import type {
   RoomSettings,
   SeanceQuestionId,
 } from '../engine/types';
-import type { RoomPlayer, RoomState } from '../server/types';
+import type { RoomPlayer, RoomState, VoteRevealCard } from '../server/types';
 import { audioController, NARRATION_PROMPTS } from '../audio/audioController';
 
 const LOCAL_STORAGE_KEY = 'werewolf_local_game_session';
@@ -74,7 +74,12 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   private lastEchoTimer: ReturnType<typeof setTimeout> | null = null;
   private nightIntroTimer: ReturnType<typeof setTimeout> | null = null;
   private nightIntroUntil: number | null = null;
-  private pendingDayVerdict: { headline: string; detail: string; isPendingNextNight: boolean } | null = null;
+  private pendingDayVerdict: {
+    headline: string;
+    detail: string;
+    isPendingNextNight: boolean;
+    reveals?: VoteRevealCard[];
+  } | null = null;
 
   constructor() {
     this.roomState = this.createEmptyRoomState('7290', false);
@@ -1630,6 +1635,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       } else {
         const deadParts: string[] = [];
         const revealParts: string[] = [];
+        const revealCards: VoteRevealCard[] = [];
         for (const tId of targetsToExecute) {
           const p = nextState.players.find((pl) => pl.id === tId);
           if (!p) continue;
@@ -1640,8 +1646,24 @@ export class LocalEngineAdapter implements GameSessionAdapter {
             );
           } else if (p.roleId === 'prince') {
             revealParts.push(`${p.name} lật bài Hoàng tử thoát chết!`);
+            revealCards.push({
+              playerId: p.id,
+              playerName: p.name,
+              seatIndex: p.seatIndex,
+              roleId: 'prince',
+              losesVote: false,
+              roundNumber: nextState.roundNumber,
+            });
           } else if (p.roleId === 'village_idiot') {
             revealParts.push(`${p.name} lật bài Thằng ngốc thoát chết nhưng mất quyền bỏ phiếu!`);
+            revealCards.push({
+              playerId: p.id,
+              playerName: p.name,
+              seatIndex: p.seatIndex,
+              roleId: 'village_idiot',
+              losesVote: true,
+              roundNumber: nextState.roundNumber,
+            });
           }
         }
 
@@ -1665,6 +1687,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
           detail:
             detailParts.join(' ') || 'Đã có kết quả biểu quyết ban ngày. Sẵn sàng sang đêm mới.',
           isPendingNextNight: true,
+          ...(revealCards.length > 0 ? { reveals: revealCards } : {}),
         };
       }
     }

@@ -723,4 +723,55 @@ describe('Realtime Backend - Projection Secrecy & Information Hiding', () => {
     room.gameState!.phase = 'DAY_DISCUSS';
     expect(createPublicRoomView(room).publicLogs).toEqual(['Quản trò đã mở hòm phiếu sớm!']);
   });
+
+  it('voteRevealCards không rò vai trò trước khi bị vote và chỉ lộ đúng prince/village_idiot sau VOTE_SURVIVED_REVEAL', async () => {
+    const { roomCode } = await setupGame([
+      'werewolf',
+      'prince',
+      'village_idiot',
+      'seer',
+      'villager',
+      'villager',
+    ]);
+    const room = roomService.getRoom(roomCode)!;
+    room.settings.revealOnDeath = false;
+
+    const prince = room.gameState!.players.find((p) => p.roleId === 'prince')!;
+    const idiot = room.gameState!.players.find((p) => p.roleId === 'village_idiot')!;
+
+    // Trước khi có VOTE_SURVIVED_REVEAL -> voteRevealCards không tồn tại
+    expect(createPublicRoomView(room).voteRevealCards).toBeUndefined();
+
+    // Ngày 1: Làng vote Hoàng tử -> chỉ lộ Hoàng tử
+    room.gameState!.phase = 'DAY_DISCUSS';
+    room.gameState = executeDayVote(room.gameState!, prince.id).nextState;
+
+    const viewAfterPrince = createPublicRoomView(room);
+    expect(viewAfterPrince.voteRevealCards).toEqual([
+      {
+        playerId: prince.id,
+        playerName: prince.name,
+        seatIndex: prince.seatIndex,
+        roleId: 'prince',
+        losesVote: false,
+        roundNumber: 1,
+      },
+    ]);
+
+    // Ngày 2: Làng vote Thằng ngốc -> lộ thêm Thằng ngốc với losesVote = true, không lộ người khác
+    room.gameState!.phase = 'DAY_DISCUSS';
+    room.gameState!.roundNumber = 2;
+    room.gameState = executeDayVote(room.gameState!, idiot.id).nextState;
+
+    const viewAfterIdiot = createPublicRoomView(room);
+    expect(viewAfterIdiot.voteRevealCards).toHaveLength(2);
+    expect(viewAfterIdiot.voteRevealCards?.[1]).toEqual({
+      playerId: idiot.id,
+      playerName: idiot.name,
+      seatIndex: idiot.seatIndex,
+      roleId: 'village_idiot',
+      losesVote: true,
+      roundNumber: 2,
+    });
+  });
 });

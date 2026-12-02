@@ -8,6 +8,7 @@ import { formatTime } from '../../utils/formatTime';
 import CompactHostControlBar from '../../components/CompactHostControlBar';
 import { GameIcon } from '../../components/GameIcons';
 import QuickEndGameModal from '../../components/QuickEndGameModal';
+import VoteRevealFlipCard from '../../components/VoteRevealFlipCard';
 import type { LunarEventCategory, PlayerId, SeanceQuestionId } from '../../engine/types';
 import './day.css';
 
@@ -39,6 +40,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
   const [showQuickEndModal, setShowQuickEndModal] = useState(false);
   const [isQuickEnding, setIsQuickEnding] = useState(false);
   const [isProceedingNextNight, setIsProceedingNextNight] = useState(false);
+  const [dismissedRevealKeys, setDismissedRevealKeys] = useState<Record<string, boolean>>({});
   const headerMenuRef = useRef<HTMLDivElement>(null);
 
   const phase = publicView?.phase ?? 'DAY_DISCUSS';
@@ -679,15 +681,44 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
           </div>
         )}
 
-        {/* Banner Hoàng tử lật thẻ (Prince) */}
-        {publicView?.princeRevealed && (
-          <div className="day-event-banner prince-revealed" role="status">
-            <div className="banner-text">
-              <strong>Hoàng tử lộ diện</strong>
-              <span>Án treo cổ bị hủy bỏ.</span>
-            </div>
-          </div>
-        )}
+        {/* Banner Hoàng tử / Thằng ngốc đã lật bài */}
+        {(() => {
+          const revealCards = publicView?.voteRevealCards ?? [];
+          const princeReveal = revealCards.find((c) => c.roleId === 'prince');
+          const idiotReveal = revealCards.find((c) => c.roleId === 'village_idiot');
+          return (
+            <>
+              {(princeReveal || publicView?.princeRevealed) && (
+                <div className="day-event-banner prince-revealed" role="status">
+                  <span className="banner-icon" aria-hidden="true">
+                    <GameIcon name="crown" size={18} />
+                  </span>
+                  <div className="banner-text">
+                    <strong>
+                      {princeReveal
+                        ? `Hoàng tử lộ diện (#${princeReveal.seatIndex} ${princeReveal.playerName})`
+                        : 'Hoàng tử lộ diện'}
+                    </strong>
+                    <span>Án treo cổ bị hủy bỏ — Giữ nguyên quyền bỏ phiếu.</span>
+                  </div>
+                </div>
+              )}
+              {idiotReveal && (
+                <div className="day-event-banner idiot-revealed" role="status">
+                  <span className="banner-icon" aria-hidden="true">
+                    <GameIcon name="alert" size={18} />
+                  </span>
+                  <div className="banner-text">
+                    <strong>
+                      Thằng ngốc lộ diện (#{idiotReveal.seatIndex} {idiotReveal.playerName})
+                    </strong>
+                    <span>Thoát chết nhưng mất quyền bỏ phiếu vĩnh viễn.</span>
+                  </div>
+                </div>
+              )}
+            </>
+          );
+        })()}
 
         {/* Banner Người bị phù phép câm lặng (Spellcaster) */}
         {publicView?.mutedPlayerId && (() => {
@@ -761,6 +792,18 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
           <section className="day-verdict-card" aria-live="polite">
             <span className="day-verdict-eyebrow">KẾT QUẢ NGÀY {publicView?.roundNumber || 1}</span>
             <h2 className="day-verdict-headline">{dayVerdict.headline}</h2>
+            {dayVerdict.reveals && dayVerdict.reveals.length > 0 && (
+              <div className="vote-reveal-cards-grid">
+                {dayVerdict.reveals.map((card, idx) => (
+                  <VoteRevealFlipCard
+                    key={`${card.playerId}-${card.roleId}`}
+                    card={card}
+                    flipDelayMs={320 + idx * 240}
+                  />
+                ))}
+              </div>
+            )}
+            {dayVerdict.detail && <p className="day-verdict-detail">{dayVerdict.detail}</p>}
             <p className="day-verdict-hint">
               Dành thời gian nói di ngôn.
             </p>
@@ -1840,6 +1883,57 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
                   ))}
                 </ul>
               )}
+            </div>
+          </div>
+        );
+      })()}
+      {!isSingleDevice && (() => {
+        const currentRound = publicView?.roundNumber ?? 0;
+        const generation = publicView?.gameGeneration ?? 0;
+        const activeReveals = (publicView?.voteRevealCards ?? []).filter((card) => {
+          const key = `${generation}-${card.roundNumber}-${card.playerId}`;
+          return card.roundNumber === currentRound && !dismissedRevealKeys[key];
+        });
+        if (activeReveals.length === 0) return null;
+
+        const dismissAllActive = () => {
+          setDismissedRevealKeys((prev) => {
+            const next = { ...prev };
+            for (const card of activeReveals) {
+              next[`${generation}-${card.roundNumber}-${card.playerId}`] = true;
+            }
+            return next;
+          });
+        };
+
+        return (
+          <div
+            className="vote-reveal-spotlight-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="vote-reveal-spotlight-title"
+          >
+            <div className="vote-reveal-spotlight-dialog">
+              <span className="day-verdict-eyebrow">LẬT BÀI THOÁT CHẾT</span>
+              <h2 id="vote-reveal-spotlight-title" className="vote-reveal-spotlight-title">
+                Án treo cổ bị hủy bỏ
+              </h2>
+              <div className="vote-reveal-cards-grid">
+                {activeReveals.map((card, idx) => (
+                  <VoteRevealFlipCard
+                    key={`${card.playerId}-${card.roleId}`}
+                    card={card}
+                    flipDelayMs={320 + idx * 240}
+                  />
+                ))}
+              </div>
+              <button
+                type="button"
+                className="vote-reveal-spotlight-close"
+                onClick={dismissAllActive}
+              >
+                Đã hiểu
+              </button>
             </div>
           </div>
         );

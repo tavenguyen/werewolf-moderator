@@ -13,6 +13,7 @@ import type {
   PublicRoomView,
   RoomPlayer,
   RoomState,
+  VoteRevealCard,
 } from './types';
 import type { DeathCause, PlayerId, SeanceQuestionId } from '../engine/types';
 
@@ -152,6 +153,30 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
       }
     : null;
 
+  const voteRevealCards: VoteRevealCard[] = [];
+  if (gameState) {
+    const seenRevealIds = new Set<string>();
+    for (const ev of gameState.eventLog) {
+      if (
+        ev.actionType === 'VOTE_SURVIVED_REVEAL' &&
+        ev.visibility === 'PUBLIC' &&
+        ev.actor &&
+        (ev.actor.roleId === 'prince' || ev.actor.roleId === 'village_idiot') &&
+        !seenRevealIds.has(ev.actor.playerId)
+      ) {
+        seenRevealIds.add(ev.actor.playerId);
+        voteRevealCards.push({
+          playerId: ev.actor.playerId,
+          playerName: ev.actor.name,
+          seatIndex: ev.actor.seatIndex,
+          roleId: ev.actor.roleId,
+          losesVote: ev.actor.roleId === 'village_idiot',
+          roundNumber: ev.roundNumber,
+        });
+      }
+    }
+  }
+
   return {
     roomCode: room.roomCode,
     gameGeneration: room.gameGeneration,
@@ -178,6 +203,7 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
       ? gameState.bearGrowled
       : undefined,
     princeRevealed: gameState?.princeRevealed,
+    voteRevealCards: voteRevealCards.length > 0 ? voteRevealCards : undefined,
     mutedPlayerId: gameState?.mutedPlayerId ?? null,
     doubleVoteDay: Boolean(gameState?.doubleVoteDay),
     runoffCandidates:

@@ -180,6 +180,15 @@ export interface PublicLunarView {
   nightmare?: LunarNightmareState | null;
 }
 
+export interface VoteRevealCard {
+  playerId: PlayerId;
+  playerName: string;
+  seatIndex: number;
+  roleId: 'prince' | 'village_idiot';
+  losesVote: boolean;
+  roundNumber: number;
+}
+
 export interface PublicRoomView {
   roomCode: string;
   gameGeneration: number;
@@ -212,12 +221,18 @@ export interface PublicRoomView {
   };
   bearGrowled?: boolean;
   princeRevealed?: boolean;
+  voteRevealCards?: VoteRevealCard[];
   mutedPlayerId?: PlayerId | null;
   doubleVoteDay?: boolean;
   runoffCandidates?: PlayerId[];
   activeHunterPlayerId?: PlayerId | null;
   voteProgress?: { submitted: number; total: number } | null;
-  dayVerdict?: { headline: string; detail: string; isPendingNextNight: boolean } | null;
+  dayVerdict?: {
+    headline: string;
+    detail: string;
+    isPendingNextNight: boolean;
+    reveals?: VoteRevealCard[];
+  } | null;
   nightIntroUntil?: number | null;
   lunarView?: PublicLunarView | null;
 }
