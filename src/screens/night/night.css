@@ -67,7 +67,7 @@
   font: 600 12px var(--headline);
   letter-spacing: 0.04em;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease, transform 0.2s ease;
 }
 
 .night-screen .segment:hover {
@@ -381,7 +381,7 @@ body.night-sleep-active {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease, transform 0.2s ease;
 }
 
 .hold-progress {
@@ -468,7 +468,7 @@ body.night-sleep-active {
   background: #101319;
   color: var(--parchment);
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, opacity 0.16s ease, transform 0.16s ease;
 }
 
 .target-card:hover {
@@ -556,7 +556,7 @@ body.night-sleep-active {
   color: var(--night-muted);
   font: 600 12px var(--headline);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease, transform 0.2s ease;
 }
 
 .secondary-button:hover {
@@ -623,7 +623,7 @@ body.night-sleep-active {
   color: var(--night-muted);
   font: 700 12.5px var(--display);
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, opacity 0.16s ease, transform 0.16s ease;
 }
 
 .seat-count button:hover {
@@ -651,7 +651,7 @@ body.night-sleep-active {
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease, transform 0.2s ease;
 }
 
 .next-phase-button:hover {
@@ -731,7 +731,7 @@ body.night-sleep-active {
   font-weight: 700;
   font-size: 12.5px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease, transform 0.2s ease;
   box-shadow: 0 0 12px rgba(201, 134, 56, 0.3);
 }
 
@@ -757,7 +757,7 @@ body.night-sleep-active {
   font-weight: 700;
   letter-spacing: 0.02em;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease, transform 0.2s ease;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
 }
 
@@ -792,7 +792,7 @@ body.night-sleep-active {
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
-  transition: all 0.2s;
+  transition: background-color 0.2s, border-color 0.2s, color 0.2s, opacity 0.2s, transform 0.2s;
 }
 
 .press-hold-card:active,
@@ -1135,8 +1135,8 @@ body.night-sleep-active {
 }
 
 .curse-button {
-  background: linear-gradient(135deg, #7e22ce, #9333ea) !important;
-  border: 1px solid #a855f7 !important;
+  background: var(--twilight, #3a3456) !important;
+  border: 1px solid rgba(201, 134, 56, 0.45) !important;
   color: #ffffff !important;
   min-height: 44px;
   padding: 10px 16px;
@@ -1144,13 +1144,13 @@ body.night-sleep-active {
   font-weight: 700;
   font-size: 13px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease, transform 0.2s ease;
 }
 
 .curse-button.is-complete {
-  background: linear-gradient(135deg, #9333ea, #a855f7) !important;
-  box-shadow: 0 0 12px rgba(168, 85, 247, 0.5);
-  border-color: #d8b4fe !important;
+  background: var(--blood, #8e1e24) !important;
+  box-shadow: 0 0 12px rgba(142, 30, 36, 0.45);
+  border-color: rgba(201, 134, 56, 0.65) !important;
 }
 
 .skip-curse-button {
@@ -1163,7 +1163,7 @@ body.night-sleep-active {
   font-weight: 600;
   font-size: 13px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease, transform 0.2s ease;
 }
 
 .skip-curse-button.is-complete {
@@ -1347,7 +1347,7 @@ body.night-sleep-active {
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, opacity 0.16s ease, transform 0.16s ease;
 }
 
 .offline-quick-skip-btn:hover:not(:disabled) {
@@ -1866,4 +1866,14 @@ body.night-sleep-active {
 
 .misty-moon-fox-kept {
   color: #fde047;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

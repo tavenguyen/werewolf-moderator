@@ -57,7 +57,7 @@
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
   flex: none;
 }
 
@@ -102,7 +102,7 @@
   background: rgba(255, 255, 255, 0.04);
   color: #94a3b8;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
   white-space: nowrap;
 }
 
@@ -150,7 +150,7 @@
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
 }
 
 .mobile-tab-btn.active {
@@ -281,7 +281,7 @@
   background: rgba(255, 255, 255, 0.05);
   color: #ede7dc;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
   white-space: nowrap;
 }
 
@@ -323,7 +323,7 @@
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
 }
 
 .compact-btn-add:hover:not(:disabled) {
@@ -425,7 +425,7 @@
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: all 0.12s ease;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.12s ease, opacity 0.12s ease;
   flex: none;
   padding: 0;
 }
@@ -454,7 +454,7 @@
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: all 0.12s ease;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.12s ease, opacity 0.12s ease;
   flex: none;
   padding: 0;
 }
@@ -507,7 +507,7 @@
   font-weight: 700;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: all 0.12s ease;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.12s ease, opacity 0.12s ease;
 }
 
 .player-confirm-del-btn {
@@ -594,7 +594,7 @@
   cursor: pointer;
   padding: 3px 6px;
   border-radius: 4px;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
   white-space: nowrap;
 }
 
@@ -632,7 +632,7 @@
   background: #11151f;
   border: 1px solid rgba(255, 255, 255, 0.08);
   color: #ede7dc;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
 }
 
 /* Tô viền mảnh theo đúng phe: đỏ = Sói, xanh = Dân, tím = Phe 3 */
@@ -677,7 +677,7 @@
   border-radius: 2px;
   display: grid;
   place-items: center;
-  transition: all 0.12s ease;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.12s ease, opacity 0.12s ease;
 }
 
 .pill-remove-btn:hover {
@@ -893,7 +893,7 @@
   place-items: center;
   cursor: pointer;
   border-radius: 4px;
-  transition: all 0.12s ease;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.12s ease, opacity 0.12s ease;
   padding: 0;
 }
 
@@ -977,7 +977,7 @@
   font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
   padding: 6px 12px;
 }
 
@@ -1064,7 +1064,7 @@
   font-weight: 800;
   letter-spacing: 0.04em;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
   background: #191f2c;
   color: #717d91;
 }
@@ -1318,7 +1318,7 @@
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: all 0.12s ease;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.12s ease, opacity 0.12s ease;
 }
 
 .sheet-close-btn:hover {
@@ -1389,7 +1389,7 @@
   padding: 3px 8px;
   border-radius: 4px;
   cursor: pointer;
-  transition: all 0.12s ease;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.12s ease, opacity 0.12s ease;
 }
 
 .sheet-filter-btn:hover {
@@ -1495,5 +1495,17 @@
   }
   to {
     opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lobby-root *,
+  .lobby-root *::before,
+  .lobby-root *::after,
+  .sheet-backdrop,
+  .sheet-container {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
