@@ -4,14 +4,15 @@ import { useGameSession } from '../../adapters/useGameSession';
 import { formatPostGameRoleLabel } from '../../engine/matchLog';
 import { ROLES_BY_ID } from '../../engine/roles';
 import { getRoleImage } from '../../assets/roles';
-import { GameIcon } from '../../components/GameIcons';
+import { GameIcon, type GameIconName } from '../../components/GameIcons';
+import { getRoleSymbol } from '../home/rolesData';
 import type { WinOutcome } from '../../engine/types';
 import MatchTimeline from './components/MatchTimeline';
 import './summary.css';
 
 interface WinnerBannerConfig {
   className: string;
-  icon: string;
+  icon: GameIconName;
   eyebrow: string;
   title: string;
 }
@@ -19,67 +20,67 @@ interface WinnerBannerConfig {
 const WINNER_BANNER_MAP: Record<NonNullable<WinOutcome['winner']>, WinnerBannerConfig> = {
   WEREWOLF: {
     className: 'wolf-victory',
-    icon: '🐺',
+    icon: 'wolf',
     eyebrow: 'PHE THẮNG CUỘC',
     title: 'PHE MA SÓI CHIẾN THẮNG!',
   },
   VILLAGER: {
     className: 'village-victory',
-    icon: '☀️',
+    icon: 'sun',
     eyebrow: 'PHE THẮNG CUỘC',
     title: 'PHE DÂN LÀNG CHIẾN THẮNG!',
   },
   COUPLE: {
     className: 'couple-victory',
-    icon: '💘',
+    icon: 'heart',
     eyebrow: 'PHE THẮNG CUỘC',
     title: 'CẶP ĐÔI CHIẾN THẮNG!',
   },
   TANNER: {
     className: 'third-victory',
-    icon: '🎭',
+    icon: 'mask',
     eyebrow: 'PHE THỨ 3 THẮNG CUỘC',
     title: 'KẺ CHÁN ĐỜI CHIẾN THẮNG!',
   },
   PIED_PIPER: {
     className: 'third-victory',
-    icon: '🎵',
+    icon: 'music',
     eyebrow: 'PHE THỨ 3 THẮNG CUỘC',
     title: 'NGƯỜI THỔI SÁO CHIẾN THẮNG!',
   },
   CULT_LEADER: {
     className: 'third-victory',
-    icon: '🕯️',
+    icon: 'candle',
     eyebrow: 'PHE THỨ 3 THẮNG CUỘC',
     title: 'CHỦ GIÁO PHÁI CHIẾN THẮNG!',
   },
   ANGEL: {
     className: 'third-victory',
-    icon: '👼',
+    icon: 'sun',
     eyebrow: 'PHE THỨ 3 THẮNG CUỘC',
     title: 'THIÊN THẦN CHIẾN THẮNG!',
   },
   WHITE_WOLF: {
     className: 'third-victory',
-    icon: '🐺❄️',
+    icon: 'wolf',
     eyebrow: 'PHE THỨ 3 THẮNG CUỘC',
     title: 'SÓI TRẮNG CHIẾN THẮNG!',
   },
   LONE_WOLF: {
     className: 'third-victory',
-    icon: '🐺🌙',
+    icon: 'moon',
     eyebrow: 'PHE THỨ 3 THẮNG CUỘC',
     title: 'SÓI CÔ ĐỘC CHIẾN THẮNG!',
   },
   HOODLUM: {
     className: 'third-victory',
-    icon: '🗡️',
+    icon: 'swords',
     eyebrow: 'PHE THỨ 3 THẮNG CUỘC',
     title: 'CÔN ĐỒ CHIẾN THẮNG!',
   },
   DRAW: {
     className: 'draw-victory',
-    icon: '⚖️',
+    icon: 'scale',
     eyebrow: 'KẾT QUẢ VÁN ĐẤU',
     title: 'HÒA CẢ LÀNG!',
   },
@@ -87,7 +88,7 @@ const WINNER_BANNER_MAP: Record<NonNullable<WinOutcome['winner']>, WinnerBannerC
 
 const DEFAULT_WINNER_BANNER: WinnerBannerConfig = {
   className: 'draw-victory',
-  icon: '🏁',
+  icon: 'trophy',
   eyebrow: 'KẾT QUẢ VÁN ĐẤU',
   title: 'VÁN ĐẤU ĐÃ KẾT THÚC',
 };
@@ -175,22 +176,7 @@ export default function SummaryScreen({ onNavigate, onOpenRules }: SummaryScreen
         const side =
           p.faction === 'WEREWOLF' ? 'wolf' : p.faction === 'THIRD_PARTY' ? 'third' : 'village';
         const sideName = side === 'wolf' ? 'Phe Ma Sói' : side === 'third' ? 'Phe Thứ 3' : 'Phe Dân làng';
-        const symbol =
-          side === 'wolf'
-            ? '🐺'
-            : side === 'third'
-            ? p.finalRoleId === 'white_wolf'
-              ? '🐺❄️'
-              : p.finalRoleId === 'tanner'
-              ? '🎭'
-              : '🕯️'
-            : p.finalRoleId === 'seer'
-            ? '🔮'
-            : p.finalRoleId === 'witch'
-            ? '🧪'
-            : p.finalRoleId === 'hunter'
-            ? '🎯'
-            : '🛡️';
+        const symbol = getRoleSymbol(p.finalRoleId, p.faction);
         return {
           id: p.id,
           name: p.name,
@@ -295,7 +281,7 @@ export default function SummaryScreen({ onNavigate, onOpenRules }: SummaryScreen
         {/* Victory Banner */}
         <section className={`summary-winner ${winnerBanner.className}`}>
           <div className="summary-trophy-wrap" aria-hidden="true">
-            <span className="summary-trophy">{winnerBanner.icon}</span>
+            <span className="summary-trophy"><GameIcon name={winnerBanner.icon} size={28} /></span>
           </div>
           <div className="summary-winner-copy">
             <h1>{winnerBanner.title}</h1>
@@ -395,7 +381,7 @@ export default function SummaryScreen({ onNavigate, onOpenRules }: SummaryScreen
             disabled={isRematching}
             onClick={() => void handleRematch()}
           >
-            <span className="rematch-icon" aria-hidden="true">🎲</span>
+            <span className="rematch-icon" aria-hidden="true"><GameIcon name="dice" size={16} /></span>
             <span>{isRematching ? 'ĐANG QUAY LẠI PHÒNG CHỜ...' : 'Chơi ván mới'}</span>
           </button>
         ) : (

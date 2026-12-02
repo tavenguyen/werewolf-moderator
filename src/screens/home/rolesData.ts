@@ -569,6 +569,10 @@ function getPackLabel(pack: RoleDefinition['pack']): string {
   }
 }
 
+export function getRoleSymbol(roleId: string, faction?: string): string {
+  return ROLE_VISUALS[roleId]?.symbol ?? (faction === 'WEREWOLF' ? '🐺' : '🛡️');
+}
+
 export const gameRoles: GameRole[] = ROLES.map((role) => {
   const visual = ROLE_VISUALS[role.id] ?? { symbol: '✧', auraColor: 'var(--twilight, #4d476f)' };
   const humanized = HUMANIZED_ROLE_DATA[role.id] ?? {

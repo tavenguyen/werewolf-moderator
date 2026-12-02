@@ -217,7 +217,7 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
     <main className="host-screen">
       <header className="host-header">
         <div className="host-brand">
-          <span className="host-candle-flame" aria-hidden="true">🕯️</span>
+          <span className="host-candle-flame" aria-hidden="true"><GameIcon name="candle" size={16} /></span>
           <div>
             <h1>
               BÀN ĐIỀU PHỐI QUẢN TRÒ <span>• PHÒNG #{roomCode}</span>
@@ -231,7 +231,7 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
             onClick={() => onOpenRules?.('roles')}
             title="Tra cứu luật làng và 10 vai trò thực chiến"
           >
-            <span aria-hidden="true">📜</span>
+            <span aria-hidden="true"><GameIcon name="scroll" size={14} /></span>
             <span>Luật &amp; Vai trò</span>
           </button>
           <button ref={qrTrigger} className="host-button" onClick={() => setQrOpen(true)} aria-haspopup="dialog">
@@ -239,7 +239,7 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
             <span>Mật Mã QR</span>
           </button>
           <button className="host-button" onClick={toggleFullscreen} title="Bật/Tắt toàn màn hình">
-            <span aria-hidden="true">⛶</span>
+            <span aria-hidden="true"><GameIcon name="expand" size={14} /></span>
             <span>Toàn màn hình</span>
           </button>
           {isHostPlayer && (
@@ -277,7 +277,7 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
                   <span className="host-mayor-tag"><GameIcon name="crown" size={13} /> TRƯỞNG LÀNG</span>
                 ) : (
                   <span className={player.isAlive ? 'host-alive' : 'host-dead'}>
-                    {player.isAlive ? 'SỐNG' : '☠ TỬ VONG'}
+                    {player.isAlive ? 'SỐNG' : <><GameIcon name="skull" size={13} /> TỬ VONG</>}
                   </span>
                 )}
               </div>
@@ -288,7 +288,7 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
             {!emergencyOpen ? (
               <button className="host-emergency" onClick={() => setEmergencyOpen(true)}>
                 <span>TRỤC XUẤT KHẨN CẤP (RỜI BÀN)</span>
-                <span aria-hidden="true">⚠️</span>
+                <span aria-hidden="true"><GameIcon name="alert" size={14} /></span>
               </button>
             ) : (
               <div className="host-emergency-picker">
@@ -353,7 +353,7 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
                 {publicView?.currentTurnInfo?.turnIndex ?? 0}/{publicView?.currentTurnInfo?.totalTurns ?? 0}
               </div>
               <div className="host-lock locked">
-                <span aria-hidden="true">🌙</span>
+                <span aria-hidden="true"><GameIcon name="moon" size={14} /></span>
                 <span>
                   {publicView?.currentTurnInfo?.titleVi
                     ? `LƯỢT HIỆN TẠI: ${publicView.currentTurnInfo.titleVi.toUpperCase()}`
@@ -365,7 +365,7 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
             <div className="host-clock-block">
               <div className="host-clock" aria-live="off">KẾT THÚC</div>
               <div className="host-lock unlocked">
-                <span aria-hidden="true">🏆</span>
+                <span aria-hidden="true"><GameIcon name="trophy" size={14} /></span>
                 <span>VÁN ĐẤU ĐÃ KẾT THÚC · MỜI XEM BẢNG TỔNG KẾT</span>
               </div>
             </div>
@@ -373,7 +373,7 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
             <div className="host-clock-block">
               <div className="host-clock" aria-live="off">{formatTime(remainingTime)}</div>
               <div className="host-lock locked">
-                <span aria-hidden="true">{isHunterShotPhase ? '🎯' : '👑'}</span>
+                <span aria-hidden="true"><GameIcon name={isHunterShotPhase ? 'target' : 'crown'} size={14} /></span>
                 <span>
                   {isHunterShotPhase
                     ? 'ĐANG CHỜ THỢ SĂN CHỌN MỤC TIÊU BẮN KÈO'
@@ -385,7 +385,7 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
             <div className="host-clock-block">
               <div className="host-clock" aria-live="off">{formatTime(remainingTime)}</div>
               <div className={`host-lock ${!effectiveVoteLocked ? 'unlocked' : 'locked'}`}>
-                <span aria-hidden="true">{!effectiveVoteLocked ? '🔓' : '🔒'}</span>
+                <span aria-hidden="true"><GameIcon name={!effectiveVoteLocked ? 'unlock' : 'lock'} size={14} /></span>
                 <span>
                   {effectiveVoteLocked ? (
                     <>CHƯA ĐẾN GIỜ BỎ PHIẾU: CÒN <b>{voteLockRemaining}S THẢO LUẬN</b></>
@@ -424,7 +424,7 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
               }}
               title="Nhấn để kích hoạt phát loa Quản trò"
             >
-              <span className="unblock-icon" aria-hidden="true">⚠️</span>
+              <span className="unblock-icon" aria-hidden="true"><GameIcon name="alert" size={14} /></span>
               <span className="unblock-text">
                 Trình duyệt đang chặn âm thanh tự động · <strong>Nhấn vào đây để bật loa Quản trò</strong>
               </span>
@@ -434,7 +434,7 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
           {/* Script / Subtitle từ AudioController */}
           <div className="host-script">
             <div className="host-script-icon-wrap" aria-hidden="true">
-              <span className="host-script-icon">📜</span>
+              <span className="host-script-icon"><GameIcon name="scroll" size={16} /></span>
             </div>
             <div className="host-script-text">
               <div className="host-script-header">
@@ -473,7 +473,7 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
                   className="host-button host-control"
                   onClick={handleTogglePause}
                 >
-                  <span aria-hidden="true">{isPaused ? '▶' : '⏸'}</span>
+                  <span aria-hidden="true"><GameIcon name={isPaused ? 'play' : 'pause'} size={14} /></span>
                   <span>{isPaused ? 'TIẾP TỤC ĐẾM GIỜ' : 'TẠM DỪNG ĐẾM GIỜ'}</span>
                 </button>
                 {(publicView?.extensionsUsed ?? 0) < 2 && (
@@ -491,7 +491,7 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
                     className="host-button host-control host-extend"
                     onClick={() => actions.hostUnlockVote()}
                   >
-                    <span aria-hidden="true">🔓</span>
+                    <span aria-hidden="true"><GameIcon name="unlock" size={14} /></span>
                     <span>MỞ VOTE NGAY</span>
                   </button>
                 )}
@@ -624,7 +624,7 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
 
           <div className="host-public-note">
             <div className="note-title">
-              <span aria-hidden="true">🔒</span>
+              <span aria-hidden="true"><GameIcon name="lock" size={14} /></span>
               <strong>BẢO MẬT TUYỆT ĐỐI BẢNG TRUNG TÂM</strong>
             </div>
             <p>
@@ -759,7 +759,9 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
               >
                 <span>
                   {copiedLink ? (
-                    '✓ Đã sao chép liên kết'
+                    <>
+                      <GameIcon name="check" size={14} /> Đã sao chép liên kết
+                    </>
                   ) : (
                     <>
                       <GameIcon name="link" size={14} /> Sao chép link mời

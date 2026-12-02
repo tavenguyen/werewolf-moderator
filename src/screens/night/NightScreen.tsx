@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ScreenName } from '../../navigation';
 import { useGameSession } from '../../adapters/useGameSession';
 import {
@@ -30,7 +30,7 @@ type CircularSeatMapProps = {
   players: CircularSeatPlayer[];
   selectedIds: PlayerId[];
   showOrderBadge?: boolean;
-  centerIcon: string;
+  centerIcon: ReactNode;
   ariaLabel: string;
   disabled?: boolean;
   variant?: 'default' | 'poison' | 'hoodlum' | 'piedpiper';
@@ -1294,7 +1294,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                     }}
                     onContextMenu={(e) => e.preventDefault()}
                   >
-                    <span aria-hidden="true">👁</span>
+                    <span aria-hidden="true"><GameIcon name="eye" /></span>
                     <span>{isPeekingRole ? 'Thả tay để ẩn vai' : 'Giữ để xem vai'}</span>
                   </button>
                 </div>
@@ -1517,14 +1517,14 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                   disabled={isSubmitting || (!isSingleDevice && !state.isConnected)}
                   onClick={() => void handleConfirmAction(false)}
                 >
-                  <span>{isSubmitting ? 'ĐANG GỬI...' : '✓ ĐÃ BIẾT MẶT ANH EM'}</span>
+                  <span>{isSubmitting ? 'ĐANG GỬI...' : <><GameIcon name="check" size={14} /> ĐÃ BIẾT MẶT ANH EM</>}</span>
                 </button>
               </div>
             </div>
           ) : isWolfAccursed ? (
             <div className="wolf-accursed-turn-panel">
               <div className="wolf-accursed-header-badge">
-                <span className="wolf-glyph" aria-hidden="true">🐺💉</span>
+                <span className="wolf-glyph" aria-hidden="true"><GameIcon name="wolf" /><GameIcon name="flask" /></span>
                 <div>
                   <strong>SÓI NGUYỀN</strong>
                   <p>
@@ -1537,7 +1537,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                 <div className="victim-card accursed-victim-card">
                   <div className="victim-info">
                     <div className="victim-glyph-wrap" aria-hidden="true">
-                      <span className="victim-glyph">🐺</span>
+                      <span className="victim-glyph"><GameIcon name="wolf" size={18} /></span>
                     </div>
                     <div className="victim-meta">
                       <small>NẠN NHÂN CỦA BẦY SÓI ĐÊM NAY</small>
@@ -1551,14 +1551,14 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                       className={`curse-button ${isCurseAction === true ? 'is-complete' : ''}`}
                       onClick={() => setIsCurseAction(true)}
                     >
-                      <span>{isCurseAction === true ? '✓ ĐÃ CHỌN NGUYỀN (HÓA SÓI)' : 'NGUYỀN NẠN NHÂN (HÓA SÓI)'}</span>
+                      <span>{isCurseAction === true ? <><GameIcon name="check" size={14} /> ĐÃ CHỌN NGUYỀN (HÓA SÓI)</> : 'NGUYỀN NẠN NHÂN (HÓA SÓI)'}</span>
                     </button>
                     <button
                       type="button"
                       className={`skip-curse-button ${isCurseAction === false ? 'is-complete' : ''}`}
                       onClick={() => setIsCurseAction(false)}
                     >
-                      <span>{isCurseAction === false ? '✓ GIỮ LẠI PHÉP CHO ĐÊM SAU' : 'BỎ QUA (GIỮ LẠI PHÉP)'}</span>
+                      <span>{isCurseAction === false ? <><GameIcon name="check" size={14} /> GIỮ LẠI PHÉP CHO ĐÊM SAU</> : 'BỎ QUA (GIỮ LẠI PHÉP)'}</span>
                     </button>
                   </div>
                 </div>
@@ -1597,7 +1597,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
           ) : isTroublemaker ? (
             <div className="troublemaker-turn-panel wolf-accursed-turn-panel">
               <div className="troublemaker-header-badge wolf-accursed-header-badge">
-                <span className="troublemaker-glyph wolf-glyph" aria-hidden="true">⚡🎭</span>
+                <span className="troublemaker-glyph wolf-glyph" aria-hidden="true"><GameIcon name="bolt" /><GameIcon name="mask" /></span>
                 <div>
                   <strong>KẺ PHÁ RỐI</strong>
                   <p>
@@ -1612,14 +1612,14 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                   className={`curse-button ${isTroublemakerActive === true ? 'is-complete' : ''}`}
                   onClick={() => setIsTroublemakerActive(true)}
                 >
-                  <span>{isTroublemakerActive === true ? '✓ ĐÃ CHỌN TREO CỔ 2 NGƯỜI' : <><GameIcon name="bolt" /> GÂY RỐI (TREO CỔ 2 NGƯỜI)</>}</span>
+                  <span>{isTroublemakerActive === true ? <><GameIcon name="check" size={14} /> ĐÃ CHỌN TREO CỔ 2 NGƯỜI</> : <><GameIcon name="bolt" /> GÂY RỐI (TREO CỔ 2 NGƯỜI)</>}</span>
                 </button>
                 <button
                   type="button"
                   className={`skip-curse-button ${isTroublemakerActive === false ? 'is-complete' : ''}`}
                   onClick={() => setIsTroublemakerActive(false)}
                 >
-                  <span>{isTroublemakerActive === false ? '✓ GIỮ LẠI CHO ĐÊM SAU' : 'BỎ QUA (GIỮ CHO ĐÊM SAU)'}</span>
+                  <span>{isTroublemakerActive === false ? <><GameIcon name="check" size={14} /> GIỮ LẠI CHO ĐÊM SAU</> : 'BỎ QUA (GIỮ CHO ĐÊM SAU)'}</span>
                 </button>
               </div>
 
@@ -1654,7 +1654,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                   <div className="victim-card">
                     <div className="victim-info">
                       <div className="victim-glyph-wrap" aria-hidden="true">
-                        <span className="victim-glyph">{victimPlayers.length > 0 ? '☠' : '🧪'}</span>
+                        <span className="victim-glyph"><GameIcon name={victimPlayers.length > 0 ? 'skull' : 'flask'} /></span>
                       </div>
                       <div className="victim-meta">
                         {victimPlayers.length > 0 ? (
@@ -1694,7 +1694,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                                       }}
                                     >
                                       <span>#{vp.seatIndex} {vp.name}</span>
-                                      <span aria-hidden="true">{isSelectedForHeal ? '✓ Cứu' : '○'}</span>
+                                      <span aria-hidden="true">{isSelectedForHeal ? <><GameIcon name="check" size={14} /> Cứu</> : '○'}</span>
                                     </button>
                                   );
                                 })}
@@ -1740,16 +1740,16 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                           ? 'KHÔNG CÓ NẠN NHÂN ĐỂ CỨU'
                           : isWitchSingleVictimChoice
                           ? isWitchHeal && selectedHealVictim
-                            ? `✓ CỨU #${selectedHealVictim.seatIndex} ${selectedHealVictim.name}`
+                            ? <><GameIcon name="check" size={14} /> {`CỨU #${selectedHealVictim.seatIndex} ${selectedHealVictim.name}`}</>
                             : isWitchHeal
                             ? 'CHỌN 1 NẠN NHÂN BÊN TRÊN'
                             : 'DÙNG BÌNH CỨU (CHỌN 1 NGƯỜI)'
                           : victimPlayers.length > 0
                           ? isWitchHeal
-                            ? '✓ DÙNG BÌNH CỨU'
+                            ? <><GameIcon name="check" size={14} /> DÙNG BÌNH CỨU</>
                             : 'DÙNG BÌNH CỨU NGƯỜI'
                           : isWitchHeal
-                          ? '✓ ĐÃ CHỌN CỨU MÙ'
+                          ? <><GameIcon name="check" size={14} /> ĐÃ CHỌN CỨU MÙ</>
                           : 'DÙNG BÌNH CỨU NGƯỜI (CỨU MÙ)'}
                       </span>
                     </button>
@@ -1786,7 +1786,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                     }}
                     style={{ width: '100%', padding: '10px 14px', borderRadius: 8 }}
                   >
-                    <span>{isFoxSkip ? '✓ ĐÊM NAY KHÔNG ĐÁNH HƠI' : 'BỎ QUA ĐÊM NAY (GIỮ NGUYÊN PHÉP)'}</span>
+                    <span>{isFoxSkip ? <><GameIcon name="check" size={14} /> ĐÊM NAY KHÔNG ĐÁNH HƠI</> : 'BỎ QUA ĐÊM NAY (GIỮ NGUYÊN PHÉP)'}</span>
                   </button>
                 </div>
               )}
@@ -1962,7 +1962,10 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                   }
                   showOrderBadge={isWolfDoubleKill || isCupid || isHoodlum || isPiedPiper}
                   centerIcon={
-                    isWolfPack ? '🐺' : isCupid ? '💘' : isPiedPiper ? '🎵' : '🎯'
+                    <GameIcon
+                      name={isWolfPack ? 'wolf' : isCupid ? 'heart' : isPiedPiper ? 'music' : 'target'}
+                      size={20}
+                    />
                   }
                   ariaLabel="Sơ đồ ghế chọn mục tiêu"
                   variant={
@@ -2016,15 +2019,15 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                         <span className="target-crosshair" aria-hidden="true">
                           {isCupid
                             ? isSelected
-                              ? `💘 #${cupidIdx + 1}`
+                              ? <><GameIcon name="heart" size={14} /> #{cupidIdx + 1}</>
                               : '○'
                             : isHoodlum
                             ? isSelected
-                              ? `🎯 #${hoodlumIdx + 1}`
+                              ? <><GameIcon name="target" size={14} /> #{hoodlumIdx + 1}</>
                               : '○'
                             : isPiedPiper
                             ? isSelected
-                              ? `🎵 #${piedPiperIdx + 1}`
+                              ? <><GameIcon name="music" size={14} /> #{piedPiperIdx + 1}</>
                               : '○'
                             : isSelected
                             ? '⦿'
@@ -2054,7 +2057,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                         targets={validTargets}
                         players={publicView?.players ?? []}
                         selectedIds={witchPoisonTargetId ? [witchPoisonTargetId] : []}
-                        centerIcon="☠️"
+                        centerIcon={<GameIcon name="skull" size={20} />}
                         ariaLabel="Chọn mục tiêu đầu độc"
                         disabled={isPoisonBlockedByHeal}
                         variant="poison"
@@ -2078,7 +2081,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                               className={`target-card ${isPoisoned ? 'selected poison-selected' : ''}`}
                             >
                               <span className="target-name">Đầu độc #{targetP.seatIndex} {targetP.name}</span>
-                              <span aria-hidden="true">{isPoisoned ? '☠' : '○'}</span>
+                              <span aria-hidden="true">{isPoisoned ? <GameIcon name="skull" size={14} /> : '○'}</span>
                             </button>
                           );
                         })}
@@ -2110,7 +2113,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                     disabled={isSubmitting || (!isSingleDevice && !state.isConnected)}
                     onClick={() => void handleConfirmAction(true)}
                   >
-                    <span>{isSubmitting ? 'ĐANG GỬI...' : '✓ XÁC NHẬN BỎ QUA LƯỢT'}</span>
+                    <span>{isSubmitting ? 'ĐANG GỬI...' : <><GameIcon name="check" size={14} /> XÁC NHẬN BỎ QUA LƯỢT</>}</span>
                   </button>
                 ) : (
                   <>
