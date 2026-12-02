@@ -130,6 +130,21 @@
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.8), 0 0 24px rgba(122, 82, 124, 0.28);
 }
 
+.tone-hunter .vote-reveal-front {
+  border-color: rgba(220, 38, 38, 0.72);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.8), 0 0 24px rgba(220, 38, 38, 0.28);
+}
+
+.tone-tanner .vote-reveal-front {
+  border-color: rgba(217, 119, 6, 0.72);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.8), 0 0 24px rgba(180, 83, 9, 0.28);
+}
+
+.tone-angel .vote-reveal-front {
+  border-color: rgba(250, 204, 21, 0.78);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.8), 0 0 26px rgba(250, 204, 21, 0.3);
+}
+
 .vote-reveal-art {
   position: absolute;
   inset: 0;
@@ -179,6 +194,24 @@
   background: rgba(122, 82, 124, 0.28);
   border-color: rgba(182, 142, 214, 0.55);
   color: #eadcf5;
+}
+
+.tone-hunter .vote-reveal-pill {
+  background: rgba(185, 28, 28, 0.32);
+  border-color: rgba(248, 113, 113, 0.6);
+  color: #fee2e2;
+}
+
+.tone-tanner .vote-reveal-pill {
+  background: rgba(146, 64, 14, 0.34);
+  border-color: rgba(251, 191, 36, 0.55);
+  color: #fef3c7;
+}
+
+.tone-angel .vote-reveal-pill {
+  background: rgba(234, 179, 8, 0.26);
+  border-color: rgba(253, 224, 71, 0.65);
+  color: #fef9c3;
 }
 
 .vote-reveal-role-title {

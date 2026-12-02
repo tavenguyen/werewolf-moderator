@@ -1,19 +1,26 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getRoleImage } from '../assets/roles';
 import { ROLES_BY_ID } from '../engine/roles';
 import type { VoteRevealCard } from '../server/types';
-import { GameIcon } from './GameIcons';
+import { GameIcon, type GameIconName } from './GameIcons';
 import './voteRevealFlipCard.css';
 
 interface VoteRevealFlipCardProps {
   card: VoteRevealCard;
   /** Optional delay in ms before auto-flipping (useful when 2 cards flip in sequence). */
   flipDelayMs?: number;
+  /** Optional callback invoked once when the card flips open. */
+  onFlip?: (card: VoteRevealCard) => void;
 }
 
 const REVEAL_COPY: Record<
   VoteRevealCard['roleId'],
-  { badgeText: string; subText: string; icon: 'crown' | 'alert'; tone: 'royal' | 'jester' }
+  {
+    badgeText: string;
+    subText: string;
+    icon: GameIconName;
+    tone: 'royal' | 'jester' | 'hunter' | 'tanner' | 'angel';
+  }
 > = {
   prince: {
     badgeText: 'Lật bài thoát chết',
@@ -27,29 +34,59 @@ const REVEAL_COPY: Record<
     icon: 'alert',
     tone: 'jester',
   },
+  hunter: {
+    badgeText: 'Lật bài Thợ săn',
+    subText: 'Bị treo cổ — Bắn phát súng cuối cùng kéo theo 1 người!',
+    icon: 'target',
+    tone: 'hunter',
+  },
+  tanner: {
+    badgeText: 'Lật bài Kẻ chán đời',
+    subText: 'Bị treo cổ đúng như ý nguyện — Giành chiến thắng ngay!',
+    icon: 'mask',
+    tone: 'tanner',
+  },
+  angel: {
+    badgeText: 'Lật bài Thiên sứ',
+    subText: 'Bị treo cổ ngay Ngày 1 — Giành chiến thắng tuyệt đối!',
+    icon: 'sun',
+    tone: 'angel',
+  },
 };
 
 export default function VoteRevealFlipCard({
   card,
   flipDelayMs = 320,
+  onFlip,
 }: VoteRevealFlipCardProps) {
   const [isFlipped, setIsFlipped] = useState(false);
+  const onFlipRef = useRef(onFlip);
+  onFlipRef.current = onFlip;
+  const hasTriggeredFlipRef = useRef(false);
 
   useEffect(() => {
     setIsFlipped(false);
+    hasTriggeredFlipRef.current = false;
+
+    const triggerFlip = () => {
+      setIsFlipped(true);
+      if (!hasTriggeredFlipRef.current) {
+        hasTriggeredFlipRef.current = true;
+        onFlipRef.current?.(card);
+      }
+    };
+
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     if (prefersReducedMotion) {
-      setIsFlipped(true);
+      triggerFlip();
       return;
     }
 
-    const timer = window.setTimeout(() => {
-      setIsFlipped(true);
-    }, flipDelayMs);
+    const timer = window.setTimeout(triggerFlip, flipDelayMs);
 
     return () => window.clearTimeout(timer);
   }, [card.playerId, card.roleId, card.roundNumber, flipDelayMs]);

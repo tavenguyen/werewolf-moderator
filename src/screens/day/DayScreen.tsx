@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ScreenName } from '../../navigation';
 import { useGameSession } from '../../adapters/useGameSession';
+import { audioController } from '../../audio/audioController';
 import { ROLES_BY_ID } from '../../engine/roles';
 import { SEANCE_QUESTIONS } from '../../engine/lunarEvents';
 import { getRoleImage } from '../../assets/roles';
@@ -10,7 +11,16 @@ import { GameIcon } from '../../components/GameIcons';
 import QuickEndGameModal from '../../components/QuickEndGameModal';
 import VoteRevealFlipCard from '../../components/VoteRevealFlipCard';
 import type { LunarEventCategory, PlayerId, SeanceQuestionId } from '../../engine/types';
+import type { VoteRevealCard } from '../../server/types';
 import './day.css';
+
+const VOTE_REVEAL_AUDIO_KEYS: Record<VoteRevealCard['roleId'], string> = {
+  prince: 'day_prince_reveal',
+  village_idiot: 'day_village_idiot_reveal',
+  hunter: 'hunter_vote_reveal',
+  tanner: 'tanner_win_reveal',
+  angel: 'angel_win',
+};
 
 type DayScreenProps = {
   onNavigate?: (screen: ScreenName) => void;
@@ -42,6 +52,23 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
   const [isProceedingNextNight, setIsProceedingNextNight] = useState(false);
   const [dismissedRevealKeys, setDismissedRevealKeys] = useState<Record<string, boolean>>({});
   const headerMenuRef = useRef<HTMLDivElement>(null);
+  const playedRevealFlipKeysRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    playedRevealFlipKeysRef.current.clear();
+  }, [publicView?.gameGeneration, publicView?.roundNumber]);
+
+  const handleVoteRevealCardFlip = (card: VoteRevealCard, index = 0) => {
+    if (!(isSingleDevice || state.isHost)) return;
+    const key = `${publicView?.gameGeneration ?? 0}-${card.roundNumber}-${card.playerId}-${card.roleId}`;
+    if (playedRevealFlipKeysRef.current.has(key)) return;
+    playedRevealFlipKeysRef.current.add(key);
+
+    if (index > 0) return;
+    const turnKey = VOTE_REVEAL_AUDIO_KEYS[card.roleId];
+    if (!turnKey) return;
+    audioController.playTurnNarration(turnKey);
+  };
 
   const phase = publicView?.phase ?? 'DAY_DISCUSS';
   const dayVerdict = publicView?.dayVerdict;
@@ -799,6 +826,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
                     key={`${card.playerId}-${card.roleId}`}
                     card={card}
                     flipDelayMs={320 + idx * 240}
+                    onFlip={(flippedCard) => handleVoteRevealCardFlip(flippedCard, idx)}
                   />
                 ))}
               </div>
@@ -884,6 +912,26 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
                   ? `Thợ săn ${deadHunter.name} (#${deadHunter.seatIndex}) vừa ngã xuống và có quyền nổ một phát súng cuối cùng kéo theo 1 người chơi còn sống.`
                   : 'Thợ săn đã bị hạ gục và có quyền nổ một phát súng cuối cùng kéo theo 1 người chơi còn sống.'}
               </p>
+
+              {isSingleDevice && (() => {
+                const currentRound = publicView?.roundNumber ?? 0;
+                const hunterReveals = (publicView?.voteRevealCards ?? []).filter(
+                  (card) => card.roleId === 'hunter' && card.roundNumber === currentRound
+                );
+                if (hunterReveals.length === 0) return null;
+                return (
+                  <div className="vote-reveal-cards-grid">
+                    {hunterReveals.map((card, idx) => (
+                      <VoteRevealFlipCard
+                        key={`${card.playerId}-${card.roleId}`}
+                        card={card}
+                        flipDelayMs={320 + idx * 240}
+                        onFlip={(flippedCard) => handleVoteRevealCardFlip(flippedCard, idx)}
+                      />
+                    ))}
+                  </div>
+                );
+              })()}
 
               {canShoot ? (
                 <>
@@ -1924,6 +1972,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
                     key={`${card.playerId}-${card.roleId}`}
                     card={card}
                     flipDelayMs={320 + idx * 240}
+                    onFlip={(flippedCard) => handleVoteRevealCardFlip(flippedCard, idx)}
                   />
                 ))}
               </div>

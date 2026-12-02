@@ -184,7 +184,7 @@ export interface VoteRevealCard {
   playerId: PlayerId;
   playerName: string;
   seatIndex: number;
-  roleId: 'prince' | 'village_idiot';
+  roleId: 'prince' | 'village_idiot' | 'hunter' | 'tanner' | 'angel';
   losesVote: boolean;
   roundNumber: number;
 }

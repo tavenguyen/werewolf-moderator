@@ -101,6 +101,22 @@ export default function LobbyScreen({ onNavigate, onOpenRules }: Props) {
     }
   }, [isHost, currentSettings.customDeck]);
 
+  const currentPhase = state.publicView?.phase;
+  const shouldPlayLobbyBgm =
+    (isSingleDevice || state.isHost) && (!currentPhase || currentPhase === 'LOBBY');
+
+  useEffect(() => {
+    if (!shouldPlayLobbyBgm) return;
+    audioController.playLobbyBGM();
+  }, [shouldPlayLobbyBgm]);
+
+  useEffect(() => {
+    if (!(isSingleDevice || state.isHost)) return;
+    if (currentPhase === 'FIRST_NIGHT_SETUP') {
+      audioController.stopBGM(500);
+    }
+  }, [isSingleDevice, state.isHost, currentPhase]);
+
   // Lock body scroll when Advanced Sheet / Modal is open & focus search only on non-touch desktop
   useEffect(() => {
     if (advancedModalOpen) {
@@ -354,7 +370,7 @@ export default function LobbyScreen({ onNavigate, onOpenRules }: Props) {
 
   const handleStartGame = async () => {
     if (!metrics.isReadyToStart || !isHost) return;
-    if (isSingleDevice) {
+    if (isHost) {
       void audioController.unlockAudio();
     }
     try {

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
 import { LocalEngineAdapter } from '../localEngineAdapter';
+import { audioController } from '../../audio/audioController';
 import { createInitialGameState, executeDayVote, executeNightPhase } from '../../engine/gameEngine';
 import { generateNightTurnPlan } from '../../engine/turnPlan';
 import { createInitialDayState } from '../../engine/voting';
@@ -2108,5 +2109,113 @@ describe('LocalEngineAdapter - 100% Offline Single Device Mode', () => {
     ]);
     expect(stateAfterIdiot.publicView?.voteRevealCards).toHaveLength(2);
     await adapter.leaveRoom();
+  });
+
+  it('tạo VoteRevealCard cho hunter/tanner/angel và kích hoạt audio pha tương ứng', async () => {
+    const stopBgmSpy = spyOn(audioController, 'stopBGM');
+    const playNarrationSpy = spyOn(audioController, 'playTurnNarration');
+
+    try {
+      // 1. Hunter bị treo cổ -> VoteRevealCard hunter + hunter_vote_reveal -> hunter_shot
+      const adapter1 = createPopulatedAdapter(6);
+      await adapter1.updateSettings({ hasMayor: false, tieVoteMode: 'RUNOFF' });
+      await adapter1.startGame(['werewolf', 'hunter', 'seer', 'villager', 'villager', 'villager']);
+      expect(stopBgmSpy).toHaveBeenCalledWith(500);
+      expect(playNarrationSpy).toHaveBeenCalledWith('setup_role_reveal', undefined, true);
+
+      await adapter1.startFirstNight();
+      const rs1 = (adapter1 as unknown as { roomState: any }).roomState;
+      const hunter = rs1.gameState.players.find((p: any) => p.roleId === 'hunter');
+      const seer = rs1.gameState.players.find((p: any) => p.roleId === 'seer');
+      const villager = rs1.gameState.players.find((p: any) => p.roleId === 'villager');
+      rs1.gameState.phase = 'DAY_DISCUSS';
+      rs1.gameState.dayState = {
+        discussionSecondsRemaining: 180,
+        voteLockRemainingSeconds: 60,
+        voteLocked: true,
+        isPaused: false,
+        extensionsUsed: 0,
+        ballots: {},
+      };
+      (adapter1 as unknown as { emitState: () => void }).emitState();
+
+      playNarrationSpy.mockClear();
+      await adapter1.hostUnlockVote();
+      expect(playNarrationSpy).toHaveBeenCalledWith('day_vote', undefined, true);
+
+      // Hòa phiếu -> DAY_RUNOFF
+      playNarrationSpy.mockClear();
+      await adapter1.submitPublicHandVotes({ [seer.id]: 2, [villager.id]: 2 });
+      expect(adapter1.getState().publicView?.phase).toBe('DAY_RUNOFF');
+      expect(playNarrationSpy).toHaveBeenCalledWith('day_runoff', undefined, true);
+
+      // Treo cổ Hunter trong DAY_RUNOFF -> HUNTER_SHOT + VoteRevealCard hunter
+      playNarrationSpy.mockClear();
+      rs1.gameState.phase = 'DAY_DISCUSS';
+      await adapter1.submitPublicHandVotes({ [hunter.id]: 4 });
+      const afterHunterVote = adapter1.getState();
+      expect(afterHunterVote.publicView?.phase).toBe('HUNTER_SHOT');
+      expect(afterHunterVote.publicView?.voteRevealCards).toContainEqual({
+        playerId: hunter.id,
+        playerName: hunter.name,
+        seatIndex: hunter.seatIndex,
+        roleId: 'hunter',
+        losesVote: false,
+        roundNumber: 1,
+      });
+      const calledKeys1 = playNarrationSpy.mock.calls.map((c) => c[0]);
+      expect(calledKeys1).toContain('hunter_vote_reveal');
+      expect(calledKeys1).toContain('hunter_shot');
+      await adapter1.leaveRoom();
+
+      // 2. Tanner bị treo cổ -> GAME_OVER + VoteRevealCard tanner + tanner_win_reveal
+      const adapter2 = createPopulatedAdapter(6);
+      await adapter2.updateSettings({ hasMayor: false });
+      await adapter2.startGame(['werewolf', 'tanner', 'seer', 'villager', 'villager', 'villager']);
+      await adapter2.startFirstNight();
+      const rs2 = (adapter2 as unknown as { roomState: any }).roomState;
+      const tanner = rs2.gameState.players.find((p: any) => p.roleId === 'tanner');
+      rs2.gameState.phase = 'DAY_DISCUSS';
+      playNarrationSpy.mockClear();
+      await adapter2.submitPublicHandVotes({ [tanner.id]: 4 });
+      const afterTannerVote = adapter2.getState();
+      expect(afterTannerVote.publicView?.phase).toBe('GAME_OVER');
+      expect(afterTannerVote.publicView?.voteRevealCards).toContainEqual({
+        playerId: tanner.id,
+        playerName: tanner.name,
+        seatIndex: tanner.seatIndex,
+        roleId: 'tanner',
+        losesVote: false,
+        roundNumber: 1,
+      });
+      expect(playNarrationSpy).toHaveBeenCalledWith('tanner_win_reveal', undefined, true);
+      await adapter2.leaveRoom();
+
+      // 3. Angel bị treo cổ Ngày 1 -> GAME_OVER + VoteRevealCard angel + angel_win
+      const adapter3 = createPopulatedAdapter(6);
+      await adapter3.updateSettings({ hasMayor: false });
+      await adapter3.startGame(['werewolf', 'angel', 'seer', 'villager', 'villager', 'villager']);
+      await adapter3.startFirstNight();
+      const rs3 = (adapter3 as unknown as { roomState: any }).roomState;
+      const angel = rs3.gameState.players.find((p: any) => p.roleId === 'angel');
+      rs3.gameState.phase = 'DAY_DISCUSS';
+      playNarrationSpy.mockClear();
+      await adapter3.submitPublicHandVotes({ [angel.id]: 4 });
+      const afterAngelVote = adapter3.getState();
+      expect(afterAngelVote.publicView?.phase).toBe('GAME_OVER');
+      expect(afterAngelVote.publicView?.voteRevealCards).toContainEqual({
+        playerId: angel.id,
+        playerName: angel.name,
+        seatIndex: angel.seatIndex,
+        roleId: 'angel',
+        losesVote: false,
+        roundNumber: 1,
+      });
+      expect(playNarrationSpy).toHaveBeenCalledWith('angel_win', undefined, true);
+      await adapter3.leaveRoom();
+    } finally {
+      stopBgmSpy.mockRestore();
+      playNarrationSpy.mockRestore();
+    }
   });
 });

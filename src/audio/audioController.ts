@@ -3,6 +3,12 @@ import { decodePackedAudio } from './audioCipher';
 
 export type AudioStatus = 'unlocked' | 'blocked' | 'interrupted';
 export type AudioDeviceMode = 'SINGLE_DEVICE' | 'MULTI_DEVICE';
+export type BgmKey = 'bgm_lobby' | 'bgm_night';
+
+interface BgmDeck {
+  source: AudioBufferSourceNode;
+  gain: GainNode;
+}
 
 export interface NarrationPrompt {
   audioKey: string;
@@ -23,8 +29,8 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   },
   lovers: {
     audioKey: 'lovers',
-    subtitle: 'Hai người yêu nhau mở mắt nhận diện nhau.',
-    durationMs: 5000,
+    subtitle: 'Hai bạn tình nhân ơi dậy đi! Mở mắt trao ánh nhìn tình tứ nhận diện nhau một cái nha!',
+    durationMs: 6500,
   },
   bodyguard: {
     audioKey: 'bodyguard',
@@ -63,63 +69,63 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   },
   night_hoodlum: {
     audioKey: 'night_hoodlum',
-    subtitle: 'Du côn thức dậy, chọn hai kẻ thù cần loại bỏ.',
-    durationMs: 6000,
+    subtitle: 'Du côn dậy đi! Chọn hai kẻ thù không đội trời chung cần tiễn khỏi làng đi nè!',
+    durationMs: 6500,
   },
   hoodlum: {
     audioKey: 'night_hoodlum',
-    subtitle: 'Du côn thức dậy, chọn hai kẻ thù cần loại bỏ.',
-    durationMs: 6000,
+    subtitle: 'Du côn dậy đi! Chọn hai kẻ thù không đội trời chung cần tiễn khỏi làng đi nè!',
+    durationMs: 6500,
   },
   night_mason: {
     audioKey: 'night_mason',
-    subtitle: 'Hội Tam Điểm mở mắt nhận diện nhau.',
-    durationMs: 5000,
+    subtitle: 'Hội Tam Điểm ơi dậy đi! Mở mắt ngó mặt đồng đội một cái rồi ngủ tiếp nè!',
+    durationMs: 6000,
   },
   mason: {
     audioKey: 'night_mason',
-    subtitle: 'Hội Tam Điểm mở mắt nhận diện nhau.',
-    durationMs: 5000,
+    subtitle: 'Hội Tam Điểm ơi dậy đi! Mở mắt ngó mặt đồng đội một cái rồi ngủ tiếp nè!',
+    durationMs: 6000,
   },
   night_dire_wolf: {
     audioKey: 'night_dire_wolf',
-    subtitle: 'Sói tuyết thức dậy, chọn một người làm bạn đồng hành.',
-    durationMs: 6000,
+    subtitle: 'Sói tuyết dậy đi nè! Chọn lẹ một người làm bạn đồng hành sống chết cùng nhau nha!',
+    durationMs: 6500,
   },
   dire_wolf: {
     audioKey: 'night_dire_wolf',
-    subtitle: 'Sói tuyết thức dậy, chọn một người làm bạn đồng hành.',
-    durationMs: 6000,
+    subtitle: 'Sói tuyết dậy đi nè! Chọn lẹ một người làm bạn đồng hành sống chết cùng nhau nha!',
+    durationMs: 6500,
   },
   night_wolf_accursed: {
     audioKey: 'night_wolf_accursed',
-    subtitle: 'Sói nguyền thức dậy. Bạn có muốn truyền nọc độc biến nạn nhân thành Ma Sói không?',
-    durationMs: 6000,
+    subtitle: 'Sói nguyền dậy đi! Đêm nay có muốn truyền nọc độc... kéo luôn nạn nhân về phe Sói không nè?',
+    durationMs: 7000,
   },
   wolf_accursed: {
     audioKey: 'night_wolf_accursed',
-    subtitle: 'Sói nguyền thức dậy. Bạn có muốn truyền nọc độc biến nạn nhân thành Ma Sói không?',
-    durationMs: 6000,
+    subtitle: 'Sói nguyền dậy đi! Đêm nay có muốn truyền nọc độc... kéo luôn nạn nhân về phe Sói không nè?',
+    durationMs: 7000,
   },
   night_big_bad_wolf: {
     audioKey: 'night_big_bad_wolf',
-    subtitle: 'Sói đại ca thức dậy, chọn thêm một người để cắn.',
-    durationMs: 6000,
+    subtitle: 'Sói đại ca dậy đi nè! Được ưu ái thêm một mạng đó, chọn thêm một đứa để cắn đi nha!',
+    durationMs: 7000,
   },
   big_bad_wolf: {
     audioKey: 'night_big_bad_wolf',
-    subtitle: 'Sói đại ca thức dậy, chọn thêm một người để cắn.',
-    durationMs: 6000,
+    subtitle: 'Sói đại ca dậy đi nè! Được ưu ái thêm một mạng đó, chọn thêm một đứa để cắn đi nha!',
+    durationMs: 7000,
   },
   night_aura_seer: {
     audioKey: 'night_aura_seer',
-    subtitle: 'Tiên tri hào quang thức dậy, chọn một người để soi hào quang.',
-    durationMs: 6000,
+    subtitle: 'Tiên tri hào quang dậy đi! Đêm nay muốn soi xem ai có mùi nguy hiểm thì chỉ tay lẹ nè!',
+    durationMs: 7000,
   },
   aura_seer: {
     audioKey: 'night_aura_seer',
-    subtitle: 'Tiên tri hào quang thức dậy, chọn một người để soi hào quang.',
-    durationMs: 6000,
+    subtitle: 'Tiên tri hào quang dậy đi! Đêm nay muốn soi xem ai có mùi nguy hiểm thì chỉ tay lẹ nè!',
+    durationMs: 7000,
   },
   night_pi: {
     audioKey: 'night_pi',
@@ -143,23 +149,23 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   },
   night_spellcaster: {
     audioKey: 'night_spellcaster',
-    subtitle: 'Người phù phép thức dậy, chọn một người bị cấm nói hôm nay.',
-    durationMs: 6000,
+    subtitle: 'Người phù phép dậy đi nè! Chọn đại một đứa bị khóa mỏ, mai cấm mở miệng cả ngày luôn nha!',
+    durationMs: 7000,
   },
   spellcaster: {
     audioKey: 'night_spellcaster',
-    subtitle: 'Người phù phép thức dậy, chọn một người bị cấm nói hôm nay.',
-    durationMs: 6000,
+    subtitle: 'Người phù phép dậy đi nè! Chọn đại một đứa bị khóa mỏ, mai cấm mở miệng cả ngày luôn nha!',
+    durationMs: 7000,
   },
   night_troublemaker: {
     audioKey: 'night_troublemaker',
-    subtitle: 'Kẻ phá rối thức dậy. Bạn có muốn gây hỗn loạn cho cả làng không?',
-    durationMs: 6000,
+    subtitle: 'Kẻ phá rối dậy đi! Đêm nay có muốn quậy đục nước... làm loạn cả làng một phen không nè?',
+    durationMs: 7000,
   },
   troublemaker: {
     audioKey: 'night_troublemaker',
-    subtitle: 'Kẻ phá rối thức dậy. Bạn có muốn gây hỗn loạn cho cả làng không?',
-    durationMs: 6000,
+    subtitle: 'Kẻ phá rối dậy đi! Đêm nay có muốn quậy đục nước... làm loạn cả làng một phen không nè?',
+    durationMs: 7000,
   },
   night_doppelganger: {
     audioKey: 'night_doppelganger',
@@ -183,22 +189,22 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   },
   night_cult_leader: {
     audioKey: 'night_cult_leader',
-    subtitle: 'Trưởng giáo phái thức dậy, chọn người kết nạp vào giáo phái.',
-    durationMs: 6000,
+    subtitle: 'Trưởng giáo phái dậy đi nè! Nhắm xem hôm nay kết nạp thêm ai vào giáo phái đi nha!',
+    durationMs: 6500,
   },
   cult_leader: {
     audioKey: 'night_cult_leader',
-    subtitle: 'Trưởng giáo phái thức dậy, chọn người kết nạp vào giáo phái.',
-    durationMs: 6000,
+    subtitle: 'Trưởng giáo phái dậy đi nè! Nhắm xem hôm nay kết nạp thêm ai vào giáo phái đi nha!',
+    durationMs: 6500,
   },
   night_drunk: {
     audioKey: 'night_drunk',
-    subtitle: 'Kẻ say rượu vẫn chưa tỉnh, tiếp tục ngủ say.',
+    subtitle: 'Kẻ say rượu vẫn chưa tỉnh đâu... cứ ngủ tiếp đi nha!',
     durationMs: 5000,
   },
   drunk: {
     audioKey: 'night_drunk',
-    subtitle: 'Kẻ say rượu vẫn chưa tỉnh, tiếp tục ngủ say.',
+    subtitle: 'Kẻ say rượu vẫn chưa tỉnh đâu... cứ ngủ tiếp đi nha!',
     durationMs: 5000,
   },
   night_apprentice_seer: {
@@ -273,8 +279,8 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   },
   mayor_election: {
     audioKey: 'mayor_election',
-    subtitle: 'Cả làng tiến hành bỏ phiếu bầu Trưởng làng!',
-    durationMs: 5000,
+    subtitle: 'Cả làng ơi! Tới giờ bỏ phiếu bầu Trưởng làng rồi nè, chọn người uy tín nhất để trao mũ nha!',
+    durationMs: 7000,
   },
   mayor_succession: {
     audioKey: 'mayor_succession',
@@ -288,8 +294,8 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   },
   day_prince_reveal: {
     audioKey: 'day_prince_reveal',
-    subtitle: 'Người bị kết án là Hoàng tử! Hoàng tử lật bài thoát chết, hôm nay không ai bị treo cổ!',
-    durationMs: 6000,
+    subtitle: 'Khoan đã! Người bị treo cổ là Hoàng tử nha! Hoàng tử lật bài thoát chết, hôm nay cả làng giải tán không ai bay màu đâu!',
+    durationMs: 8500,
   },
   day_lunar_event: {
     audioKey: 'day_lunar_event',
@@ -298,23 +304,237 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   },
   angel_win: {
     audioKey: 'angel_win',
-    subtitle: 'Thiên sứ đã bị dân làng bỏ phiếu treo cổ ngay trong Ngày 1 và giành chiến thắng!',
+    subtitle: 'Ối dồi ôi! Thiên sứ bị cả làng tiễn ngay Ngày một rồi! Chúc mừng Thiên sứ ôm cúp thắng luôn nha!',
+    durationMs: 7500,
+  },
+  night_hurry_up: {
+    audioKey: 'night_hurry_up',
+    subtitle: 'Ê ê dậy làm việc đi chứ! Sao suy nghĩ lâu quá vậy, chọn lẹ lên cho cả làng còn ngủ nè!',
+    durationMs: 6000,
+  },
+  setup_role_reveal: {
+    audioKey: 'setup_role_reveal',
+    subtitle: 'Mở bài coi nhân phẩm đi mấy bạn ơi! Nhớ che màn hình kỹ vào nha, đừng để đứa bên cạnh liếc đó!',
+    durationMs: 7000,
+  },
+  day_runoff: {
+    audioKey: 'day_runoff',
+    subtitle: 'Úi chà, hòa phiếu rồi nha! Mời mấy ứng cử viên lên thớt vòng phụ, cả làng bỏ phiếu chốt lại một lần nữa nè!',
+    durationMs: 7500,
+  },
+  day_execution: {
+    audioKey: 'day_execution',
+    subtitle: 'Chốt đơn! Cả làng đã đồng lòng tiễn một bạn lên đường... mong là trúng Sói nha!',
+    durationMs: 6500,
+  },
+  day_no_execution: {
+    audioKey: 'day_no_execution',
+    subtitle: 'Hôm nay không ai bị treo cổ hết nha! Cả làng bình an vô sự... tạm thời thôi đó!',
+    durationMs: 6500,
+  },
+  day_village_idiot_reveal: {
+    audioKey: 'day_village_idiot_reveal',
+    subtitle: 'Khoan đã! Người bị treo cổ là Kẻ ngốc nha! Ngốc nhưng thoát chết, mất quyền bỏ phiếu từ nay luôn!',
+    durationMs: 7800,
+  },
+  hunter_vote_reveal: {
+    audioKey: 'hunter_vote_reveal',
+    subtitle: 'Ối dồi ôi! Treo nhầm Thợ săn rồi! Chuẩn bị tinh thần ăn đạn kéo theo một đứa đi cùng nha!',
+    durationMs: 7200,
+  },
+  tanner_win_reveal: {
+    audioKey: 'tanner_win_reveal',
+    subtitle: 'Toang rồi! Treo trúng Kẻ chán đời rồi mấy bạn ơi! Kẻ chán đời ôm cúp thắng một mình luôn nha!',
+    durationMs: 7500,
+  },
+  lovers_heartbreak: {
+    audioKey: 'lovers_heartbreak',
+    subtitle: 'Bi kịch tình yêu! Một người vừa ngã xuống... người tình cũng đau lòng đi theo luôn rồi!',
+    durationMs: 7000,
+  },
+  rusty_knight_curse: {
+    audioKey: 'rusty_knight_curse',
+    subtitle: 'Hiệp sĩ kiếm rỉ vừa hy sinh! Trước khi ngã xuống kịp chém trúng một con Sói kế bên rồi nha!',
+    durationMs: 7500,
+  },
+  game_over_village: {
+    audioKey: 'game_over_village',
+    subtitle: 'Chiến thắng thuộc về phe Dân làng! Bầy Sói đã bị quét sạch, cả làng ăn mừng thôi nào!',
+    durationMs: 6800,
+  },
+  game_over_werewolf: {
+    audioKey: 'game_over_werewolf',
+    subtitle: 'Bầy Sói đại thắng! Dân làng đã gục ngã hoàn toàn trước nanh vuốt đêm nay rồi!',
+    durationMs: 6800,
+  },
+  game_over_third_party: {
+    audioKey: 'game_over_third_party',
+    subtitle: 'Cú lật kèo ngoạn mục! Phe thứ ba đã chiến thắng toàn bộ dân làng và bầy Sói luôn rồi!',
     durationMs: 7000,
   },
 };
 
-export const NARRATION_VARIATIONS: Record<string, NarrationPrompt[]> = {};
+export const NARRATION_VARIATIONS: Record<string, NarrationPrompt[]> = {
+  night_hurry_up: [
+    NARRATION_PROMPTS.night_hurry_up,
+    {
+      audioKey: 'night_hurry_up_v2',
+      subtitle: 'Nhanh cái tay lên nào! Đêm tối trôi nhanh lắm, đừng để cả bầy chờ lâu nha!',
+      durationMs: 5500,
+    },
+    {
+      audioKey: 'night_hurry_up_v3',
+      subtitle: 'Sắp hết giờ rồi đó! Chốt lẹ một cái rồi đi ngủ tiếp đi nè!',
+      durationMs: 5200,
+    },
+  ],
+  night_start: [
+    NARRATION_PROMPTS.night_start,
+    {
+      audioKey: 'night_start_v2',
+      subtitle: 'Tắt đèn đi ngủ thôi cả làng ơi! Nhắm tịt mắt lại nha, nghe tiếng bước chân Sói đừng có run đó!',
+      durationMs: 7500,
+    },
+    {
+      audioKey: 'night_start_v3',
+      subtitle: 'Màn đêm buông xuống rồi! Ai ngủ ngoan thì còn sống, ai ăn gian hé mắt coi chừng sáng mai bay màu nha!',
+      durationMs: 7800,
+    },
+  ],
+  night_end: [
+    NARRATION_PROMPTS.night_end,
+    {
+      audioKey: 'night_end_v2',
+      subtitle: 'Bình minh lên rồi mấy bạn ơi! Mở mắt ra điểm danh coi đêm qua còn đủ mặt anh tài không nào!',
+      durationMs: 7200,
+    },
+    {
+      audioKey: 'night_end_v3',
+      subtitle: 'Gà gáy rồi, dậy thôi cả làng! Hồi hộp quá, không biết sáng nay có ai phải đăng xuất sớm không đây?',
+      durationMs: 7400,
+    },
+  ],
+  night_peaceful: [
+    NARRATION_PROMPTS.night_peaceful,
+    {
+      audioKey: 'night_peaceful_v2',
+      subtitle: 'Tin vui đầu ngày! Đêm qua không một ai bị cắn hết, dân làng bảo kê nhau đỉnh thật sự!',
+      durationMs: 6800,
+    },
+  ],
+  night_casualties: [
+    NARRATION_PROMPTS.night_casualties,
+    {
+      audioKey: 'night_casualties_v2',
+      subtitle: 'Ái chà! Sáng nay có biến rồi mấy keo ơi! Đêm qua có người đã ra đi không kịp trăn trối luôn!',
+      durationMs: 7500,
+    },
+  ],
+  day_discuss: [
+    NARRATION_PROMPTS.day_discuss,
+    {
+      audioKey: 'day_discuss_v2',
+      subtitle: 'Mở mic lên nào cả làng! Ai khả nghi, ai nói dối thì chỉ thẳng mặt ra phân xử đi thôi!',
+      durationMs: 7200,
+    },
+  ],
+  day_vote: [
+    NARRATION_PROMPTS.day_vote,
+    {
+      audioKey: 'day_vote_v2',
+      subtitle: 'Ngưng tranh cãi nha! Giờ là lúc giơ tay bỏ phiếu, cân nhắc kỹ kẻo treo nhầm người tốt đó!',
+      durationMs: 7200,
+    },
+  ],
+  day_execution: [
+    NARRATION_PROMPTS.day_execution,
+    {
+      audioKey: 'day_execution_v2',
+      subtitle: 'Án tử đã được tuyên! Tạm biệt bạn nha, chúc bạn sang thế giới bên kia soi cho chuẩn!',
+      durationMs: 6500,
+    },
+  ],
+  day_no_execution: [
+    NARRATION_PROMPTS.day_no_execution,
+    {
+      audioKey: 'day_no_execution_v2',
+      subtitle: 'Làng hôm nay hiền quá ha! Không chốt được ai lên thớt hết, chuẩn bị tinh thần vào đêm thôi!',
+      durationMs: 6800,
+    },
+  ],
+  wolf_pack: [
+    NARRATION_PROMPTS.wolf_pack,
+    {
+      audioKey: 'wolf_pack_v2',
+      subtitle: 'Bầy Sói ơi thức giấc đi săn thôi! Thống nhất lẹ một con mồi cho bữa khuya đêm nay nào!',
+      durationMs: 6500,
+    },
+  ],
+  night_werewolf_sleep: [
+    NARRATION_PROMPTS.night_werewolf_sleep,
+    {
+      audioKey: 'night_werewolf_sleep_v2',
+      subtitle: 'Xong việc rồi nha bầy Sói! Nhắm mắt lại làm bộ vô tội cho tới sáng nha!',
+      durationMs: 5200,
+    },
+  ],
+  seer: [
+    NARRATION_PROMPTS.seer,
+    {
+      audioKey: 'seer_v2',
+      subtitle: 'Tiên tri ơi mở mắt ra nào! Chọn một người để soi chân tướng ngay đêm nay đi nha!',
+      durationMs: 6800,
+    },
+  ],
+  bodyguard: [
+    NARRATION_PROMPTS.bodyguard,
+    {
+      audioKey: 'bodyguard_v2',
+      subtitle: 'Bảo vệ dậy trực đêm đi nè! Đêm nay định giơ khiên che chắn cho ai đây? Đừng trùng đêm trước nha!',
+      durationMs: 7600,
+    },
+  ],
+  witch: [
+    NARRATION_PROMPTS.witch,
+    {
+      audioKey: 'witch_v2',
+      subtitle: 'Phù thủy dậy pha thuốc nào! Đêm nay muốn dùng bình cứu hay ném bình độc tiễn ai đi luôn không?',
+      durationMs: 7800,
+    },
+  ],
+  day_prince_reveal: [
+    NARRATION_PROMPTS.day_prince_reveal,
+    {
+      audioKey: 'day_prince_reveal_v2',
+      subtitle: 'BỐ MÀY KHOẺ RỒI! Án treo cổ hủy kèo nha mấy bạn ơi!',
+      durationMs: 5000,
+    },
+  ],
+  day_village_idiot_reveal: [
+    NARRATION_PROMPTS.day_village_idiot_reveal,
+    {
+      audioKey: 'day_prince_reveal_v2',
+      subtitle: 'BỐ MÀY KHOẺ RỒI! Án treo cổ hủy kèo nha mấy bạn ơi!',
+      durationMs: 5000,
+    },
+  ],
+};
 
 export class AudioController {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private bgmGain: GainNode | null = null;
   private voiceGain: GainNode | null = null;
-  private bgmSource: AudioBufferSourceNode | null = null;
+  private activeDecks: Set<BgmDeck> = new Set();
+  private fadingDecks: Set<BgmDeck> = new Set();
   private currentVoiceSource: AudioBufferSourceNode | null = null;
   private bufferCache: Map<string, AudioBuffer> = new Map();
   private bgmActive = false;
   private bgmSeq = 0;
+  private bgmKey: BgmKey | null = null;
+  private pendingBgmKey: BgmKey | null = null;
+  private bgmTimer: ReturnType<typeof setTimeout> | null = null;
+  private bgmFadeOutTimer: ReturnType<typeof setTimeout> | null = null;
   private audioStatus: AudioStatus = 'blocked';
   private deviceMode: AudioDeviceMode = 'MULTI_DEVICE';
   private isMuted: boolean = false;
@@ -467,6 +687,11 @@ export class AudioController {
 
       if (ctx.state === 'running') {
         this.setAudioStatus('unlocked');
+        if (this.pendingBgmKey && !this.bgmActive && !this.isMuted) {
+          const pendingKey = this.pendingBgmKey;
+          this.pendingBgmKey = null;
+          this.playBGM(pendingKey);
+        }
         return true;
       }
 
@@ -521,6 +746,11 @@ export class AudioController {
       } catch {
         // ignore
       }
+    }
+    if (!this.isMuted && this.pendingBgmKey && !this.bgmActive && this.ctx?.state === 'running') {
+      const pendingKey = this.pendingBgmKey;
+      this.pendingBgmKey = null;
+      this.playBGM(pendingKey);
     }
     return this.isMuted;
   }
@@ -744,23 +974,7 @@ export class AudioController {
   ): void {
     void this.unlockAudio();
 
-    const seq = ++this.narrationSeq;
-    if (this.voiceSafetyTimer) {
-      clearTimeout(this.voiceSafetyTimer);
-      this.voiceSafetyTimer = null;
-    }
-    if (this.ttsTimer) {
-      clearTimeout(this.ttsTimer);
-      this.ttsTimer = null;
-    }
-    this.stopCurrentVoice();
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // ignore
-      }
-    }
+    const seq = this.resetVoicePlayback();
 
     const announcementText = categoryLabelVi
       ? `${categoryLabelVi}: ${titleVi}.`
@@ -826,69 +1040,333 @@ export class AudioController {
   }
 
   /**
-   * Bắt đầu phát BGM ban đêm với âm lượng 20%, lặp lại.
+   * Cắt bỏ khoảng lặng đệm ở đầu và cuối file MP3 (< 0.002) để vòng lặp Dual-Deck liền mạch.
    */
-  public playNightBGM(): void {
-    if (this.isMuted || typeof window === 'undefined') return;
-    if (this.bgmActive) return;
+  public trimBufferSilence(
+    buffer: AudioBuffer,
+    _ctx?: AudioContext,
+  ): { startOffset: number; duration: number } {
+    const threshold = 0.002;
+    const { length, sampleRate, numberOfChannels } = buffer;
+    const fallbackDuration = Math.max(0, buffer.duration || 0);
 
-    const ctx = this.ensureContext();
-    if (!ctx || !this.bgmGain) return;
+    if (length <= 0 || sampleRate <= 0 || numberOfChannels <= 0) {
+      return { startOffset: 0, duration: fallbackDuration };
+    }
 
-    this.bgmActive = true;
-    const seq = ++this.bgmSeq;
+    const channels: Float32Array[] = [];
+    for (let c = 0; c < numberOfChannels; c += 1) {
+      if (typeof buffer.getChannelData === 'function') {
+        channels.push(buffer.getChannelData(c));
+      }
+    }
+    if (channels.length === 0) {
+      return { startOffset: 0, duration: fallbackDuration };
+    }
 
-    void this.loadAudioBuffer('bgm_night', ctx).then((buffer) => {
-      if (!buffer || !this.bgmActive || seq !== this.bgmSeq || this.isMuted || !this.bgmGain) {
-        if (!buffer && seq === this.bgmSeq) {
-          this.bgmActive = false;
+    let firstNonSilent = 0;
+    while (firstNonSilent < length) {
+      let hasSignal = false;
+      for (let c = 0; c < channels.length; c += 1) {
+        if (Math.abs(channels[c][firstNonSilent]) >= threshold) {
+          hasSignal = true;
+          break;
         }
+      }
+      if (hasSignal) break;
+      firstNonSilent += 1;
+    }
+
+    if (firstNonSilent >= length) {
+      return { startOffset: 0, duration: fallbackDuration };
+    }
+
+    let lastNonSilent = length - 1;
+    while (lastNonSilent > firstNonSilent) {
+      let hasSignal = false;
+      for (let c = 0; c < channels.length; c += 1) {
+        if (Math.abs(channels[c][lastNonSilent]) >= threshold) {
+          hasSignal = true;
+          break;
+        }
+      }
+      if (hasSignal) break;
+      lastNonSilent -= 1;
+    }
+
+    const startOffset = firstNonSilent / sampleRate;
+    const endOffset = (lastNonSilent + 1) / sampleRate;
+    const trimmedDuration = endOffset - startOffset;
+    return {
+      startOffset,
+      duration: trimmedDuration > 0 ? trimmedDuration : fallbackDuration,
+    };
+  }
+
+  private cleanupDeck(deck: BgmDeck): void {
+    this.activeDecks.delete(deck);
+    this.fadingDecks.delete(deck);
+    try {
+      deck.source.onended = null;
+      deck.source.stop();
+    } catch {
+      // ignore if already stopped or never started
+    }
+    try {
+      deck.source.disconnect();
+    } catch {
+      // ignore
+    }
+    try {
+      deck.gain.disconnect();
+    } catch {
+      // ignore
+    }
+  }
+
+  private setDeckGainImmediate(deck: BgmDeck, value: number, when: number): void {
+    try {
+      deck.gain.gain.cancelScheduledValues?.(when);
+      deck.gain.gain.setValueAtTime(value, when);
+    } catch {
+      try {
+        deck.gain.gain.value = value;
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  private fadeDeckGain(
+    deck: BgmDeck,
+    from: number,
+    to: number,
+    startTime: number,
+    durationSec: number,
+  ): void {
+    try {
+      deck.gain.gain.cancelScheduledValues?.(startTime);
+      deck.gain.gain.setValueAtTime(from, startTime);
+      if (durationSec > 0 && typeof deck.gain.gain.linearRampToValueAtTime === 'function') {
+        deck.gain.gain.linearRampToValueAtTime(to, startTime + durationSec);
+      } else {
+        deck.gain.gain.setValueAtTime(to, startTime + Math.max(0, durationSec));
+      }
+    } catch {
+      try {
+        deck.gain.gain.value = to;
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  private startDualDeckLoop(
+    key: BgmKey,
+    buffer: AudioBuffer,
+    ctx: AudioContext,
+    seq: number,
+  ): void {
+    if (!this.bgmActive || seq !== this.bgmSeq || this.bgmKey !== key || this.isMuted || !this.bgmGain) {
+      return;
+    }
+
+    const { startOffset, duration: trimDur } = this.trimBufferSilence(buffer, ctx);
+    if (trimDur <= 0) {
+      this.bgmActive = false;
+      this.bgmKey = null;
+      return;
+    }
+
+    const crossfadeSec = Math.min(2.0, trimDur * 0.25);
+
+    const spawnDeck = (
+      startAt: number,
+      fadeInSec: number,
+      outgoingDeck: BgmDeck | null,
+      scheduledCtxTime: number,
+    ) => {
+      if (!this.bgmActive || seq !== this.bgmSeq || this.bgmKey !== key || this.isMuted || !this.bgmGain) {
         return;
       }
 
       try {
         const source = ctx.createBufferSource();
+        const gain = ctx.createGain();
         source.buffer = buffer;
-        source.loop = true;
-        source.connect(this.bgmGain);
+        source.loop = false;
+        source.connect(gain);
+        gain.connect(this.bgmGain);
 
-        const targetVol = this.isDucked ? this.bgmVolume * 0.25 : this.bgmVolume;
-        try {
-          this.bgmGain.gain.setValueAtTime(targetVol, ctx.currentTime);
-        } catch {
-          this.bgmGain.gain.value = targetVol;
-        }
+        const deck: BgmDeck = { source, gain };
+        this.activeDecks.add(deck);
 
         source.onended = () => {
-          if (this.bgmSource === source) {
-            this.bgmSource = null;
-            this.bgmActive = false;
-          }
+          this.cleanupDeck(deck);
         };
 
-        this.bgmSource = source;
-        source.start(0);
+        if (outgoingDeck && crossfadeSec > 0) {
+          this.fadeDeckGain(outgoingDeck, 1, 0, startAt, crossfadeSec);
+          this.fadeDeckGain(deck, 0, 1, startAt, fadeInSec);
+        } else if (fadeInSec > 0) {
+          this.fadeDeckGain(deck, 0, 1, startAt, fadeInSec);
+        } else {
+          this.setDeckGainImmediate(deck, 1, startAt);
+        }
+
+        source.start(startAt, startOffset, trimDur);
+
+        const nextStartTarget = startAt + trimDur - crossfadeSec;
+        const remainingSec = Math.max(0, startAt + trimDur - ctx.currentTime);
+        const lookaheadSec = Math.min(0.15, Math.max(0, (remainingSec - crossfadeSec) * 0.25));
+        const delayMs = Math.max(20, (remainingSec - crossfadeSec - lookaheadSec) * 1000);
+
+        if (this.bgmTimer) {
+          clearTimeout(this.bgmTimer);
+          this.bgmTimer = null;
+        }
+
+        this.bgmTimer = setTimeout(() => {
+          this.bgmTimer = null;
+          if (!this.bgmActive || seq !== this.bgmSeq || this.bgmKey !== key || this.isMuted || !this.bgmGain) {
+            return;
+          }
+          const now = ctx.currentTime;
+          const clockAdvanced = now > scheduledCtxTime;
+          const nextStartAt = clockAdvanced ? Math.max(now, nextStartTarget) : now;
+          spawnDeck(nextStartAt, crossfadeSec, deck, now);
+        }, delayMs);
       } catch {
-        this.bgmSource = null;
-        this.bgmActive = false;
+        this.stopBGM(0);
         this.setAudioStatus('blocked');
       }
+    };
+
+    const now = ctx.currentTime;
+    const initialFadeIn = Math.min(0.3, crossfadeSec);
+    spawnDeck(now, initialFadeIn, null, now);
+  }
+
+  /**
+   * Phát nhạc nền bằng bộ điều phối Dual-Deck Crossfade liền mạch.
+   */
+  public playBGM(key: BgmKey): void {
+    if (typeof window === 'undefined') return;
+    if (this.bgmActive && this.bgmKey === key) return;
+
+    if (this.isMuted) {
+      if (this.bgmActive) {
+        this.stopBGM(0);
+      }
+      this.pendingBgmKey = key;
+      return;
+    }
+
+    const ctx = this.ensureContext();
+    if (!ctx || !this.bgmGain) {
+      this.pendingBgmKey = key;
+      return;
+    }
+
+    if (ctx.state === 'suspended' || (ctx.state as string) === 'interrupted') {
+      if (this.bgmActive) {
+        this.stopBGM(300);
+      }
+      this.pendingBgmKey = key;
+      return;
+    }
+
+    if (this.bgmActive || this.activeDecks.size > 0) {
+      this.stopBGM(500);
+    }
+
+    this.pendingBgmKey = null;
+    this.bgmActive = true;
+    this.bgmKey = key;
+    const seq = ++this.bgmSeq;
+
+    const targetVol = this.isDucked ? this.bgmVolume * 0.25 : this.bgmVolume;
+    try {
+      this.bgmGain.gain.setValueAtTime(targetVol, ctx.currentTime);
+    } catch {
+      this.bgmGain.gain.value = targetVol;
+    }
+
+    void this.loadAudioBuffer(key, ctx).then((buffer) => {
+      if (!buffer || !this.bgmActive || seq !== this.bgmSeq || this.bgmKey !== key || this.isMuted || !this.bgmGain) {
+        if (!buffer && seq === this.bgmSeq) {
+          this.bgmActive = false;
+          this.bgmKey = null;
+        }
+        return;
+      }
+
+      this.startDualDeckLoop(key, buffer, ctx, seq);
     });
   }
 
-  public stopNightBGM(): void {
+  /**
+   * Bắt đầu phát BGM sảnh chờ (Lobby).
+   */
+  public playLobbyBGM(): void {
+    this.playBGM('bgm_lobby');
+  }
+
+  /**
+   * Bắt đầu phát BGM ban đêm với âm lượng 20%, lặp lại.
+   */
+  public playNightBGM(): void {
+    this.playBGM('bgm_night');
+  }
+
+  /**
+   * Dừng nhạc nền (có fade-out mượt nếu fadeOutMs > 0).
+   */
+  public stopBGM(fadeOutMs = 500): void {
     this.bgmActive = false;
+    this.bgmKey = null;
+    this.pendingBgmKey = null;
     this.bgmSeq += 1;
-    if (this.bgmSource) {
-      try {
-        this.bgmSource.onended = null;
-        this.bgmSource.stop();
-        this.bgmSource.disconnect();
-      } catch {
-        // ignore
-      }
-      this.bgmSource = null;
+
+    if (this.bgmTimer) {
+      clearTimeout(this.bgmTimer);
+      this.bgmTimer = null;
     }
+
+    if (fadeOutMs <= 0 || !this.ctx) {
+      if (this.bgmFadeOutTimer) {
+        clearTimeout(this.bgmFadeOutTimer);
+        this.bgmFadeOutTimer = null;
+      }
+      for (const deck of Array.from(this.activeDecks)) {
+        this.cleanupDeck(deck);
+      }
+      for (const deck of Array.from(this.fadingDecks)) {
+        this.cleanupDeck(deck);
+      }
+    } else if (this.activeDecks.size > 0) {
+      const now = this.ctx.currentTime;
+      const fadeSec = fadeOutMs / 1000;
+      const decksToFade = Array.from(this.activeDecks);
+      this.activeDecks.clear();
+
+      for (const deck of decksToFade) {
+        const currentVal = typeof deck.gain.gain.value === 'number' ? deck.gain.gain.value : 1;
+        this.fadingDecks.add(deck);
+        this.fadeDeckGain(deck, currentVal, 0, now, fadeSec);
+      }
+
+      if (this.bgmFadeOutTimer) {
+        clearTimeout(this.bgmFadeOutTimer);
+      }
+      this.bgmFadeOutTimer = setTimeout(() => {
+        this.bgmFadeOutTimer = null;
+        for (const deck of Array.from(this.fadingDecks)) {
+          this.cleanupDeck(deck);
+        }
+      }, fadeOutMs + 50);
+    }
+
     this.isDucked = false;
     if (this.bgmGain && this.ctx) {
       try {
@@ -900,11 +1378,15 @@ export class AudioController {
     }
   }
 
+  public stopNightBGM(): void {
+    this.stopBGM(500);
+  }
+
   /**
    * Giảm âm lượng BGM (audio ducking) khi có voice đọc và khôi phục an toàn.
    */
   public duckBGM(duck: boolean): void {
-    if (!this.bgmActive && !this.bgmSource) return;
+    if (!this.bgmActive && this.activeDecks.size === 0) return;
     if (this.isDucked === duck) return;
     this.isDucked = duck;
     if (!this.bgmGain || !this.ctx) return;
@@ -949,46 +1431,7 @@ export class AudioController {
     return NARRATION_PROMPTS[turnKey];
   }
 
-  /**
-   * Điều phối phát câu lệnh âm thanh theo turnKey:
-   * 1. Chống phát đúp sau khi Host reconnect hoặc socket gửi snapshot lặp.
-   * 2. Chọn biến thể lời dẫn khác lần gần nhất (nếu có trong NARRATION_VARIATIONS).
-   * 3. Cập nhật phụ đề câu lệnh hiển thị trên màn hình.
-   * 4. Phát transition chime báo hiệu đổi lượt (im lặng ở chế độ SINGLE_DEVICE).
-   * 5. Thử tải file MP3 `/audio/<audioKey>.mp3`, nếu thiếu biến thể thì fallback về `NARRATION_PROMPTS[turnKey]`.
-   * 6. Nếu file MP3 load lỗi (404/thiếu file) -> Fallback sang Web Speech API (TTS).
-   * 7. Luôn có Safety Fallback Timer để bảo đảm duckBGM(false) và onComplete được gọi.
-   */
-  public playTurnNarration(turnKey: string, onComplete?: () => void, force = false): void {
-    void this.unlockAudio();
-
-    const fallbackPrompt = NARRATION_PROMPTS[turnKey];
-    const hasVariations = Boolean(NARRATION_VARIATIONS[turnKey]?.length);
-    if (!hasVariations && !fallbackPrompt) {
-      onComplete?.();
-      return;
-    }
-
-    // 1. Chống đọc đúp nếu cùng 1 lượt và không phải thao tác bấm ép 'Phát lại' (force)
-    if (!force && this.lastPlayedTurnKey === turnKey) {
-      onComplete?.();
-      return;
-    }
-
-    const prompt = this.selectPromptForTurn(turnKey);
-    if (!prompt) {
-      onComplete?.();
-      return;
-    }
-    this.lastPlayedTurnKey = turnKey;
-
-    // 2. Phụ đề trực quan
-    this.setSubtitle(prompt.subtitle);
-
-    // 3. Chime báo hiệu
-    this.playTransitionChime();
-
-    // Dừng voice trước đó và timer nếu có
+  private resetVoicePlayback(): number {
     const seq = ++this.narrationSeq;
     if (this.voiceSafetyTimer) {
       clearTimeout(this.voiceSafetyTimer);
@@ -998,11 +1441,7 @@ export class AudioController {
       clearTimeout(this.ttsTimer);
       this.ttsTimer = null;
     }
-
-    if (this.currentVoiceSource) {
-      this.stopCurrentVoice();
-    }
-
+    this.stopCurrentVoice();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
@@ -1010,7 +1449,15 @@ export class AudioController {
         // ignore
       }
     }
+    return seq;
+  }
 
+  private playPromptAudio(
+    prompt: NarrationPrompt,
+    fallbackPrompt: NarrationPrompt | undefined,
+    seq: number,
+    onComplete?: () => void,
+  ): void {
     if (this.isMuted) {
       this.duckBGM(false);
       onComplete?.();
@@ -1045,8 +1492,7 @@ export class AudioController {
     const maxSafetyMs = Math.max(4000, (prompt.durationMs ?? 6000) + 2000);
     this.voiceSafetyTimer = setTimeout(finishVoice, maxSafetyMs);
 
-    // 4. Thử tải audio biến thể qua Web Audio; nếu thiếu thì fallback về NARRATION_PROMPTS[turnKey].
-    // Nếu vẫn thiếu thì chỉ hiện phụ đề và hoàn tất luôn.
+    // Thử tải audio biến thể qua Web Audio; nếu thiếu thì fallback về NARRATION_PROMPTS[turnKey].
     void (async () => {
       try {
         const played = await this.playVoiceBuffer(prompt.audioKey, ctx, seq, finishVoice);
@@ -1069,29 +1515,73 @@ export class AudioController {
   }
 
   /**
+   * Phát lời dẫn chèn ngang (overlay) không ghi đè phụ đề lượt hiện tại và không cập nhật lastPlayedTurnKey.
+   */
+  public playNarrationOverlay(turnKey: string, onComplete?: () => void): void {
+    void this.unlockAudio();
+
+    const fallbackPrompt = NARRATION_PROMPTS[turnKey];
+    const prompt = this.selectPromptForTurn(turnKey);
+    if (!prompt) {
+      onComplete?.();
+      return;
+    }
+
+    const seq = this.resetVoicePlayback();
+    this.playPromptAudio(prompt, fallbackPrompt, seq, onComplete);
+  }
+
+  /**
+   * Điều phối phát câu lệnh âm thanh theo turnKey:
+   * 1. Chống phát đúp sau khi Host reconnect hoặc socket gửi snapshot lặp.
+   * 2. Chọn biến thể lời dẫn khác lần gần nhất (nếu có trong NARRATION_VARIATIONS).
+   * 3. Cập nhật phụ đề câu lệnh hiển thị trên màn hình.
+   * 4. Phát transition chime báo hiệu đổi lượt (im lặng ở chế độ SINGLE_DEVICE).
+   * 5. Thử tải file audio qua Web Audio, nếu thiếu biến thể thì fallback về `NARRATION_PROMPTS[turnKey]`.
+   * 6. Luôn có Safety Fallback Timer để bảo đảm duckBGM(false) và onComplete được gọi.
+   */
+  public playTurnNarration(turnKey: string, onComplete?: () => void, force = false): void {
+    void this.unlockAudio();
+
+    const fallbackPrompt = NARRATION_PROMPTS[turnKey];
+    const hasVariations = Boolean(NARRATION_VARIATIONS[turnKey]?.length);
+    if (!hasVariations && !fallbackPrompt) {
+      onComplete?.();
+      return;
+    }
+
+    // 1. Chống đọc đúp nếu cùng 1 lượt và không phải thao tác bấm ép 'Phát lại' (force)
+    if (!force && this.lastPlayedTurnKey === turnKey) {
+      onComplete?.();
+      return;
+    }
+
+    const prompt = this.selectPromptForTurn(turnKey);
+    if (!prompt) {
+      onComplete?.();
+      return;
+    }
+    this.lastPlayedTurnKey = turnKey;
+
+    // 2. Phụ đề trực quan
+    this.setSubtitle(prompt.subtitle);
+
+    // 3. Chime báo hiệu
+    this.playTransitionChime();
+
+    // 4. Dừng voice trước đó và phát câu lệnh mới
+    const seq = this.resetVoicePlayback();
+    this.playPromptAudio(prompt, fallbackPrompt, seq, onComplete);
+  }
+
+  /**
    * Dọn sạch toàn bộ âm thanh và giải phóng tài nguyên (dùng khi Rời phòng hoặc Rematch).
    */
   public stopAll(): void {
-    this.narrationSeq += 1;
-    if (this.voiceSafetyTimer) {
-      clearTimeout(this.voiceSafetyTimer);
-      this.voiceSafetyTimer = null;
-    }
-    if (this.ttsTimer) {
-      clearTimeout(this.ttsTimer);
-      this.ttsTimer = null;
-    }
-    this.stopCurrentVoice();
+    this.resetVoicePlayback();
     this.duckBGM(false);
-    this.stopNightBGM();
+    this.stopBGM(0);
     this.bufferCache.clear();
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // ignore
-      }
-    }
     this.clearSubtitle();
     this.resetLastPlayedTurn();
   }

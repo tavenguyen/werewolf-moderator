@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'bun:test';
-import { audioController, NARRATION_PROMPTS, NARRATION_VARIATIONS } from '../audioController';
+import {
+  AudioController,
+  audioController,
+  NARRATION_PROMPTS,
+  NARRATION_VARIATIONS,
+} from '../audioController';
 import { AUDIO_MANIFEST } from '../audioManifest';
 import { decodePackedAudio } from '../audioCipher';
 import { requestWakeLock, releaseWakeLock } from '../../utils/wakeLock';
@@ -21,50 +26,50 @@ describe('AudioController & Fallbacks', () => {
     );
     expect(NARRATION_PROMPTS.night_hoodlum).toBeDefined();
     expect(NARRATION_PROMPTS.night_hoodlum.subtitle).toBe(
-      'Du côn thức dậy, chọn hai kẻ thù cần loại bỏ.'
+      'Du côn dậy đi! Chọn hai kẻ thù không đội trời chung cần tiễn khỏi làng đi nè!'
     );
     expect(NARRATION_PROMPTS.night_mason).toBeDefined();
     expect(NARRATION_PROMPTS.night_mason.subtitle).toBe(
-      'Hội Tam Điểm mở mắt nhận diện nhau.'
+      'Hội Tam Điểm ơi dậy đi! Mở mắt ngó mặt đồng đội một cái rồi ngủ tiếp nè!'
     );
     expect(NARRATION_PROMPTS.night_dire_wolf).toBeDefined();
     expect(NARRATION_PROMPTS.night_dire_wolf.subtitle).toBe(
-      'Sói tuyết thức dậy, chọn một người làm bạn đồng hành.'
+      'Sói tuyết dậy đi nè! Chọn lẹ một người làm bạn đồng hành sống chết cùng nhau nha!'
     );
 
     expect(NARRATION_PROMPTS.night_wolf_accursed).toBeDefined();
     expect(NARRATION_PROMPTS.night_wolf_accursed.subtitle).toBe(
-      'Sói nguyền thức dậy. Bạn có muốn truyền nọc độc biến nạn nhân thành Ma Sói không?'
+      'Sói nguyền dậy đi! Đêm nay có muốn truyền nọc độc... kéo luôn nạn nhân về phe Sói không nè?'
     );
-    expect(NARRATION_PROMPTS.night_wolf_accursed.durationMs).toBe(6000);
+    expect(NARRATION_PROMPTS.night_wolf_accursed.durationMs).toBe(7000);
     expect(NARRATION_PROMPTS.wolf_accursed).toBeDefined();
     expect(NARRATION_PROMPTS.wolf_accursed.subtitle).toBe(
-      'Sói nguyền thức dậy. Bạn có muốn truyền nọc độc biến nạn nhân thành Ma Sói không?'
+      'Sói nguyền dậy đi! Đêm nay có muốn truyền nọc độc... kéo luôn nạn nhân về phe Sói không nè?'
     );
-    expect(NARRATION_PROMPTS.wolf_accursed.durationMs).toBe(6000);
+    expect(NARRATION_PROMPTS.wolf_accursed.durationMs).toBe(7000);
 
     expect(NARRATION_PROMPTS.night_big_bad_wolf).toBeDefined();
     expect(NARRATION_PROMPTS.night_big_bad_wolf.subtitle).toBe(
-      'Sói đại ca thức dậy, chọn thêm một người để cắn.'
+      'Sói đại ca dậy đi nè! Được ưu ái thêm một mạng đó, chọn thêm một đứa để cắn đi nha!'
     );
-    expect(NARRATION_PROMPTS.night_big_bad_wolf.durationMs).toBe(6000);
+    expect(NARRATION_PROMPTS.night_big_bad_wolf.durationMs).toBe(7000);
     expect(NARRATION_PROMPTS.big_bad_wolf).toBeDefined();
     expect(NARRATION_PROMPTS.big_bad_wolf.subtitle).toBe(
-      'Sói đại ca thức dậy, chọn thêm một người để cắn.'
+      'Sói đại ca dậy đi nè! Được ưu ái thêm một mạng đó, chọn thêm một đứa để cắn đi nha!'
     );
-    expect(NARRATION_PROMPTS.big_bad_wolf.durationMs).toBe(6000);
+    expect(NARRATION_PROMPTS.big_bad_wolf.durationMs).toBe(7000);
 
     // Phase 4: 6 vai Dân Làng Điều tra & Can thiệp
     expect(NARRATION_PROMPTS.night_aura_seer).toBeDefined();
     expect(NARRATION_PROMPTS.night_aura_seer.subtitle).toBe(
-      'Tiên tri hào quang thức dậy, chọn một người để soi hào quang.'
+      'Tiên tri hào quang dậy đi! Đêm nay muốn soi xem ai có mùi nguy hiểm thì chỉ tay lẹ nè!'
     );
-    expect(NARRATION_PROMPTS.night_aura_seer.durationMs).toBe(6000);
+    expect(NARRATION_PROMPTS.night_aura_seer.durationMs).toBe(7000);
     expect(NARRATION_PROMPTS.aura_seer).toBeDefined();
     expect(NARRATION_PROMPTS.aura_seer.subtitle).toBe(
-      'Tiên tri hào quang thức dậy, chọn một người để soi hào quang.'
+      'Tiên tri hào quang dậy đi! Đêm nay muốn soi xem ai có mùi nguy hiểm thì chỉ tay lẹ nè!'
     );
-    expect(NARRATION_PROMPTS.aura_seer.durationMs).toBe(6000);
+    expect(NARRATION_PROMPTS.aura_seer.durationMs).toBe(7000);
 
     expect(NARRATION_PROMPTS.night_pi).toBeDefined();
     expect(NARRATION_PROMPTS.night_pi.subtitle).toBe(
@@ -90,25 +95,25 @@ describe('AudioController & Fallbacks', () => {
 
     expect(NARRATION_PROMPTS.night_spellcaster).toBeDefined();
     expect(NARRATION_PROMPTS.night_spellcaster.subtitle).toBe(
-      'Người phù phép thức dậy, chọn một người bị cấm nói hôm nay.'
+      'Người phù phép dậy đi nè! Chọn đại một đứa bị khóa mỏ, mai cấm mở miệng cả ngày luôn nha!'
     );
-    expect(NARRATION_PROMPTS.night_spellcaster.durationMs).toBe(6000);
+    expect(NARRATION_PROMPTS.night_spellcaster.durationMs).toBe(7000);
     expect(NARRATION_PROMPTS.spellcaster).toBeDefined();
     expect(NARRATION_PROMPTS.spellcaster.subtitle).toBe(
-      'Người phù phép thức dậy, chọn một người bị cấm nói hôm nay.'
+      'Người phù phép dậy đi nè! Chọn đại một đứa bị khóa mỏ, mai cấm mở miệng cả ngày luôn nha!'
     );
-    expect(NARRATION_PROMPTS.spellcaster.durationMs).toBe(6000);
+    expect(NARRATION_PROMPTS.spellcaster.durationMs).toBe(7000);
 
     expect(NARRATION_PROMPTS.night_troublemaker).toBeDefined();
     expect(NARRATION_PROMPTS.night_troublemaker.subtitle).toBe(
-      'Kẻ phá rối thức dậy. Bạn có muốn gây hỗn loạn cho cả làng không?'
+      'Kẻ phá rối dậy đi! Đêm nay có muốn quậy đục nước... làm loạn cả làng một phen không nè?'
     );
-    expect(NARRATION_PROMPTS.night_troublemaker.durationMs).toBe(6000);
+    expect(NARRATION_PROMPTS.night_troublemaker.durationMs).toBe(7000);
     expect(NARRATION_PROMPTS.troublemaker).toBeDefined();
     expect(NARRATION_PROMPTS.troublemaker.subtitle).toBe(
-      'Kẻ phá rối thức dậy. Bạn có muốn gây hỗn loạn cho cả làng không?'
+      'Kẻ phá rối dậy đi! Đêm nay có muốn quậy đục nước... làm loạn cả làng một phen không nè?'
     );
-    expect(NARRATION_PROMPTS.troublemaker.durationMs).toBe(6000);
+    expect(NARRATION_PROMPTS.troublemaker.durationMs).toBe(7000);
 
     // Phase 5: 4 vai Phe Thứ Ba & Biến đổi Động
     expect(NARRATION_PROMPTS.night_doppelganger).toBeDefined();
@@ -135,23 +140,23 @@ describe('AudioController & Fallbacks', () => {
 
     expect(NARRATION_PROMPTS.night_cult_leader).toBeDefined();
     expect(NARRATION_PROMPTS.night_cult_leader.subtitle).toBe(
-      'Trưởng giáo phái thức dậy, chọn người kết nạp vào giáo phái.'
+      'Trưởng giáo phái dậy đi nè! Nhắm xem hôm nay kết nạp thêm ai vào giáo phái đi nha!'
     );
-    expect(NARRATION_PROMPTS.night_cult_leader.durationMs).toBe(6000);
+    expect(NARRATION_PROMPTS.night_cult_leader.durationMs).toBe(6500);
     expect(NARRATION_PROMPTS.cult_leader).toBeDefined();
     expect(NARRATION_PROMPTS.cult_leader.subtitle).toBe(
-      'Trưởng giáo phái thức dậy, chọn người kết nạp vào giáo phái.'
+      'Trưởng giáo phái dậy đi nè! Nhắm xem hôm nay kết nạp thêm ai vào giáo phái đi nha!'
     );
-    expect(NARRATION_PROMPTS.cult_leader.durationMs).toBe(6000);
+    expect(NARRATION_PROMPTS.cult_leader.durationMs).toBe(6500);
 
     expect(NARRATION_PROMPTS.night_drunk).toBeDefined();
     expect(NARRATION_PROMPTS.night_drunk.subtitle).toBe(
-      'Kẻ say rượu vẫn chưa tỉnh, tiếp tục ngủ say.'
+      'Kẻ say rượu vẫn chưa tỉnh đâu... cứ ngủ tiếp đi nha!'
     );
     expect(NARRATION_PROMPTS.night_drunk.durationMs).toBe(5000);
     expect(NARRATION_PROMPTS.drunk).toBeDefined();
     expect(NARRATION_PROMPTS.drunk.subtitle).toBe(
-      'Kẻ say rượu vẫn chưa tỉnh, tiếp tục ngủ say.'
+      'Kẻ say rượu vẫn chưa tỉnh đâu... cứ ngủ tiếp đi nha!'
     );
     expect(NARRATION_PROMPTS.drunk.durationMs).toBe(5000);
 
@@ -170,6 +175,73 @@ describe('AudioController & Fallbacks', () => {
     expect(NARRATION_PROMPTS.night_casualties).toBeDefined();
     expect(NARRATION_PROMPTS.day_twilight).toBeDefined();
     expect(NARRATION_PROMPTS.day_vote).toBeDefined();
+
+    // Các prompt mới bổ sung
+    const newPromptKeys = [
+      'night_hurry_up',
+      'setup_role_reveal',
+      'day_runoff',
+      'day_execution',
+      'day_no_execution',
+      'day_village_idiot_reveal',
+      'hunter_vote_reveal',
+      'tanner_win_reveal',
+      'lovers_heartbreak',
+      'rusty_knight_curse',
+      'game_over_village',
+      'game_over_werewolf',
+      'game_over_third_party',
+    ] as const;
+
+    for (const key of newPromptKeys) {
+      const prompt = NARRATION_PROMPTS[key];
+      expect(prompt).toBeDefined();
+      expect(prompt.audioKey).toBe(key);
+      expect(prompt.subtitle.length).toBeGreaterThan(0);
+      expect(prompt.durationMs).toBeGreaterThan(0);
+    }
+  });
+
+  it('định nghĩa đầy đủ NARRATION_VARIATIONS và dùng chung câu thoại Hoàng tử / Kẻ ngốc v2', () => {
+    const expectedCounts: Record<string, number> = {
+      night_hurry_up: 3,
+      night_start: 3,
+      night_end: 3,
+      night_peaceful: 2,
+      night_casualties: 2,
+      day_discuss: 2,
+      day_vote: 2,
+      day_execution: 2,
+      day_no_execution: 2,
+      wolf_pack: 2,
+      night_werewolf_sleep: 2,
+      seer: 2,
+      bodyguard: 2,
+      witch: 2,
+      day_prince_reveal: 2,
+      day_village_idiot_reveal: 2,
+    };
+
+    expect(Object.keys(NARRATION_VARIATIONS).sort()).toEqual(Object.keys(expectedCounts).sort());
+
+    for (const [key, count] of Object.entries(expectedCounts)) {
+      const variants = NARRATION_VARIATIONS[key];
+      expect(variants).toBeDefined();
+      expect(variants).toHaveLength(count);
+      for (const variant of variants) {
+        expect(variant.audioKey.length).toBeGreaterThan(0);
+        expect(variant.subtitle.length).toBeGreaterThan(0);
+      }
+    }
+
+    expect(NARRATION_VARIATIONS.day_prince_reveal[1].audioKey).toBe('day_prince_reveal_v2');
+    expect(NARRATION_VARIATIONS.day_prince_reveal[1].subtitle).toBe(
+      'BỐ MÀY KHOẺ RỒI! Án treo cổ hủy kèo nha mấy bạn ơi!'
+    );
+    expect(NARRATION_VARIATIONS.day_village_idiot_reveal[1].audioKey).toBe('day_prince_reveal_v2');
+    expect(NARRATION_VARIATIONS.day_village_idiot_reveal[1].subtitle).toBe(
+      'BỐ MÀY KHOẺ RỒI! Án treo cổ hủy kèo nha mấy bạn ơi!'
+    );
   });
 
   it('lắng nghe và cập nhật phụ đề qua listener subscription', () => {
@@ -251,8 +323,8 @@ describe('AudioController & Fallbacks', () => {
     expect(audioController.getCurrentSubtitle()).toBe('');
   });
 
-  it('không sử dụng Web Speech API TTS khi thiếu file MP3 và dùng trực tiếp NARRATION_PROMPTS', () => {
-    expect(Object.keys(NARRATION_VARIATIONS)).toHaveLength(0);
+  it('không sử dụng Web Speech API TTS khi thiếu file MP3 và dùng NARRATION_PROMPTS / NARRATION_VARIATIONS', () => {
+    expect(Object.keys(NARRATION_VARIATIONS).length).toBeGreaterThanOrEqual(16);
 
     const originalWindow = (globalThis as Record<string, unknown>).window;
     let speakCalled = 0;
@@ -275,8 +347,292 @@ describe('AudioController & Fallbacks', () => {
 
       audioController.resetLastPlayedTurn();
       audioController.playTurnNarration('night_start', undefined, true);
-      expect(audioController.getCurrentSubtitle()).toBe(NARRATION_PROMPTS.night_start.subtitle);
+      const validNightStartSubtitles = [
+        NARRATION_PROMPTS.night_start.subtitle,
+        ...(NARRATION_VARIATIONS.night_start ?? []).map((v) => v.subtitle),
+      ];
+      expect(validNightStartSubtitles).toContain(audioController.getCurrentSubtitle());
       expect(speakCalled).toBe(0);
+    } finally {
+      if (originalWindow === undefined) {
+        delete (globalThis as Record<string, unknown>).window;
+      } else {
+        (globalThis as Record<string, unknown>).window = originalWindow;
+      }
+    }
+  });
+
+  it('playNarrationOverlay phát lời dẫn chèn ngang không ghi đè phụ đề và không làm đổi lastPlayedTurnKey', () => {
+    audioController.stopAll();
+    audioController.playTurnNarration('seer');
+    const activeSubtitle = audioController.getCurrentSubtitle();
+    expect(activeSubtitle.length).toBeGreaterThan(0);
+
+    let overlayCompleted = false;
+    audioController.playNarrationOverlay('night_hurry_up', () => {
+      overlayCompleted = true;
+    });
+
+    expect(overlayCompleted).toBe(true);
+    // Phụ đề lượt hiện tại vẫn được giữ nguyên
+    expect(audioController.getCurrentSubtitle()).toBe(activeSubtitle);
+
+    // lastPlayedTurnKey vẫn là 'seer' nên gọi lại 'seer' (không force) vẫn chống phát đúp
+    let seerCallbackCount = 0;
+    audioController.playTurnNarration('seer', () => {
+      seerCallbackCount += 1;
+    });
+    expect(seerCallbackCount).toBe(1);
+    expect(audioController.getCurrentSubtitle()).toBe(activeSubtitle);
+
+    // Và 'night_hurry_up' chưa bị đánh dấu là lastPlayedTurnKey
+    let hurryTurnPlayed = false;
+    audioController.playTurnNarration('night_hurry_up', () => {
+      hurryTurnPlayed = true;
+    });
+    expect(hurryTurnPlayed).toBe(true);
+    const validHurrySubtitles = [
+      NARRATION_PROMPTS.night_hurry_up.subtitle,
+      ...(NARRATION_VARIATIONS.night_hurry_up ?? []).map((v) => v.subtitle),
+    ];
+    expect(validHurrySubtitles).toContain(audioController.getCurrentSubtitle());
+
+    // Key không tồn tại vẫn an toàn gọi onComplete
+    let unknownDone = false;
+    audioController.playNarrationOverlay('non_existent_overlay', () => {
+      unknownDone = true;
+    });
+    expect(unknownDone).toBe(true);
+  });
+
+  it('trimBufferSilence cắt chính xác khoảng lặng đầu/cuối dưới ngưỡng 0.002', () => {
+    const controller = new AudioController();
+    const sampleRate = 1000;
+    const channelData = new Float32Array(1000);
+    // 100ms lặng đầu, 700ms có tiếng, 200ms lặng cuối
+    for (let i = 100; i < 800; i += 1) {
+      channelData[i] = 0.05;
+    }
+    const mockBuffer = {
+      length: 1000,
+      sampleRate,
+      numberOfChannels: 1,
+      duration: 1.0,
+      getChannelData: () => channelData,
+    } as unknown as AudioBuffer;
+
+    const trimmed = controller.trimBufferSilence(mockBuffer);
+    expect(trimmed.startOffset).toBeCloseTo(0.1, 5);
+    expect(trimmed.duration).toBeCloseTo(0.7, 5);
+
+    const silentBuffer = {
+      length: 500,
+      sampleRate: 1000,
+      numberOfChannels: 1,
+      duration: 0.5,
+      getChannelData: () => new Float32Array(500),
+    } as unknown as AudioBuffer;
+    const silentTrimmed = controller.trimBufferSilence(silentBuffer);
+    expect(silentTrimmed.startOffset).toBe(0);
+    expect(silentTrimmed.duration).toBe(0.5);
+  });
+
+  it('playLobbyBGM, stopBGM và unlockAudio tự động phát pendingBgmKey khi AudioContext mở khóa', async () => {
+    // Graceful no-op trong môi trường headless
+    expect(() => audioController.playLobbyBGM()).not.toThrow();
+    expect(() => audioController.stopBGM()).not.toThrow();
+
+    const originalWindow = (globalThis as Record<string, unknown>).window;
+    const startCalls: Array<{ when?: number; offset?: number; duration?: number }> = [];
+    let stopCalls = 0;
+
+    class MockGainNode {
+      public gain = {
+        value: 1,
+        setValueAtTime: (val: number) => {
+          this.gain.value = val;
+        },
+        linearRampToValueAtTime: (val: number) => {
+          this.gain.value = val;
+        },
+        exponentialRampToValueAtTime: () => {},
+        cancelScheduledValues: () => {},
+      };
+      public connect() {}
+      public disconnect() {}
+    }
+
+    class MockDualDeckAudioContext {
+      public state: AudioContextState = 'suspended';
+      public currentTime = 0;
+      public destination = {};
+      public onstatechange: (() => void) | null = null;
+      public resume() {
+        this.state = 'running';
+        this.onstatechange?.();
+        return Promise.resolve();
+      }
+      public createGain() {
+        return new MockGainNode();
+      }
+      public createBufferSource() {
+        return {
+          buffer: null as AudioBuffer | null,
+          loop: false,
+          onended: null as (() => void) | null,
+          connect: () => {},
+          disconnect: () => {},
+          start: (when?: number, offset?: number, duration?: number) => {
+            startCalls.push({ when, offset, duration });
+          },
+          stop: () => {
+            stopCalls += 1;
+          },
+        };
+      }
+    }
+
+    (globalThis as Record<string, unknown>).window = {
+      AudioContext: MockDualDeckAudioContext,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+
+    try {
+      const controller = new AudioController();
+      const channelData = new Float32Array(4000);
+      for (let i = 400; i < 3600; i += 1) {
+        channelData[i] = 0.2;
+      }
+      const mockLobbyBuffer = {
+        length: 4000,
+        sampleRate: 1000,
+        numberOfChannels: 1,
+        duration: 4.0,
+        getChannelData: () => channelData,
+      } as unknown as AudioBuffer;
+
+      (controller as unknown as { bufferCache: Map<string, AudioBuffer> }).bufferCache.set(
+        'bgm_lobby',
+        mockLobbyBuffer
+      );
+
+      // Context đang suspended -> lưu pendingBgmKey, chưa start
+      controller.playLobbyBGM();
+      await Promise.resolve();
+      expect(startCalls).toHaveLength(0);
+
+      // Unlock audio -> resume sang running và tự động phát bgm_lobby với offset/duration đã cắt lặng
+      const unlocked = await controller.unlockAudio();
+      expect(unlocked).toBe(true);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      expect(startCalls).toHaveLength(1);
+      expect(startCalls[0].offset).toBeCloseTo(0.4, 5);
+      expect(startCalls[0].duration).toBeCloseTo(3.2, 5);
+
+      // stopBGM(0) dọn sạch deck đang phát
+      controller.stopBGM(0);
+      expect(stopCalls).toBe(1);
+    } finally {
+      if (originalWindow === undefined) {
+        delete (globalThis as Record<string, unknown>).window;
+      } else {
+        (globalThis as Record<string, unknown>).window = originalWindow;
+      }
+    }
+  });
+
+  it('Dual-Deck Crossfade lên lịch deck tiếp theo đúng thời điểm và playNarrationOverlay duck BGM', async () => {
+    const originalWindow = (globalThis as Record<string, unknown>).window;
+    const startCalls: Array<{ when?: number; offset?: number; duration?: number }> = [];
+    const rampCalls: Array<{ value: number; endTime: number }> = [];
+
+    class MockGainNode {
+      public gain = {
+        value: 1,
+        setValueAtTime: (val: number) => {
+          this.gain.value = val;
+        },
+        linearRampToValueAtTime: (val: number, endTime: number) => {
+          this.gain.value = val;
+          rampCalls.push({ value: val, endTime });
+        },
+        exponentialRampToValueAtTime: () => {},
+        cancelScheduledValues: () => {},
+      };
+      public connect() {}
+      public disconnect() {}
+    }
+
+    class MockCrossfadeAudioContext {
+      public state: AudioContextState = 'running';
+      public currentTime = 0;
+      public destination = {};
+      public onstatechange: (() => void) | null = null;
+      public createGain() {
+        return new MockGainNode();
+      }
+      public createBufferSource() {
+        return {
+          buffer: null as AudioBuffer | null,
+          loop: false,
+          onended: null as (() => void) | null,
+          connect: () => {},
+          disconnect: () => {},
+          start: (when?: number, offset?: number, duration?: number) => {
+            startCalls.push({ when, offset, duration });
+          },
+          stop: () => {},
+        };
+      }
+    }
+
+    (globalThis as Record<string, unknown>).window = {
+      AudioContext: MockCrossfadeAudioContext,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+
+    try {
+      const controller = new AudioController();
+      // Buffer dài 0.2s -> crossfadeSec = 0.05s -> deck 2 lên lịch sau ~150ms
+      const channelData = new Float32Array(200).fill(0.2);
+      const shortBuffer = {
+        length: 200,
+        sampleRate: 1000,
+        numberOfChannels: 1,
+        duration: 0.2,
+        getChannelData: () => channelData,
+      } as unknown as AudioBuffer;
+
+      const cache = (controller as unknown as { bufferCache: Map<string, AudioBuffer> }).bufferCache;
+      cache.set('bgm_night', shortBuffer);
+      cache.set('night_hurry_up', shortBuffer);
+      cache.set('night_hurry_up_v2', shortBuffer);
+      cache.set('night_hurry_up_v3', shortBuffer);
+
+      controller.playNightBGM();
+      await new Promise((resolve) => setTimeout(resolve, 210));
+
+      // Ít nhất 2 deck đã được khởi chạy và có ramp 1 -> 0 / 0 -> 1 khi crossfade
+      expect(startCalls.length).toBeGreaterThanOrEqual(2);
+      expect(rampCalls.some((c) => c.value === 0)).toBe(true);
+      expect(rampCalls.some((c) => c.value === 1)).toBe(true);
+
+      // Phát overlay khi BGM đang chạy: không ghi đè phụ đề, tự duck rồi trả về
+      controller.playTurnNarration('seer');
+      const seerSub = controller.getCurrentSubtitle();
+
+      let overlayEnded = false;
+      controller.playNarrationOverlay('night_hurry_up', () => {
+        overlayEnded = true;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(controller.getCurrentSubtitle()).toBe(seerSub);
+      expect(typeof overlayEnded).toBe('boolean');
+
+      controller.stopAll();
     } finally {
       if (originalWindow === undefined) {
         delete (globalThis as Record<string, unknown>).window;

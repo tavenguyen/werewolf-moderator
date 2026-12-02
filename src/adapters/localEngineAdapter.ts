@@ -46,10 +46,12 @@ import type {
   NightActionInput,
 } from './types';
 import type {
+  GamePhase,
   LunarEventCategory,
   PlayerId,
   RoomSettings,
   SeanceQuestionId,
+  WinOutcome,
 } from '../engine/types';
 import type { RoomPlayer, RoomState, VoteRevealCard } from '../server/types';
 import { audioController, NARRATION_PROMPTS } from '../audio/audioController';
@@ -80,6 +82,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     isPendingNextNight: boolean;
     reveals?: VoteRevealCard[];
   } | null = null;
+  private dayVoteRevealCards: VoteRevealCard[] = [];
 
   constructor() {
     this.roomState = this.createEmptyRoomState('7290', false);
@@ -171,6 +174,21 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     const publicView = createPublicRoomView(this.roomState);
     publicView.dayVerdict = this.pendingDayVerdict;
     publicView.nightIntroUntil = this.nightIntroUntil;
+    if (this.dayVoteRevealCards.length > 0) {
+      const merged = [...(publicView.voteRevealCards ?? [])];
+      for (const card of this.dayVoteRevealCards) {
+        const exists = merged.some(
+          (c) =>
+            c.playerId === card.playerId &&
+            c.roleId === card.roleId &&
+            c.roundNumber === card.roundNumber
+        );
+        if (!exists) {
+          merged.push(card);
+        }
+      }
+      publicView.voteRevealCards = merged;
+    }
     const hostView = createHostBoardView(this.roomState);
     let postGameView = createPostGameView(this.roomState);
     if (postGameView && !postGameView.winOutcome) {
@@ -252,6 +270,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
         lastVoteTally: this.roomState.lastVoteTally,
         publicHistoryLogs: this.roomState.publicHistoryLogs,
         pendingDayVerdict: this.pendingDayVerdict,
+        dayVoteRevealCards: this.dayVoteRevealCards,
         savedAt: Date.now(),
         expiresAt: Date.now() + 3 * 60 * 60 * 1000, // Hạn 3 giờ
       };
@@ -297,6 +316,9 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       this.clearDayTimer();
       this.nightIntroUntil = null;
       this.pendingDayVerdict = data.pendingDayVerdict ?? null;
+      this.dayVoteRevealCards = Array.isArray(data.dayVoteRevealCards)
+        ? data.dayVoteRevealCards
+        : [];
 
       this.roomState.roomCode = data.roomCode;
       this.roomState.gameGeneration = data.gameGeneration || 1;
@@ -423,6 +445,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     this.clearDayTimer();
     this.nightIntroUntil = null;
     this.pendingDayVerdict = null;
+    this.dayVoteRevealCards = [];
     this.activeLocalPlayerId = undefined;
     if (typeof localStorage !== 'undefined') {
       try {
@@ -489,7 +512,10 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     this.roomState.publicHistoryLogs = [];
     this.roomState.lastVoteTally = undefined;
     this.pendingDayVerdict = null;
+    this.dayVoteRevealCards = [];
     this.activeLocalPlayerId = playersList[0]?.id;
+    audioController.stopBGM(500);
+    audioController.playTurnNarration('setup_role_reveal', undefined, true);
     this.emitState();
   }
 
@@ -907,6 +933,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     if (winOutcome) {
       this.roomState.gameState.phase = 'GAME_OVER';
       this.roomState.timers.phase = 'GAME_OVER';
+      this.playWinOutcomeAudio(winOutcome);
       this.emitState();
       return;
     }
@@ -1206,6 +1233,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     );
     if (this.roomState.gameState.phase === 'DAY_RUNOFF') {
       this.roomState.timers.phase = 'DAY_RUNOFF';
+      audioController.playTurnNarration('day_runoff', undefined, true);
     } else if (this.roomState.gameState.phase !== 'DAY_VOTE') {
       this.handleAfterLastEchoStep();
     }
@@ -1257,8 +1285,10 @@ export class LocalEngineAdapter implements GameSessionAdapter {
         this.roomState.gameState.dayState.voteLockRemainingSeconds = isRunoff ? 0 : lockSec;
       }
 
-      if (!isRunoff && !skipNarration) {
-        if (phase === 'DAY_MAYOR_ELECTION') {
+      if (!skipNarration) {
+        if (isRunoff) {
+          audioController.playTurnNarration('day_runoff', undefined, true);
+        } else if (phase === 'DAY_MAYOR_ELECTION') {
           audioController.playTurnNarration('mayor_election');
         } else {
           audioController.playTurnNarration('day_discuss');
@@ -1283,6 +1313,9 @@ export class LocalEngineAdapter implements GameSessionAdapter {
         dayState.voteLockRemainingSeconds = nextLock;
         if (nextLock <= 0) {
           dayState.voteLocked = false;
+          if (this.roomState.gameState?.phase === 'DAY_DISCUSS') {
+            audioController.playTurnNarration('day_vote', undefined, true);
+          }
         }
       }
 
@@ -1315,6 +1348,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   private startNewLocalNight(): void {
     if (!this.roomState.gameState) return;
     this.clearUnlockVoteNotice();
+    this.dayVoteRevealCards = [];
     this.roomState.gameState.dayState = undefined;
     this.roomState.timers.phase = 'NIGHT';
     this.roomState.nightTurnPlan = generateNightTurnPlan(this.roomState.gameState);
@@ -1346,28 +1380,35 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       this.roomState.gameState.phase = 'GAME_OVER';
       this.roomState.timers.phase = 'GAME_OVER';
       this.pendingDayVerdict = null;
+      this.dayVoteRevealCards = [];
       this.clearUnlockVoteNotice();
       this.clearDayTimer();
       this.clearNightIntroTimer();
+      audioController.stopNightBGM();
+      this.playWinOutcomeAudio(winOutcome);
     } else if (this.roomState.gameState.phase === 'HUNTER_SHOT') {
       this.roomState.timers.phase = 'HUNTER_SHOT';
       if (this.roomState.gameState.pendingHunterShotPlayerId) {
         this.activeLocalPlayerId = this.roomState.gameState.pendingHunterShotPlayerId;
       }
     } else if (this.roomState.gameState.phase === 'MAYOR_SUCCESSION') {
+      this.dayVoteRevealCards = [];
       this.roomState.timers.phase = 'MAYOR_SUCCESSION';
       if (this.roomState.gameState.pendingMayorSuccessionPlayerId) {
         this.activeLocalPlayerId = this.roomState.gameState.pendingMayorSuccessionPlayerId;
       }
     } else if (this.roomState.gameState.phase === 'DAY_RUNOFF') {
+      this.dayVoteRevealCards = [];
       this.roomState.timers.phase = 'DAY_RUNOFF';
       this.startLocalDayTimer(false, 30);
     } else if (
       this.roomState.gameState.phase === 'DAY_DISCUSS' ||
       this.roomState.gameState.phase === 'DAY_MAYOR_ELECTION'
     ) {
+      this.dayVoteRevealCards = [];
       this.handleDawnLunarTransition(false);
     } else if (this.roomState.gameState.phase === 'NIGHT') {
+      this.dayVoteRevealCards = [];
       if (resumedInterruptedNight) {
         this.clearUnlockVoteNotice();
         this.roomState.timers.phase = 'NIGHT';
@@ -1395,9 +1436,12 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       this.roomState.gameState.phase = 'GAME_OVER';
       this.roomState.timers.phase = 'GAME_OVER';
       this.pendingDayVerdict = null;
+      this.dayVoteRevealCards = [];
       this.clearUnlockVoteNotice();
       this.clearDayTimer();
       this.clearNightIntroTimer();
+      audioController.stopNightBGM();
+      this.playWinOutcomeAudio(winOutcome);
     } else if (this.roomState.gameState.phase === 'DAY_RUNOFF') {
       this.roomState.timers.phase = 'DAY_RUNOFF';
       this.startLocalDayTimer(false, 30);
@@ -1578,12 +1622,63 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     this.applyDayVoteExecution(targetsToExecute, voteSummary);
   }
 
+  private playNarrationSequence(turnKeys: string[], expectedPhase?: GamePhase): void {
+    if (turnKeys.length === 0) return;
+    const gen = this.roomState.gameGeneration;
+    const playAt = (idx: number) => {
+      if (idx >= turnKeys.length) return;
+      audioController.playTurnNarration(
+        turnKeys[idx],
+        () => {
+          if (
+            this.roomState.gameGeneration !== gen ||
+            !this.roomState.gameState ||
+            (expectedPhase && this.roomState.gameState.phase !== expectedPhase)
+          ) {
+            return;
+          }
+          playAt(idx + 1);
+        },
+        true
+      );
+    };
+    playAt(0);
+  }
+
+  private playWinOutcomeAudio(winOutcome: WinOutcome): void {
+    switch (winOutcome.winner) {
+      case 'ANGEL':
+        audioController.playTurnNarration('angel_win', undefined, true);
+        break;
+      case 'TANNER':
+        audioController.playTurnNarration('tanner_win_reveal', undefined, true);
+        break;
+      case 'VILLAGER':
+        audioController.playTurnNarration('game_over_village', undefined, true);
+        break;
+      case 'WEREWOLF':
+        audioController.playTurnNarration('game_over_werewolf', undefined, true);
+        break;
+      case 'COUPLE':
+      case 'WHITE_WOLF':
+      case 'PIED_PIPER':
+      case 'CULT_LEADER':
+      case 'HOODLUM':
+      case 'LONE_WOLF':
+        audioController.playTurnNarration('game_over_third_party', undefined, true);
+        break;
+      default:
+        break;
+    }
+  }
+
   private applyDayVoteExecution(
     targetsToExecute: PlayerId[],
     voteSummary?: ReturnType<typeof buildVoteMetadata>
   ): void {
     if (!this.roomState.gameState) return;
     this.clearUnlockVoteNotice();
+    this.dayVoteRevealCards = [];
     const { nextState, winOutcome } = executeDayVote(
       this.roomState.gameState,
       targetsToExecute.length > 0 ? targetsToExecute : null,
@@ -1597,11 +1692,46 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       this.pendingDayVerdict = null;
       this.clearDayTimer();
       this.clearNightIntroTimer();
+      audioController.stopNightBGM();
+      if (winOutcome.winner === 'ANGEL' || winOutcome.winner === 'TANNER') {
+        const expectedRole = winOutcome.winner === 'ANGEL' ? 'angel' : 'tanner';
+        for (const tId of targetsToExecute) {
+          const p = nextState.players.find((pl) => pl.id === tId);
+          if (p && !p.isAlive && p.roleId === expectedRole) {
+            this.dayVoteRevealCards.push({
+              playerId: p.id,
+              playerName: p.name,
+              seatIndex: p.seatIndex,
+              roleId: expectedRole,
+              losesVote: false,
+              roundNumber: nextState.roundNumber,
+            });
+          }
+        }
+      }
+      this.playWinOutcomeAudio(winOutcome);
     } else if (this.roomState.gameState.phase === 'HUNTER_SHOT') {
       this.roomState.timers.phase = 'HUNTER_SHOT';
       this.pendingDayVerdict = null;
-      if (this.roomState.gameState.pendingHunterShotPlayerId) {
-        this.activeLocalPlayerId = this.roomState.gameState.pendingHunterShotPlayerId;
+      const hunterId = this.roomState.gameState.pendingHunterShotPlayerId;
+      if (hunterId) {
+        this.activeLocalPlayerId = hunterId;
+      }
+      const hunterPlayer = hunterId
+        ? nextState.players.find((pl) => pl.id === hunterId)
+        : undefined;
+      if (hunterPlayer && targetsToExecute.includes(hunterPlayer.id)) {
+        this.dayVoteRevealCards.push({
+          playerId: hunterPlayer.id,
+          playerName: hunterPlayer.name,
+          seatIndex: hunterPlayer.seatIndex,
+          roleId: 'hunter',
+          losesVote: false,
+          roundNumber: nextState.roundNumber,
+        });
+        this.playNarrationSequence(['hunter_vote_reveal', 'hunter_shot'], 'HUNTER_SHOT');
+      } else {
+        audioController.playTurnNarration('hunter_shot', undefined, true);
       }
     } else if (this.roomState.gameState.phase === 'MAYOR_SUCCESSION') {
       this.roomState.timers.phase = 'MAYOR_SUCCESSION';
@@ -1609,6 +1739,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       if (this.roomState.gameState.pendingMayorSuccessionPlayerId) {
         this.activeLocalPlayerId = this.roomState.gameState.pendingMayorSuccessionPlayerId;
       }
+      audioController.playTurnNarration('mayor_succession', undefined, true);
     } else if (this.roomState.gameState.phase === 'LAST_ECHO_MARK') {
       this.pendingDayVerdict = null;
       this.clearDayTimer();
@@ -1632,6 +1763,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
           detail: 'Hòa phiếu hoặc bỏ phiếu trắng — cả làng bình an bước vào đêm mới.',
           isPendingNextNight: true,
         };
+        audioController.playTurnNarration('day_no_execution', undefined, true);
       } else {
         const deadParts: string[] = [];
         const revealParts: string[] = [];
@@ -1689,6 +1821,19 @@ export class LocalEngineAdapter implements GameSessionAdapter {
           isPendingNextNight: true,
           ...(revealCards.length > 0 ? { reveals: revealCards } : {}),
         };
+
+        const narrationQueue: string[] = [];
+        for (const card of revealCards) {
+          narrationQueue.push(
+            card.roleId === 'prince' ? 'day_prince_reveal' : 'day_village_idiot_reveal'
+          );
+        }
+        if (deadParts.length > 0) {
+          narrationQueue.push('day_execution');
+        } else if (revealCards.length === 0) {
+          narrationQueue.push('day_no_execution');
+        }
+        this.playNarrationSequence(narrationQueue, 'DAY_DISCUSS');
       }
     }
 
@@ -1996,6 +2141,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     if (!this.roomState.publicHistoryLogs.includes(unlockNotice)) {
       this.roomState.publicHistoryLogs.push(unlockNotice);
     }
+    audioController.playTurnNarration('day_vote', undefined, true);
     this.emitState();
   }
 
@@ -2036,9 +2182,14 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       if (winOutcome || this.roomState.gameState.phase === 'GAME_OVER') {
         this.roomState.timers.phase = 'GAME_OVER';
         this.pendingDayVerdict = null;
+        this.dayVoteRevealCards = [];
         this.clearUnlockVoteNotice();
         this.clearDayTimer();
         this.clearNightIntroTimer();
+        audioController.stopNightBGM();
+        if (winOutcome) {
+          this.playWinOutcomeAudio(winOutcome);
+        }
       } else if (this.roomState.gameState.phase === 'HUNTER_SHOT') {
         this.roomState.timers.phase = 'HUNTER_SHOT';
         this.pendingDayVerdict = null;
@@ -2127,6 +2278,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     };
 
     this.pendingDayVerdict = null;
+    this.dayVoteRevealCards = [];
     this.nightIntroUntil = null;
     const playersList = Array.from(this.roomState.players.values()).sort(
       (a, b) => a.seatIndex - b.seatIndex
@@ -2154,6 +2306,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     this.clearUnlockVoteNotice();
     audioController.stopNightBGM();
     this.pendingDayVerdict = null;
+    this.dayVoteRevealCards = [];
     this.nightIntroUntil = null;
 
     if (this.roomState.gameState) {

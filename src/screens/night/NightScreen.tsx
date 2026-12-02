@@ -283,6 +283,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
   const resultTimerRef = useRef<number | null>(null);
   const autoAdvanceTimerRef = useRef<number | null>(null);
   const sleepNoticeTimerRef = useRef<number | null>(null);
+  const hurryTimerRef = useRef<number | null>(null);
   const isAdvancingRef = useRef(false);
 
   useEffect(() => {
@@ -336,6 +337,9 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
       }
       if (sleepNoticeTimerRef.current !== null) {
         window.clearTimeout(sleepNoticeTimerRef.current);
+      }
+      if (hurryTimerRef.current !== null) {
+        window.clearTimeout(hurryTimerRef.current);
       }
     };
   }, []);
@@ -468,6 +472,10 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
       window.clearTimeout(sleepNoticeTimerRef.current);
       sleepNoticeTimerRef.current = null;
     }
+    if (hurryTimerRef.current !== null) {
+      window.clearTimeout(hurryTimerRef.current);
+      hurryTimerRef.current = null;
+    }
     if (privateView?.canActCurrentTurn) {
       setHasSubmitted(false);
       if (resultTimerRef.current !== null) {
@@ -529,6 +537,10 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
       window.clearTimeout(autoAdvanceTimerRef.current);
       autoAdvanceTimerRef.current = null;
     }
+    if (hurryTimerRef.current !== null) {
+      window.clearTimeout(hurryTimerRef.current);
+      hurryTimerRef.current = null;
+    }
 
     if (!isSingleDevice || mode !== 'sleep' || publicView?.phase !== 'NIGHT' || isNightIntroActive) {
       return;
@@ -551,10 +563,20 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
     } else {
       const introLeadMs =
         currentTurnInfo?.turnIndex === 1 && !publicView?.nightIntroUntil ? 4500 : 0;
-      const postNarrationWaitMs = isInvestigationTurn
+      const shouldSimulateHurry = Math.random() < 0.25;
+      const postNarrationWaitMs = shouldSimulateHurry
+        ? 20000 + Math.floor(Math.random() * 4001)
+        : isInvestigationTurn
         ? 12000 + Math.floor(Math.random() * 4001)
         : 7500 + Math.floor(Math.random() * 4501);
       delayMs = introLeadMs + audioDurationMs + postNarrationWaitMs;
+
+      if (shouldSimulateHurry) {
+        hurryTimerRef.current = window.setTimeout(() => {
+          hurryTimerRef.current = null;
+          audioController.playNarrationOverlay('night_hurry_up');
+        }, 18000);
+      }
     }
 
     autoAdvanceTimerRef.current = window.setTimeout(() => {
@@ -569,6 +591,10 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
         window.clearTimeout(autoAdvanceTimerRef.current);
         autoAdvanceTimerRef.current = null;
       }
+      if (hurryTimerRef.current !== null) {
+        window.clearTimeout(hurryTimerRef.current);
+        hurryTimerRef.current = null;
+      }
     };
   }, [
     isSingleDevice,
@@ -580,6 +606,43 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
     currentTurnInfo?.turnKey,
     hasSubmitted,
     actions,
+  ]);
+
+  // Single-device 18s hurry-up prompt during active turn (NO auto-skip)
+  useEffect(() => {
+    if (
+      !isSingleDevice ||
+      mode !== 'action' ||
+      hasSubmitted ||
+      publicView?.phase !== 'NIGHT' ||
+      isNightIntroActive
+    ) {
+      return;
+    }
+
+    if (hurryTimerRef.current !== null) {
+      window.clearTimeout(hurryTimerRef.current);
+    }
+
+    hurryTimerRef.current = window.setTimeout(() => {
+      hurryTimerRef.current = null;
+      audioController.playNarrationOverlay('night_hurry_up');
+    }, 18000);
+
+    return () => {
+      if (hurryTimerRef.current !== null) {
+        window.clearTimeout(hurryTimerRef.current);
+        hurryTimerRef.current = null;
+      }
+    };
+  }, [
+    isSingleDevice,
+    mode,
+    hasSubmitted,
+    publicView?.phase,
+    isNightIntroActive,
+    currentTurnInfo?.turnIndex,
+    privateView?.turnKey,
   ]);
 
   useEffect(() => {
@@ -849,6 +912,10 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
         }
       }
 
+      if (hurryTimerRef.current !== null) {
+        window.clearTimeout(hurryTimerRef.current);
+        hurryTimerRef.current = null;
+      }
       setHasSubmitted(true);
       playMultiDeviceConfirmSfx();
       const successMsg = overrideSkip
@@ -972,6 +1039,10 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
       if (autoAdvanceTimerRef.current !== null) {
         window.clearTimeout(autoAdvanceTimerRef.current);
         autoAdvanceTimerRef.current = null;
+      }
+      if (hurryTimerRef.current !== null) {
+        window.clearTimeout(hurryTimerRef.current);
+        hurryTimerRef.current = null;
       }
       setSleepNotice('');
       setMode('action');

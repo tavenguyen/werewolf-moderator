@@ -6,6 +6,8 @@ export interface PackedAudioEntry {
 }
 
 export const AUDIO_MANIFEST: Readonly<Record<string, PackedAudioEntry>> = {
+  bgm_lobby: { path: '/media/a31cfb2ddb84.dat', seed: 1565651205 },
+  bgm_night: { path: '/media/bf3333ff9de6.dat', seed: 3402088494 },
   bodyguard: { path: '/media/f58128bc8dd9.dat', seed: 810657173 },
   cupid: { path: '/media/cb6ea38c22c5.dat', seed: 1637158025 },
   day_bear_growl: { path: '/media/f8c309a9a365.dat', seed: 3227031739 },
