@@ -1,89 +1,89 @@
-Cả làng ơi! [pause 0.3s] Tới giờ bỏ phiếu bầu Trưởng làng rồi nè, [pause 0.3s] chọn người uy tín nhất để trao mũ nha!
+Cả làng ơi! [pause 0.3s] Tới giờ bầu Trưởng làng rồi, [pause 0.25s] chọn mặt gửi vàng đi chứ đừng bầu nhầm Sói đầu đàn là cút cả lũ!
 
-Hội Tam Điểm ơi dậy đi! [pause 0.3s] Mở mắt ngó mặt đồng đội một cái rồi ngủ tiếp nè!
+Hội Tam Điểm dậy đi! [pause 0.3s] Mở mắt ngó mặt đồng bọn một cái để biết đường bao che nhau rồi ngủ tiếp!
 
-Sói tuyết dậy đi nè! [pause 0.3s] Chọn lẹ một người làm bạn đồng hành sống chết cùng nhau nha!
+Sói tuyết dậy đi! [pause 0.3s] Chọn lẹ một đứa làm bạn đồng hành sống chết có nhau, [pause 0.25s] kéo nó xuống hố cùng luôn!
 
-Sói nguyền dậy đi! [pause 0.4s] Đêm nay có muốn truyền nọc độc... [pause 0.3s] kéo luôn nạn nhân về phe Sói không nè?
+Sói nguyền dậy đi! [pause 0.4s] Đêm nay có muốn truyền nọc độc... [pause 0.3s] kéo nạn nhân sang phe Sói luôn không?
 
-Sói đại ca dậy đi nè! [pause 0.3s] Được ưu ái thêm một mạng đó, [pause 0.3s] chọn thêm một đứa để cắn đi nha!
+Sói đại ca dậy đi! [pause 0.3s] Được đặc cách thêm một mạng đó, [pause 0.25s] chọn thêm một đứa nữa cho đủ cặp đi!
 
-Tiên tri hào quang dậy đi! [pause 0.3s] Đêm nay muốn soi xem ai có mùi nguy hiểm thì chỉ tay lẹ nè!
+Tiên tri hào quang dậy đi! [pause 0.3s] Đêm nay muốn check var xem đứa nào tỏa mùi nguy hiểm thì chỉ tay lẹ!
 
-Người phù phép dậy đi nè! [pause 0.3s] Chọn đại một đứa bị khóa mỏ, [pause 0.3s] mai cấm mở miệng cả ngày luôn nha!
+Người phù phép dậy đi! [pause 0.3s] Chọn đại một đứa để khóa mõm, [pause 0.25s] sáng mai cho nó làm người câm cả ngày luôn!
 
-Kẻ phá rối dậy đi! [pause 0.4s] Đêm nay có muốn quậy đục nước... [pause 0.3s] làm loạn cả làng một phen không nè?
+Kẻ phá rối dậy đi! [pause 0.4s] Đêm nay có muốn quậy đục nước... [pause 0.3s] cho cả làng cắn xé nhau chơi không?
 
-Trưởng giáo phái dậy đi nè! [pause 0.3s] Nhắm xem hôm nay kết nạp thêm ai vào giáo phái đi nha!
+Trưởng giáo phái dậy đi! [pause 0.3s] Nhắm xem hôm nay tẩy não được đứa nào vào giáo phái của mình thì chốt đơn!
 
-Du côn dậy đi! [pause 0.3s] Chọn hai kẻ thù không đội trời chung cần tiễn khỏi làng đi nè!
+Du côn dậy đi! [pause 0.3s] Chọn hai kẻ thù không đội trời chung cần tiễn thẳng ra chuồng gà đi!
 
-Hai bạn tình nhân ơi dậy đi! [pause 0.3s] Mở mắt trao ánh nhìn tình tứ nhận diện nhau một cái nha!
+Hai bạn tình nhân dậy đi! [pause 0.3s] Mở mắt liếc nhau nhận diện một cái rồi ngủ, [pause 0.25s] cấm sến súa!
 
-Khoan đã! [pause 0.3s] Người bị treo cổ là Hoàng tử nha! [pause 0.3s] Hoàng tử lật bài thoát chết, hôm nay cả làng giải tán không ai bay màu đâu!
+Khoan đã! [pause 0.3s] Người vừa lên thớt là Hoàng tử! [pause 0.3s] Hoàng tử lật thẻ bài miễn tử, hôm nay cả làng giải tán, không ai cút hết!
 
-Ối dồi ôiii! [pause 0.3s] Thiên sứ bị cả làng tiễn ngay Ngày một rồi! [pause 0.3s] Chúc mừng Thiên sứ ôm cúp thắng luôn nha!
+Ối dồi ôiii! [pause 0.3s] Thiên sứ bị cả làng tiễn ngay Ngày một rồi! [pause 0.3s] Chúc mừng Thiên sứ ôm cúp thắng một cách nhàn hạ nhất lịch sử!
 
-Kẻ say rượu vẫn chưa tỉnh đâu... [pause 0.4s] cứ ngủ tiếp đi nha!
+Kẻ say rượu vẫn chưa tỉnh đâu... [pause 0.4s] cứ ngủ tiếp đi, tỉnh dậy cũng chẳng làm được gì đâu!
 
-Ê ê dậy làm việc đi chứ! [pause 0.3s] Sao suy nghĩ lâu quá vậy, [pause 0.25s] chọn lẹ lên cho cả làng còn ngủ nè!
+Ê ê dậy làm việc đi chứ! [pause 0.3s] Đợi hơi lâu rồi đó, [pause 0.25s] lề mề là mất lượt ráng chịu!
 
-Alo alo! [pause 0.25s] Ngủ quên luôn hả trời? [pause 0.3s] Thao tác lẹ tay lên không mất lượt giờ!
+Alo alo! [pause 0.25s] Ngủ quên luôn trên bàn hả trời? [pause 0.3s] Bấm lẹ cái tay lên không hệ thống tự sủi lượt bây giờ!
 
-Nhanh cái tay lên bạn ơi! [pause 0.3s] Sắp hết giờ gọi hồn rồi đó, [pause 0.25s] chốt đơn lẹ đi nè!
+Nhanh cái tay lên bạn ơi! [pause 0.3s] Sắp hết giờ gọi hồn rồi đó, [pause 0.25s] chốt kèo lẹ cho người khác còn ngủ!
 
-Cả làng nhìn vô điện thoại nhận vai trò đi nha! [pause 0.3s] Giữ bí mật tuyệt đối đó, [pause 0.25s] đừng để hàng xóm liếc trộm màn hình nha!
+Cả làng nhìn vô điện thoại nhận vai trò đi! [pause 0.3s] Giữ bí mật tuyệt đối, [pause 0.25s] đứa nào liếc trộm màn hình hàng xóm là nhân phẩm bằng không!
 
-Úi chà, hòa phiếu rồi nha! [pause 0.3s] Mời mấy ứng cử viên lên thớt vòng phụ, [pause 0.3s] cả làng bỏ phiếu chốt lại một lần nữa nè!
+Úi chà, hòa phiếu rồi! [pause 0.3s] Mời mấy ứng cử viên bước lên thớt vòng phụ, [pause 0.25s] cả làng bỏ phiếu chốt lại xem ai cút!
 
-Chốt kèo rồi nha! [pause 0.3s] Cả làng đồng lòng tiễn một người lên bảng đếm số ngay bây giờ!
+Chốt kèo rồi! [pause 0.3s] Cả làng đồng lòng tiễn một người lên bảng đếm số ngay bây giờ!
 
-Án tử đã ký! [pause 0.3s] Xin mời nạn nhân thu dọn hành lý... [pause 0.3s] chính thức bay màu khỏi làng nha!
+Án tử đã ký! [pause 0.3s] Xin mời nạn nhân thu dọn hành lý... [pause 0.3s] chính thức cút khỏi làng!
 
-Chốt phiếu xong rồi... [pause 0.3s] hôm nay cả làng hiền đột xuất, [pause 0.25s] không ai bị treo cổ hết nha!
+Chốt phiếu xong rồi... [pause 0.3s] hôm nay cả làng tự nhiên hiền đột xuất, [pause 0.25s] không ai bị treo cổ hết!
 
-Bỏ phiếu xong xuôi! [pause 0.3s] Hôm nay hòa bình lập lại, [pause 0.25s] không có ai lên dĩa cả làng ơi!
+Bỏ phiếu xong xuôi! [pause 0.3s] Hôm nay cả làng tha cho nhau, [pause 0.25s] không có ai lên dĩa hết!
 
-Ủa khoan! [pause 0.3s] Treo nhầm Thằng ngốc rồi mấy bạn ơi! [pause 0.3s] Thằng ngốc thoát chết tại chỗ, nhưng từ giờ mất quyền bỏ phiếu luôn nha!
+Ủa khoan! [pause 0.3s] Treo nhầm Thằng ngốc rồi mấy bạn ơi! [pause 0.3s] Thằng ngốc thoát chết tại chỗ, nhưng từ giờ chính thức phế quyền bỏ phiếu!
 
-BỐ MÀY KHOẺ RỒI! [pause 0.3s] Án treo cổ hủy kèo nha mấy bạn ơi!
+KHỎE RỒI! [pause 0.3s] Án treo cổ hủy kèo toàn tập mấy bạn ơi!
 
-YEAHH BABY! [pause 0.25s] Thợ săn lên đạn rồi nha!
+DÊ-Ê-Ê BÂY-BI! [pause 0.25s] Thợ săn lên đạn rồi, chuẩn bị kéo theo một đứa xuống mồ!
 
-Ối dồi ôiii! [pause 0.3s] Bị lừa cả nút rồi! [pause 0.3s] Người vừa bị treo cổ là Kẻ chán đời, chúc mừng ôm cúp thắng một mình luôn nha!
+Ối dồi ôiii! [pause 0.3s] Bị dắt mũi cả lũ rồi! [pause 0.3s] Người vừa bị treo cổ là Kẻ chán đời, chúc mừng ôm cúp thắng một mình cực thuyết phục!
 
-Ôi tình yêu ngang trái! [pause 0.3s] Một nửa vừa ra đi... [pause 0.3s] người kia đau tim quyên sinh theo luôn rồi mấy bạn ơi!
+Ôi tình yêu ngang trái! [pause 0.3s] Một nửa vừa ra đi... [pause 0.3s] người kia đau tim đăng xuất theo luôn rồi mấy bạn ơi!
 
-Trời ơi tin được không! [pause 0.3s] Kỵ sĩ gỉ sắt dính nanh Sói nhưng kịp để lại lời nguyền uốn ván, [pause 0.3s] đêm mai có Sói chuẩn bị bay màu theo nha!
+Trời ơi tin được không! [pause 0.3s] Kỵ sĩ gỉ sắt dính nanh Sói nhưng kịp để lại lời nguyền uốn ván, [pause 0.3s] đêm mai có Sói chuẩn bị cút theo!
 
-Hết phim! [pause 0.3s] Lũ Sói lên dĩa sạch bóng rồi! [pause 0.3s] Chúc mừng phe Dân làng lật kèo thành công rực rỡ nha!
+Hết phim! [pause 0.3s] Lũ Sói lên dĩa sạch bóng rồi! [pause 0.3s] Chúc mừng phe Dân làng lật kèo gáy vang trời!
 
-Toang thật rồi dân làng ơi! [pause 0.3s] Bầy Sói đã làm chủ cuộc chơi, [pause 0.3s] chúc mừng phe Sói ăn no ngủ kỹ nha!
+Toang thật rồi dân làng ơi! [pause 0.3s] Bầy Sói đã làm chủ cuộc chơi, [pause 0.3s] chúc mừng phe Sói ăn no ngủ kỹ!
 
-Ú òa bất ngờ chưa! [pause 0.3s] Cả Dân lẫn Sói đều ra chuồng gà hết rồi, [pause 0.3s] chúc mừng phe thứ ba cướp cúp ngoạn mục nha!
+Ú òa bất ngờ chưa! [pause 0.3s] Cả Dân lẫn Sói đều cút sạch ra chuồng gà rồi, [pause 0.3s] chúc mừng phe thứ ba cướp cúp ngoạn mục!
 
-Tắt đèn đi ngủ thôi mấy keo ơi! [pause 0.3s] Nhắm tịt mắt lại nha... [pause 0.3s] đêm nay dài lắm á!
+Tắt đèn đi ngủ thôi mấy keo ơi! [pause 0.3s] Nhắm tịt mắt lại... [pause 0.3s] đêm nay dài và nhiều drama lắm đó!
 
-Trời tối rồi, [pause 0.25s] cả làng vào giấc ngủ sâu đi nào! [pause 0.3s] Ai lén mở mắt là sáng mai mất tích ráng chịu nha!
+Trời tối rồi, [pause 0.25s] cả làng vào giấc ngủ sâu đi nào! [pause 0.3s] Ai lén hé mắt là sáng mai mất tích không dấu vết!
 
-Trời sáng trưng rồi mấy bạn ơi! [pause 0.3s] Mở mắt ra hít thở không khí trong lành coi đêm qua có biến gì không nè!
+Trời sáng trưng rồi mấy bạn ơi! [pause 0.3s] Mở mắt ra check var xem đêm qua có đứa nào bay màu không!
 
-Bình minh ló dạng rồi! [pause 0.3s] Dậy hết đi cả làng ơi, [pause 0.25s] điểm danh xem còn đủ quân số không nha!
+Bình minh ló dạng rồi! [pause 0.3s] Dậy hết đi cả làng ơi, [pause 0.25s] điểm danh xem còn đủ quân số hay sủi mất mấy mạng rồi!
 
-Ồ hố! [pause 0.25s] Đêm qua bình yên vô sự luôn nha! [pause 0.3s] Không biết Sói ăn chay hay Bảo vệ gánh team còng lưng đây!
+Ồ hố! [pause 0.25s] Đêm qua bình yên vô sự luôn! [pause 0.3s] Không biết Sói ăn chay trường hay Bảo vệ gánh đội còng lưng đây!
 
-Trời đất ơi... [pause 0.3s] đêm qua có biến căng rồi! [pause 0.3s] Nhìn lên màn hình chia buồn với người vừa đăng xuất khỏi làng đi nè!
+Trời đất ơi... [pause 0.3s] đêm qua có biến căng cực! [pause 0.3s] Nhìn lên màn hình chia buồn với người vừa bị tiễn khỏi làng!
 
-Bắt đầu giờ đấu tố rồi nha! [pause 0.3s] Ai có manh mối hay nghi ngờ đứa nào thì xả hết ra đi mấy bạn ơi!
+Bắt đầu giờ đấu tố rồi! [pause 0.3s] Ai có manh mối hay nghi ngờ đứa nào là Sói thì lôi cổ nó ra xử đi!
 
-Ngưng cãi lộn nha! [pause 0.3s] Tới giờ cầm lá phiếu định mệnh chọn một người lên thớt rồi nè!
+Ngưng cãi lộn! [pause 0.3s] Tới giờ cầm lá phiếu định mệnh chọn một người lên thớt rồi đó!
 
-Bầy Sói ơi thức dậy đi săn đêm nè! [pause 0.3s] Hội ý lẹ tay chọn một con mồi ngon nhất tối nay đi nha!
+Bầy Sói ơi thức dậy đi săn đêm! [pause 0.3s] Hội ý lẹ tay chọn một con mồi béo bở nhất tối nay đi!
 
-Xong kèo rồi nha mấy con Sói! [pause 0.3s] Nhắm mắt ngủ tiếp giả nai đi nè!
+Xong kèo rồi mấy con Sói! [pause 0.3s] Nhắm mắt ngủ tiếp diễn vai người lương thiện đi!
 
-Tiên tri ơi dậy mở mắt thần đi nè! [pause 0.3s] Đêm nay muốn kiểm tra nhân phẩm của ai thì chỉ tay lẹ nha!
+Tiên tri ơi dậy mở mắt thần! [pause 0.3s] Đêm nay muốn kiểm tra nhân phẩm của ai thì chỉ tay lẹ!
 
-Bảo vệ ơi tới ca trực rồi! [pause 0.3s] Chọn một người để đứng canh cửa đêm nay đi, [pause 0.25s] nhớ né người đêm qua nha!
+Bảo vệ ơi tới ca trực rồi! [pause 0.3s] Chọn một người để đứng canh cửa đêm nay, [pause 0.25s] nhớ né người đêm qua ra đó!
 
-Phù thủy ơi dậy pha thuốc đi nè! [pause 0.3s] Đêm nay tính rút bình cứu... [pause 0.3s] hay tiễn thẳng một đứa xuống suối vàng đây?
+Phù thủy ơi dậy pha thuốc đi! [pause 0.3s] Đêm nay tính rút bình cứu... [pause 0.3s] hay tiễn thẳng một đứa xuống gặp ông bà đây?

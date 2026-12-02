@@ -26,48 +26,48 @@ describe('AudioController & Fallbacks', () => {
     );
     expect(NARRATION_PROMPTS.night_hoodlum).toBeDefined();
     expect(NARRATION_PROMPTS.night_hoodlum.subtitle).toBe(
-      'Du côn dậy đi! Chọn hai kẻ thù không đội trời chung cần tiễn khỏi làng đi nè!'
+      'Du côn dậy đi! Chọn hai kẻ thù không đội trời chung cần tiễn thẳng ra chuồng gà đi!'
     );
     expect(NARRATION_PROMPTS.night_mason).toBeDefined();
     expect(NARRATION_PROMPTS.night_mason.subtitle).toBe(
-      'Hội Tam Điểm ơi dậy đi! Mở mắt ngó mặt đồng đội một cái rồi ngủ tiếp nè!'
+      'Hội Tam Điểm dậy đi! Mở mắt ngó mặt đồng bọn một cái để biết đường bao che nhau rồi ngủ tiếp!'
     );
     expect(NARRATION_PROMPTS.night_dire_wolf).toBeDefined();
     expect(NARRATION_PROMPTS.night_dire_wolf.subtitle).toBe(
-      'Sói tuyết dậy đi nè! Chọn lẹ một người làm bạn đồng hành sống chết cùng nhau nha!'
+      'Sói tuyết dậy đi! Chọn lẹ một đứa làm bạn đồng hành sống chết có nhau, kéo nó xuống hố cùng luôn!'
     );
 
     expect(NARRATION_PROMPTS.night_wolf_accursed).toBeDefined();
     expect(NARRATION_PROMPTS.night_wolf_accursed.subtitle).toBe(
-      'Sói nguyền dậy đi! Đêm nay có muốn truyền nọc độc... kéo luôn nạn nhân về phe Sói không nè?'
+      'Sói nguyền dậy đi! Đêm nay có muốn truyền nọc độc... kéo nạn nhân sang phe Sói luôn không?'
     );
     expect(NARRATION_PROMPTS.night_wolf_accursed.durationMs).toBe(7000);
     expect(NARRATION_PROMPTS.wolf_accursed).toBeDefined();
     expect(NARRATION_PROMPTS.wolf_accursed.subtitle).toBe(
-      'Sói nguyền dậy đi! Đêm nay có muốn truyền nọc độc... kéo luôn nạn nhân về phe Sói không nè?'
+      'Sói nguyền dậy đi! Đêm nay có muốn truyền nọc độc... kéo nạn nhân sang phe Sói luôn không?'
     );
     expect(NARRATION_PROMPTS.wolf_accursed.durationMs).toBe(7000);
 
     expect(NARRATION_PROMPTS.night_big_bad_wolf).toBeDefined();
     expect(NARRATION_PROMPTS.night_big_bad_wolf.subtitle).toBe(
-      'Sói đại ca dậy đi nè! Được ưu ái thêm một mạng đó, chọn thêm một đứa để cắn đi nha!'
+      'Sói đại ca dậy đi! Được đặc cách thêm một mạng đó, chọn thêm một đứa nữa cho đủ cặp đi!'
     );
     expect(NARRATION_PROMPTS.night_big_bad_wolf.durationMs).toBe(7000);
     expect(NARRATION_PROMPTS.big_bad_wolf).toBeDefined();
     expect(NARRATION_PROMPTS.big_bad_wolf.subtitle).toBe(
-      'Sói đại ca dậy đi nè! Được ưu ái thêm một mạng đó, chọn thêm một đứa để cắn đi nha!'
+      'Sói đại ca dậy đi! Được đặc cách thêm một mạng đó, chọn thêm một đứa nữa cho đủ cặp đi!'
     );
     expect(NARRATION_PROMPTS.big_bad_wolf.durationMs).toBe(7000);
 
     // Phase 4: 6 vai Dân Làng Điều tra & Can thiệp
     expect(NARRATION_PROMPTS.night_aura_seer).toBeDefined();
     expect(NARRATION_PROMPTS.night_aura_seer.subtitle).toBe(
-      'Tiên tri hào quang dậy đi! Đêm nay muốn soi xem ai có mùi nguy hiểm thì chỉ tay lẹ nè!'
+      'Tiên tri hào quang dậy đi! Đêm nay muốn check var xem đứa nào tỏa mùi nguy hiểm thì chỉ tay lẹ!'
     );
     expect(NARRATION_PROMPTS.night_aura_seer.durationMs).toBe(7000);
     expect(NARRATION_PROMPTS.aura_seer).toBeDefined();
     expect(NARRATION_PROMPTS.aura_seer.subtitle).toBe(
-      'Tiên tri hào quang dậy đi! Đêm nay muốn soi xem ai có mùi nguy hiểm thì chỉ tay lẹ nè!'
+      'Tiên tri hào quang dậy đi! Đêm nay muốn check var xem đứa nào tỏa mùi nguy hiểm thì chỉ tay lẹ!'
     );
     expect(NARRATION_PROMPTS.aura_seer.durationMs).toBe(7000);
 
@@ -95,23 +95,23 @@ describe('AudioController & Fallbacks', () => {
 
     expect(NARRATION_PROMPTS.night_spellcaster).toBeDefined();
     expect(NARRATION_PROMPTS.night_spellcaster.subtitle).toBe(
-      'Người phù phép dậy đi nè! Chọn đại một đứa bị khóa mỏ, mai cấm mở miệng cả ngày luôn nha!'
+      'Người phù phép dậy đi! Chọn đại một đứa để khóa mõm, sáng mai cho nó làm người câm cả ngày luôn!'
     );
     expect(NARRATION_PROMPTS.night_spellcaster.durationMs).toBe(7000);
     expect(NARRATION_PROMPTS.spellcaster).toBeDefined();
     expect(NARRATION_PROMPTS.spellcaster.subtitle).toBe(
-      'Người phù phép dậy đi nè! Chọn đại một đứa bị khóa mỏ, mai cấm mở miệng cả ngày luôn nha!'
+      'Người phù phép dậy đi! Chọn đại một đứa để khóa mõm, sáng mai cho nó làm người câm cả ngày luôn!'
     );
     expect(NARRATION_PROMPTS.spellcaster.durationMs).toBe(7000);
 
     expect(NARRATION_PROMPTS.night_troublemaker).toBeDefined();
     expect(NARRATION_PROMPTS.night_troublemaker.subtitle).toBe(
-      'Kẻ phá rối dậy đi! Đêm nay có muốn quậy đục nước... làm loạn cả làng một phen không nè?'
+      'Kẻ phá rối dậy đi! Đêm nay có muốn quậy đục nước... cho cả làng cắn xé nhau chơi không?'
     );
     expect(NARRATION_PROMPTS.night_troublemaker.durationMs).toBe(7000);
     expect(NARRATION_PROMPTS.troublemaker).toBeDefined();
     expect(NARRATION_PROMPTS.troublemaker.subtitle).toBe(
-      'Kẻ phá rối dậy đi! Đêm nay có muốn quậy đục nước... làm loạn cả làng một phen không nè?'
+      'Kẻ phá rối dậy đi! Đêm nay có muốn quậy đục nước... cho cả làng cắn xé nhau chơi không?'
     );
     expect(NARRATION_PROMPTS.troublemaker.durationMs).toBe(7000);
 
@@ -140,25 +140,25 @@ describe('AudioController & Fallbacks', () => {
 
     expect(NARRATION_PROMPTS.night_cult_leader).toBeDefined();
     expect(NARRATION_PROMPTS.night_cult_leader.subtitle).toBe(
-      'Trưởng giáo phái dậy đi nè! Nhắm xem hôm nay kết nạp thêm ai vào giáo phái đi nha!'
+      'Trưởng giáo phái dậy đi! Nhắm xem hôm nay tẩy não được đứa nào vào giáo phái của mình thì chốt đơn!'
     );
     expect(NARRATION_PROMPTS.night_cult_leader.durationMs).toBe(6500);
     expect(NARRATION_PROMPTS.cult_leader).toBeDefined();
     expect(NARRATION_PROMPTS.cult_leader.subtitle).toBe(
-      'Trưởng giáo phái dậy đi nè! Nhắm xem hôm nay kết nạp thêm ai vào giáo phái đi nha!'
+      'Trưởng giáo phái dậy đi! Nhắm xem hôm nay tẩy não được đứa nào vào giáo phái của mình thì chốt đơn!'
     );
     expect(NARRATION_PROMPTS.cult_leader.durationMs).toBe(6500);
 
     expect(NARRATION_PROMPTS.night_drunk).toBeDefined();
     expect(NARRATION_PROMPTS.night_drunk.subtitle).toBe(
-      'Kẻ say rượu vẫn chưa tỉnh đâu... cứ ngủ tiếp đi nha!'
+      'Kẻ say rượu vẫn chưa tỉnh đâu... cứ ngủ tiếp đi, tỉnh dậy cũng chẳng làm được gì đâu!'
     );
-    expect(NARRATION_PROMPTS.night_drunk.durationMs).toBe(5000);
+    expect(NARRATION_PROMPTS.night_drunk.durationMs).toBe(5500);
     expect(NARRATION_PROMPTS.drunk).toBeDefined();
     expect(NARRATION_PROMPTS.drunk.subtitle).toBe(
-      'Kẻ say rượu vẫn chưa tỉnh đâu... cứ ngủ tiếp đi nha!'
+      'Kẻ say rượu vẫn chưa tỉnh đâu... cứ ngủ tiếp đi, tỉnh dậy cũng chẳng làm được gì đâu!'
     );
-    expect(NARRATION_PROMPTS.drunk.durationMs).toBe(5000);
+    expect(NARRATION_PROMPTS.drunk.durationMs).toBe(5500);
 
     // Apprentice Seer dùng chung lời thoại của Seer
     expect(NARRATION_PROMPTS.apprentice_seer).toBeDefined();
@@ -236,11 +236,11 @@ describe('AudioController & Fallbacks', () => {
 
     expect(NARRATION_VARIATIONS.day_prince_reveal[1].audioKey).toBe('day_prince_reveal_v2');
     expect(NARRATION_VARIATIONS.day_prince_reveal[1].subtitle).toBe(
-      'BỐ MÀY KHOẺ RỒI! Án treo cổ hủy kèo nha mấy bạn ơi!'
+      'KHỎE RỒI! Án treo cổ hủy kèo toàn tập mấy bạn ơi!'
     );
     expect(NARRATION_VARIATIONS.day_village_idiot_reveal[1].audioKey).toBe('day_prince_reveal_v2');
     expect(NARRATION_VARIATIONS.day_village_idiot_reveal[1].subtitle).toBe(
-      'BỐ MÀY KHOẺ RỒI! Án treo cổ hủy kèo nha mấy bạn ơi!'
+      'KHỎE RỒI! Án treo cổ hủy kèo toàn tập mấy bạn ơi!'
     );
   });
 
