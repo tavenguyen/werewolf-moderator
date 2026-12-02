@@ -14,13 +14,13 @@ type Props = {
 
 type HandoffStage = 'idle' | 'sealing' | 'emerging';
 
-export default function RoleRevealScreen({}: Props) {
+export default function RoleRevealScreen({ onNavigate }: Props) {
   const { state, actions } = useGameSession();
 
   const publicView = state.publicView;
   const privateView = state.privateView;
   const players = [...(publicView?.players ?? [])].sort((a, b) => a.seatIndex - b.seatIndex);
-  const totalCount = Math.max(1, players.length);
+  const totalCount = players.length;
   const revealStorageKey = publicView?.roomCode
     ? `werewolf_reveal_idx_${publicView.roomCode}_${publicView.gameGeneration ?? 0}`
     : null;
@@ -101,25 +101,22 @@ export default function RoleRevealScreen({}: Props) {
 
   // Trạng thái chuyển giao khi bấm nút "Đã nhớ · Chuyền cho..."
   const [handoffStage, setHandoffStage] = useState<HandoffStage>('idle');
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  const currentPlayer = players[currentIndex] ?? {
-    id: 'player_1',
-    name: 'Người chơi 1',
-    seatIndex: 1,
-    isAlive: true,
-  };
+  const currentPlayer = players[currentIndex] ?? null;
 
-  const isLastPlayer = currentIndex >= totalCount - 1;
-  const nextPlayer = !isLastPlayer ? players[currentIndex + 1] : null;
+  const isLastPlayer = totalCount > 0 && currentIndex >= totalCount - 1;
+  const nextPlayer = !isLastPlayer ? players[currentIndex + 1] ?? null : null;
 
-  // Đồng bộ người chơi active với engine khi đổi lượt
+  const setLocalActivePlayer = actions.setLocalActivePlayer;
+
+  // Chỉ đồng bộ người chơi active với engine sau khi người chơi xác nhận danh tính
   useEffect(() => {
-    if (currentPlayer && actions.setLocalActivePlayer) {
-      actions.setLocalActivePlayer(currentPlayer.id);
-    }
-  }, [currentIndex, currentPlayer.id]);
+    if (!currentPlayer || !isConfirmedReady || handoffStage === 'sealing') return;
+    setLocalActivePlayer?.(currentPlayer.id);
+  }, [currentPlayer?.id, isConfirmedReady, handoffStage, setLocalActivePlayer]);
 
-  // Timers tham chiếu để dọn dẹp khi unmount
+  // Timers tham chiếu để dọn dẹp khi unmount hoặc huỷ ván
   const timerSealingRef = useRef<number | null>(null);
   const timerEmergingRef = useRef<number | null>(null);
   const holdDelayTimerRef = useRef<number | null>(null);
@@ -131,11 +128,43 @@ export default function RoleRevealScreen({}: Props) {
     }
   };
 
+  const clearHandoffTimers = () => {
+    if (timerSealingRef.current !== null) {
+      window.clearTimeout(timerSealingRef.current);
+      timerSealingRef.current = null;
+    }
+    if (timerEmergingRef.current !== null) {
+      window.clearTimeout(timerEmergingRef.current);
+      timerEmergingRef.current = null;
+    }
+  };
+
   useEffect(() => {
     return () => {
       clearHoldDelayTimer();
-      if (timerSealingRef.current) window.clearTimeout(timerSealingRef.current);
-      if (timerEmergingRef.current) window.clearTimeout(timerEmergingRef.current);
+      clearHandoffTimers();
+    };
+  }, []);
+
+  // Tự động úp bài khi cửa sổ mất focus hoặc chuyển tab/ẩn màn hình
+  useEffect(() => {
+    const handleWindowBlur = () => {
+      clearHoldDelayTimer();
+      setIsHolding(false);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        clearHoldDelayTimer();
+        setIsHolding(false);
+      }
+    };
+
+    window.addEventListener('blur', handleWindowBlur);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.removeEventListener('blur', handleWindowBlur);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, []);
 
@@ -235,6 +264,7 @@ export default function RoleRevealScreen({}: Props) {
 
   const handleConfirmReady = () => {
     if (handoffStage !== 'idle') return;
+    setActionError(null);
     setIsConfirmedReady(true);
   };
 
@@ -242,7 +272,16 @@ export default function RoleRevealScreen({}: Props) {
   // NÚT DUY NHẤT ĐỂ CHUYỂN NGƯỜI ("Đã nhớ · Chuyền cho..." / "Bắt đầu Đêm 1")
   // =========================================================================
   const handlePassOrStartNight = () => {
-    if (handoffStage !== 'idle' || !hasViewed || isHolding) return;
+    if (
+      publicView?.phase !== 'FIRST_NIGHT_SETUP' ||
+      handoffStage !== 'idle' ||
+      !hasViewed ||
+      isHolding
+    ) {
+      return;
+    }
+
+    setActionError(null);
 
     if (isLastPlayer) {
       // Mở khóa Web Audio ngay trong user gesture cuối cùng trước khi vào Đêm 1
@@ -251,39 +290,165 @@ export default function RoleRevealScreen({}: Props) {
 
     // Úp bài và chìm mờ vào bóng tối (350ms)
     stopHold();
+    clearHandoffTimers();
     setHandoffStage('sealing');
 
     timerSealingRef.current = window.setTimeout(async () => {
+      timerSealingRef.current = null;
       if (isLastPlayer) {
         // Tất cả đã xem xong -> Bắt đầu Đêm 1
-        if (actions.startFirstNight) {
-          await actions.startFirstNight();
-        }
-        if (revealStorageKey) {
-          try {
-            localStorage.removeItem(revealStorageKey);
-          } catch {
-            // ignore storage errors
+        try {
+          if (actions.startFirstNight) {
+            await actions.startFirstNight();
           }
+          if (revealStorageKey) {
+            try {
+              localStorage.removeItem(revealStorageKey);
+            } catch {
+              // ignore storage errors
+            }
+          }
+        } catch (err: unknown) {
+          const message =
+            err instanceof Error && err.message
+              ? err.message
+              : 'Không thể bắt đầu Đêm 1. Vui lòng thử lại.';
+          setActionError(message);
+          setHandoffStage('idle');
         }
       } else {
-        // Chuyển sang người tiếp theo một chiều
+        // Chuyển sang người tiếp theo một chiều (chưa gọi setLocalActivePlayer cho tới khi người mới xác nhận)
         const nextIdx = currentIndex + 1;
-        const nextP = players[nextIdx];
-        if (nextP && actions.setLocalActivePlayer) {
-          actions.setLocalActivePlayer(nextP.id);
-        }
         setCurrentIndex(nextIdx);
         setIsConfirmedReady(false);
         setHasViewed(false); // Reset để người tiếp theo bắt buộc phải xác nhận & nhấn giữ xem vai
         setHandoffStage('emerging');
 
         timerEmergingRef.current = window.setTimeout(() => {
+          timerEmergingRef.current = null;
           setHandoffStage('idle');
         }, 320);
       }
     }, 350);
   };
+
+  const errorMessage = actionError ?? state.error?.message ?? null;
+  const canMountRole = isConfirmedReady && handoffStage !== 'sealing';
+
+  const openEndGameModal = () => {
+    stopHold();
+    clearHandoffTimers();
+    setHandoffStage('idle');
+    setEndGameModalOpen(true);
+  };
+
+  const renderEndGameModal = () => (
+    <QuickEndGameModal
+      isOpen={endGameModalOpen}
+      onClose={() => {
+        if (!isEndingGame) setEndGameModalOpen(false);
+      }}
+      isBusy={isEndingGame}
+      onRevealAndEnd={async () => {
+        if (isEndingGame || !actions.endGameToSummary) return;
+        clearHandoffTimers();
+        setActionError(null);
+        setIsEndingGame(true);
+        try {
+          await actions.endGameToSummary();
+          setEndGameModalOpen(false);
+        } catch (err: unknown) {
+          const message =
+            err instanceof Error && err.message
+              ? err.message
+              : 'Không thể kết thúc ván chơi. Vui lòng thử lại.';
+          setActionError(message);
+          setHandoffStage('idle');
+          setEndGameModalOpen(false);
+        } finally {
+          setIsEndingGame(false);
+        }
+      }}
+      onAbortToLobby={async () => {
+        if (isEndingGame || !actions.abortGameToLobby) return;
+        clearHandoffTimers();
+        setActionError(null);
+        setIsEndingGame(true);
+        try {
+          await actions.abortGameToLobby();
+          setEndGameModalOpen(false);
+        } catch (err: unknown) {
+          const message =
+            err instanceof Error && err.message
+              ? err.message
+              : 'Không thể huỷ ván về sảnh. Vui lòng thử lại.';
+          setActionError(message);
+          setHandoffStage('idle');
+          setEndGameModalOpen(false);
+        } finally {
+          setIsEndingGame(false);
+        }
+      }}
+    />
+  );
+
+  if (!publicView || totalCount === 0 || !currentPlayer) {
+    return (
+      <main
+        className="ritual-screen"
+        onContextMenu={(e) => e.preventDefault()}
+        aria-label="Xem vai bí mật"
+      >
+        <div className="ritual-ambient-glow" aria-hidden="true" />
+        <header className="ritual-top-bar">
+          <span aria-hidden="true" />
+          <div className="ritual-progress" aria-hidden="true">
+            0 / 0
+          </div>
+          {publicView && actions.abortGameToLobby ? (
+            <button
+              type="button"
+              className="ritual-abort-btn"
+              onClick={openEndGameModal}
+            >
+              Huỷ ván
+            </button>
+          ) : (
+            <span aria-hidden="true" />
+          )}
+        </header>
+
+        <div className="ritual-center-container">
+          <div className="ritual-empty-state" role="status">
+            <p className="ritual-empty-title">
+              {!publicView ? 'Đang tải thông tin phòng chơi...' : 'Chưa có người chơi trong ván này.'}
+            </p>
+            {errorMessage && (
+              <p className="ritual-error-banner" role="alert">
+                {errorMessage}
+              </p>
+            )}
+            {onNavigate && (
+              <button
+                type="button"
+                className="ritual-pass-btn"
+                onClick={() => onNavigate('lobby')}
+              >
+                Quay lại sảnh
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="ritual-bottom-area" />
+        {renderEndGameModal()}
+      </main>
+    );
+  }
+
+  const handoffAnnouncement = isConfirmedReady
+    ? `${currentPlayer.name} đã xác nhận sẵn sàng xem vai.`
+    : `Lượt ${currentIndex + 1} trên ${totalCount}: Chuyền máy cho ${currentPlayer.name}.`;
 
   return (
     <main
@@ -294,6 +459,10 @@ export default function RoleRevealScreen({}: Props) {
       {/* Quầng sáng mờ ảo ở tâm như ánh trăng/nến */}
       <div className="ritual-ambient-glow" aria-hidden="true" />
 
+      <div className="ritual-sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {handoffAnnouncement}
+      </div>
+
       {/* 1. Thanh trên: Tiến độ 1 / 6 ở giữa + nút Huỷ ván kín đáo góc phải */}
       <header className="ritual-top-bar">
         <span aria-hidden="true" />
@@ -303,10 +472,7 @@ export default function RoleRevealScreen({}: Props) {
         <button
           type="button"
           className="ritual-abort-btn"
-          onClick={() => {
-            stopHold();
-            setEndGameModalOpen(true);
-          }}
+          onClick={openEndGameModal}
         >
           Huỷ ván
         </button>
@@ -318,8 +484,10 @@ export default function RoleRevealScreen({}: Props) {
           {currentPlayer.name}
         </div>
 
-        <div
+        <button
+          type="button"
           className={`ritual-card-stage ${isHolding ? 'is-holding' : ''} ${isCardLocked ? 'is-locked' : ''} handoff-${handoffStage}`}
+          disabled={isCardLocked}
           onPointerDown={handleHoldStart}
           onPointerUp={handleHoldEnd}
           onPointerLeave={handleHoldEnd}
@@ -341,9 +509,6 @@ export default function RoleRevealScreen({}: Props) {
             }
           }}
           onContextMenu={(e) => e.preventDefault()}
-          role="button"
-          tabIndex={isCardLocked ? -1 : 0}
-          aria-disabled={isCardLocked}
           aria-pressed={isHolding}
           aria-label={
             !isConfirmedReady
@@ -356,30 +521,30 @@ export default function RoleRevealScreen({}: Props) {
           }
         >
           {/* Sương mỏng & bụi sáng bùng lên phía sau thẻ khi đang giữ mở bài */}
-          {roleDef && (
-            <div className={`ritual-mist-burst faction-${roleDef.faction} side-${roleDef.faction}`} aria-hidden="true" />
+          {canMountRole && roleDef && (
+            <span className={`ritual-mist-burst faction-${roleDef.faction} side-${roleDef.faction}`} aria-hidden="true" />
           )}
 
-          <div className="ritual-card-body">
+          <span className="ritual-card-body">
             {/* Mặt lưng: Nhung đen huyền bí, viền vàng đồng mảnh (Hiện khi buông tay) */}
-            <div className="ritual-card-face ritual-card-back" aria-hidden={isHolding}>
-              <div className="ritual-back-pattern">
+            <span className="ritual-card-face ritual-card-back" aria-hidden={isHolding}>
+              <span className="ritual-back-pattern">
                 <span className="ritual-back-corner-top" aria-hidden="true">✦</span>
-                <div className="ritual-back-crest">
+                <span className="ritual-back-crest">
                   <span className="ritual-back-emblem" aria-hidden="true">☾</span>
-                </div>
+                </span>
                 <span className="ritual-back-corner-bottom" aria-hidden="true">✦</span>
-              </div>
-            </div>
+              </span>
+            </span>
 
-            {/* Mặt trước: Lật mở hiển thị vai trò (Chỉ render khi đã có roleId thực) */}
-            {roleDef && myRoleId && (
-              <div
+            {/* Mặt trước: Lật mở hiển thị vai trò (Chỉ render khi đã xác nhận danh tính và có roleId thực) */}
+            {canMountRole && roleDef && myRoleId && (
+              <span
                 className={`ritual-card-face ritual-card-front faction-${roleDef.faction} side-${roleDef.faction} ${roleImage && !imgLoadError ? 'has-art' : ''}`}
                 aria-hidden={!isHolding}
               >
                 {/* 1. Vùng trên (15% chiều cao): Badge phe độc lập, thoáng đãng */}
-                <header className="ritual-card-header">
+                <span className="ritual-card-header">
                   <span className="ritual-faction-label">
                     {roleDef.faction === 'WEREWOLF'
                       ? 'PHE MA SÓI'
@@ -387,12 +552,12 @@ export default function RoleRevealScreen({}: Props) {
                       ? 'PHE THỨ BA'
                       : 'PHE DÂN LÀNG'}
                   </span>
-                </header>
+                </span>
 
                 {/* 2. Vùng giữa (50%–55% chiều cao): Chân dung nhân vật 75%–80% chiều rộng, đáy mờ dần */}
-                <div className="ritual-card-art-zone" aria-hidden="true">
+                <span className="ritual-card-art-zone" aria-hidden="true">
                   {roleImage && !imgLoadError ? (
-                    <div className="ritual-portrait-frame">
+                    <span className="ritual-portrait-frame">
                       <img
                         src={roleImage}
                         alt=""
@@ -401,28 +566,33 @@ export default function RoleRevealScreen({}: Props) {
                         draggable={false}
                         onError={() => setImgLoadError(true)}
                       />
-                      <div className="ritual-portrait-fade" />
-                    </div>
+                      <span className="ritual-portrait-fade" />
+                    </span>
                   ) : (
-                    <div className="ritual-role-icon">
+                    <span className="ritual-role-icon">
                       <span>{getRoleIcon(myRoleId, roleDef.faction)}</span>
-                    </div>
+                    </span>
                   )}
-                </div>
+                </span>
 
                 {/* 3. Vùng dưới (30% chiều cao): Tên vai và mô tả trên nền tối sạch sẽ */}
-                <footer className="ritual-role-info">
-                  <h2 className="ritual-role-name">{roleDef.nameVi}</h2>
-                  <p className="ritual-role-desc">{conciseDesc}</p>
-                </footer>
-              </div>
+                <span className="ritual-role-info">
+                  <span className="ritual-role-name">{roleDef.nameVi}</span>
+                  <span className="ritual-role-desc">{conciseDesc}</span>
+                </span>
+              </span>
             )}
-          </div>
-        </div>
+          </span>
+        </button>
       </div>
 
       {/* 3. Mép dưới: Bước xác nhận / Gợi ý giữ bài / Nút chuyền máy */}
       <div className="ritual-bottom-area">
+        {errorMessage && (
+          <div className="ritual-error-banner" role="alert">
+            {errorMessage}
+          </div>
+        )}
         {!isConfirmedReady ? (
           <button
             type="button"
@@ -454,33 +624,7 @@ export default function RoleRevealScreen({}: Props) {
         )}
       </div>
 
-      <QuickEndGameModal
-        isOpen={endGameModalOpen}
-        onClose={() => {
-          if (!isEndingGame) setEndGameModalOpen(false);
-        }}
-        isBusy={isEndingGame}
-        onRevealAndEnd={async () => {
-          if (isEndingGame || !actions.endGameToSummary) return;
-          setIsEndingGame(true);
-          try {
-            await actions.endGameToSummary();
-            setEndGameModalOpen(false);
-          } finally {
-            setIsEndingGame(false);
-          }
-        }}
-        onAbortToLobby={async () => {
-          if (isEndingGame || !actions.abortGameToLobby) return;
-          setIsEndingGame(true);
-          try {
-            await actions.abortGameToLobby();
-            setEndGameModalOpen(false);
-          } finally {
-            setIsEndingGame(false);
-          }
-        }}
-      />
+      {renderEndGameModal()}
     </main>
   );
 }

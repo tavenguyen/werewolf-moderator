@@ -101,7 +101,7 @@
   letter-spacing: 0.01em;
   color: #717885;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .gallery-tab-btn:hover {
@@ -128,7 +128,7 @@
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .gallery-close-btn:hover {
@@ -183,7 +183,7 @@
   font-weight: 600;
   letter-spacing: 0.01em;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .gallery-filter-btn:hover {
@@ -1057,5 +1057,20 @@
   .gallery-card-name {
     font-size: 11px;
     letter-spacing: 0.04em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .masa-overlay,
+  .gallery-tab-btn,
+  .gallery-close-btn,
+  .gallery-filter-btn,
+  .gallery-card,
+  .lightbox-backdrop,
+  .lightbox-dialog,
+  .lightbox-mobile-btn {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

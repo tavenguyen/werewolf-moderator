@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'bun:test';
 import { LocalEngineAdapter } from '../../adapters/localEngineAdapter';
-import { SEANCE_QUESTIONS } from '../../engine/lunarEvents';
+import {
+  resolveRetributionTimeout,
+  SEANCE_QUESTIONS,
+  submitNightmarePoint,
+} from '../../engine/lunarEvents';
 import type { SeanceQuestionId } from '../../engine/types';
 import { generateNightTurnPlan } from '../../engine/turnPlan';
 import { generateFuzzMatchConfig, generateFuzzNightActions, pickFuzzVoteTarget } from '../../engine/__tests__/fuzz/generator';
@@ -369,6 +373,80 @@ describe('Server & Adapter - Seeded Fuzzing (Disconnect, Reconnect, Timeout & Se
             gateway.executeFinalizeMayorElection(room);
             checkProjectionInvariants(`R${gs.roundNumber}:PostMayorElect`);
           } else if (gs.phase === 'DAY_DISCUSS' || gs.phase === 'DAY_VOTE') {
+            if (
+              gs.lunarState?.dayVoteVariant === 'RETRIBUTION' &&
+              gs.lunarState.retributionState &&
+              gs.lunarState.retributionState.stage !== 'RESOLVED'
+            ) {
+              const ret = gs.lunarState.retributionState;
+              const alive = gs.players.filter((p) => p.isAlive);
+              const accuserInfo = playersInfo.find((p) => p.id === ret.accuserId);
+              if (ret.stage === 'PICK_TARGET') {
+                if (alive.length > 0 && accuserInfo && accuserInfo.token && !accuserInfo.disconnected) {
+                  await new Promise((resolve) => {
+                    accuserInfo.client.emit(
+                      'lunar:retributionPickTarget',
+                      { roomCode, token: accuserInfo.token, targetPlayerId: rng.pick(alive).id },
+                      resolve
+                    );
+                  });
+                } else {
+                  room.gameState = resolveRetributionTimeout(room.gameState!, seed);
+                }
+              }
+              const retNow = room.gameState?.lunarState?.retributionState;
+              if (retNow?.stage === 'GUARANTEE' && retNow.targetId) {
+                const guarantors = playersInfo.filter(
+                  (p) => p.token && !p.disconnected && p.id !== retNow.targetId && gs.players.find((gp) => gp.id === p.id)?.isAlive
+                );
+                const picks = guarantors.slice(0, forceProgress ? 2 : rng.nextInt(0, Math.min(2, guarantors.length)));
+                for (const gInfo of picks) {
+                  if (room.gameState?.lunarState?.retributionState?.stage !== 'GUARANTEE') break;
+                  await new Promise((resolve) => {
+                    gInfo.client.emit('lunar:retributionGuarantee', { roomCode, token: gInfo.token }, resolve);
+                  });
+                }
+                if (room.gameState?.lunarState?.retributionState?.stage === 'GUARANTEE') {
+                  room.gameState = resolveRetributionTimeout(room.gameState, seed);
+                  (gateway as any).routePostLastEchoPhase(room);
+                }
+              }
+              checkProjectionInvariants(`R${gs.roundNumber}:PostRetribution`);
+              continue;
+            }
+
+            if (
+              gs.lunarState?.dayVoteVariant === 'NIGHTMARE' &&
+              gs.lunarState.nightmareState?.activeVoterId
+            ) {
+              let nmGuard = 0;
+              while (room.gameState?.lunarState?.nightmareState?.activeVoterId && nmGuard < 25) {
+                nmGuard++;
+                const voterId = room.gameState.lunarState.nightmareState.activeVoterId;
+                const vInfo = playersInfo.find((p) => p.id === voterId);
+                const alive = room.gameState.players.filter((p) => p.isAlive);
+                const targetId = alive.length > 0 ? rng.pick(alive).id : null;
+                if (vInfo && vInfo.token && !vInfo.disconnected) {
+                  await new Promise((resolve) => {
+                    vInfo.client.emit(
+                      'lunar:nightmarePoint',
+                      { roomCode, token: vInfo.token, targetPlayerId: targetId },
+                      resolve
+                    );
+                  });
+                } else {
+                  room.gameState = submitNightmarePoint(room.gameState, voterId, null);
+                  if (room.gameState.phase !== 'DAY_VOTE') {
+                    (gateway as any).routePostLastEchoPhase(room);
+                  } else {
+                    (gateway as any).broadcastRoom(room);
+                  }
+                }
+              }
+              checkProjectionInvariants(`R${gs.roundNumber}:PostNightmare`);
+              continue;
+            }
+
             // Mở khóa vote sớm nếu đang bị khóa
             if (gs.dayState?.voteLocked) {
               await new Promise((resolve) => {
@@ -554,8 +632,43 @@ describe('Server & Adapter - Seeded Fuzzing (Disconnect, Reconnect, Timeout & Se
                   ? rng.pick(aliveIds)
                   : null;
               await adapter.sendLastEchoTarget(target);
-            } else if (pub.phase === 'DAY_MAYOR_ELECTION' || pub.phase === 'DAY_DISCUSS' || pub.phase === 'DAY_RUNOFF') {
-              if (pub.dayVerdict?.isPendingNextNight) {
+            } else if (pub.phase === 'DAY_MAYOR_ELECTION' || pub.phase === 'DAY_DISCUSS' || pub.phase === 'DAY_VOTE' || pub.phase === 'DAY_RUNOFF') {
+              if (
+                pub.phase === 'DAY_VOTE' &&
+                pub.lunar?.dayVoteVariant === 'RETRIBUTION' &&
+                pub.lunar.retribution &&
+                pub.lunar.retribution.stage !== 'RESOLVED'
+              ) {
+                const ret = pub.lunar.retribution;
+                const alive = pub.players.filter((p) => p.isAlive);
+                if (ret.stage === 'PICK_TARGET' && alive.length > 0) {
+                  await adapter.sendRetributionPickTarget(rng.pick(alive).id);
+                }
+                const afterPick = (adapter as unknown as { roomState: any }).roomState.gameState?.lunarState?.retributionState;
+                if (afterPick?.stage === 'GUARANTEE' && afterPick.targetId) {
+                  const guarantors = pub.players.filter((p) => p.isAlive && p.id !== afterPick.targetId);
+                  for (const g of guarantors.slice(0, 2)) {
+                    const curRet = (adapter as unknown as { roomState: any }).roomState.gameState?.lunarState?.retributionState;
+                    if (curRet?.stage !== 'GUARANTEE') break;
+                    await adapter.sendRetributionGuarantee(g.id);
+                  }
+                }
+              } else if (
+                pub.phase === 'DAY_VOTE' &&
+                pub.lunar?.dayVoteVariant === 'NIGHTMARE' &&
+                pub.lunar.nightmare?.activeVoterId
+              ) {
+                let nmGuard = 0;
+                while (
+                  (adapter as unknown as { roomState: any }).roomState.gameState?.lunarState?.nightmareState?.activeVoterId &&
+                  nmGuard < 25
+                ) {
+                  nmGuard++;
+                  const alive = pub.players.filter((p) => p.isAlive);
+                  const target = alive.length > 0 ? rng.pick(alive).id : null;
+                  await adapter.sendNightmarePoint(target);
+                }
+              } else if (pub.dayVerdict?.isPendingNextNight) {
                 await adapter.proceedToNextNight();
               } else {
                 const rNow = (adapter as unknown as { roomState: any }).roomState;

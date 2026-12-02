@@ -146,6 +146,9 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
             }
           : null,
         activeLastEchoExecutorId: lunarState.lastEchoState?.activeExecutorId ?? null,
+        dayVoteVariant: lunarState.dayVoteVariant ?? 'NORMAL',
+        retribution: lunarState.retributionState ?? null,
+        nightmare: lunarState.nightmareState ?? null,
       }
     : null;
 
@@ -322,7 +325,10 @@ export function createPlayerPrivateView(
     mistyMoonActiveTonight: Boolean(gameState.lunarState?.mistyMoonActiveTonight),
   };
 
-  if (effectiveRoleId === 'mason' || pState.initialRoleId === 'mason') {
+  if (
+    gameState.phase !== 'FIRST_NIGHT_SETUP' &&
+    (effectiveRoleId === 'mason' || pState.initialRoleId === 'mason')
+  ) {
     skills.masonPartnerIds = gameState.players
       .filter((p) => {
         const otherRole =
@@ -526,56 +532,58 @@ export function createPlayerPrivateView(
   // 2. Kẻ phản bội (Minion) chỉ thấy Sói ở Đêm 1
   const teammates: PlayerPrivateView['teammates'] = [];
 
-  const isWolfMember = effectiveFaction === 'WEREWOLF' || effectiveRoleId === 'white_wolf';
+  if (gameState.phase !== 'FIRST_NIGHT_SETUP') {
+    const isWolfMember = effectiveFaction === 'WEREWOLF' || effectiveRoleId === 'white_wolf';
 
-  if (isWolfMember && (effectiveRoleId !== 'dream_wolf' || gameState.dreamWolfAwakened)) {
-    for (const pl of gameState.players) {
-      if (pl.id === playerId) continue;
-      const other = getEffectiveIdentity(pl);
-      const isOtherWolf = other.faction === 'WEREWOLF' || other.roleId === 'white_wolf';
-      if (isOtherWolf && other.roleId !== 'minion' && other.roleId !== 'sorcerer') {
-        // Sói thường chỉ thấy Sói trắng là 'werewolf' bình thường để bảo mật danh tính
-        const displayedRoleId =
-          other.roleId === 'white_wolf' && effectiveRoleId !== 'white_wolf'
-            ? 'werewolf'
-            : other.roleId;
+    if (isWolfMember && (effectiveRoleId !== 'dream_wolf' || gameState.dreamWolfAwakened)) {
+      for (const pl of gameState.players) {
+        if (pl.id === playerId) continue;
+        const other = getEffectiveIdentity(pl);
+        const isOtherWolf = other.faction === 'WEREWOLF' || other.roleId === 'white_wolf';
+        if (isOtherWolf && other.roleId !== 'minion' && other.roleId !== 'sorcerer') {
+          // Sói thường chỉ thấy Sói trắng là 'werewolf' bình thường để bảo mật danh tính
+          const displayedRoleId =
+            other.roleId === 'white_wolf' && effectiveRoleId !== 'white_wolf'
+              ? 'werewolf'
+              : other.roleId;
 
-        teammates.push({
-          id: pl.id,
-          name: pl.name,
-          roleId: displayedRoleId,
-        });
+          teammates.push({
+            id: pl.id,
+            name: pl.name,
+            roleId: displayedRoleId,
+          });
+        }
+      }
+    } else if (effectiveRoleId === 'minion' && gameState.roundNumber === 1) {
+      // Minion thấy ai là Sói ở Đêm 1 (Sói trắng cũng hiển thị là 'werewolf')
+      for (const pl of gameState.players) {
+        if (pl.id === playerId) continue;
+        const other = getEffectiveIdentity(pl);
+        const isOtherWolf = other.faction === 'WEREWOLF' || other.roleId === 'white_wolf';
+        if (isOtherWolf && other.roleId !== 'minion' && other.roleId !== 'sorcerer') {
+          const displayedRoleId = other.roleId === 'white_wolf' ? 'werewolf' : other.roleId;
+
+          teammates.push({
+            id: pl.id,
+            name: pl.name,
+            roleId: displayedRoleId,
+          });
+        }
       }
     }
-  } else if (effectiveRoleId === 'minion' && gameState.roundNumber === 1) {
-    // Minion thấy ai là Sói ở Đêm 1 (Sói trắng cũng hiển thị là 'werewolf')
-    for (const pl of gameState.players) {
-      if (pl.id === playerId) continue;
-      const other = getEffectiveIdentity(pl);
-      const isOtherWolf = other.faction === 'WEREWOLF' || other.roleId === 'white_wolf';
-      if (isOtherWolf && other.roleId !== 'minion' && other.roleId !== 'sorcerer') {
-        const displayedRoleId = other.roleId === 'white_wolf' ? 'werewolf' : other.roleId;
 
-        teammates.push({
-          id: pl.id,
-          name: pl.name,
-          roleId: displayedRoleId,
-        });
-      }
-    }
-  }
-
-  // 3. Hội Tam Điểm (Mason) nhận diện anh em
-  if (effectiveRoleId === 'mason' || pState.initialRoleId === 'mason') {
-    for (const pl of gameState.players) {
-      if (pl.id === playerId) continue;
-      const other = getEffectiveIdentity(pl);
-      if (pl.initialRoleId === 'mason' || other.roleId === 'mason') {
-        teammates.push({
-          id: pl.id,
-          name: pl.name,
-          roleId: 'mason',
-        });
+    // 3. Hội Tam Điểm (Mason) nhận diện anh em
+    if (effectiveRoleId === 'mason' || pState.initialRoleId === 'mason') {
+      for (const pl of gameState.players) {
+        if (pl.id === playerId) continue;
+        const other = getEffectiveIdentity(pl);
+        if (pl.initialRoleId === 'mason' || other.roleId === 'mason') {
+          teammates.push({
+            id: pl.id,
+            name: pl.name,
+            roleId: 'mason',
+          });
+        }
       }
     }
   }
@@ -732,6 +740,10 @@ function calculateNightValidTargets(
  * Lấy mục tiêu thô bầy sói đã vote cắn (chưa kiểm tra bảo vệ hay lời nguyền).
  */
 export function getRawWolfPackVictim(room: RoomState): PlayerId | null {
+  if (room.gameState?.settings.firstNightNoKill && room.gameState.roundNumber === 1) {
+    return null;
+  }
+
   if (room.gameState) {
     const rawTargets = getRawWolfTargets(
       room.gameState,

@@ -647,6 +647,32 @@ export class SocketAdapter implements GameSessionAdapter {
     await this.emitWithAck('lunar:submitLastEcho', payload);
   }
 
+  public async sendRetributionPickTarget(targetPlayerId: PlayerId): Promise<void> {
+    if (!this.token) throw new Error('Chưa xác thực');
+    await this.emitWithAck('lunar:retributionPickTarget', {
+      roomCode: this.state.roomCode,
+      token: this.token,
+      targetPlayerId,
+    });
+  }
+
+  public async sendRetributionGuarantee(_guarantorPlayerId?: PlayerId): Promise<void> {
+    if (!this.token) throw new Error('Chưa xác thực');
+    await this.emitWithAck('lunar:retributionGuarantee', {
+      roomCode: this.state.roomCode,
+      token: this.token,
+    });
+  }
+
+  public async sendNightmarePoint(targetPlayerId: PlayerId | null): Promise<void> {
+    if (!this.token) throw new Error('Chưa xác thực');
+    await this.emitWithAck('lunar:nightmarePoint', {
+      roomCode: this.state.roomCode,
+      token: this.token,
+      targetPlayerId,
+    });
+  }
+
   public async finalizePublicVote(): Promise<void> {
     if (!this.token) throw new Error('Chưa xác thực');
     const payload: ClientHostControlPayload = {

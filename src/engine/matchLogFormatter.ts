@@ -1081,10 +1081,10 @@ export function formatMatchEventSegments(
 
     case 'LUNAR_LAST_ECHO': {
       if (!actor || !t0) {
-        return [txt('Dấu Ấn Di Ngôn: Lượt đánh dấu đã qua.')];
+        return [txt('Lời Trăng Trối: Lượt đánh dấu đã qua.')];
       }
       return [
-        txt('Dấu Ấn Di Ngôn: '),
+        txt('Lời Trăng Trối: '),
         playerSeg(event, actor, options),
         txt(' đánh dấu +1 phiếu bất lợi cho '),
         playerSeg(event, t0, options),
@@ -1093,6 +1093,80 @@ export function formatMatchEventSegments(
 
     case 'LUNAR_MIRROR_REFLECTION':
       return [emp('Ánh trăng đêm qua đã phản chiếu một cặp mắt đỏ.', 'warn')];
+
+    case 'LUNAR_MIRACLE': {
+      if (t0) {
+        return [
+          txt('Phép Màu: '),
+          playerSeg(event, t0, options),
+          txt(' thoát chết trước bầy Sói nhưng mất năng lực đặc biệt.'),
+        ];
+      }
+      return [emp('Phép Màu: Nạn nhân đêm qua đã thoát chết nhưng có thể mất năng lực.', 'safe')];
+    }
+
+    case 'LUNAR_SLEEPWALKER': {
+      const roleName = event.metadata?.lunar?.revealedRoleName ?? 'một vai trò bí ẩn';
+      return [txt('Tiên Tri Mộng Du: Trong giấc mơ có tiếng gọi tên '), emp(roleName, 'warn')];
+    }
+
+    case 'LUNAR_EXECUTIONER_REVEAL': {
+      const roleName = event.metadata?.lunar?.targetRoleName ?? 'không rõ';
+      if (!t0) return [txt('Đao Phủ: Đã kiểm tra vai trò người bị treo cổ.')];
+      return [
+        txt('Đao Phủ: '),
+        playerSeg(event, t0, options),
+        txt(' mang vai trò thật là '),
+        emp(roleName, 'warn'),
+      ];
+    }
+
+    case 'LUNAR_COIN_FLIP': {
+      const isHeads = event.metadata?.lunar?.coinFlipResult === 'HEADS';
+      const targetSeg = t0 ? playerSeg(event, t0, options) : txt('Nạn nhân');
+      return [
+        txt('Sấp Hay Ngửa: Đồng xu ra mặt '),
+        emp(isHeads ? 'NGỬA' : 'SẤP', isHeads ? 'safe' : 'danger'),
+        txt(' — '),
+        targetSeg,
+        txt(isHeads ? ' được tha sống.' : ' bị treo cổ.'),
+      ];
+    }
+
+    case 'LUNAR_EUPHORIA':
+      return [
+        emp('Thừa Thắng Xông Lên: Treo cổ trúng Ma Sói, làng mở thêm lượt bỏ phiếu thứ 2!', 'safe'),
+      ];
+
+    case 'LUNAR_RETRIBUTION_ACCUSE': {
+      if (!t0) return [txt('Oan Hồn Chỉ Mặt: Đã chỉ định người lên giàn.')];
+      return [
+        txt('Oan Hồn Chỉ Mặt: '),
+        ...(actor ? [playerSeg(event, actor, options), txt(' chỉ định ')] : []),
+        playerSeg(event, t0, options),
+        txt(' lên giàn treo cổ.'),
+      ];
+    }
+
+    case 'LUNAR_RETRIBUTION_GUARANTEE': {
+      if (!actor || !t0) return [txt('Oan Hồn Chỉ Mặt: Có người đứng ra bảo lãnh.')];
+      return [
+        txt('Oan Hồn Chỉ Mặt: '),
+        playerSeg(event, actor, options),
+        txt(' bảo lãnh vô tội cho '),
+        playerSeg(event, t0, options),
+      ];
+    }
+
+    case 'LUNAR_NIGHTMARE_POINT': {
+      if (!actor || !t0) return [txt('Ác Mộng: Hết giờ chỉ điểm.')];
+      return [
+        txt('Ác Mộng: '),
+        playerSeg(event, actor, options),
+        txt(' chỉ mặt '),
+        playerSeg(event, t0, options),
+      ];
+    }
 
     case 'LUNAR_BLOOD_OATH_TRIGGERED':
       return [emp('Lời Thề Máu ứng nghiệm: Đêm nay bầy Sói được cắn 2 nạn nhân.', 'wolf')];

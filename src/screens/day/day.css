@@ -62,7 +62,7 @@
   align-items: center;
   gap: 6px;
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, opacity 0.16s ease, transform 0.16s ease;
 }
 
 .day-rules-button:hover {
@@ -90,7 +90,7 @@
   font: 700 11px var(--headline);
   letter-spacing: 0.06em;
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, opacity 0.16s ease, transform 0.16s ease;
 }
 
 .day-mode-switch button:hover {
@@ -314,7 +314,7 @@
   font: 700 11.5px var(--headline);
   letter-spacing: 0.06em;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease, transform 0.2s ease;
 }
 
 .action-btn-pause:hover, .action-btn-extend:hover {
@@ -404,7 +404,7 @@
   font: 600 11px var(--headline);
   cursor: pointer;
   white-space: nowrap;
-  transition: all 0.16s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, opacity 0.16s ease, transform 0.16s ease;
 }
 
 .replay-voice-btn:hover {
@@ -585,7 +585,7 @@
   background: #101319;
   color: var(--parchment);
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, opacity 0.16s ease, transform 0.16s ease;
 }
 
 .day-vote-card:not(:disabled):hover {
@@ -644,7 +644,7 @@
   letter-spacing: 0.08em;
   cursor: pointer;
   box-shadow: 0 4px 16px rgba(142, 30, 36, 0.4);
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease, transform 0.2s ease;
 }
 
 .cast-vote-button:not(:disabled):hover {
@@ -698,7 +698,7 @@
   font: 800 12px var(--headline);
   letter-spacing: 0.08em;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease, transform 0.2s ease;
 }
 
 .finalize-button:not(:disabled):hover {
@@ -752,7 +752,7 @@
   border-radius: 6px;
   font: 700 11.5px var(--headline);
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, opacity 0.16s ease, transform 0.16s ease;
 }
 
 .confirm-cancel {
@@ -1738,5 +1738,15 @@
 @media (max-width: 420px) {
   .lunar-answer-actions {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

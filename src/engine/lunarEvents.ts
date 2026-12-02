@@ -10,7 +10,8 @@ import type {
   PlayerState,
   SeanceQuestionId,
 } from './types';
-import { createInitialDayState } from './voting';
+import { createInitialDayState, tallyDayVotes } from './voting';
+import { executeDayVote } from './gameEngine';
 
 export const SEANCE_QUESTIONS: Record<SeanceQuestionId, string> = {
   Q1_SUSPECT_ALIVE: 'Người làm bạn nghi ngờ nhất khi còn sống hiện vẫn đang sống đúng không?',
@@ -33,25 +34,25 @@ const LUNAR_EVENT_CATALOG: readonly LunarEventDefinition[] = [
     id: 'dawns_guarantee',
     category: 'FULL_MOON',
     titleVi: 'Bình Minh Chỉ Điểm',
-    summaryVi: 'Ánh sáng bình minh chỉ điểm một cặp đôi trong làng có ít nhất một Dân làng thật sự.',
+    summaryVi: 'Bình minh chỉ ra 2 người chơi trong làng, đảm bảo ít nhất 1 trong 2 người là Dân làng thật sự.',
   },
   {
     id: 'midnight_echo',
     category: 'FULL_MOON',
     titleVi: 'Vọng Âm Đêm Khuya',
-    summaryVi: 'Dư âm phép thuật đêm qua vang vọng khắp ngôi làng.',
+    summaryVi: 'Tiết lộ tổng số người còn sống đã dùng năng lực đặc biệt trong đêm qua (không nêu tên).',
   },
   {
     id: 'neighbors_fury',
     category: 'FULL_MOON',
     titleVi: 'Hàng Xóm Phẫn Nộ',
-    summaryVi: 'Những người ngồi cạnh nạn nhân đêm qua phẫn nộ, mang gấp đôi trọng lượng phiếu hôm nay.',
+    summaryVi: 'Những người ngồi ngay cạnh nạn nhân vừa chết đêm qua sẽ có lá phiếu tính gấp đôi trọng lượng trong hôm nay.',
   },
   {
     id: 'flash_trial',
     category: 'FULL_MOON',
     titleVi: 'Phiên Xử Gấp',
-    summaryVi: 'Phiên thảo luận hôm nay bị rút ngắn gấp rút trước khi màn đêm buông xuống.',
+    summaryVi: 'Thời gian thảo luận ban ngày hôm nay bị rút ngắn một nửa.',
   },
   {
     id: 'open_ballot',
@@ -87,19 +88,75 @@ const LUNAR_EVENT_CATALOG: readonly LunarEventDefinition[] = [
     id: 'mirror_moon',
     category: 'CRESCENT',
     titleVi: 'Trăng Phản Chiếu',
-    summaryVi: 'Nếu Tiên tri soi trúng Ma Sói đêm nay, ánh trăng sẽ phản chiếu cặp mắt đỏ vào sáng mai.',
+    summaryVi: 'Nếu đêm nay Tiên tri soi trúng Ma Sói, sáng mai sẽ có thông báo ẩn danh về cặp mắt đỏ (không lộ ai bị soi).',
   },
   {
     id: 'last_echo',
     category: 'NEW_MOON',
     titleVi: 'Lời Trăng Trối',
-    summaryVi: 'Từ nay về sau, mỗi người bị treo cổ sẽ để lại 1 phiếu phạt cho ngày hôm sau.',
+    summaryVi: 'Từ nay đến hết ván, mỗi người bị treo cổ được chọn 1 người còn sống để gán sẵn 1 phiếu treo cổ cho ngày hôm sau.',
   },
   {
     id: 'seance',
     category: 'SPIRITISM',
     titleVi: 'Cầu Hồn',
     summaryVi: 'Linh hồn người mới khuất được triệu hồi để trả lời một câu hỏi Có/Không từ làng.',
+  },
+  {
+    id: 'miracle',
+    category: 'CRESCENT',
+    titleVi: 'Phép Màu',
+    summaryVi:
+      'Đêm nay nạn nhân đầu tiên bị Sói cắn sẽ thoát chết nhưng mất năng lực đặc biệt vĩnh viễn (trừ Già làng, Thợ săn và Người thổi sáo).',
+  },
+  {
+    id: 'sleepwalker',
+    category: 'NEW_MOON',
+    titleVi: 'Tiên Tri Mộng Du',
+    summaryVi:
+      'Từ nay đến hết ván, mỗi sáng loa công bố tên vai trò mà Tiên tri vừa soi được đêm qua (ẩn tên người chơi).',
+  },
+  {
+    id: 'executioner',
+    category: 'NEW_MOON',
+    titleVi: 'Đao Phủ',
+    summaryVi:
+      'Từ nay đến hết ván, 1 người sống được chọn làm Đao Phủ và sẽ thấy bí mật vai trò thật của mỗi người bị treo cổ ban ngày.',
+  },
+  {
+    id: 'total_mistrust',
+    category: 'FULL_MOON',
+    titleVi: 'Hoài Nghi Tuyệt Đối',
+    summaryVi:
+      'Hôm nay cả làng bỏ phiếu chọn người mình tin tưởng nhất; người nhận được ít phiếu tin tưởng nhất sẽ bị treo cổ.',
+  },
+  {
+    id: 'euphoria',
+    category: 'FULL_MOON',
+    titleVi: 'Thừa Thắng Xông Lên',
+    summaryVi:
+      'Nếu người bị treo cổ hôm nay thuộc phe Ma Sói, làng lập tức mở thêm 1 lượt bỏ phiếu treo cổ nữa (30 giây).',
+  },
+  {
+    id: 'heads_or_tails',
+    category: 'CRESCENT',
+    titleVi: 'Sấp Hay Ngửa',
+    summaryVi:
+      'Sau khi chốt người bị treo cổ, tung đồng xu công khai: Ngửa thì được tha sống, Sấp thì bị treo cổ.',
+  },
+  {
+    id: 'retribution',
+    category: 'FULL_MOON',
+    titleVi: 'Oan Hồn Chỉ Mặt',
+    summaryVi:
+      'Người chết gần nhất chỉ định 1 người sống lên giàn. Phải có ít nhất 2 người sống khác bảo lãnh trong 45 giây để cứu người này.',
+  },
+  {
+    id: 'nightmare',
+    category: 'FULL_MOON',
+    titleVi: 'Ác Mộng',
+    summaryVi:
+      'Bỏ qua thời gian thảo luận: cả làng chỉ điểm tuần tự theo vòng tròn (10 giây/người) từ người bên trái nạn nhân gần nhất.',
   },
 ];
 
@@ -198,6 +255,30 @@ function isEventEligible(
         state.deaths.length >= 1 &&
         living.length >= 1
       );
+    case 'miracle':
+      return true;
+    case 'sleepwalker':
+      return (
+        !lunarState?.sleepwalkerActive &&
+        !state.villagePowerStripped &&
+        (hasAliveRole('seer') || hasAliveRole('apprentice_seer'))
+      );
+    case 'executioner':
+      return (
+        deviceMode === 'MULTI_DEVICE' &&
+        !lunarState?.executionerPlayerId &&
+        living.length >= 4
+      );
+    case 'total_mistrust':
+      return living.length >= 4;
+    case 'euphoria':
+      return living.length >= 7 && !state.doubleVoteDay;
+    case 'heads_or_tails':
+      return living.length >= 4;
+    case 'retribution':
+      return state.deaths.length >= 1 && living.length >= 5;
+    case 'nightmare':
+      return state.deaths.length >= 1 && living.length >= 4;
     default:
       return false;
   }
@@ -224,6 +305,19 @@ export function createInitialLunarState(): LunarEventState {
     penaltyVotesNextDay: {},
     todayPenaltyVotes: {},
     seanceState: null,
+    miracleActiveTonight: false,
+    miracleSavedPlayerId: null,
+    silencedAbilityPlayerIds: [],
+    sleepwalkerActive: false,
+    sleepwalkerRevealedRoleName: null,
+    executionerPlayerId: null,
+    dayVoteVariant: 'NORMAL',
+    euphoriaActiveToday: false,
+    euphoriaUsedToday: false,
+    headsOrTailsActiveToday: false,
+    lastCoinFlipResult: null,
+    retributionState: null,
+    nightmareState: null,
   };
 }
 
@@ -244,6 +338,14 @@ export function resetDayLunarFlagsOnNightStart(state: GameState): void {
   state.lunarState.todayPenaltyVotes = {};
   state.lunarState.seanceState = null;
   state.lunarState.lastEchoState = null;
+  state.lunarState.miracleSavedPlayerId = null;
+  state.lunarState.dayVoteVariant = 'NORMAL';
+  state.lunarState.euphoriaActiveToday = false;
+  state.lunarState.euphoriaUsedToday = false;
+  state.lunarState.headsOrTailsActiveToday = false;
+  state.lunarState.lastCoinFlipResult = null;
+  state.lunarState.retributionState = null;
+  state.lunarState.nightmareState = null;
 }
 
 export function drawLunarEventIfNeeded(
@@ -287,6 +389,76 @@ export function drawLunarEventIfNeeded(
     nextState.lunarState.mirrorMoonReflectedPending = false;
   }
 
+  // Phát thông báo Tiên Tri Mộng Du (Sleepwalker) nếu có kết quả soi từ đêm qua
+  if (nextState.lunarState.sleepwalkerRevealedRoleName) {
+    const revealedRoleName = nextState.lunarState.sleepwalkerRevealedRoleName;
+    const sleepText = `Trong giấc mơ, có người vừa gọi tên vai trò: ${revealedRoleName}.`;
+    nextState.historyLogs.push(sleepText);
+    appendMatchEvent(nextState, {
+      roundNumber: nextState.roundNumber,
+      stage: 'DAY_ANNOUNCEMENT',
+      actionType: 'LUNAR_SLEEPWALKER',
+      visibility: 'PUBLIC',
+      actor: null,
+      targets: [],
+      outcome: 'SUCCESS',
+      metadata: {
+        lunar: {
+          eventId: 'sleepwalker',
+          category: 'NEW_MOON',
+          titleVi: 'Tiên Tri Mộng Du',
+          revealedRoleName,
+        },
+      },
+    });
+    nextState.lunarState.sleepwalkerRevealedRoleName = null;
+  }
+
+  // Phát thông báo Phép Màu nếu đêm qua có người thoát chết nhờ sự kiện này
+  if (nextState.lunarState.miracleSavedPlayerId) {
+    const savedPlayer = nextState.players.find(
+      (p) => p.id === nextState.lunarState!.miracleSavedPlayerId
+    );
+    if (deviceMode === 'SINGLE_DEVICE') {
+      const miracleText =
+        'Đêm qua có một Phép Màu: nạn nhân bị Sói cắn đã thoát chết nhưng có thể đã mất năng lực đặc biệt.';
+      nextState.historyLogs.push(miracleText);
+      appendMatchEvent(nextState, {
+        roundNumber: nextState.roundNumber,
+        stage: 'DAY_ANNOUNCEMENT',
+        actionType: 'LUNAR_MIRACLE',
+        visibility: 'PUBLIC',
+        actor: null,
+        targets: [],
+        outcome: 'SUCCESS',
+        metadata: {
+          lunar: {
+            eventId: 'miracle',
+            category: 'CRESCENT',
+            titleVi: 'Phép Màu',
+          },
+        },
+      });
+    } else if (savedPlayer) {
+      appendMatchEvent(nextState, {
+        roundNumber: nextState.roundNumber,
+        stage: 'DAY_ANNOUNCEMENT',
+        actionType: 'LUNAR_MIRACLE',
+        visibility: 'PRIVATE',
+        actor: null,
+        targets: [snapshotPlayer(savedPlayer)],
+        outcome: 'SUCCESS',
+        metadata: {
+          lunar: {
+            eventId: 'miracle',
+            category: 'CRESCENT',
+            titleVi: 'Phép Màu',
+          },
+        },
+      });
+    }
+  }
+
   if (!shouldDrawLunarEvent(nextState)) {
     return nextState;
   }
@@ -297,9 +469,11 @@ export function drawLunarEventIfNeeded(
   );
 
   if (pool.length === 0) {
-    nextState.lunarState.usedEventIds = nextState.lunarState.lastEchoPermanentActive
-      ? ['last_echo']
-      : [];
+    const permanentUsed: LunarEventId[] = [];
+    if (nextState.lunarState.lastEchoPermanentActive) permanentUsed.push('last_echo');
+    if (nextState.lunarState.sleepwalkerActive) permanentUsed.push('sleepwalker');
+    if (nextState.lunarState.executionerPlayerId) permanentUsed.push('executioner');
+    nextState.lunarState.usedEventIds = permanentUsed;
     usedSet = new Set(nextState.lunarState.usedEventIds);
     pool = LUNAR_EVENT_CATALOG.filter(
       (ev) => !usedSet.has(ev.id) && isEventEligible(ev.id, nextState, deviceMode)
@@ -314,7 +488,7 @@ export function drawLunarEventIfNeeded(
   nextState.lunarState.usedEventIds.push(chosen.id);
 
   const living = nextState.players.filter((p) => p.isAlive);
-  let detailLineVi = chosen.summaryVi;
+  let detailLineVi = '';
 
   switch (chosen.id) {
     case 'dawns_guarantee': {
@@ -390,6 +564,74 @@ export function drawLunarEventIfNeeded(
       };
       nextState.phase = 'LUNAR_SEANCE';
       detailLineVi = `[${medium.name}] triệu hồi linh hồn [${deadTarget?.name ?? deadTargetId}] để hỏi 1 câu Có/Không.`;
+      break;
+    }
+    case 'miracle': {
+      nextState.lunarState.miracleActiveTonight = true;
+      nextState.lunarState.miracleSavedPlayerId = null;
+      break;
+    }
+    case 'sleepwalker': {
+      nextState.lunarState.sleepwalkerActive = true;
+      break;
+    }
+    case 'executioner': {
+      const chosenExec = living[Math.floor(rng() * living.length) % living.length]!;
+      nextState.lunarState.executionerPlayerId = chosenExec.id;
+      detailLineVi = 'Một người sống trong làng đã bí mật được chọn làm Đao Phủ.';
+      break;
+    }
+    case 'total_mistrust': {
+      nextState.lunarState.dayVoteVariant = 'TOTAL_MISTRUST';
+      break;
+    }
+    case 'euphoria': {
+      nextState.lunarState.euphoriaActiveToday = true;
+      nextState.lunarState.euphoriaUsedToday = false;
+      break;
+    }
+    case 'heads_or_tails': {
+      nextState.lunarState.headsOrTailsActiveToday = true;
+      nextState.lunarState.lastCoinFlipResult = null;
+      break;
+    }
+    case 'retribution': {
+      const accuserId = nextState.deaths[nextState.deaths.length - 1]!.playerId;
+      const accuser = nextState.players.find((p) => p.id === accuserId);
+      nextState.lunarState.dayVoteVariant = 'RETRIBUTION';
+      nextState.lunarState.retributionState = {
+        stage: 'PICK_TARGET',
+        accuserId,
+        targetId: null,
+        guarantorIds: [],
+      };
+      nextState.phase = 'DAY_VOTE';
+      detailLineVi = `[${accuser?.name ?? accuserId}] sẽ chỉ mặt 1 người sống lên giàn; cần 2 người sống khác bảo lãnh trong 45 giây.`;
+      break;
+    }
+    case 'nightmare': {
+      const deadId = nextState.deaths[nextState.deaths.length - 1]!.playerId;
+      const deadPlayer = nextState.players.find((p) => p.id === deadId);
+      const aliveSorted = [...living].sort((a, b) => a.seatIndex - b.seatIndex);
+      let startIdx = 0;
+      if (deadPlayer) {
+        const idxAfter = aliveSorted.findIndex((p) => p.seatIndex > deadPlayer.seatIndex);
+        startIdx = idxAfter === -1 ? 0 : idxAfter;
+      }
+      const queuePlayerIds = [
+        ...aliveSorted.slice(startIdx),
+        ...aliveSorted.slice(0, startIdx),
+      ].map((p) => p.id);
+      nextState.lunarState.dayVoteVariant = 'NIGHTMARE';
+      nextState.lunarState.nightmareState = {
+        queuePlayerIds,
+        activeVoterId: queuePlayerIds[0] ?? null,
+        votes: {},
+      };
+      nextState.dayState = createInitialDayState();
+      nextState.phase = 'DAY_VOTE';
+      const firstVoter = aliveSorted[startIdx];
+      detailLineVi = `Bỏ qua thảo luận! Bắt đầu chỉ điểm tuần tự từ [${firstVoter?.name ?? queuePlayerIds[0]}].`;
       break;
     }
   }
@@ -608,6 +850,228 @@ export function applyLastEchoChoice(
   }
 
   return nextState;
+}
+
+export function isAbilitySilencedByMiracle(state: GameState, playerId: PlayerId): boolean {
+  return Boolean(state.lunarState?.silencedAbilityPlayerIds?.includes(playerId));
+}
+
+export function emitExecutionerRevealIfNeeded(
+  state: GameState,
+  executedPlayer: PlayerState
+): void {
+  const execId = state.lunarState?.executionerPlayerId;
+  if (!execId || execId === executedPlayer.id) return;
+  const execPlayer = state.players.find((p) => p.id === execId && p.isAlive);
+  if (!execPlayer) return;
+
+  const targetRoleId =
+    executedPlayer.roleId === 'drunk' && executedPlayer.drunkRealRoleId
+      ? executedPlayer.drunkRealRoleId
+      : executedPlayer.roleId;
+  const targetRoleName = ROLES_BY_ID[targetRoleId]?.nameVi ?? targetRoleId;
+
+  appendMatchEvent(state, {
+    roundNumber: state.roundNumber,
+    stage: 'DAY_VOTE',
+    actionType: 'LUNAR_EXECUTIONER_REVEAL',
+    visibility: 'PRIVATE',
+    actor: snapshotPlayer(execPlayer),
+    targets: [snapshotPlayer(executedPlayer)],
+    outcome: 'SUCCESS',
+    metadata: {
+      lunar: {
+        eventId: 'executioner',
+        category: 'NEW_MOON',
+        titleVi: 'Đao Phủ',
+        targetRoleId,
+        targetRoleName,
+      },
+    },
+  });
+}
+
+export function pickRetributionTarget(
+  state: GameState,
+  accuserId: PlayerId,
+  targetId: PlayerId
+): GameState {
+  const nextState: GameState = structuredClone(state);
+  const ret = nextState.lunarState?.retributionState;
+  if (!ret || ret.stage !== 'PICK_TARGET' || ret.accuserId !== accuserId) {
+    return nextState;
+  }
+  const target = nextState.players.find((p) => p.id === targetId && p.isAlive);
+  if (!target) return nextState;
+
+  ret.targetId = target.id;
+  ret.stage = 'GUARANTEE';
+  ret.guarantorIds = [];
+
+  const accuser = nextState.players.find((p) => p.id === accuserId);
+  nextState.historyLogs.push(
+    `Oan Hồn Chỉ Mặt: [${accuser?.name ?? accuserId}] chỉ định [${target.name}] lên giàn. Cần 2 người sống bảo lãnh trong 45s!`
+  );
+  appendMatchEvent(nextState, {
+    roundNumber: nextState.roundNumber,
+    stage: 'DAY_VOTE',
+    actionType: 'LUNAR_RETRIBUTION_ACCUSE',
+    visibility: 'PUBLIC',
+    actor: accuser ? snapshotPlayer(accuser) : null,
+    targets: [snapshotPlayer(target)],
+    outcome: 'SUCCESS',
+    metadata: {
+      lunar: {
+        eventId: 'retribution',
+        category: 'FULL_MOON',
+        titleVi: 'Oan Hồn Chỉ Mặt',
+      },
+    },
+  });
+  return nextState;
+}
+
+export function submitRetributionGuarantee(
+  state: GameState,
+  guarantorId: PlayerId
+): GameState {
+  const nextState: GameState = structuredClone(state);
+  const ret = nextState.lunarState?.retributionState;
+  if (!ret || ret.stage !== 'GUARANTEE' || !ret.targetId) {
+    return nextState;
+  }
+  if (guarantorId === ret.targetId) return nextState;
+  const guarantor = nextState.players.find((p) => p.id === guarantorId && p.isAlive);
+  if (!guarantor) return nextState;
+  if (ret.guarantorIds.includes(guarantorId)) return nextState;
+
+  ret.guarantorIds.push(guarantorId);
+  const target = nextState.players.find((p) => p.id === ret.targetId);
+
+  appendMatchEvent(nextState, {
+    roundNumber: nextState.roundNumber,
+    stage: 'DAY_VOTE',
+    actionType: 'LUNAR_RETRIBUTION_GUARANTEE',
+    visibility: 'PUBLIC',
+    actor: snapshotPlayer(guarantor),
+    targets: target ? [snapshotPlayer(target)] : [],
+    outcome: 'SUCCESS',
+    metadata: {
+      lunar: {
+        eventId: 'retribution',
+        category: 'FULL_MOON',
+        titleVi: 'Oan Hồn Chỉ Mặt',
+      },
+    },
+  });
+
+  if (ret.guarantorIds.length >= 2) {
+    ret.stage = 'RESOLVED';
+    nextState.historyLogs.push(
+      `Oan Hồn Chỉ Mặt: Đủ 2 người bảo lãnh — [${target?.name ?? ret.targetId}] thoát án treo cổ!`
+    );
+    return executeDayVote(nextState, null).nextState;
+  }
+
+  return nextState;
+}
+
+export function resolveRetributionTimeout(
+  state: GameState,
+  randomSeed: number = 42
+): GameState {
+  const nextState: GameState = structuredClone(state);
+  const ret = nextState.lunarState?.retributionState;
+  if (!ret || ret.stage === 'RESOLVED') return nextState;
+
+  if (ret.stage === 'PICK_TARGET') {
+    const living = nextState.players.filter((p) => p.isAlive);
+    if (living.length === 0) {
+      ret.stage = 'RESOLVED';
+      return executeDayVote(nextState, null).nextState;
+    }
+    const rng = createSeededRng(randomSeed + nextState.roundNumber * 53);
+    const chosen = living[Math.floor(rng() * living.length) % living.length]!;
+    return pickRetributionTarget(nextState, ret.accuserId, chosen.id);
+  }
+
+  // stage === 'GUARANTEE': hết 45s
+  ret.stage = 'RESOLVED';
+  if (ret.guarantorIds.length >= 2 || !ret.targetId) {
+    return executeDayVote(nextState, null).nextState;
+  }
+
+  const target = nextState.players.find((p) => p.id === ret.targetId);
+  nextState.historyLogs.push(
+    `Oan Hồn Chỉ Mặt: Không đủ 2 người bảo lãnh — [${target?.name ?? ret.targetId}] bị treo cổ!`
+  );
+  return executeDayVote(nextState, [ret.targetId]).nextState;
+}
+
+export function submitNightmarePoint(
+  state: GameState,
+  voterId: PlayerId,
+  targetId: PlayerId | null
+): GameState {
+  const nextState: GameState = structuredClone(state);
+  const nm = nextState.lunarState?.nightmareState;
+  if (!nm || nm.activeVoterId !== voterId) {
+    return nextState;
+  }
+
+  const voter = nextState.players.find((p) => p.id === voterId && p.isAlive);
+  let validTargetId: PlayerId | null = null;
+  if (targetId) {
+    const target = nextState.players.find((p) => p.id === targetId && p.isAlive);
+    if (target) {
+      validTargetId = target.id;
+      if (voter) {
+        appendMatchEvent(nextState, {
+          roundNumber: nextState.roundNumber,
+          stage: 'DAY_VOTE',
+          actionType: 'LUNAR_NIGHTMARE_POINT',
+          visibility: 'PUBLIC',
+          actor: snapshotPlayer(voter),
+          targets: [snapshotPlayer(target)],
+          outcome: 'SUCCESS',
+          metadata: {
+            lunar: {
+              eventId: 'nightmare',
+              category: 'FULL_MOON',
+              titleVi: 'Ác Mộng',
+            },
+          },
+        });
+      }
+    }
+  }
+
+  nm.votes[voterId] = validTargetId;
+  nm.queuePlayerIds = nm.queuePlayerIds.filter((id) => id !== voterId);
+  nm.activeVoterId = nm.queuePlayerIds[0] ?? null;
+
+  if (nm.activeVoterId !== null) {
+    return nextState;
+  }
+
+  // Hết vòng chỉ điểm: đổ kết quả sang dayState.ballots và tally theo tieVoteMode phòng
+  if (!nextState.dayState) {
+    nextState.dayState = createInitialDayState();
+  }
+  for (const [vId, tId] of Object.entries(nm.votes)) {
+    if (tId) {
+      nextState.dayState.ballots[vId] = tId;
+    }
+  }
+
+  const tally = tallyDayVotes(nextState);
+  if (tally.outcome.type === 'EXECUTE') {
+    return executeDayVote(tally.nextState, [tally.outcome.targetPlayerId]).nextState;
+  }
+  if (tally.outcome.type === 'RUNOFF') {
+    return tally.nextState;
+  }
+  return executeDayVote(tally.nextState, null).nextState;
 }
 
 export function resolveLastEchoTimeout(state: GameState): GameState {

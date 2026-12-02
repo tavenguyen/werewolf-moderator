@@ -3,6 +3,7 @@ import { appendMatchEvent, snapshotPlayer } from './matchLog';
 import { ROLES_BY_ID, type SeerResult } from './roles';
 import { getAliveNeighbors } from './seating';
 import { hasAnyBitingWolfDied, hasAnyOtherWolfDied } from './turnPlan';
+import { isAbilitySilencedByMiracle } from './lunarEvents';
 import type {
   DeathRecord,
   EventParticipantSnapshot,
@@ -284,7 +285,9 @@ export function getWitchVictimsPreview(
       : actions;
   const rawTargets = getRawWolfTargets(state, effectiveActions, randomSeed);
 
-  const bodyguardPlayer = state.players.find((p) => p.isAlive && p.roleId === 'bodyguard');
+  const bodyguardPlayer = state.players.find(
+    (p) => p.isAlive && p.roleId === 'bodyguard' && !isAbilitySilencedByMiracle(state, p.id)
+  );
   const isBgSelfForbidden =
     Boolean(bodyguardPlayer) &&
     actions.bodyguard?.targetId === bodyguardPlayer!.id &&
@@ -713,7 +716,9 @@ export function resolveNight(
   let bodyguardBlockedAny = false;
 
   const silverShield = Boolean(nextState.lunarState?.silverShieldActiveTonight);
-  const bodyguardPlayer = nextState.players.find((p) => p.isAlive && p.roleId === 'bodyguard');
+  const bodyguardPlayer = nextState.players.find(
+    (p) => p.isAlive && p.roleId === 'bodyguard' && !isAbilitySilencedByMiracle(nextState, p.id)
+  );
   if (bodyguardPlayer && actions.bodyguard?.targetId && !nextState.villagePowerStripped) {
     bodyguardSnap = snapshotPlayer(bodyguardPlayer);
     const target = actions.bodyguard.targetId;
@@ -839,6 +844,7 @@ export function resolveNight(
 
   if (
     accursedWolfPlayer &&
+    !isAbilitySilencedByMiracle(nextState, accursedWolfPlayer.id) &&
     !nextState.accursedWolfUsed &&
     actions.accursedWolf?.curseTargetId
   ) {
@@ -898,6 +904,7 @@ export function resolveNight(
 
   if (
     bigBadWolfPlayer &&
+    !isAbilitySilencedByMiracle(nextState, bigBadWolfPlayer.id) &&
     !hasAnyBitingWolfDied(nextState) &&
     actions.bigBadWolf?.targetId
   ) {
@@ -930,7 +937,12 @@ export function resolveNight(
     (p) => p.isAlive && p.roleId === 'white_wolf'
   );
   let whiteWolfVictim: PlayerId | null = null;
-  if (round % 2 === 0 && whiteWolfPlayer && actions.whiteWolf?.targetId) {
+  if (
+    round % 2 === 0 &&
+    whiteWolfPlayer &&
+    !isAbilitySilencedByMiracle(nextState, whiteWolfPlayer.id) &&
+    actions.whiteWolf?.targetId
+  ) {
     const target = nextState.players.find((p) => p.id === actions.whiteWolf!.targetId);
     if (target && target.isAlive) {
       whiteWolfVictim = target.id;
@@ -957,7 +969,9 @@ export function resolveNight(
     refunded: boolean;
   } | null = null;
 
-  const witchPlayer = nextState.players.find((p) => p.isAlive && p.roleId === 'witch');
+  const witchPlayer = nextState.players.find(
+    (p) => p.isAlive && p.roleId === 'witch' && !isAbilitySilencedByMiracle(nextState, p.id)
+  );
   const witchSnap = witchPlayer ? snapshotPlayer(witchPlayer) : null;
 
   if (witchPlayer && !nextState.villagePowerStripped && actions.witch) {
@@ -1101,6 +1115,8 @@ export function resolveNight(
       });
     }
   }
+
+  let miracleUsedTonight = false;
 
   // Helper dùng chung giải quyết 1 vết cắn của phe Sói (wolf_pack hoặc big_bad_wolf)
   const emitAndQueueWolfBite = (
@@ -1302,6 +1318,39 @@ export function resolveNight(
         metadata: {
           wolfPack: baseWolfMeta,
           note: 'nạn nhân đã tử vong từ hiệu ứng trước đó trong đêm',
+        },
+      });
+      return;
+    }
+
+    if (nextState.lunarState?.miracleActiveTonight && !miracleUsedTonight) {
+      miracleUsedTonight = true;
+      nextState.lunarState.miracleSavedPlayerId = victim.id;
+      const keepAbilityRoles = new Set(['elder', 'hunter', 'pied_piper']);
+      if (
+        !keepAbilityRoles.has(victim.roleId) &&
+        !nextState.lunarState.silencedAbilityPlayerIds.includes(victim.id)
+      ) {
+        nextState.lunarState.silencedAbilityPlayerIds.push(victim.id);
+      }
+      events.push({
+        type: 'SURVIVED',
+        targetPlayerId: victim.id,
+        isPublic: false,
+        details: 'Thoát chết nhờ Phép Màu',
+      });
+      appendMatchEvent(nextState, {
+        roundNumber: round,
+        stage: 'NIGHT',
+        actionType: 'ATTACK',
+        visibility: 'SECRET_NIGHT',
+        actor: actorSnap,
+        coActors,
+        targets: [snapshotPlayer(victim)],
+        outcome: 'BLOCKED',
+        metadata: {
+          wolfPack: baseWolfMeta,
+          note: 'Thoát chết nhờ sự kiện Phép Màu',
         },
       });
       return;
@@ -1628,9 +1677,14 @@ export function resolveNight(
   // 7a. Tiên tri (Seer) & Tiên tri tập sự (Apprentice Seer)
   const seerTargetId = actions.seer?.targetId ?? actions.apprenticeSeer?.targetId;
   if (seerTargetId && !nextState.villagePowerStripped) {
-    const aliveSeer = nextState.players.find((p) => p.isAlive && p.roleId === 'seer');
+    const aliveSeer = nextState.players.find(
+      (p) => p.isAlive && p.roleId === 'seer' && !isAbilitySilencedByMiracle(nextState, p.id)
+    );
     const aliveApprentice = nextState.players.find(
-      (p) => p.isAlive && p.roleId === 'apprentice_seer'
+      (p) =>
+        p.isAlive &&
+        p.roleId === 'apprentice_seer' &&
+        !isAbilitySilencedByMiracle(nextState, p.id)
     );
     if (aliveSeer || aliveApprentice) {
       const target = state.players.find((p) => p.id === seerTargetId);
@@ -1690,6 +1744,10 @@ export function resolveNight(
             target.roleId === 'drunk' && state.roundNumber >= 3 && target.drunkRealRoleId
               ? target.drunkRealRoleId
               : target.roleId;
+          if (nextState.lunarState?.sleepwalkerActive) {
+            nextState.lunarState.sleepwalkerRevealedRoleName =
+              ROLES_BY_ID[effectiveRoleId]?.nameVi ?? effectiveRoleId;
+          }
           const def = ROLES_BY_ID[effectiveRoleId];
           let result: SeerResult | string = def?.seerResult ?? 'VILLAGER';
           const isExact = nextState.settings.seerRevealMode === 'EXACT_ROLE';
@@ -1740,7 +1798,9 @@ export function resolveNight(
   }
 
   // 7b. Pháp sư sói (Sorcerer)
-  const aliveSorcerer = nextState.players.find((p) => p.isAlive && p.roleId === 'sorcerer');
+  const aliveSorcerer = nextState.players.find(
+    (p) => p.isAlive && p.roleId === 'sorcerer' && !isAbilitySilencedByMiracle(nextState, p.id)
+  );
   if (aliveSorcerer && actions.sorcerer?.targetId) {
     const target = state.players.find((p) => p.id === actions.sorcerer!.targetId);
     const targetSnap = getStartOfNightSnapshot(state, actions.sorcerer.targetId);
@@ -1813,7 +1873,7 @@ export function resolveNight(
   // 7c. Tiên tri hào quang (Aura Seer)
   if (actions.auraSeer?.targetId && !nextState.villagePowerStripped) {
     const aliveAuraSeer = nextState.players.find(
-      (p) => p.isAlive && p.roleId === 'aura_seer'
+      (p) => p.isAlive && p.roleId === 'aura_seer' && !isAbilitySilencedByMiracle(nextState, p.id)
     );
     if (aliveAuraSeer) {
       const target = state.players.find((p) => p.id === actions.auraSeer!.targetId);
@@ -1847,7 +1907,9 @@ export function resolveNight(
   }
 
   // 7d. Thám tử (P.I.)
-  const alivePi = nextState.players.find((p) => p.isAlive && p.roleId === 'pi');
+  const alivePi = nextState.players.find(
+    (p) => p.isAlive && p.roleId === 'pi' && !isAbilitySilencedByMiracle(nextState, p.id)
+  );
   if (actions.pi?.targetId && !nextState.villagePowerStripped && !nextState.piUsed && alivePi) {
     const target = nextState.players.find((p) => p.id === actions.pi!.targetId && p.isAlive);
     if (target) {
@@ -1882,7 +1944,9 @@ export function resolveNight(
   }
 
   // 7e. Con cáo (Fox)
-  const aliveFox = nextState.players.find((p) => p.isAlive && p.roleId === 'fox');
+  const aliveFox = nextState.players.find(
+    (p) => p.isAlive && p.roleId === 'fox' && !isAbilitySilencedByMiracle(nextState, p.id)
+  );
   if (aliveFox && !nextState.villagePowerStripped && !nextState.foxLostPower && actions.fox) {
     if (actions.fox.isSkip) {
       appendMatchEvent(nextState, {
@@ -1934,7 +1998,7 @@ export function resolveNight(
 
   // 7f. Kẻ phá rối (Troublemaker)
   const aliveTroublemaker = nextState.players.find(
-    (p) => p.isAlive && p.roleId === 'troublemaker'
+    (p) => p.isAlive && p.roleId === 'troublemaker' && !isAbilitySilencedByMiracle(nextState, p.id)
   );
   if (
     actions.troublemaker?.activate &&
@@ -1959,7 +2023,7 @@ export function resolveNight(
   // 7g. Người phù phép (Spellcaster)
   let chosenMuteTargetId: PlayerId | null = null;
   const aliveSpellcaster = nextState.players.find(
-    (p) => p.isAlive && p.roleId === 'spellcaster'
+    (p) => p.isAlive && p.roleId === 'spellcaster' && !isAbilitySilencedByMiracle(nextState, p.id)
   );
   let spellcasterAttempt: {
     actor: EventParticipantSnapshot;
@@ -2033,7 +2097,7 @@ export function resolveNight(
 
   // 7i. Trưởng giáo phái (Cult Leader)
   const aliveCultLeader = nextState.players.find(
-    (p) => p.isAlive && p.roleId === 'cult_leader'
+    (p) => p.isAlive && p.roleId === 'cult_leader' && !isAbilitySilencedByMiracle(nextState, p.id)
   );
   if (actions.cultLeader?.targetId && aliveCultLeader) {
     const target = nextState.players.find(
@@ -2246,6 +2310,7 @@ export function resolveNight(
     nextState.lunarState.silverShieldActiveTonight = false;
     nextState.lunarState.mistyMoonActiveTonight = false;
     nextState.lunarState.mirrorMoonActiveTonight = false;
+    nextState.lunarState.miracleActiveTonight = false;
   }
 
   return {

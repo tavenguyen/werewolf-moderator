@@ -145,7 +145,7 @@
   color: var(--parchment);
   font: 600 12px/1.3 var(--font-body);
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease, opacity 0.18s ease;
 }
 
 .home-button:hover {
@@ -235,9 +235,7 @@
 .stagger-char {
   display: inline-block;
   opacity: 0;
-  background: linear-gradient(180deg, #ffffff 30%, #c4bcb0 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: var(--parchment);
   animation: mistReveal 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   will-change: transform, filter, opacity;
 }
@@ -248,9 +246,7 @@
 }
 
 .atmosphere-day .stagger-char {
-  background: linear-gradient(180deg, #ffffff 40%, #ebdcc9 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: var(--parchment);
 }
 
 /* Atmospheric Subtitle */
@@ -349,10 +345,8 @@
 
 /* Vào bàn: Frosted glass outline with dark slate blur */
 .hero-action-btn.btn-join-hero {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.07), rgba(16, 20, 28, 0.92));
+  background: rgba(13, 15, 19, 0.92);
   border: 1.5px solid rgba(237, 231, 220, 0.22);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
 }
 
@@ -392,10 +386,8 @@
   justify-content: center;
   padding: 8px 22px;
   border-radius: 99px;
-  background: rgba(16, 20, 28, 0.65);
+  background: rgba(13, 15, 19, 0.92);
   border: 1px solid rgba(237, 231, 220, 0.14);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   color: var(--parchment-muted);
   font-family: var(--font-title);
   font-size: 12px;
@@ -403,7 +395,7 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   cursor: pointer;
-  transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), color 0.22s ease, border-color 0.22s ease, background-color 0.22s ease, box-shadow 0.22s ease;
   will-change: transform;
 }
 
@@ -474,7 +466,7 @@
   transform: scale(1.1) translateY(-24px) !important;
   opacity: 0 !important;
   filter: blur(12px) !important;
-  transition: all 450ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+  transition: transform 450ms cubic-bezier(0.22, 1, 0.36, 1), opacity 450ms cubic-bezier(0.22, 1, 0.36, 1), filter 450ms cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 
 /* ==========================================================================
@@ -495,7 +487,7 @@
 .is-modal-active .home-center-stage {
   filter: blur(2px) brightness(0.5) !important;
   transform: scale(0.98) !important;
-  transition: all 300ms cubic-bezier(0.16, 1, 0.3, 1) !important;
+  transition: filter 300ms cubic-bezier(0.16, 1, 0.3, 1), transform 300ms cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 
 .home-modal-backdrop {
@@ -567,7 +559,7 @@
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.16s ease, opacity 0.16s ease;
 }
 
 .modal-close-btn:hover {
@@ -627,7 +619,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  transition: all 0.16s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.16s ease, opacity 0.16s ease;
 }
 
 .reconnect-bar-btn:hover {
@@ -649,7 +641,7 @@
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.16s ease, opacity 0.16s ease;
 }
 
 .reconnect-bar-dismiss:hover {
@@ -695,7 +687,7 @@
   justify-content: center;
   gap: 6px;
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease, opacity 0.18s ease;
 }
 
 .join-qr-outline-btn:hover {
@@ -723,7 +715,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.2s ease, opacity 0.2s ease;
 }
 
 .join-submit-btn.is-disabled {
@@ -782,7 +774,7 @@
   align-items: center;
   justify-content: center;
   gap: 2px;
-  transition: all 0.18s ease;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease, opacity 0.18s ease;
   text-align: center;
 }
 
@@ -849,7 +841,7 @@
   justify-content: center;
   gap: 6px;
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease, opacity 0.18s ease;
 }
 
 .create-speaker-outline-btn:hover {
@@ -882,7 +874,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.2s ease, opacity 0.2s ease;
 }
 
 .create-submit-btn.is-disabled {
@@ -967,7 +959,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  transition: all 0.18s ease;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease, opacity 0.18s ease;
 }
 
 .reconnect-quick-btn:hover {
@@ -990,7 +982,7 @@
   place-items: center;
   cursor: pointer;
   flex: none;
-  transition: all 0.16s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.16s ease, opacity 0.16s ease;
 }
 
 .reconnect-dismiss-btn:hover {
@@ -1019,7 +1011,7 @@
   font: 700 12px/1 var(--font-title);
   letter-spacing: 0.06em;
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease, opacity 0.18s ease;
 }
 
 .home-tabs button:hover {
@@ -1090,7 +1082,7 @@
   place-items: center;
   font: 800 26px/1 var(--font-serif);
   color: var(--parchment);
-  transition: all 0.18s ease;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease, opacity 0.18s ease;
 }
 
 .code-box.filled {
@@ -1120,7 +1112,7 @@
   cursor: pointer;
   white-space: nowrap;
   flex: none;
-  transition: all 0.18s ease;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease, opacity 0.18s ease;
 }
 
 .home-qr-scan-btn:hover {
@@ -1161,8 +1153,9 @@
   transition: border-color 0.18s ease;
 }
 
-.home-text-input:focus {
-  outline: none;
+.home-text-input:focus-visible {
+  outline: 2px solid var(--lantern);
+  outline-offset: 2px;
   border-color: var(--lantern);
   box-shadow: 0 0 10px rgba(201, 134, 56, 0.2);
 }
@@ -1183,7 +1176,7 @@
   gap: 8px;
   box-shadow: 0 6px 20px rgba(142, 30, 36, 0.35);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.2s ease, opacity 0.2s ease;
 }
 
 .home-button-primary:hover {
@@ -1271,7 +1264,7 @@
   letter-spacing: 0.04em;
   cursor: pointer;
   white-space: nowrap;
-  transition: all 0.18s ease;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease, opacity 0.18s ease;
 }
 
 .reconnect-btn:hover {
@@ -1292,7 +1285,7 @@
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.16s ease, opacity 0.16s ease;
 }
 
 .reconnect-dismiss:hover {
@@ -1371,7 +1364,7 @@
   cursor: pointer;
   white-space: nowrap;
   flex: none;
-  transition: all 0.18s ease;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease, opacity 0.18s ease;
 }
 
 .test-speaker-btn:hover {
@@ -1403,7 +1396,7 @@
   background: #11141a;
   text-align: left;
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease, opacity 0.18s ease;
 }
 
 .home-device-option:hover {
@@ -1517,15 +1510,13 @@
   gap: 6px;
   padding: 3px 10px;
   border-radius: 99px;
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(13, 15, 19, 0.92);
   border: 1px solid rgba(255, 255, 255, 0.1);
   color: var(--parchment-muted);
   font: 600 11px var(--font-title);
   letter-spacing: 0.04em;
   cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  transition: background-color 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s cubic-bezier(0.22, 1, 0.36, 1), transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .home-ambient-pill:hover {
@@ -1622,7 +1613,7 @@
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.16s ease, opacity 0.16s ease;
 }
 
 .qr-scanner-close:hover {
@@ -1697,7 +1688,7 @@
   font: 700 12px var(--font-title);
   letter-spacing: 0.04em;
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease, opacity 0.18s ease;
 }
 
 .qr-scanner-simulate-btn:hover {
@@ -1946,8 +1937,6 @@
   background: linear-gradient(135deg, rgba(16, 34, 28, 0.92), rgba(14, 20, 28, 0.95));
   border: 1px solid rgba(52, 211, 153, 0.45);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 18px rgba(52, 211, 153, 0.12);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   text-align: left;
 }
 
@@ -2032,5 +2021,17 @@
   .home-resume-btn {
     width: 100%;
     min-height: 42px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-root *,
+  .home-root *::before,
+  .home-root *::after,
+  .home-modal-backdrop,
+  .qr-scanner-backdrop {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

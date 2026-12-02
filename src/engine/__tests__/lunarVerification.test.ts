@@ -195,7 +195,7 @@ describe('Lunar Events - Wave 2C Verification Suite', () => {
       outcome: 'SUCCESS',
     };
     expect(formatMatchEventText(lastEchoEvt, { mode: 'PUBLIC', revealOnDeath: false })).toBe(
-      'Dấu Ấn Di Ngôn: An đánh dấu +1 phiếu bất lợi cho Bình'
+      'Lời Trăng Trối: An đánh dấu +1 phiếu bất lợi cho Bình'
     );
 
     const mirrorEvt: MatchEvent = {
@@ -371,6 +371,14 @@ describe('Lunar Events - Wave 2C Verification Suite', () => {
       'misty_moon',
       'mirror_moon',
       'last_echo',
+      'miracle',
+      'sleepwalker',
+      'executioner',
+      'total_mistrust',
+      'euphoria',
+      'heads_or_tails',
+      'retribution',
+      'nightmare',
     ];
     const drawn = drawLunarEventIfNeeded(seanceGame, 42, 'MULTI_DEVICE');
     expect(drawn.phase).toBe('LUNAR_SEANCE');
@@ -406,4 +414,18 @@ describe('Lunar Events - Wave 2C Verification Suite', () => {
       narrationSpy.mockRestore();
     }
   });
+
+  it('Wave 2 Fuzz Gate: 150 seeded random matches with lunarEventsEnabled=true (EVERY_DAY) terminate cleanly without deadlock', () => {
+    for (let i = 0; i < 150; i++) {
+      const seed = 7000 + i;
+      const result = runSingleFuzzGame(seed, {
+        forceSettings: {
+          lunarEventsEnabled: true,
+          lunarEventCadence: 'EVERY_DAY',
+        },
+      });
+      expect(result.winner).not.toBeNull();
+      expect(result.lunarEventCount).toBeGreaterThanOrEqual(0);
+    }
+  }, 30_000);
 });

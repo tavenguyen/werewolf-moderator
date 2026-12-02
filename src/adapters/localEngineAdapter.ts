@@ -18,8 +18,12 @@ import {
   applySeanceAnswer,
   applySeancePickQuestion,
   drawLunarEventIfNeeded,
+  pickRetributionTarget,
   resolveLastEchoTimeout,
+  resolveRetributionTimeout,
   resolveSeanceTimeout,
+  submitNightmarePoint,
+  submitRetributionGuarantee,
 } from '../engine/lunarEvents';
 import {
   buildVoteMetadata,
@@ -485,7 +489,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   }
 
   public async startFirstNight(): Promise<void> {
-    if (!this.roomState.gameState) return;
+    if (!this.roomState.gameState || this.roomState.gameState.phase !== 'FIRST_NIGHT_SETUP') return;
     this.clearUnlockVoteNotice();
     this.roomState.gameState.phase = 'NIGHT';
     this.roomState.timers.phase = 'NIGHT';
@@ -1158,6 +1162,48 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       targetPlayerId
     );
     this.handleAfterLastEchoStep();
+    this.emitState();
+  }
+
+  public async sendRetributionPickTarget(targetPlayerId: PlayerId): Promise<void> {
+    if (!this.roomState.gameState) return;
+    const ret = this.roomState.gameState.lunarState?.retributionState;
+    if (!ret || ret.stage !== 'PICK_TARGET') return;
+    this.roomState.gameState = pickRetributionTarget(
+      this.roomState.gameState,
+      ret.accuserId,
+      targetPlayerId
+    );
+    this.emitState();
+  }
+
+  public async sendRetributionGuarantee(guarantorPlayerId?: PlayerId): Promise<void> {
+    if (!this.roomState.gameState) return;
+    const ret = this.roomState.gameState.lunarState?.retributionState;
+    if (!ret || ret.stage !== 'GUARANTEE') return;
+    const actorId = guarantorPlayerId ?? this.activeLocalPlayerId;
+    if (!actorId) return;
+    this.roomState.gameState = submitRetributionGuarantee(this.roomState.gameState, actorId);
+    if (this.roomState.gameState.phase !== 'DAY_VOTE') {
+      this.handleAfterLastEchoStep();
+    }
+    this.emitState();
+  }
+
+  public async sendNightmarePoint(targetPlayerId: PlayerId | null): Promise<void> {
+    if (!this.roomState.gameState) return;
+    const nm = this.roomState.gameState.lunarState?.nightmareState;
+    if (!nm || !nm.activeVoterId) return;
+    this.roomState.gameState = submitNightmarePoint(
+      this.roomState.gameState,
+      nm.activeVoterId,
+      targetPlayerId
+    );
+    if (this.roomState.gameState.phase === 'DAY_RUNOFF') {
+      this.roomState.timers.phase = 'DAY_RUNOFF';
+    } else if (this.roomState.gameState.phase !== 'DAY_VOTE') {
+      this.handleAfterLastEchoStep();
+    }
     this.emitState();
   }
 

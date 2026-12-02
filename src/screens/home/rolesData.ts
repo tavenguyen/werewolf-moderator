@@ -58,7 +58,7 @@ const ROLE_VISUALS: Record<string, { symbol: string; auraColor: string }> = {
   pi: { symbol: '🔍', auraColor: '#3d566e' },
   fox: { symbol: '🦊', auraColor: '#a8622c' },
   bear_tamer: { symbol: '🐻', auraColor: '#5c4838' },
-  aura_seer: { symbol: '✨', auraColor: '#4f4f7a' },
+  aura_seer: { symbol: '✧', auraColor: '#4f4f7a' },
   apprentice_seer: { symbol: '📜', auraColor: '#444e6b' },
   mason: { symbol: '🤝', auraColor: '#3a5948' },
   rusty_knight: { symbol: '🗡️', auraColor: '#595243' },
@@ -570,7 +570,7 @@ function getPackLabel(pack: RoleDefinition['pack']): string {
 }
 
 export const gameRoles: GameRole[] = ROLES.map((role) => {
-  const visual = ROLE_VISUALS[role.id] ?? { symbol: '✨', auraColor: 'var(--twilight, #4d476f)' };
+  const visual = ROLE_VISUALS[role.id] ?? { symbol: '✧', auraColor: 'var(--twilight, #4d476f)' };
   const humanized = HUMANIZED_ROLE_DATA[role.id] ?? {
     desc: role.shortDesc,
     ruleNote: 'Tuân thủ hiệu lệnh quản trò.',

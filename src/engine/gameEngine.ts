@@ -8,7 +8,11 @@ import {
 import { resolveNight, type NightResolutionOutput } from './nightResolution';
 import { isBitingWolf, ROLES_BY_ID } from './roles';
 import { getAliveNeighbors } from './seating';
-import { createInitialLunarState, resetDayLunarFlagsOnNightStart } from './lunarEvents';
+import {
+  createInitialLunarState,
+  emitExecutionerRevealIfNeeded,
+  resetDayLunarFlagsOnNightStart,
+} from './lunarEvents';
 import type {
   GameState,
   MatchEventMetadata,
@@ -522,6 +526,45 @@ export function executeDayVote(
       continue;
     }
 
+    // 1c. Sấp Hay Ngửa (Heads or Tails) — tung đồng xu trước khi treo cổ
+    if (nextState.lunarState?.headsOrTailsActiveToday) {
+      const presetResult = nextState.lunarState.lastCoinFlipResult;
+      const hash =
+        dayRound * 31 +
+        target.seatIndex * 17 +
+        nextState.eventLog.length +
+        nextState.players.filter((p) => p.isAlive).length;
+      const coinResult: 'HEADS' | 'TAILS' = presetResult ?? (hash % 2 === 0 ? 'HEADS' : 'TAILS');
+      nextState.lunarState.lastCoinFlipResult = coinResult;
+      appendMatchEvent(nextState, {
+        roundNumber: dayRound,
+        stage: 'DAY_VOTE',
+        actionType: 'LUNAR_COIN_FLIP',
+        visibility: 'PUBLIC',
+        actor: null,
+        targets: [snapshotPlayer(target)],
+        outcome: coinResult === 'HEADS' ? 'IMMUNE' : 'SUCCESS',
+        metadata: {
+          lunar: {
+            eventId: 'heads_or_tails',
+            category: 'CRESCENT',
+            titleVi: 'Sấp Hay Ngửa',
+            coinFlipResult: coinResult,
+          },
+        },
+      });
+      if (coinResult === 'HEADS') {
+        survivedByReveal = true;
+        nextState.historyLogs.push(
+          `Sấp Hay Ngửa: Đồng xu ra mặt NGỬA — [${target.name}] may mắn được tha sống!`
+        );
+        continue;
+      }
+      nextState.historyLogs.push(
+        `Sấp Hay Ngửa: Đồng xu ra mặt SẤP — [${target.name}] vẫn bị treo cổ!`
+      );
+    }
+
     // 2. Treo cổ đưa vào Death Cascade
     const execEvt = appendMatchEvent(nextState, {
       roundNumber: dayRound,
@@ -537,6 +580,10 @@ export function executeDayVote(
     processDeathCascade(nextState, [
       { playerId: target.id, cause: 'VILLAGE_VOTE', parentEventId: execEvt.id },
     ]);
+
+    if (!target.isAlive) {
+      emitExecutionerRevealIfNeeded(nextState, target);
+    }
 
     const immediateWin = checkWinCondition(nextState);
     if (immediateWin && (immediateWin.winner === 'ANGEL' || immediateWin.winner === 'TANNER')) {
@@ -634,6 +681,43 @@ export function executeDayVote(
   if (nextState.pendingMayorSuccessionPlayerId && hasAlivePlayers) {
     nextState.phase = 'MAYOR_SUCCESSION';
     nextState.previousPhaseBeforeMayorSuccession = 'NIGHT';
+    return { nextState, survivedByReveal, winOutcome: null };
+  }
+
+  // Thừa Thắng Xông Lên (Euphoria): nếu treo cổ trúng phe Ma Sói & còn >= 3 người sống -> mở lượt vote thứ 2
+  const executedWolf = lynchedInRound.some((d) => {
+    const p = nextState.players.find((pl) => pl.id === d.playerId);
+    return p?.faction === 'WEREWOLF';
+  });
+  const livingCountAfter = nextState.players.filter((p) => p.isAlive).length;
+  if (
+    executedWolf &&
+    livingCountAfter >= 3 &&
+    nextState.lunarState?.euphoriaActiveToday &&
+    !nextState.lunarState.euphoriaUsedToday
+  ) {
+    nextState.lunarState.euphoriaUsedToday = true;
+    nextState.dayState = createInitialDayState();
+    nextState.phase = 'DAY_VOTE';
+    nextState.historyLogs.push(
+      'Thừa Thắng Xông Lên: Người bị treo cổ thuộc phe Ma Sói! Cả làng mở ngay lượt bỏ phiếu thứ 2.'
+    );
+    appendMatchEvent(nextState, {
+      roundNumber: dayRound,
+      stage: 'DAY_VOTE',
+      actionType: 'LUNAR_EUPHORIA',
+      visibility: 'PUBLIC',
+      actor: null,
+      targets: [],
+      outcome: 'SUCCESS',
+      metadata: {
+        lunar: {
+          eventId: 'euphoria',
+          category: 'FULL_MOON',
+          titleVi: 'Thừa Thắng Xông Lên',
+        },
+      },
+    });
     return { nextState, survivedByReveal, winOutcome: null };
   }
 

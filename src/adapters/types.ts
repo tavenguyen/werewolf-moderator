@@ -70,6 +70,9 @@ export interface GameSessionAdapter {
   sendSeancePickQuestion?(questionId: SeanceQuestionId): Promise<void>;
   sendSeanceAnswer?(answer: 'YES' | 'NO'): Promise<void>;
   sendLastEchoTarget?(targetPlayerId: PlayerId | null): Promise<void>;
+  sendRetributionPickTarget?(targetPlayerId: PlayerId): Promise<void>;
+  sendRetributionGuarantee?(guarantorPlayerId?: PlayerId): Promise<void>;
+  sendNightmarePoint?(targetPlayerId: PlayerId | null): Promise<void>;
   finalizePublicVote(): Promise<void>;
 
   hostPause(): Promise<void>;

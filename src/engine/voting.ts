@@ -455,15 +455,22 @@ export function tallyDayVotes(state: GameState): {
 
   const voteWeights = new Map<PlayerId, number>();
   const voterDetails: Record<PlayerId, PlayerId[]> = {};
+  const isTotalMistrust = nextState.lunarState?.dayVoteVariant === 'TOTAL_MISTRUST';
   const includeVoters = Boolean(
     nextState.settings.revealVoterIdentities || nextState.lunarState?.openBallotActiveToday
   );
 
-  // Cộng phiếu phạt từ Dư Âm Cuối Cùng (Last Echo) cho người chơi còn sống trước khi kiểm tra 0 phiếu
-  const penaltyVotes = nextState.lunarState?.todayPenaltyVotes ?? {};
-  for (const [targetId, count] of Object.entries(penaltyVotes)) {
-    if (count > 0 && nextState.players.some((p) => p.id === targetId && p.isAlive)) {
-      voteWeights.set(targetId, (voteWeights.get(targetId) ?? 0) + count);
+  if (isTotalMistrust) {
+    for (const p of nextState.players) {
+      if (p.isAlive) voteWeights.set(p.id, 0);
+    }
+  } else {
+    // Cộng phiếu phạt từ Lời Trăng Trối (Last Echo) cho người chơi còn sống trước khi kiểm tra 0 phiếu
+    const penaltyVotes = nextState.lunarState?.todayPenaltyVotes ?? {};
+    for (const [targetId, count] of Object.entries(penaltyVotes)) {
+      if (count > 0 && nextState.players.some((p) => p.id === targetId && p.isAlive)) {
+        voteWeights.set(targetId, (voteWeights.get(targetId) ?? 0) + count);
+      }
     }
   }
 
@@ -471,6 +478,7 @@ export function tallyDayVotes(state: GameState): {
     (p) => p.isAlive && getEffectiveVoterWeight(nextState, p) > 0
   );
   let abstainCount = 0;
+  let totalCastWeight = 0;
 
   for (const voter of livingVoters) {
     const weight = getEffectiveVoterWeight(nextState, voter);
@@ -486,12 +494,13 @@ export function tallyDayVotes(state: GameState): {
       continue;
     }
 
+    totalCastWeight += weight;
     voteWeights.set(targetId, (voteWeights.get(targetId) ?? 0) + weight);
     if (!voterDetails[targetId]) voterDetails[targetId] = [];
     voterDetails[targetId].push(voter.id);
   }
 
-  if (voteWeights.size === 0) {
+  if (voteWeights.size === 0 || (isTotalMistrust && totalCastWeight === 0)) {
     appendMatchEvent(nextState, {
       roundNumber: nextState.roundNumber,
       stage: 'DAY_VOTE',
@@ -511,24 +520,31 @@ export function tallyDayVotes(state: GameState): {
     });
     return {
       nextState,
-      outcome: { type: 'ESCAPE', reason: 'Không ai nhận được phiếu treo cổ hôm nay.' },
+      outcome: {
+        type: 'ESCAPE',
+        reason: isTotalMistrust
+          ? 'Không ai bỏ phiếu tin tưởng hôm nay.'
+          : 'Không ai nhận được phiếu treo cổ hôm nay.',
+      },
     };
   }
 
   const talliesRecord = Object.fromEntries(voteWeights.entries());
-  const sorted = Array.from(voteWeights.entries()).sort((a, b) => b[1] - a[1]);
-  const highestWeight = sorted[0][1];
-  const topCandidates = sorted.filter((entry) => entry[1] === highestWeight);
+  const sorted = Array.from(voteWeights.entries()).sort((a, b) =>
+    isTotalMistrust ? a[1] - b[1] : b[1] - a[1]
+  );
+  const targetWeight = sorted[0][1];
+  const topCandidates = sorted.filter((entry) => entry[1] === targetWeight);
 
   if (topCandidates.length === 1) {
     const targetPlayerId = topCandidates[0][0];
     const targetPlayer = nextState.players.find((p) => p.id === targetPlayerId);
     const targetName = targetPlayer?.name ?? targetPlayerId;
 
-    if (nextState.settings.lynchThreshold === 'MAJORITY') {
+    if (!isTotalMistrust && nextState.settings.lynchThreshold === 'MAJORITY') {
       const livingCount = nextState.players.filter((p) => p.isAlive).length;
       const threshold = Math.floor(livingCount / 2);
-      if (highestWeight <= livingCount / 2) {
+      if (targetWeight <= livingCount / 2) {
         appendMatchEvent(nextState, {
           roundNumber: nextState.roundNumber,
           stage: 'DAY_VOTE',
@@ -550,7 +566,7 @@ export function tallyDayVotes(state: GameState): {
           nextState,
           outcome: {
             type: 'ESCAPE',
-            reason: `${targetName} nhận nhiều phiếu nhất (${highestWeight}) nhưng chưa đạt quá bán (> ${threshold}/${livingCount} phiếu). Cả làng tha bổng hôm nay.`,
+            reason: `${targetName} nhận nhiều phiếu nhất (${targetWeight}) nhưng chưa đạt quá bán (> ${threshold}/${livingCount} phiếu). Cả làng tha bổng hôm nay.`,
           },
         };
       }
@@ -561,7 +577,9 @@ export function tallyDayVotes(state: GameState): {
       outcome: {
         type: 'EXECUTE',
         targetPlayerId,
-        reason: `${targetName} nhận số phiếu cao nhất (${highestWeight} phiếu).`,
+        reason: isTotalMistrust
+          ? `${targetName} nhận ít phiếu tin tưởng nhất (${targetWeight} phiếu).`
+          : `${targetName} nhận số phiếu cao nhất (${targetWeight} phiếu).`,
       },
     };
   }

@@ -4,6 +4,7 @@ import { useGameSession } from '../../adapters/useGameSession';
 import { audioController, type AudioStatus } from '../../audio/audioController';
 import { formatTime } from '../../utils/formatTime';
 import { generateQrSvgString } from '../../utils/qrCodeSvg';
+import { GameIcon } from '../../components/GameIcons';
 import type { PlayerId, PublicMatchLogItem } from '../../engine/types';
 import './host.css';
 
@@ -167,7 +168,7 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
 
   const handleEmergencyEliminate = async (playerId: PlayerId, name: string) => {
     await actions.hostEmergencyEliminate(playerId);
-    setAnnouncement(`⚠️ ${name} đã được Quản trò trục xuất khỏi bàn.`);
+    setAnnouncement(`${name} đã được Quản trò trục xuất khỏi bàn.`);
     setEmergencyOpen(false);
   };
 
@@ -273,7 +274,7 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
                   <span className="host-name-txt">{player.name}</span>
                 </div>
                 {player.isMayor ? (
-                  <span className="host-mayor-tag">👑 TRƯỞNG LÀNG</span>
+                  <span className="host-mayor-tag"><GameIcon name="crown" size={13} /> TRƯỞNG LÀNG</span>
                 ) : (
                   <span className={player.isAlive ? 'host-alive' : 'host-dead'}>
                     {player.isAlive ? 'SỐNG' : '☠ TỬ VONG'}
@@ -407,7 +408,7 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
               </div>
               {publicView?.voteProgress && state.deviceMode !== 'SINGLE_DEVICE' && (
                 <div className="host-vote-progress" role="status" style={{ marginTop: '8px', fontSize: '13px', color: '#d4af37' }}>
-                  📊 Đã bỏ phiếu: <strong>{publicView.voteProgress.submitted}/{publicView.voteProgress.total}</strong> người
+                  <GameIcon name="chart" size={14} /> Đã bỏ phiếu: <strong>{publicView.voteProgress.submitted}/{publicView.voteProgress.total}</strong> người
                 </div>
               )}
             </div>
@@ -527,7 +528,8 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
               onClick={handleToggleMute}
               style={{ cursor: 'pointer', border: 'none' }}
             >
-              {isMuted ? '🔇 ĐANG TẮT TIẾNG' : '🔊 ĐANG BẬT LOA'}
+              <GameIcon name={isMuted ? 'volumeOff' : 'volumeOn'} size={14} />{' '}
+              {isMuted ? 'ĐANG TẮT TIẾNG' : 'ĐANG BẬT LOA'}
             </button>
           </div>
 
@@ -755,7 +757,15 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
                 className="host-copy-btn"
                 onClick={handleCopyLink}
               >
-                <span>{copiedLink ? '✓ Đã sao chép liên kết' : '🔗 Sao chép link mời'}</span>
+                <span>
+                  {copiedLink ? (
+                    '✓ Đã sao chép liên kết'
+                  ) : (
+                    <>
+                      <GameIcon name="link" size={14} /> Sao chép link mời
+                    </>
+                  )}
+                </span>
               </button>
             </div>
           </section>

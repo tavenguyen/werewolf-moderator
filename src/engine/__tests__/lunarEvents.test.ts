@@ -12,12 +12,16 @@ import {
   generateNightTurnPlan,
   getEffectiveVoterWeight,
   getWitchVictimsPreview,
+  pickRetributionTarget,
   resetDayLunarFlagsOnNightStart,
   resolveLastEchoTimeout,
   resolveNight,
+  resolveRetributionTimeout,
   resolveSeanceTimeout,
   SEANCE_QUESTIONS,
   shouldDrawLunarEvent,
+  submitNightmarePoint,
+  submitRetributionGuarantee,
   tallyDayVotes,
   tallyRunoffVotes,
 } from '../index';
@@ -89,6 +93,14 @@ describe('Engine - Lunar Events (Wave 1A)', () => {
       'mirror_moon',
       'last_echo',
       'seance',
+      'miracle',
+      'sleepwalker',
+      'executioner',
+      'total_mistrust',
+      'euphoria',
+      'heads_or_tails',
+      'retribution',
+      'nightmare',
     ];
 
     const drawn = drawLunarEventIfNeeded(game, 7, 'SINGLE_DEVICE');
@@ -117,6 +129,14 @@ describe('Engine - Lunar Events (Wave 1A)', () => {
       'mirror_moon',
       'last_echo',
       'seance',
+      'miracle',
+      'sleepwalker',
+      'executioner',
+      'total_mistrust',
+      'euphoria',
+      'heads_or_tails',
+      'retribution',
+      'nightmare',
     ];
     const notDrawn = drawLunarEventIfNeeded(noTrueVillager, 7, 'SINGLE_DEVICE');
     // Pool was empty -> reset usedEventIds -> drew one of the other eligible events (not dawns_guarantee)
@@ -137,6 +157,14 @@ describe('Engine - Lunar Events (Wave 1A)', () => {
       'mirror_moon',
       'last_echo',
       'seance',
+      'miracle',
+      'sleepwalker',
+      'executioner',
+      'total_mistrust',
+      'euphoria',
+      'heads_or_tails',
+      'retribution',
+      'nightmare',
     ];
 
     for (const targetId of allIds) {
@@ -398,6 +426,14 @@ describe('Engine - Lunar Events (Wave 1A)', () => {
       'misty_moon',
       'mirror_moon',
       'last_echo',
+      'miracle',
+      'sleepwalker',
+      'executioner',
+      'total_mistrust',
+      'euphoria',
+      'heads_or_tails',
+      'retribution',
+      'nightmare',
     ];
 
     const drawn = drawLunarEventIfNeeded(game, 42, 'MULTI_DEVICE');
@@ -471,5 +507,243 @@ describe('Engine - Lunar Events (Wave 1A)', () => {
     expect(game.lunarState.neighborsFuryPlayerIds).toEqual([]);
     expect(game.lunarState.todayPenaltyVotes).toEqual({});
     expect(game.lunarState.lastEchoPermanentActive).toBe(true);
+  });
+
+  it('Miracle saves first wolf victim and silences ability next night (except hunter/elder/pied_piper), and skips if protected', () => {
+    const game = makeLunarGame(['werewolf', 'werewolf', 'seer', 'bodyguard', 'hunter', 'villager'], 2);
+    game.lunarState = {
+      ...createInitialLunarState(),
+      miracleActiveTonight: true,
+    };
+
+    // Protected by bodyguard -> safe, NOT silenced by miracle
+    const protectedRes = resolveNight(game, {
+      wolfPack: { targets: ['p3'] },
+      bodyguard: { targetId: 'p3' },
+    });
+    expect(protectedRes.nextState.players.find((p) => p.id === 'p3')?.isAlive).toBe(true);
+    expect(protectedRes.nextState.lunarState!.miracleSavedPlayerId).toBeNull();
+    expect(protectedRes.nextState.lunarState!.silencedAbilityPlayerIds).toEqual([]);
+
+    // Unprotected seer -> miracle saves p3 and silences seer ability
+    const miracleRes = resolveNight(game, {
+      wolfPack: { targets: ['p3'] },
+    });
+    const seerAfter = miracleRes.nextState.players.find((p) => p.id === 'p3');
+    expect(seerAfter?.isAlive).toBe(true);
+    expect(miracleRes.nextState.lunarState!.miracleSavedPlayerId).toBe('p3');
+    expect(miracleRes.nextState.lunarState!.silencedAbilityPlayerIds).toContain('p3');
+    expect(miracleRes.nextState.lunarState!.miracleActiveTonight).toBe(false);
+
+    // Next night: silenced seer gets no investigation result
+    const nextNightRes = resolveNight(miracleRes.nextState, {
+      seer: { targetId: 'p1' },
+      wolfPack: { targets: ['p6'] },
+    });
+    expect(nextNightRes.output.infoResults.seerResult).toBeUndefined();
+
+    // Hunter saved by miracle keeps ability
+    const hunterGame = makeLunarGame(['werewolf', 'werewolf', 'seer', 'bodyguard', 'hunter', 'villager'], 2);
+    hunterGame.lunarState = { ...createInitialLunarState(), miracleActiveTonight: true };
+    const hunterRes = resolveNight(hunterGame, { wolfPack: { targets: ['p5'] } });
+    expect(hunterRes.nextState.lunarState!.miracleSavedPlayerId).toBe('p5');
+    expect(hunterRes.nextState.lunarState!.silencedAbilityPlayerIds).not.toContain('p5');
+  });
+
+  it('Sleepwalker announces inspected role name anonymously next dawn', () => {
+    const game = makeLunarGame(['werewolf', 'werewolf', 'seer', 'bodyguard', 'villager', 'villager'], 2);
+    game.lunarState = {
+      ...createInitialLunarState(),
+      sleepwalkerActive: true,
+    };
+    const nightRes = resolveNight(game, {
+      seer: { targetId: 'p1' },
+      wolfPack: { targets: ['p5'] },
+    });
+    expect(nightRes.nextState.lunarState!.sleepwalkerRevealedRoleName).toBe('Ma sói');
+
+    const dawnState = drawLunarEventIfNeeded(nightRes.nextState, 11, 'MULTI_DEVICE');
+    expect(dawnState.lunarState!.sleepwalkerRevealedRoleName).toBeNull();
+    const sleepEvt = dawnState.eventLog.find((e) => e.actionType === 'LUNAR_SLEEPWALKER');
+    expect(sleepEvt).toBeDefined();
+    expect(sleepEvt!.visibility).toBe('PUBLIC');
+    expect(sleepEvt!.metadata?.lunar?.revealedRoleName).toBe('Ma sói');
+  });
+
+  it('Executioner only draws in MULTI_DEVICE and emits PRIVATE reveal on day execution', () => {
+    const singleGame = makeLunarGame(['werewolf', 'werewolf', 'seer', 'bodyguard', 'villager', 'villager'], 2);
+    singleGame.lunarState = {
+      ...createInitialLunarState(),
+      usedEventIds: [
+        'dawns_guarantee', 'midnight_echo', 'neighbors_fury', 'flash_trial',
+        'open_ballot', 'blood_oath', 'blood_moon', 'silver_shield',
+        'misty_moon', 'mirror_moon', 'last_echo', 'seance', 'miracle', 'sleepwalker',
+      ],
+    };
+    // SINGLE_DEVICE cannot draw executioner, so pool resets instead
+    const singleDawn = drawLunarEventIfNeeded(singleGame, 5, 'SINGLE_DEVICE');
+    expect(singleDawn.lunarState!.executionerPlayerId).toBeNull();
+
+    // MULTI_DEVICE draws executioner
+    const multiDawn = drawLunarEventIfNeeded(singleGame, 5, 'MULTI_DEVICE');
+    expect(multiDawn.lunarState!.currentDayEvent?.eventId).toBe('executioner');
+    const execId = multiDawn.lunarState!.executionerPlayerId!;
+    expect(execId).toBeTruthy();
+
+    const targetId = multiDawn.players.find((p) => p.id !== execId && p.isAlive)!.id;
+    const voted = executeDayVote(multiDawn, [targetId]);
+    const execReveal = voted.nextState.eventLog.find(
+      (e) => e.actionType === 'LUNAR_EXECUTIONER_REVEAL'
+    );
+    expect(execReveal).toBeDefined();
+    expect(execReveal!.visibility).toBe('PRIVATE');
+    expect(execReveal!.actor?.playerId).toBe(execId);
+    expect(execReveal!.targets[0]?.playerId).toBe(targetId);
+  });
+
+  it('Total Mistrust executes living player with fewest trust votes (and ties trigger RUNOFF/ESCAPE)', () => {
+    const game = makeLunarGame(['werewolf', 'werewolf', 'seer', 'bodyguard', 'villager', 'villager'], 2);
+    game.lunarState = {
+      ...createInitialLunarState(),
+      dayVoteVariant: 'TOTAL_MISTRUST',
+    };
+    game.dayState = {
+      ballots: {
+        p1: 'p2',
+        p2: 'p1',
+        p3: 'p4',
+        p4: 'p3',
+        p5: 'p6',
+        p6: 'p3',
+      },
+      runoffBallots: {},
+    };
+    // Trust counts: p1=1, p2=1, p3=2, p4=1, p5=0, p6=1 -> p5 has fewest (0)
+    const { outcome } = tallyDayVotes(game);
+    expect(outcome.type).toBe('EXECUTE');
+    if (outcome.type === 'EXECUTE') {
+      expect(outcome.targetPlayerId).toBe('p5');
+    }
+  });
+
+  it('Euphoria opens a second DAY_VOTE round when a werewolf is executed (max once per day)', () => {
+    const game = makeLunarGame(
+      ['werewolf', 'werewolf', 'seer', 'bodyguard', 'villager', 'villager', 'villager'],
+      2
+    );
+    game.lunarState = {
+      ...createInitialLunarState(),
+      euphoriaActiveToday: true,
+    };
+    // Execute werewolf p1 -> opens second DAY_VOTE
+    const firstVote = executeDayVote(game, ['p1']);
+    expect(firstVote.nextState.phase).toBe('DAY_VOTE');
+    expect(firstVote.nextState.roundNumber).toBe(2);
+    expect(firstVote.nextState.lunarState!.euphoriaUsedToday).toBe(true);
+
+    // Execute villager p5 on round 2 -> advances to NIGHT (no infinite loop)
+    const secondVote = executeDayVote(firstVote.nextState, ['p5']);
+    expect(secondVote.nextState.phase).toBe('NIGHT');
+    expect(secondVote.nextState.roundNumber).toBe(3);
+  });
+
+  it('Heads or Tails spares victim on HEADS (triggering Blood Oath) and executes on TAILS', () => {
+    const headsGame = makeLunarGame(['werewolf', 'werewolf', 'seer', 'bodyguard', 'villager', 'villager'], 2);
+    headsGame.lunarState = {
+      ...createInitialLunarState(),
+      headsOrTailsActiveToday: true,
+      bloodOathPendingToday: true,
+      lastCoinFlipResult: 'HEADS',
+    };
+    const headsRes = executeDayVote(headsGame, ['p5']);
+    expect(headsRes.survivedByReveal).toBe(true);
+    expect(headsRes.nextState.players.find((p) => p.id === 'p5')?.isAlive).toBe(true);
+    expect(headsRes.nextState.lunarState!.wolfDoubleKillTonight).toBe(true);
+
+    const tailsGame = makeLunarGame(['werewolf', 'werewolf', 'seer', 'bodyguard', 'villager', 'villager'], 2);
+    tailsGame.lunarState = {
+      ...createInitialLunarState(),
+      headsOrTailsActiveToday: true,
+      lastCoinFlipResult: 'TAILS',
+    };
+    const tailsRes = executeDayVote(tailsGame, ['p5']);
+    expect(tailsRes.nextState.players.find((p) => p.id === 'p5')?.isAlive).toBe(false);
+  });
+
+  it('Retribution: requires 2 living guarantors (excluding target) to spare; timeout executes target', () => {
+    const base = makeLunarGame(['werewolf', 'werewolf', 'seer', 'bodyguard', 'villager', 'villager'], 2);
+    base.deaths.push({
+      playerId: 'p6',
+      name: 'P6',
+      roleId: 'villager',
+      faction: 'VILLAGER',
+      cause: 'WOLF_PACK',
+      roundNumber: 2,
+    });
+    base.players[5].isAlive = false;
+    base.lunarState = {
+      ...createInitialLunarState(),
+      dayVoteVariant: 'RETRIBUTION',
+      bloodOathPendingToday: true,
+      retributionState: {
+        stage: 'PICK_TARGET',
+        accuserId: 'p6',
+        targetId: null,
+        guarantorIds: [],
+      },
+    };
+
+    const accused = pickRetributionTarget(base, 'p6', 'p4');
+    expect(accused.lunarState!.retributionState!.stage).toBe('GUARANTEE');
+
+    // Target cannot guarantee self
+    const selfAttempt = submitRetributionGuarantee(accused, 'p4');
+    expect(selfAttempt.lunarState!.retributionState!.guarantorIds).toEqual([]);
+
+    // 1 guarantor is not enough -> timeout executes p4
+    const oneGuarantee = submitRetributionGuarantee(accused, 'p3');
+    expect(oneGuarantee.lunarState!.retributionState!.guarantorIds).toEqual(['p3']);
+    const timedOut = resolveRetributionTimeout(oneGuarantee);
+    expect(timedOut.players.find((p) => p.id === 'p4')?.isAlive).toBe(false);
+
+    // 2 guarantors -> spares p4 and triggers bloodOath
+    const twoGuarantees = submitRetributionGuarantee(oneGuarantee, 'p5');
+    expect(twoGuarantees.players.find((p) => p.id === 'p4')?.isAlive).toBe(true);
+    expect(twoGuarantees.lunarState!.wolfDoubleKillTonight).toBe(true);
+    expect(twoGuarantees.phase).toBe('NIGHT');
+  });
+
+  it('Nightmare: sequential pointing from left of last victim, null on timeout skips turn, tallies at end', () => {
+    const game = makeLunarGame(['werewolf', 'werewolf', 'seer', 'bodyguard', 'villager', 'villager'], 2);
+    game.deaths.push({
+      playerId: 'p2',
+      name: 'P2',
+      roleId: 'werewolf',
+      faction: 'WEREWOLF',
+      cause: 'VILLAGE_VOTE',
+      roundNumber: 1,
+    });
+    game.players[1].isAlive = false;
+    game.lunarState = {
+      ...createInitialLunarState(),
+      dayVoteVariant: 'NIGHTMARE',
+      nightmareState: {
+        queuePlayerIds: ['p3', 'p4', 'p5', 'p6', 'p1'],
+        activeVoterId: 'p3',
+        votes: {},
+      },
+    };
+    game.dayState = { ballots: {}, runoffBallots: {} };
+
+    let cur = submitNightmarePoint(game, 'p3', 'p1');
+    expect(cur.lunarState!.nightmareState!.activeVoterId).toBe('p4');
+    // p4 times out (null)
+    cur = submitNightmarePoint(cur, 'p4', null);
+    expect(cur.lunarState!.nightmareState!.activeVoterId).toBe('p5');
+    cur = submitNightmarePoint(cur, 'p5', 'p1');
+    cur = submitNightmarePoint(cur, 'p6', 'p3');
+    cur = submitNightmarePoint(cur, 'p1', 'p3');
+    // Tie 2-2 (p1 vs p3) -> tieVoteMode='NONE' -> ESCAPE -> NIGHT
+    expect(cur.phase).toBe('NIGHT');
   });
 });
