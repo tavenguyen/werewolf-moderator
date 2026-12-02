@@ -6,7 +6,13 @@ import {
   executeMayorSuccession,
   executeNightPhase,
 } from '../../gameEngine';
-import { drawLunarEventIfNeeded } from '../../lunarEvents';
+import {
+  drawLunarEventIfNeeded,
+  pickRetributionTarget,
+  resolveRetributionTimeout,
+  submitNightmarePoint,
+  submitRetributionGuarantee,
+} from '../../lunarEvents';
 import { ROLES, ROLES_BY_ID } from '../../roles';
 import { generateNightTurnPlan } from '../../turnPlan';
 import type { GameState, PlayerId, RoomSettings } from '../../types';
@@ -489,6 +495,95 @@ export function runSingleFuzzGame(
       }
 
       if (state.phase !== 'DAY_DISCUSS' && state.phase !== 'DAY_VOTE') {
+        continue;
+      }
+
+      // Xử lý pha đặc biệt Retribution (Oan Hồn Chỉ Mặt) trong ngày
+      if (
+        state.lunarState?.dayVoteVariant === 'RETRIBUTION' &&
+        state.lunarState.retributionState &&
+        state.lunarState.retributionState.stage !== 'RESOLVED'
+      ) {
+        const ret = state.lunarState.retributionState;
+        const alive = state.players.filter((p) => p.isAlive);
+        if (ret.stage === 'PICK_TARGET' && alive.length > 0) {
+          const picked = rng.pick(alive);
+          state = pickRetributionTarget(state, ret.accuserId, picked.id);
+        }
+        const retAfterPick = state.lunarState?.retributionState;
+        if (retAfterPick && retAfterPick.stage === 'GUARANTEE' && retAfterPick.targetId) {
+          const eligibleGuarantors = state.players.filter(
+            (p) => p.isAlive && p.id !== retAfterPick.targetId
+          );
+          const guaranteeAttempts = rng.nextInt(0, Math.min(2, eligibleGuarantors.length));
+          for (let g = 0; g < guaranteeAttempts; g++) {
+            const guarantor = eligibleGuarantors[g];
+            if (guarantor && state.lunarState?.retributionState?.stage === 'GUARANTEE') {
+              state = submitRetributionGuarantee(state, guarantor.id);
+            }
+          }
+          if (state.lunarState?.retributionState?.stage === 'GUARANTEE') {
+            state = resolveRetributionTimeout(state, rng.nextInt(1, 9999));
+          }
+        }
+        assertGameStateInvariants(state, ctx);
+        if (state.phase === 'GAME_OVER') break;
+        const specRes = resolveSpecialTransitions(
+          state,
+          rng,
+          ctx,
+          forceProgress,
+          allowEmergency,
+          checkImmutability
+        );
+        state = specRes.state;
+        if (specRes.gameOver) break;
+        if (state.phase === 'NIGHT') assertNightEntryLunarHygiene(state, ctx);
+        continue;
+      }
+
+      // Xử lý pha đặc biệt Nightmare (Ác Mộng) chỉ điểm tuần tự
+      if (
+        state.lunarState?.dayVoteVariant === 'NIGHTMARE' &&
+        state.lunarState.nightmareState?.activeVoterId
+      ) {
+        let nmGuard = 0;
+        while (state.lunarState?.nightmareState?.activeVoterId && nmGuard < 25) {
+          nmGuard++;
+          const voterId = state.lunarState.nightmareState.activeVoterId;
+          const alive = state.players.filter((p) => p.isAlive);
+          const targetId =
+            !forceProgress && rng.chance(0.15)
+              ? null
+              : (alive.length > 0 ? rng.pick(alive).id : null);
+          state = submitNightmarePoint(state, voterId, targetId);
+        }
+        assertGameStateInvariants(state, ctx);
+        if (state.phase === 'GAME_OVER') break;
+        if (state.phase === 'DAY_RUNOFF' && state.dayState?.runoffCandidates) {
+          const candIds = state.dayState.runoffCandidates;
+          const runoffVoters = state.players.filter((p) => p.isAlive && p.voteWeight > 0);
+          for (const voter of runoffVoters) {
+            const pick = forceProgress ? candIds[0] : rng.pick(candIds);
+            state = castRunoffVote(state, voter.id, pick);
+          }
+          const runoffRes = tallyRunoffVotes(state);
+          state = runoffRes.nextState;
+          const execTarget =
+            runoffRes.outcome.type === 'EXECUTE' ? (runoffRes.outcome.targetPlayerId ?? null) : null;
+          state = executeDayVote(state, execTarget ? [execTarget] : null).nextState;
+        }
+        const specRes = resolveSpecialTransitions(
+          state,
+          rng,
+          ctx,
+          forceProgress,
+          allowEmergency,
+          checkImmutability
+        );
+        state = specRes.state;
+        if (specRes.gameOver) break;
+        if (state.phase === 'NIGHT') assertNightEntryLunarHygiene(state, ctx);
         continue;
       }
 

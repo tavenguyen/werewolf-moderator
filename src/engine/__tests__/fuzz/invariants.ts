@@ -236,6 +236,28 @@ export function assertGameStateInvariants(
         fail('LUNAR', `bloodMoonRevealedPlayerIds contains ${pid} who died in phase ${death.phase}`, ctx);
       }
     }
+
+    const ret = state.lunarState.retributionState;
+    if (ret) {
+      const uniqueGuarantors = new Set(ret.guarantorIds);
+      if (uniqueGuarantors.size !== ret.guarantorIds.length) {
+        fail('LUNAR', 'retributionState.guarantorIds contains duplicates', ctx);
+      }
+      if (ret.targetId && ret.guarantorIds.includes(ret.targetId)) {
+        fail('LUNAR', 'retributionState.guarantorIds contains targetId (self-guarantee)', ctx);
+      }
+    }
+
+    const nm = state.lunarState.nightmareState;
+    if (nm && nm.activeVoterId) {
+      if (!nm.queuePlayerIds.includes(nm.activeVoterId)) {
+        fail('LUNAR', 'nightmareState.activeVoterId is not in queuePlayerIds', ctx);
+      }
+    }
+
+    if (state.lunarState.euphoriaUsedToday && !state.lunarState.euphoriaActiveToday) {
+      fail('LUNAR', 'euphoriaUsedToday is true while euphoriaActiveToday is false', ctx);
+    }
   }
 
   // I7: MatchEvent monotonicity & an toàn format
@@ -343,7 +365,8 @@ export function assertGameStateInvariants(
         Boolean(evt.metadata?.lunar?.forceReveal) ||
         (evt.actionType === 'DAWN_SUMMARY' &&
           Boolean(evt.metadata?.dawnDeaths?.some((d) => d.forceReveal)));
-      if (!hasBloodMoonForceReveal && pubText.includes('Nhân bản')) {
+      const hasSleepwalkerReveal = evt.actionType === 'LUNAR_SLEEPWALKER';
+      if (!hasBloodMoonForceReveal && !hasSleepwalkerReveal && pubText.includes('Nhân bản')) {
         fail('I8', `Public timeline leaked Nhân bản origin before GAME_OVER: "${pubText}"`, ctx);
       }
     }
