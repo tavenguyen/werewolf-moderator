@@ -4,6 +4,7 @@ import { useGameSession } from '../../adapters/useGameSession';
 import { formatPostGameRoleLabel } from '../../engine/matchLog';
 import { ROLES_BY_ID } from '../../engine/roles';
 import { getRoleImage } from '../../assets/roles';
+import { GameIcon } from '../../components/GameIcons';
 import type { WinOutcome } from '../../engine/types';
 import MatchTimeline from './components/MatchTimeline';
 import './summary.css';
@@ -284,7 +285,7 @@ export default function SummaryScreen({ onNavigate, onOpenRules }: SummaryScreen
                 cursor: 'pointer',
               }}
             >
-              📜 Luật &amp; Vai trò
+              <GameIcon name="scroll" size={14} /> Luật &amp; Vai trò
             </button>
           )}
         </div>

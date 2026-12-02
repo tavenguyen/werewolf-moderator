@@ -9,6 +9,7 @@ import {
 import { ROLES_BY_ID } from '../../engine/roles';
 import { getRoleImage } from '../../assets/roles';
 import CompactHostControlBar from '../../components/CompactHostControlBar';
+import { GameIcon } from '../../components/GameIcons';
 import QuickEndGameModal from '../../components/QuickEndGameModal';
 import type { PlayerId } from '../../engine/types';
 import './night.css';
@@ -215,38 +216,38 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
         })
         .join(', ');
       const statusText = inv.hasWerewolf
-        ? '🐺 CÓ MA SÓI TRONG NHÓM 3 NGƯỜI!'
-        : '🛡️ AN TOÀN · KHÔNG CÓ MA SÓI!';
+        ? 'CÓ MA SÓI TRONG NHÓM 3 NGƯỜI!'
+        : 'AN TOÀN · KHÔNG CÓ MA SÓI!';
       return (
         <>
-          <span>{`🌫️ ĐÊM SƯƠNG MÙ (CỤM 3 NGƯỜI): ${statusText}`}</span>
+          <span><GameIcon name="fog" /> {`ĐÊM SƯƠNG MÙ (CỤM 3 NGƯỜI): ${statusText}`}</span>
           {inspectedNames && (
             <small className="misty-moon-inspected-list">Nhóm đã soi: {inspectedNames}</small>
           )}
           {(myRoleId === 'fox' || isFox) && inv.keptPower === true && (
             <small className="misty-moon-fox-kept">
-              ✨ Đêm Sương Mù giữ nguyên quyền năng của Cáo!
+              Đêm Sương Mù giữ nguyên quyền năng của Cáo!
             </small>
           )}
         </>
       );
     }
     if (inv.result === 'SPECIAL') {
-      return '🔮 CÓ HÀO QUANG ĐẶC BIỆT';
+      return 'CÓ HÀO QUANG ĐẶC BIỆT';
     }
     if (inv.result === 'NORMAL') {
-      return '⚪ HÀO QUANG BÌNH THƯỜNG';
+      return 'HÀO QUANG BÌNH THƯỜNG';
     }
     if (typeof inv.hasWerewolf === 'boolean') {
       const statusText = inv.hasWerewolf
-        ? '🐺 CÓ MA SÓI TRONG NHÓM 3 NGƯỜI!'
-        : '🛡️ AN TOÀN · KHÔNG CÓ MA SÓI!';
+        ? 'CÓ MA SÓI TRONG NHÓM 3 NGƯỜI!'
+        : 'AN TOÀN · KHÔNG CÓ MA SÓI!';
       if (privateView?.skills?.mistyMoonActiveTonight && !inv.hasWerewolf && inv.keptPower === true) {
         return (
           <>
             <span>{statusText}</span>
             <small className="misty-moon-fox-kept">
-              ✨ Đêm Sương Mù giữ nguyên quyền năng của Cáo!
+              Đêm Sương Mù giữ nguyên quyền năng của Cáo!
             </small>
           </>
         );
@@ -254,12 +255,12 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
       return statusText;
     }
     if (typeof inv.result === 'string') {
-      if (inv.result === 'WEREWOLF') return '🐺 LÀ MA SÓI';
-      if (inv.result === 'VILLAGER') return '🛡️ LÀ DÂN LÀNG';
+      if (inv.result === 'WEREWOLF') return 'LÀ MA SÓI';
+      if (inv.result === 'VILLAGER') return 'LÀ DÂN LÀNG';
       const exactRole = ROLES_BY_ID[inv.result];
-      return exactRole ? `🔮 VAI TRÒ: ${exactRole.nameVi}` : `🔮 ${inv.result}`;
+      return exactRole ? `VAI TRÒ: ${exactRole.nameVi}` : inv.result;
     }
-    return inv.result ? '🔮 ĐÚNG LÀ TIÊN TRI' : '❌ KHÔNG PHẢI TIÊN TRI';
+    return inv.result ? 'ĐÚNG LÀ TIÊN TRI' : 'KHÔNG PHẢI TIÊN TRI';
   };
 
   const [isCurseAction, setIsCurseAction] = useState<boolean | null>(null);
@@ -1147,7 +1148,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                     void audioController.unlockAudio();
                   }}
                 >
-                  🔊 Bật loa Quản trò
+                  <GameIcon name="volumeOn" /> Bật loa Quản trò
                 </button>
               )}
 
@@ -1182,7 +1183,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                   className="jump-to-action-btn"
                   onClick={() => setMode('action')}
                 >
-                  ⚡ Thức giấc để hành động ➔
+                  <GameIcon name="bolt" /> Thức giấc để hành động ➔
                 </button>
               )}
 
@@ -1232,10 +1233,10 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
         const faction = privateView.faction ?? roleDef.faction;
         const factionLabel =
           faction === 'WEREWOLF'
-            ? '🐺 PHE MA SÓI'
+            ? 'PHE MA SÓI'
             : faction === 'THIRD_PARTY'
-            ? '🎭 PHE THỨ BA'
-            : '🛡️ PHE DÂN LÀNG';
+            ? 'PHE THỨ BA'
+            : 'PHE DÂN LÀNG';
         const shortReminder = roleDef.shortDesc
           ? `${roleDef.shortDesc.split('.')[0]}.`
           : 'Giữ kín vai trò của bạn.';
@@ -1248,43 +1249,43 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
 
         const secretStatuses: string[] = [];
         if (privateView.isMayor) {
-          secretStatuses.push('👑 Trưởng làng (2 phiếu biểu quyết)');
+          secretStatuses.push('Trưởng làng (2 phiếu biểu quyết)');
         }
         if (privateView.loverId) {
           const partnerText = loverPlayer
             ? `#${loverPlayer.seatIndex} ${loverPlayer.name}`
             : 'Người chơi bí mật';
           secretStatuses.push(
-            `💘 Cặp đôi với ${partnerText}${privateView.isCrossFactionCouple ? ' (Phe Thứ 3)' : ''}`
+            `Cặp đôi với ${partnerText}${privateView.isCrossFactionCouple ? ' (Phe Thứ 3)' : ''}`
           );
         }
         if (privateView.skills?.drunkRealRoleId) {
           secretStatuses.push(
-            `🍺 Vai trò thật (Đêm 3+): ${drunkRealRole?.nameVi ?? privateView.skills.drunkRealRoleId}`
+            `Vai trò thật (Đêm 3+): ${drunkRealRole?.nameVi ?? privateView.skills.drunkRealRoleId}`
           );
         }
         if (privateView.roleId === 'elder' && typeof privateView.skills?.elderHp === 'number') {
-          secretStatuses.push(`🛡️ Giáp Già làng còn: ${privateView.skills.elderHp} mạng`);
+          secretStatuses.push(`Giáp Già làng còn: ${privateView.skills.elderHp} mạng`);
         }
         if (privateView.roleId === 'witch') {
           secretStatuses.push(
-            `🧪 Bình Cứu: ${privateView.skills?.witchHealUsed ? 'Đã dùng' : 'Còn'} · ☠️ Bình Độc: ${privateView.skills?.witchPoisonUsed ? 'Đã dùng' : 'Còn'}`
+            `Bình Cứu: ${privateView.skills?.witchHealUsed ? 'Đã dùng' : 'Còn'} · Bình Độc: ${privateView.skills?.witchPoisonUsed ? 'Đã dùng' : 'Còn'}`
           );
         }
         if (privateView.roleId === 'fox' && privateView.skills?.foxLostPower) {
-          secretStatuses.push('🦊 Đã mất khứu giác');
+          secretStatuses.push('Đã mất khứu giác');
         }
         if (privateView.skills?.isMuted) {
-          secretStatuses.push('🔇 Đang bị phù phép câm lặng');
+          secretStatuses.push('Đang bị phù phép câm lặng');
         }
         if (privateView.skills?.isEnchanted) {
-          secretStatuses.push('🎵 Đã bị thôi miên');
+          secretStatuses.push('Đã bị thôi miên');
         }
         if (privateView.skills?.isCultMember) {
-          secretStatuses.push('🕯️ Thành viên giáo phái');
+          secretStatuses.push('Thành viên giáo phái');
         }
         if (!privateView.isAlive) {
-          secretStatuses.push('☠️ Bạn đã rời khỏi ván đấu');
+          secretStatuses.push('Bạn đã rời khỏi ván đấu');
         }
 
         return (
@@ -1365,7 +1366,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                   cursor: 'pointer',
                 }}
               >
-                📜 Luật
+                <GameIcon name="scroll" size={14} /> Luật
               </button>
             )}
           </div>
@@ -1533,7 +1534,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                   className={`curse-button ${isTroublemakerActive === true ? 'is-complete' : ''}`}
                   onClick={() => setIsTroublemakerActive(true)}
                 >
-                  <span>{isTroublemakerActive === true ? '✓ ĐÃ CHỌN TREO CỔ 2 NGƯỜI' : '⚡ GÂY RỐI (TREO CỔ 2 NGƯỜI)'}</span>
+                  <span>{isTroublemakerActive === true ? '✓ ĐÃ CHỌN TREO CỔ 2 NGƯỜI' : <><GameIcon name="bolt" /> GÂY RỐI (TREO CỔ 2 NGƯỜI)</>}</span>
                 </button>
                 <button
                   type="button"
@@ -1685,14 +1686,14 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
 
               {isWitch && privateView?.skills?.witchHealUsed && (
                 <div className="witch-used-note" role="status">
-                  <span>🧪 Bình thuốc cứu đã được sử dụng trong ván này.</span>
+                  <span><GameIcon name="flask" /> Bình thuốc cứu đã được sử dụng trong ván này.</span>
                 </div>
               )}
 
               {/* Thông báo Con Cáo mất phép hoặc nút bỏ qua */}
               {isFox && privateView?.skills?.foxLostPower && (
                 <div className="fox-lost-power-banner" style={{ background: '#261b1b', border: '1px solid #7f1d1d', borderRadius: 8, padding: 12, margin: '8px 0', color: '#fca5a5', fontSize: 13 }}>
-                  <span>⚠️ Cáo đã mất khứu giác do từng đánh hơi trúng nhóm an toàn (không có Ma Sói).</span>
+                  <span><GameIcon name="alert" /> Cáo đã mất khứu giác do từng đánh hơi trúng nhóm an toàn (không có Ma Sói).</span>
                 </div>
               )}
 
@@ -1717,13 +1718,13 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                 <>
                   {isBodyguard && privateView?.skills?.silverShieldActiveTonight && (
                     <div className="lunar-night-hint silver-shield-hint" role="status">
-                      <span>🛡️ Khiên Trăng Bạc: Đêm nay được phép bảo vệ lại người đêm qua</span>
+                      <span><GameIcon name="shield" /> Khiên Trăng Bạc: Đêm nay được phép bảo vệ lại người đêm qua</span>
                     </div>
                   )}
 
                   {isMistyMoonSeerRole && privateView?.skills?.mistyMoonActiveTonight && (
                     <div className="lunar-night-hint misty-moon-hint" role="status">
-                      <span>🌫️ Đêm Sương Mù: Chạm 1 người để soi cụm 3 người cạnh nhau</span>
+                      <span><GameIcon name="fog" /> Đêm Sương Mù: Chạm 1 người để soi cụm 3 người cạnh nhau</span>
                     </div>
                   )}
 
@@ -1991,7 +1992,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
 
               {isWitch && privateView?.skills?.witchPoisonUsed && (
                 <div className="witch-used-note" role="status">
-                  <span>☠️ Bình thuốc độc đã được sử dụng trong ván này.</span>
+                  <span><GameIcon name="skull" /> Bình thuốc độc đã được sử dụng trong ván này.</span>
                 </div>
               )}
 

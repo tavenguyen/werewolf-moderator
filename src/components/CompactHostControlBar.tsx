@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useGameSession } from '../adapters/useGameSession';
 import { audioController, type AudioStatus } from '../audio/audioController';
 import { generateQrSvgString } from '../utils/qrCodeSvg';
+import { GameIcon } from './GameIcons';
 import type { PlayerId } from '../engine/types';
 import './compactHostControlBar.css';
 
@@ -149,7 +150,7 @@ export default function CompactHostControlBar() {
               title="Mở khóa hòm phiếu ngay lập tức"
               aria-label="Mở vote ngay"
             >
-              <span>🔓 Vote ngay</span>
+              <span><GameIcon name="unlock" size={14} /> Vote ngay</span>
             </button>
           )}
 

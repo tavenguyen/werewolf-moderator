@@ -6,6 +6,7 @@ import { SEANCE_QUESTIONS } from '../../engine/lunarEvents';
 import { getRoleImage } from '../../assets/roles';
 import { formatTime } from '../../utils/formatTime';
 import CompactHostControlBar from '../../components/CompactHostControlBar';
+import { GameIcon } from '../../components/GameIcons';
 import QuickEndGameModal from '../../components/QuickEndGameModal';
 import type { LunarEventCategory, PlayerId, SeanceQuestionId } from '../../engine/types';
 import './day.css';
@@ -801,7 +802,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
               <div className="day-panel-heading">
                 <div className="heading-group">
                   <span className="heading-dot" />
-                  <strong>🎯 THỢ SĂN NGÃ XUỐNG · PHÁT SÚNG CUỐI CÙNG</strong>
+                  <strong><GameIcon name="target" /> THỢ SĂN NGÃ XUỐNG · PHÁT SÚNG CUỐI CÙNG</strong>
                 </div>
                 {publicView?.deadlineAt && (
                   <span className="unlocked-label">⏱ {remainingTime}S</span>
@@ -833,7 +834,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
                           <span className="vote-name">{player.name}</span>
                         </div>
                         <small className="vote-weight">
-                          {selectedPlayerId === player.id ? '🎯 Đang ngắm bắn' : 'Chọn mục tiêu'}
+                          {selectedPlayerId === player.id ? <><GameIcon name="target" size={14} /> Đang ngắm bắn</> : 'Chọn mục tiêu'}
                         </small>
                       </button>
                     ))}
@@ -847,7 +848,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
                     >
                       <span>
                         {selectedPlayerId
-                          ? `🎯 BẮN MỤC TIÊU: ${players.find((p) => p.id === selectedPlayerId)?.name}`
+                          ? <><GameIcon name="target" /> BẮN MỤC TIÊU: {players.find((p) => p.id === selectedPlayerId)?.name}</>
                           : 'CHỌN 1 NGƯỜI ĐỂ BẮN'}
                       </span>
                     </button>
@@ -857,7 +858,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
                       className="special-skip-button"
                       onClick={() => handleHunterShot(null)}
                     >
-                      💨 Bắn trượt (Không bắn ai)
+                      <GameIcon name="wind" /> Bắn trượt (Không bắn ai)
                     </button>
                   </div>
                 </>
@@ -882,7 +883,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
               <div className="day-panel-heading">
                 <div className="heading-group">
                   <span className="heading-dot" />
-                  <strong>👑 TRƯỞNG LÀNG TRAO HUY HIỆU KẾ VỊ</strong>
+                  <strong><GameIcon name="crown" /> TRƯỞNG LÀNG TRAO HUY HIỆU KẾ VỊ</strong>
                 </div>
               </div>
               <p className="special-phase-desc">
@@ -909,7 +910,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
                           <span className="vote-name">{player.name}</span>
                         </div>
                         <small className="vote-weight">
-                          {selectedPlayerId === player.id ? '👑 Người kế vị được chọn' : 'Chọn làm Trưởng làng mới'}
+                          {selectedPlayerId === player.id ? <><GameIcon name="crown" size={14} /> Người kế vị được chọn</> : 'Chọn làm Trưởng làng mới'}
                         </small>
                       </button>
                     ))}
@@ -923,7 +924,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
                     >
                       <span>
                         {selectedPlayerId
-                          ? `👑 TRAO HUY HIỆU CHO: ${players.find((p) => p.id === selectedPlayerId)?.name}`
+                          ? <><GameIcon name="crown" /> TRAO HUY HIỆU CHO: {players.find((p) => p.id === selectedPlayerId)?.name}</>
                           : 'CHỌN 1 NGƯỜI KẾ VỊ'}
                       </span>
                     </button>
@@ -975,7 +976,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
               <div className="day-panel-heading">
                 <div className="heading-group">
                   <span className="heading-dot" />
-                  <strong id="lunar-seance-title">🕯️ THUẬT CHIÊU HỒN</strong>
+                  <strong id="lunar-seance-title"><GameIcon name="candle" /> THUẬT CHIÊU HỒN</strong>
                 </div>
                 <span className="unlocked-label">⏱ {remainingTime}s</span>
               </div>
@@ -1091,7 +1092,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
               <div className="day-panel-heading">
                 <div className="heading-group">
                   <span className="heading-dot" />
-                  <strong id="last-echo-title">🌑 LỜI TRĂNG TRỐI</strong>
+                  <strong id="last-echo-title"><GameIcon name="moon" /> LỜI TRĂNG TRỐI</strong>
                 </div>
                 <span className="unlocked-label">⏱ {remainingTime}s</span>
               </div>
@@ -1161,7 +1162,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
               <div className="day-panel-heading">
                 <div className="heading-group">
                   <span className="heading-dot" />
-                  <strong>🌕 OAN HỒN CHỈ MẶT</strong>
+                  <strong><GameIcon name="moon" /> OAN HỒN CHỈ MẶT</strong>
                 </div>
                 <span className="unlocked-label">⏱ {remainingTime}s</span>
               </div>
@@ -1263,7 +1264,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
               <div className="day-panel-heading">
                 <div className="heading-group">
                   <span className="heading-dot" />
-                  <strong>🌕 ÁC MỘNG — CHỈ ĐIỂM TUẦN TỰ</strong>
+                  <strong><GameIcon name="moon" /> ÁC MỘNG — CHỈ ĐIỂM TUẦN TỰ</strong>
                 </div>
                 <span className="unlocked-label">⏱ {remainingTime}s</span>
               </div>
@@ -1534,10 +1535,10 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
                               ? 'Ứng viên Trưởng làng'
                               : player.isMayor
                               ? player.voteWeight === 0
-                                ? '👑 Trưởng làng (0 phiếu · mất quyền)'
-                                : '👑 Trưởng làng (2 phiếu)'
+                                ? <><GameIcon name="crown" size={14} /> Trưởng làng (0 phiếu · mất quyền)</>
+                                : <><GameIcon name="crown" size={14} /> Trưởng làng (2 phiếu)</>
                               : player.voteWeight === 0
-                              ? '🃏 Đã mất quyền vote'
+                              ? 'Đã mất quyền vote'
                               : '1 phiếu'}
                           </small>
                           {(neighborsFurySet.has(player.id) || (todayPenaltyVotes[player.id] ?? 0) > 0) && (
@@ -1627,7 +1628,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
                     )}
                   </div>
                   {player.isMayor ? (
-                    <b className="mayor-badge">👑 TRƯỞNG LÀNG</b>
+                    <b className="mayor-badge"><GameIcon name="crown" size={14} /> TRƯỞNG LÀNG</b>
                   ) : (
                     <span className={player.isAlive ? 'alive-label' : 'dead-label'}>
                       {player.isAlive ? 'CÒN SỐNG' : '☠ ĐÃ CHẾT'}
@@ -1723,10 +1724,10 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
         const faction = privateView.faction ?? myRoleDef.faction;
         const factionLabel =
           faction === 'WEREWOLF'
-            ? '🐺 PHE MA SÓI'
+            ? 'PHE MA SÓI'
             : faction === 'THIRD_PARTY'
-            ? '🎭 PHE THỨ BA'
-            : '🛡️ PHE DÂN LÀNG';
+            ? 'PHE THỨ BA'
+            : 'PHE DÂN LÀNG';
         const shortReminder = myRoleDef.shortDesc
           ? `${myRoleDef.shortDesc.split('.')[0]}.`
           : 'Giữ kín vai trò của bạn.';
@@ -1739,43 +1740,43 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
 
         const secretStatuses: string[] = [];
         if (privateView.isMayor) {
-          secretStatuses.push('👑 Trưởng làng (2 phiếu biểu quyết)');
+          secretStatuses.push('Trưởng làng (2 phiếu biểu quyết)');
         }
         if (privateView.loverId) {
           const partnerText = loverPlayer
             ? `#${loverPlayer.seatIndex} ${loverPlayer.name}`
             : 'Người chơi bí mật';
           secretStatuses.push(
-            `💘 Cặp đôi với ${partnerText}${privateView.isCrossFactionCouple ? ' (Phe Thứ 3)' : ''}`
+            `Cặp đôi với ${partnerText}${privateView.isCrossFactionCouple ? ' (Phe Thứ 3)' : ''}`
           );
         }
         if (privateView.skills?.drunkRealRoleId) {
           secretStatuses.push(
-            `🍺 Vai trò thật (Đêm 3+): ${drunkRealRole?.nameVi ?? privateView.skills.drunkRealRoleId}`
+            `Vai trò thật (Đêm 3+): ${drunkRealRole?.nameVi ?? privateView.skills.drunkRealRoleId}`
           );
         }
         if (privateView.roleId === 'elder' && typeof privateView.skills?.elderHp === 'number') {
-          secretStatuses.push(`🛡️ Giáp Già làng còn: ${privateView.skills.elderHp} mạng`);
+          secretStatuses.push(`Giáp Già làng còn: ${privateView.skills.elderHp} mạng`);
         }
         if (privateView.roleId === 'witch') {
           secretStatuses.push(
-            `🧪 Bình Cứu: ${privateView.skills?.witchHealUsed ? 'Đã dùng' : 'Còn'} · ☠️ Bình Độc: ${privateView.skills?.witchPoisonUsed ? 'Đã dùng' : 'Còn'}`
+            `Bình Cứu: ${privateView.skills?.witchHealUsed ? 'Đã dùng' : 'Còn'} · Bình Độc: ${privateView.skills?.witchPoisonUsed ? 'Đã dùng' : 'Còn'}`
           );
         }
         if (privateView.roleId === 'fox' && privateView.skills?.foxLostPower) {
-          secretStatuses.push('🦊 Đã mất khứu giác');
+          secretStatuses.push('Đã mất khứu giác');
         }
         if (privateView.skills?.isMuted) {
-          secretStatuses.push('🔇 Đang bị phù phép câm lặng');
+          secretStatuses.push('Đang bị phù phép câm lặng');
         }
         if (privateView.skills?.isEnchanted) {
-          secretStatuses.push('🎵 Đã bị thôi miên');
+          secretStatuses.push('Đã bị thôi miên');
         }
         if (privateView.skills?.isCultMember) {
-          secretStatuses.push('🕯️ Thành viên giáo phái');
+          secretStatuses.push('Thành viên giáo phái');
         }
         if (!privateView.isAlive) {
-          secretStatuses.push('☠️ Bạn đã rời khỏi ván đấu');
+          secretStatuses.push('Bạn đã rời khỏi ván đấu');
         }
 
         return (

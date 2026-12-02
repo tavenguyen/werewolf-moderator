@@ -5,6 +5,7 @@ import { ROLES, ROLES_BY_ID } from '../../engine/roles';
 import { searchRoles } from '../../engine/roleSearch';
 import { generateQrSvgString } from '../../utils/qrCodeSvg';
 import { getRoleImage } from '../../assets/roles';
+import { GameIcon } from '../../components/GameIcons';
 import type { ScreenName } from '../../navigation';
 import {
   computeDeckMetrics,
@@ -511,6 +512,7 @@ export default function LobbyScreen({ onNavigate, onOpenRules }: Props) {
                 <input
                   ref={addPlayerInputRef}
                   type="text"
+                  aria-label="Tên người chơi mới"
                   placeholder="Tên mới (hoặc An, Bình, Chi)..."
                   value={newPlayerName}
                   maxLength={200}
@@ -742,7 +744,7 @@ export default function LobbyScreen({ onNavigate, onOpenRules }: Props) {
                     style={{ margin: '8px 0 10px' }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: '#94a3b8', marginBottom: '4px' }}>
-                      <span>🐺 Phe Sói ({metrics.wolvesCount})</span>
+                      <span><GameIcon name="wolf" size={13} /> Phe Sói ({metrics.wolvesCount})</span>
                       <span style={{ color: '#e2e8f0', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', justifyContent: 'center' }}>
                         <span>
                           {metrics.balanceLabel} ({metrics.balanceScore > 0 ? `+${metrics.balanceScore}` : metrics.balanceScore})
@@ -772,7 +774,7 @@ export default function LobbyScreen({ onNavigate, onOpenRules }: Props) {
                           Thông tin: {metrics.infoLabel}
                         </span>
                       </span>
-                      <span>☀️ Phe Dân ({metrics.villagersCount})</span>
+                      <span><GameIcon name="sun" size={13} /> Phe Dân ({metrics.villagersCount})</span>
                     </div>
                     <div
                       style={{
@@ -1023,6 +1025,7 @@ export default function LobbyScreen({ onNavigate, onOpenRules }: Props) {
                 <input
                   ref={advSearchInputRef}
                   type="text"
+                  aria-label="Tìm kiếm vai trò nâng cao"
                   placeholder="Tìm kiếm vai trò nâng cao (VD: soi, pt, witch, ban)..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
