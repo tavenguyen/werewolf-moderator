@@ -1,0 +1,8 @@
+{
+  "ignoreRules": [
+    "glow-shadow",
+    "status-dot",
+    "tracked-caps-label",
+    "hover-scale"
+  ]
+}
