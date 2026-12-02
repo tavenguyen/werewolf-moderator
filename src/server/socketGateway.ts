@@ -623,7 +623,7 @@ export class SocketGateway {
         cb?: (res: ServerResponse) => void
       ) => {
         this.runInQueue(payload.roomCode, cb, async (room) => {
-          const player = room.players.find((p) => p.playerToken === payload.token);
+          const player = this.findPlayerByToken(room, payload.token);
           if (!player) {
             throw { code: 'INVALID_TOKEN', message: 'Người chơi không hợp lệ.' };
           }
@@ -645,7 +645,7 @@ export class SocketGateway {
       'lunar:retributionGuarantee',
       (payload: ClientHostControlPayload, cb?: (res: ServerResponse) => void) => {
         this.runInQueue(payload.roomCode, cb, async (room) => {
-          const player = room.players.find((p) => p.playerToken === payload.token);
+          const player = this.findPlayerByToken(room, payload.token);
           if (!player) {
             throw { code: 'INVALID_TOKEN', message: 'Người chơi không hợp lệ.' };
           }
@@ -671,7 +671,7 @@ export class SocketGateway {
         cb?: (res: ServerResponse) => void
       ) => {
         this.runInQueue(payload.roomCode, cb, async (room) => {
-          const player = room.players.find((p) => p.playerToken === payload.token);
+          const player = this.findPlayerByToken(room, payload.token);
           if (!player) {
             throw { code: 'INVALID_TOKEN', message: 'Người chơi không hợp lệ.' };
           }
@@ -1010,6 +1010,11 @@ export class SocketGateway {
     if (room.gameState.phase === 'DAY_DISCUSS') {
       this.startDayDiscussion(room);
       this.broadcastRoom(room);
+      return;
+    }
+
+    if (room.gameState.phase === 'DAY_VOTE') {
+      this.broadcastRoom(room);
     }
   }
 
@@ -1171,7 +1176,10 @@ export class SocketGateway {
 
     if (room.gameState.phase === 'NIGHT') {
       this.startNewNight(room);
+      return;
     }
+
+    this.broadcastRoom(room);
   }
 
   /**
@@ -1250,7 +1258,10 @@ export class SocketGateway {
 
     if (room.gameState.phase === 'NIGHT') {
       this.startNewNight(room);
+      return;
     }
+
+    this.broadcastRoom(room);
   }
 
   /**
