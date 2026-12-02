@@ -274,6 +274,8 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
   const [showHeaderMenu, setShowHeaderMenu] = useState(false);
   const [showQuickEndModal, setShowQuickEndModal] = useState(false);
   const [isQuickEnding, setIsQuickEnding] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmittingRef = useRef(false);
   const headerMenuRef = useRef<HTMLDivElement>(null);
   const turnStartedAtRef = useRef<number>(Date.now());
   const actionFinishedAtRef = useRef<number | null>(null);
@@ -381,6 +383,8 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
   useEffect(() => {
     turnStartedAtRef.current = Date.now();
     actionFinishedAtRef.current = null;
+    isSubmittingRef.current = false;
+    setIsSubmitting(false);
     setIsCooldownAfterAction(false);
     setHasSubmitted(false);
     if (resultTimerRef.current !== null) {
@@ -389,6 +393,15 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
     }
     setShowingResult(false);
   }, [currentTurnInfo?.turnIndex, privateView?.turnKey]);
+
+  // Tự động tắt trạng thái cooldown sau 3500ms để màn hình ngủ Single-device trở về trạng thái trung tính
+  useEffect(() => {
+    if (!isCooldownAfterAction) return;
+    const timerId = window.setTimeout(() => {
+      setIsCooldownAfterAction(false);
+    }, 3500);
+    return () => window.clearTimeout(timerId);
+  }, [isCooldownAfterAction]);
 
   // Bộ đếm Night Intro Buffer (Single-device)
   useEffect(() => {
@@ -591,7 +604,14 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
   };
 
   const handleConfirmAction = async (overrideSkip = false) => {
-    if (!privateView) return;
+    if (!privateView || isSubmittingRef.current) return;
+    if (!isSingleDevice && !state.isConnected) {
+      setNotice('Mất kết nối máy chủ. Vui lòng chờ kết nối lại.');
+      return;
+    }
+
+    isSubmittingRef.current = true;
+    setIsSubmitting(true);
 
     try {
       if (isWitch) {
@@ -621,41 +641,57 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
           });
         }
       } else if (isCupid) {
-        if (cupidTargets.length !== 2 || cupidTargets[0] === cupidTargets[1]) {
-          setNotice('Vui lòng chọn đủ 2 người chơi khác nhau để ghép đôi.');
-          return;
+        if (overrideSkip) {
+          await actions.sendNightAction('cupid', { targetId: null, isSkip: true });
+        } else {
+          if (cupidTargets.length !== 2 || cupidTargets[0] === cupidTargets[1]) {
+            setNotice('Vui lòng chọn đủ 2 người chơi khác nhau để ghép đôi.');
+            return;
+          }
+          await actions.sendNightAction('cupid', {
+            target1: cupidTargets[0],
+            target2: cupidTargets[1],
+          });
         }
-        await actions.sendNightAction('cupid', {
-          target1: cupidTargets[0],
-          target2: cupidTargets[1],
-        });
       } else if (isHoodlum) {
-        if (hoodlumTargets.length !== 2 || hoodlumTargets[0] === hoodlumTargets[1]) {
-          setNotice('Vui lòng chọn đủ 2 người chơi khác nhau làm kẻ thù.');
-          return;
+        if (overrideSkip) {
+          await actions.sendNightAction('hoodlum', { targetId: null, isSkip: true });
+        } else {
+          if (hoodlumTargets.length !== 2 || hoodlumTargets[0] === hoodlumTargets[1]) {
+            setNotice('Vui lòng chọn đủ 2 người chơi khác nhau làm kẻ thù.');
+            return;
+          }
+          await actions.sendNightAction('hoodlum', {
+            target1: hoodlumTargets[0],
+            target2: hoodlumTargets[1],
+          });
         }
-        await actions.sendNightAction('hoodlum', {
-          target1: hoodlumTargets[0],
-          target2: hoodlumTargets[1],
-        });
       } else if (isMason) {
         await actions.sendNightAction('mason', {});
       } else if (isWildChild) {
-        if (!selectedTargetId) {
-          setNotice('Vui lòng chọn 1 người làm thần tượng.');
-          return;
+        if (overrideSkip) {
+          await actions.sendNightAction('wild_child', { targetId: null, isSkip: true });
+        } else {
+          if (!selectedTargetId) {
+            setNotice('Vui lòng chọn 1 người làm thần tượng.');
+            return;
+          }
+          await actions.sendNightAction('wild_child', {
+            targetId: selectedTargetId,
+          });
         }
-        await actions.sendNightAction('wild_child', {
-          targetId: selectedTargetId,
-        });
       } else if (isDireWolf) {
-        if (!selectedTargetId) {
-          setNotice('Vui lòng chọn 1 người làm bạn đồng hành.');
-          return;
+        if (overrideSkip) {
+          await actions.sendNightAction('dire_wolf', { targetId: null, isSkip: true });
+        } else {
+          if (!selectedTargetId) {
+            setNotice('Vui lòng chọn 1 người làm bạn đồng hành.');
+            return;
+          }
+          await actions.sendNightAction('dire_wolf', {
+            targetId: selectedTargetId,
+          });
         }
-        await actions.sendNightAction('dire_wolf', {
-          targetId: selectedTargetId,
-        });
       } else if (isWolfAccursed) {
         const curseTargetId = isCurseAction && accursedVictimId ? accursedVictimId : null;
         await actions.sendNightAction('wolf_accursed', {
@@ -698,53 +734,77 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
           });
         }
       } else if (isAuraSeer) {
-        if (!selectedTargetId) {
-          setNotice('Vui lòng chọn 1 người để quan sát vầng hào quang.');
-          return;
+        if (overrideSkip) {
+          await actions.sendNightAction('aura_seer', { targetId: null, isSkip: true });
+        } else {
+          if (!selectedTargetId) {
+            setNotice('Vui lòng chọn 1 người để quan sát vầng hào quang.');
+            return;
+          }
+          await actions.sendNightAction('aura_seer', {
+            targetId: selectedTargetId,
+          });
         }
-        await actions.sendNightAction('aura_seer', {
-          targetId: selectedTargetId,
-        });
       } else if (isPi) {
-        if (!selectedTargetId) {
-          setNotice('Vui lòng chọn 1 nghi phạm để điều tra cụm 3 người.');
-          return;
+        if (overrideSkip) {
+          await actions.sendNightAction('pi', { targetId: null, isSkip: true });
+        } else {
+          if (!selectedTargetId) {
+            setNotice('Vui lòng chọn 1 nghi phạm để điều tra cụm 3 người.');
+            return;
+          }
+          await actions.sendNightAction('pi', {
+            targetId: selectedTargetId,
+          });
         }
-        await actions.sendNightAction('pi', {
-          targetId: selectedTargetId,
-        });
       } else if (isSpellcaster) {
-        if (!selectedTargetId) {
-          setNotice('Vui lòng chọn 1 người để phù phép câm lặng.');
-          return;
+        if (overrideSkip) {
+          await actions.sendNightAction('spellcaster', { targetId: null, isSkip: true });
+        } else {
+          if (!selectedTargetId) {
+            setNotice('Vui lòng chọn 1 người để phù phép câm lặng.');
+            return;
+          }
+          await actions.sendNightAction('spellcaster', {
+            targetId: selectedTargetId,
+          });
         }
-        await actions.sendNightAction('spellcaster', {
-          targetId: selectedTargetId,
-        });
       } else if (isDoppelganger) {
-        if (!selectedTargetId) {
-          setNotice('Vui lòng chọn 1 người làm bản sao.');
-          return;
+        if (overrideSkip) {
+          await actions.sendNightAction('doppelganger', { targetId: null, isSkip: true });
+        } else {
+          if (!selectedTargetId) {
+            setNotice('Vui lòng chọn 1 người làm bản sao.');
+            return;
+          }
+          await actions.sendNightAction('doppelganger', {
+            targetId: selectedTargetId,
+          });
         }
-        await actions.sendNightAction('doppelganger', {
-          targetId: selectedTargetId,
-        });
       } else if (isPiedPiper) {
-        if (piedPiperTargets.length !== maxPiedPiperTargets) {
-          setNotice(`Vui lòng chọn đủ ${maxPiedPiperTargets} người để thôi miên.`);
-          return;
+        if (overrideSkip) {
+          await actions.sendNightAction('pied_piper', { targetIds: [], isSkip: true });
+        } else {
+          if (piedPiperTargets.length !== maxPiedPiperTargets) {
+            setNotice(`Vui lòng chọn đủ ${maxPiedPiperTargets} người để thôi miên.`);
+            return;
+          }
+          await actions.sendNightAction('pied_piper', {
+            targetIds: piedPiperTargets,
+          });
         }
-        await actions.sendNightAction('pied_piper', {
-          targetIds: piedPiperTargets,
-        });
       } else if (isCultLeader) {
-        if (!selectedTargetId) {
-          setNotice('Vui lòng chọn 1 người để kết nạp vào giáo phái.');
-          return;
+        if (overrideSkip) {
+          await actions.sendNightAction('cult_leader', { targetId: null, isSkip: true });
+        } else {
+          if (!selectedTargetId) {
+            setNotice('Vui lòng chọn 1 người để kết nạp vào giáo phái.');
+            return;
+          }
+          await actions.sendNightAction('cult_leader', {
+            targetId: selectedTargetId,
+          });
         }
-        await actions.sendNightAction('cult_leader', {
-          targetId: selectedTargetId,
-        });
       } else if (isWolfPack) {
         if (overrideSkip) {
           if (isWolfSkipDisabled) {
@@ -878,6 +938,9 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Lỗi khi gửi hành động';
       setNotice(msg);
+    } finally {
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
     }
   };
 
@@ -1052,7 +1115,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
 
       <header className="screen-header night-header">
         <div className="phase-label">
-          <span className="status-ember" />
+          <span className="status-ember" aria-hidden="true" />
           <span>
             TRỜI TỐI · ĐÊM THỨ {publicView?.roundNumber || 1}
             {currentTurnInfo && <b> • {currentTurnInfo.titleVi}</b>}
@@ -1111,6 +1174,21 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
           )}
         </div>
       </header>
+
+      {!isSingleDevice && (!state.isConnected || state.error) && (
+        <div
+          className={`night-connection-banner ${state.error ? 'is-error' : ''}`}
+          role={state.error ? 'alert' : 'status'}
+        >
+          <span>
+            {state.error
+              ? state.error.message
+              : state.isConnecting
+              ? 'Đang kết nối lại máy chủ...'
+              : 'Mất kết nối máy chủ. Thao tác tạm khóa cho đến khi kết nối lại.'}
+          </span>
+        </div>
+      )}
 
       {/* 1. Màn hình Đêm Tĩnh Lặng */}
       {mode === 'sleep' && (
@@ -1192,7 +1270,6 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                   <button
                     type="button"
                     className={`night-role-peek-pill ${isPeekingRole ? 'is-peeking' : ''}`}
-                    aria-pressed={isPeekingRole}
                     aria-expanded={isPeekingRole}
                     aria-label="Giữ để xem vai trò bí mật của bạn"
                     onPointerDown={(e) => {
@@ -1437,9 +1514,10 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                 <button
                   type="button"
                   className="primary-confirm-btn mason-confirm-btn"
+                  disabled={isSubmitting || (!isSingleDevice && !state.isConnected)}
                   onClick={() => void handleConfirmAction(false)}
                 >
-                  <span>✓ ĐÃ BIẾT MẶT ANH EM</span>
+                  <span>{isSubmitting ? 'ĐANG GỬI...' : '✓ ĐÃ BIẾT MẶT ANH EM'}</span>
                 </button>
               </div>
             </div>
@@ -1502,8 +1580,8 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
               <div className="role-actions">
                 <button
                   type="button"
-                  className={`primary-confirm-btn ${!canConfirm ? 'disabled' : ''}`}
-                  disabled={!canConfirm}
+                  className={`primary-confirm-btn ${!canConfirm || isSubmitting || (!isSingleDevice && !state.isConnected) ? 'disabled' : ''}`}
+                  disabled={!canConfirm || isSubmitting || (!isSingleDevice && !state.isConnected)}
                   onClick={() => void handleConfirmAction(false)}
                 >
                   <span>
@@ -1548,8 +1626,8 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
               <div className="role-actions">
                 <button
                   type="button"
-                  className={`primary-confirm-btn ${!canConfirm ? 'disabled' : ''}`}
-                  disabled={!canConfirm}
+                  className={`primary-confirm-btn ${!canConfirm || isSubmitting || (!isSingleDevice && !state.isConnected) ? 'disabled' : ''}`}
+                  disabled={!canConfirm || isSubmitting || (!isSingleDevice && !state.isConnected)}
                   onClick={() => void handleConfirmAction(false)}
                 >
                   <span>
@@ -1858,7 +1936,14 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                 </span>
               </div>
 
-              {isSingleDevice ? (
+              {validTargets.length === 0 ? (
+                <div className="night-empty-targets" role="status">
+                  <strong>Không có mục tiêu hợp lệ đêm nay</strong>
+                  <p>
+                    Không còn người chơi phù hợp để chọn cho kỹ năng này. Hãy xác nhận bỏ qua lượt để tiếp tục.
+                  </p>
+                </div>
+              ) : isSingleDevice ? (
                 <CircularSeatMap
                   targets={validTargets}
                   players={publicView?.players ?? []}
@@ -1899,15 +1984,28 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                       : isPiedPiper
                       ? piedPiperTargets.includes(tId)
                       : selectedTargetId === tId;
+                    const wolfIdx = wolfTargets.indexOf(tId);
                     const cupidIdx = cupidTargets.indexOf(tId);
                     const hoodlumIdx = hoodlumTargets.indexOf(tId);
                     const piedPiperIdx = piedPiperTargets.indexOf(tId);
+                    const orderIdx = isWolfDoubleKill
+                      ? wolfIdx
+                      : isCupid
+                      ? cupidIdx
+                      : isHoodlum
+                      ? hoodlumIdx
+                      : isPiedPiper
+                      ? piedPiperIdx
+                      : -1;
+                    const showOrder = isWolfDoubleKill || isCupid || isHoodlum || isPiedPiper;
+                    const orderLabel = showOrder && isSelected && orderIdx !== -1 ? `, đã chọn #${orderIdx + 1}` : '';
 
                     return (
                       <button
                         type="button"
                         key={tId}
                         aria-pressed={isSelected}
+                        aria-label={`Ghế #${targetP.seatIndex} ${targetP.name}${orderLabel}`}
                         onClick={() => handleSelectTarget(tId)}
                         className={`target-card ${isSelected ? 'selected' : ''} ${(isCupid || isHoodlum) && isSelected ? 'hoodlum-selected' : ''} ${isPiedPiper && isSelected ? 'piedpiper-selected' : ''}`}
                       >
@@ -1980,7 +2078,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                               className={`target-card ${isPoisoned ? 'selected poison-selected' : ''}`}
                             >
                               <span className="target-name">Đầu độc #{targetP.seatIndex} {targetP.name}</span>
-                              <span>{isPoisoned ? '☠' : '○'}</span>
+                              <span aria-hidden="true">{isPoisoned ? '☠' : '○'}</span>
                             </button>
                           );
                         })}
@@ -2005,79 +2103,93 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
               )}
 
               <div className="role-actions">
-                <button
-                  type="button"
-                  className={`primary-confirm-btn ${!canConfirm ? 'disabled' : ''}`}
-                  disabled={!canConfirm}
-                  onClick={() => void handleConfirmAction(false)}
-                >
-                  <span>
-                    {isWolfDoubleKill
-                      ? isWolfDoubleValid
-                        ? 'XÁC NHẬN CẮN 2 NẠN NHÂN'
-                        : `CHỌN ĐỦ 2 NẠN NHÂN (${wolfTargets.length}/2)`
-                      : isWolfPack && selectedTargetId === null && wolfTargets.length === 0
-                      ? 'CHỌN 1 NẠN NHÂN ĐỂ CẮN'
-                      : isWitch && isWitchHeal && isWitchSingleVictimChoice && !validWitchHealTargetId
-                      ? 'CHỌN 1 NẠN NHÂN ĐỂ CỨU'
-                      : isWitch && !isWitchHeal && !witchPoisonTargetId
-                      ? 'CHỌN BÌNH CỨU HOẶC ĐỘC'
-                      : isCupid
-                      ? isCupidValid
-                        ? 'XÁC NHẬN GHÉP ĐÔI'
-                        : `CHỌN ĐỦ 2 NGƯỜI (${cupidTargets.length}/2)`
-                      : isHoodlum
-                      ? isHoodlumValid
-                        ? 'XÁC NHẬN 2 KẺ THÙ'
-                        : `CHỌN ĐỦ 2 KẺ THÙ (${hoodlumTargets.length}/2)`
-                      : isWildChild
-                      ? 'XÁC NHẬN CHỌN THẦN TƯỢNG'
-                      : isDireWolf
-                      ? 'XÁC NHẬN BẠN ĐỒNG HÀNH'
-                      : isBigBadWolf
-                      ? 'XÁC NHẬN CẮN THÊM'
-                      : isAuraSeer
-                      ? 'XÁC NHẬN SOI HÀO QUANG'
-                      : isFox
-                      ? privateView?.skills?.foxLostPower || isFoxSkip
-                        ? 'XÁC NHẬN BỎ QUA ĐÊM NAY'
-                        : 'XÁC NHẬN ĐÁNH HƠI'
-                      : isPi
-                      ? 'XÁC NHẬN ĐIỀU TRA'
-                      : isSpellcaster
-                      ? 'XÁC NHẬN CẤM NÓI'
-                      : isDoppelganger
-                      ? 'XÁC NHẬN SAO CHÉP VAI'
-                      : isPiedPiper
-                      ? isPiedPiperValid
-                        ? `XÁC NHẬN THÔI MIÊN (${piedPiperTargets.length}/${maxPiedPiperTargets})`
-                        : `CHỌN ĐỦ NGƯỜI THÔI MIÊN (${piedPiperTargets.length}/${maxPiedPiperTargets})`
-                      : isCultLeader
-                      ? selectedTargetId
-                        ? 'XÁC NHẬN KẾT NẠP TÍN ĐỒ'
-                        : 'CHỌN 1 NGƯỜI CHƠI'
-                      : selectedTargetId
-                      ? 'XÁC NHẬN HÀNH ĐỘNG'
-                      : 'CHỌN 1 NGƯỜI CHƠI'}
-                  </span>
-                </button>
-
-                {!isWolfSkipDisabled && !['cupid', 'night_cupid', 'wild_child', 'dire_wolf', 'hoodlum', 'mason', 'night_wild_child', 'night_dire_wolf', 'night_hoodlum', 'night_mason', 'wolf_accursed', 'night_wolf_accursed', 'troublemaker', 'night_troublemaker', 'spellcaster', 'night_spellcaster', 'aura_seer', 'night_aura_seer', 'pi', 'night_pi', 'doppelganger', 'night_doppelganger', 'pied_piper', 'night_pied_piper', 'cult_leader', 'night_cult_leader'].includes(currentTurnKey) && (
+                {!isWitch && !(isFox && privateView?.skills?.foxLostPower) && validTargets.length === 0 ? (
                   <button
                     type="button"
-                    className="secondary-button"
-                    onClick={() => {
-                      setSelectedTargetId(null);
-                      setWolfTargets([]);
-                      setIsWitchHeal(false);
-                      setWitchHealTargetId(null);
-                      setWitchPoisonTargetId(null);
-                      setIsFoxSkip(isFox);
-                      void handleConfirmAction(true);
-                    }}
+                    className={`primary-confirm-btn ${isSubmitting || (!isSingleDevice && !state.isConnected) ? 'disabled' : ''}`}
+                    disabled={isSubmitting || (!isSingleDevice && !state.isConnected)}
+                    onClick={() => void handleConfirmAction(true)}
                   >
-                    Bỏ qua đêm nay
+                    <span>{isSubmitting ? 'ĐANG GỬI...' : '✓ XÁC NHẬN BỎ QUA LƯỢT'}</span>
                   </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className={`primary-confirm-btn ${!canConfirm || isSubmitting || (!isSingleDevice && !state.isConnected) ? 'disabled' : ''}`}
+                      disabled={!canConfirm || isSubmitting || (!isSingleDevice && !state.isConnected)}
+                      onClick={() => void handleConfirmAction(false)}
+                    >
+                      <span>
+                        {isWolfDoubleKill
+                          ? isWolfDoubleValid
+                            ? 'XÁC NHẬN CẮN 2 NẠN NHÂN'
+                            : `CHỌN ĐỦ 2 NẠN NHÂN (${wolfTargets.length}/2)`
+                          : isWolfPack && selectedTargetId === null && wolfTargets.length === 0
+                          ? 'CHỌN 1 NẠN NHÂN ĐỂ CẮN'
+                          : isWitch && isWitchHeal && isWitchSingleVictimChoice && !validWitchHealTargetId
+                          ? 'CHỌN 1 NẠN NHÂN ĐỂ CỨU'
+                          : isWitch && !isWitchHeal && !witchPoisonTargetId
+                          ? 'CHỌN BÌNH CỨU HOẶC ĐỘC'
+                          : isCupid
+                          ? isCupidValid
+                            ? 'XÁC NHẬN GHÉP ĐÔI'
+                            : `CHỌN ĐỦ 2 NGƯỜI (${cupidTargets.length}/2)`
+                          : isHoodlum
+                          ? isHoodlumValid
+                            ? 'XÁC NHẬN 2 KẺ THÙ'
+                            : `CHỌN ĐỦ 2 KẺ THÙ (${hoodlumTargets.length}/2)`
+                          : isWildChild
+                          ? 'XÁC NHẬN CHỌN THẦN TƯỢNG'
+                          : isDireWolf
+                          ? 'XÁC NHẬN BẠN ĐỒNG HÀNH'
+                          : isBigBadWolf
+                          ? 'XÁC NHẬN CẮN THÊM'
+                          : isAuraSeer
+                          ? 'XÁC NHẬN SOI HÀO QUANG'
+                          : isFox
+                          ? privateView?.skills?.foxLostPower || isFoxSkip
+                            ? 'XÁC NHẬN BỎ QUA ĐÊM NAY'
+                            : 'XÁC NHẬN ĐÁNH HƠI'
+                          : isPi
+                          ? 'XÁC NHẬN ĐIỀU TRA'
+                          : isSpellcaster
+                          ? 'XÁC NHẬN CẤM NÓI'
+                          : isDoppelganger
+                          ? 'XÁC NHẬN SAO CHÉP VAI'
+                          : isPiedPiper
+                          ? isPiedPiperValid
+                            ? `XÁC NHẬN THÔI MIÊN (${piedPiperTargets.length}/${maxPiedPiperTargets})`
+                            : `CHỌN ĐỦ NGƯỜI THÔI MIÊN (${piedPiperTargets.length}/${maxPiedPiperTargets})`
+                          : isCultLeader
+                          ? selectedTargetId
+                            ? 'XÁC NHẬN KẾT NẠP TÍN ĐỒ'
+                            : 'CHỌN 1 NGƯỜI CHƠI'
+                          : selectedTargetId
+                          ? 'XÁC NHẬN HÀNH ĐỘNG'
+                          : 'CHỌN 1 NGƯỜI CHƠI'}
+                      </span>
+                    </button>
+
+                    {!isWolfSkipDisabled && !['cupid', 'night_cupid', 'wild_child', 'dire_wolf', 'hoodlum', 'mason', 'night_wild_child', 'night_dire_wolf', 'night_hoodlum', 'night_mason', 'wolf_accursed', 'night_wolf_accursed', 'troublemaker', 'night_troublemaker', 'spellcaster', 'night_spellcaster', 'aura_seer', 'night_aura_seer', 'pi', 'night_pi', 'doppelganger', 'night_doppelganger', 'pied_piper', 'night_pied_piper', 'cult_leader', 'night_cult_leader'].includes(currentTurnKey) && (
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        disabled={isSubmitting || (!isSingleDevice && !state.isConnected)}
+                        onClick={() => {
+                          setSelectedTargetId(null);
+                          setWolfTargets([]);
+                          setIsWitchHeal(false);
+                          setWitchHealTargetId(null);
+                          setWitchPoisonTargetId(null);
+                          setIsFoxSkip(isFox);
+                          void handleConfirmAction(true);
+                        }}
+                      >
+                        Bỏ qua đêm nay
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             </>

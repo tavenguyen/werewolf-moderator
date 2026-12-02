@@ -161,6 +161,12 @@ body.night-sleep-active {
   gap: 16px;
 }
 
+.night-content.role-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .role-heading {
   display: flex;
   align-items: center;
@@ -1716,8 +1722,8 @@ body.night-sleep-active {
 }
 
 .night-more-menu-btn {
-  min-width: 36px;
-  min-height: 36px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0 8px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 6px;
@@ -1729,6 +1735,56 @@ body.night-sleep-active {
   align-items: center;
   justify-content: center;
   cursor: pointer;
+}
+
+.night-rules-quick-btn {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.night-connection-banner {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: rgba(120, 53, 15, 0.28);
+  color: #fde68a;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  flex-shrink: 0;
+}
+
+.night-connection-banner.is-error {
+  border-color: rgba(220, 38, 38, 0.55);
+  background: rgba(127, 29, 29, 0.32);
+  color: #fca5a5;
+}
+
+.night-empty-targets {
+  padding: 14px 16px;
+  border-radius: 8px;
+  border: 1px solid rgba(201, 134, 56, 0.35);
+  background: rgba(18, 21, 28, 0.9);
+  color: var(--night-text, #ede7dc);
+}
+
+.night-empty-targets strong {
+  display: block;
+  font-size: 13.5px;
+  margin-bottom: 4px;
+  color: #f6d59c;
+}
+
+.night-empty-targets p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--night-muted, #a39b8e);
 }
 
 .night-more-menu-btn:hover {

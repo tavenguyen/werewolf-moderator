@@ -209,6 +209,10 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
 
   const handleCastVote = async () => {
     if (effectiveVoteSubmitted || effectiveVoteLocked || cannotVoteReason) return;
+    if (!isSingleDevice && !state.isConnected) {
+      setNotice('Mất kết nối máy chủ. Đang chờ kết nối lại...');
+      return;
+    }
 
     try {
       if (isMayorElectionPhase) {
@@ -527,6 +531,30 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
           )}
         </div>
       </header>
+
+      {!isSingleDevice && (!state.isConnected || state.error) && (
+        <div
+          className="day-event-banner"
+          role={state.error ? 'alert' : 'status'}
+          style={{
+            borderLeft: `4px solid ${state.error ? '#dc2626' : '#f59e0b'}`,
+            background: state.error ? '#2d1515' : '#261e12',
+            color: state.error ? '#fca5a5' : '#fde68a',
+            margin: '8px 0 0',
+          }}
+        >
+          <div className="banner-text">
+            <strong>{state.error ? 'Lỗi kết nối' : state.isConnecting ? 'Đang kết nối lại' : 'Mất kết nối'}</strong>
+            <span>
+              {state.error
+                ? state.error.message
+                : state.isConnecting
+                ? 'Đang kết nối lại máy chủ...'
+                : 'Mất kết nối máy chủ. Thao tác bỏ phiếu tạm khóa cho đến khi kết nối lại.'}
+            </span>
+          </div>
+        </div>
+      )}
 
       <div
         className={`day-main ${
@@ -1569,7 +1597,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
                   {!effectiveVoteLocked && !cannotVoteReason && (
                     <button
                       type="button"
-                      disabled={effectiveVoteSubmitted}
+                      disabled={effectiveVoteSubmitted || (!isSingleDevice && !state.isConnected)}
                       className={`cast-vote-button ${effectiveVoteSubmitted ? 'is-submitted' : ''}`}
                       onClick={handleCastVote}
                     >
