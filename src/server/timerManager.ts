@@ -162,9 +162,13 @@ export class TimerManager {
     room.timers.voteLockDeadlineAt = now + lockDelayMs;
     room.timers.remainingVoteLockMs = undefined;
 
+    const expectedGeneration = room.gameGeneration;
     const unlockTimer = setTimeout(() => {
       this.voteUnlockTimers.delete(room.roomCode);
-      if (room.gameState?.dayState) {
+      if (room.gameGeneration !== expectedGeneration || room.gameState?.phase !== 'DAY_DISCUSS') {
+        return;
+      }
+      if (room.gameState.dayState) {
         room.gameState.dayState.voteLocked = false;
         room.gameState.dayState.voteLockRemainingSeconds = 0;
       }
@@ -421,6 +425,17 @@ export class TimerManager {
   }
 
   /**
+   * Hủy timer mở khóa biểu quyết theo mã phòng (dùng khi xóa phòng / destroy).
+   */
+  public clearVoteUnlockTimer(roomCode: string): void {
+    const unlockTimer = this.voteUnlockTimers.get(roomCode);
+    if (unlockTimer) {
+      clearTimeout(unlockTimer);
+      this.voteUnlockTimers.delete(roomCode);
+    }
+  }
+
+  /**
    * Gia hạn thời gian thảo luận (+30s): Tối đa 2 lần.
    * Chú ý: voteLockRemainingSeconds không bị kéo dài khi gia hạn.
    */
@@ -430,7 +445,11 @@ export class TimerManager {
     extraSeconds: number = 30
   ): boolean {
     const gameState = room.gameState;
-    if (!gameState?.dayState || gameState.dayState.extensionsUsed >= 2) {
+    if (
+      !gameState?.dayState ||
+      gameState.phase !== 'DAY_DISCUSS' ||
+      gameState.dayState.extensionsUsed >= 2
+    ) {
       return false;
     }
 

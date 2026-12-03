@@ -193,11 +193,12 @@ export function processDeathCascade(
       }
     }
 
-    // 5. Già làng bị loại bởi nguyên nhân ngoài Sói cắn & ngoài Trục xuất khẩn cấp -> Dân mất kỹ năng
+    // 5. Già làng bị loại bởi phe Dân (treo cổ, bình độc Phù thủy, phát súng Thợ săn) -> Dân mất kỹ năng
     if (
       victim.roleId === 'elder' &&
-      next.cause !== 'WOLF_PACK' &&
-      next.cause !== 'EMERGENCY_ELIMINATE'
+      (next.cause === 'VILLAGE_VOTE' ||
+        next.cause === 'WITCH_POISON' ||
+        next.cause === 'HUNTER_SHOT')
     ) {
       state.villagePowerStripped = true;
       state.historyLogs.push(
@@ -415,10 +416,13 @@ export function processDeathCascade(
             `Nhân bản (${dg.name}) sao chép Kẻ say rượu và thức tỉnh vai thật [${realRoleId}]!`
           );
         } else if (victim.roleId === 'pied_piper' || victim.roleId === 'cult_leader') {
-          // Sao chép pied_piper hoặc cult_leader: Reset toàn bộ bùa cũ về false, Nhân bản bắt đầu lại từ 0
+          // Sao chép pied_piper hoặc cult_leader: Chỉ reset cờ của chính vai được kế thừa, không xóa nhầm phe còn lại
           for (const p of state.players) {
-            p.isEnchanted = false;
-            p.isCultMember = false;
+            if (victim.roleId === 'pied_piper') {
+              p.isEnchanted = false;
+            } else {
+              p.isCultMember = false;
+            }
           }
           dg.roleId = victim.roleId;
           dg.faction = 'THIRD_PARTY';
