@@ -876,9 +876,6 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
               </div>
             )}
             {dayVerdict.detail && <p className="day-verdict-detail">{dayVerdict.detail}</p>}
-            <p className="day-verdict-hint">
-              Dành thời gian nói di ngôn.
-            </p>
             {state.isHost && (
               <button
                 type="button"

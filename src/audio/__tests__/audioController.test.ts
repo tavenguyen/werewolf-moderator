@@ -919,6 +919,29 @@ describe('AudioController & Fallbacks', () => {
 
     expect(replayed).toBe(false);
   });
+
+  it('tự động bật lại giọng đọc khi bước vào pha Đêm để không bỏ sót lời gọi vai trò', () => {
+    const controller = new AudioController();
+    controller.setPlaybackContext({ phase: 'DAY_DISCUSS', isPaused: false });
+    controller.setVoiceMuted(true);
+    expect(controller.getIsVoiceMuted()).toBe(true);
+
+    // Chuyển từ Ban ngày -> Đêm: tự động bật lại giọng đọc
+    controller.setPlaybackContext({ phase: 'NIGHT', isPaused: false });
+    expect(controller.getIsVoiceMuted()).toBe(false);
+    expect(controller.getVoicePlaybackState().muteReason).toBeNull();
+
+    // Nếu người dùng chủ động tắt giữa Đêm (pause/resume trong cùng pha NIGHT), giữ nguyên trạng thái tắt cho đêm đó
+    controller.setVoiceMuted(true);
+    controller.setPlaybackContext({ phase: 'NIGHT', isPaused: true });
+    expect(controller.getIsVoiceMuted()).toBe(true);
+
+    // Sang Ngày rồi lại qua Đêm mới: tự động bật lại lần nữa
+    controller.setPlaybackContext({ phase: 'DAY_VOTE', isPaused: false });
+    expect(controller.getIsVoiceMuted()).toBe(true);
+    controller.setPlaybackContext({ phase: 'NIGHT', isPaused: false });
+    expect(controller.getIsVoiceMuted()).toBe(false);
+  });
 });
 
 describe('Screen Wake Lock Utility', () => {

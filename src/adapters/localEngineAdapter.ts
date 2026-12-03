@@ -552,6 +552,10 @@ export class LocalEngineAdapter implements GameSessionAdapter {
 
   private startNightIntroAndFirstTurn(): void {
     this.clearNightIntroTimer();
+    audioController.setPlaybackContext({
+      phase: this.roomState.gameState?.phase ?? 'NIGHT',
+      isPaused: Boolean(this.roomState.timers?.isPaused),
+    });
     audioController.resetLastPlayedTurn();
     audioController.playNightBGM();
 
@@ -1575,7 +1579,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       if (targetsToExecute.length === 0) {
         this.pendingDayVerdict = {
           headline: 'Không ai bị treo cổ',
-          detail: 'Hòa phiếu hoặc bỏ phiếu trắng — cả làng bình an bước vào đêm mới.',
+          detail: '',
           isPendingNextNight: true,
         };
         audioController.playTurnNarration('day_no_execution', undefined, true);
@@ -1621,18 +1625,9 @@ export class LocalEngineAdapter implements GameSessionAdapter {
               ? 'Lật bài thoát chết!'
               : 'Không ai bị treo cổ';
 
-        const detailParts: string[] = [];
-        if (deadParts.length > 0) {
-          detailParts.push(`${deadParts.join(', ')} đã bị loại khỏi làng.`);
-        }
-        if (revealParts.length > 0) {
-          detailParts.push(revealParts.join(' '));
-        }
-
         this.pendingDayVerdict = {
           headline,
-          detail:
-            detailParts.join(' ') || 'Đã có kết quả biểu quyết ban ngày. Sẵn sàng sang đêm mới.',
+          detail: revealParts.join(' '),
           isPendingNextNight: true,
           ...(revealCards.length > 0 ? { reveals: revealCards } : {}),
         };
