@@ -37,7 +37,9 @@ export type GameIconName =
   | 'crystal'
   | 'heart'
   | 'music'
-  | 'mask';
+  | 'mask'
+  | 'mic'
+  | 'micOff';
 
 interface GameIconProps {
   name: GameIconName;
@@ -317,6 +319,20 @@ export function GameIcon({ name, size = 16, className, style, title }: GameIconP
         <svg {...baseProps}>
           <path d="M4 5c4-1 12-1 16 0v5c0 5-3.5 9-8 10-4.5-1-8-5-8-10V5z" />
           <path d="M8.5 10h2M13.5 10h2M9.5 15a4 4 0 0 0 5 0" />
+        </svg>
+      );
+    case 'mic':
+      return (
+        <svg {...baseProps}>
+          <rect x="9" y="2" width="6" height="11" rx="3" />
+          <path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8" />
+        </svg>
+      );
+    case 'micOff':
+      return (
+        <svg {...baseProps}>
+          <path d="M9 9v1a3 3 0 0 0 5.12 2.12M15 9.34V5a3 3 0 0 0-5.94-.6" />
+          <path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23M12 19v3M8 22h8M2 2l20 20" />
         </svg>
       );
   }

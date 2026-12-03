@@ -1412,6 +1412,37 @@
   transition: border-color 0.16s ease, color 0.16s ease;
 }
 
+.day-voice-mute-btn {
+  min-height: 38px;
+  padding: 0 12px;
+  gap: 6px;
+  border: 1px solid rgba(201, 134, 56, 0.45);
+  border-radius: 6px;
+  background: rgba(201, 134, 56, 0.12);
+  color: var(--parchment);
+  font: 700 12px var(--headline);
+  letter-spacing: 0.04em;
+  line-height: 1;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
+}
+
+.day-voice-mute-btn.is-muted {
+  border-color: rgba(245, 158, 11, 0.85);
+  color: #fde68a;
+  background: rgba(201, 134, 56, 0.28);
+}
+
+.day-voice-mute-btn:hover {
+  border-color: var(--lantern);
+  background: rgba(201, 134, 56, 0.22);
+  color: #fff;
+}
+
 .day-more-menu-btn:hover {
   border-color: var(--lantern);
   color: var(--parchment);

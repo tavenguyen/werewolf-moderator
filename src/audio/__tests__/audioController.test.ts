@@ -744,6 +744,181 @@ describe('AudioController & Fallbacks', () => {
 
     expect(() => controller.stopVoice()).not.toThrow();
   });
+
+  it('tắt riêng giọng đọc (setVoiceMuted) giữ BGM & chime, vẫn cập nhật phụ đề và gọi onComplete', () => {
+    const controller = new AudioController();
+    controller.setDeviceMode('MULTI_DEVICE');
+
+    let chimeCount = 0;
+    let voiceBufferCount = 0;
+    const internal = controller as unknown as {
+      playTransitionChime: () => void;
+      playVoiceBuffer: () => Promise<boolean>;
+      ctx: { state: string } | null;
+    };
+    internal.ctx = { state: 'running' };
+    internal.playTransitionChime = () => {
+      chimeCount += 1;
+    };
+    internal.playVoiceBuffer = async () => {
+      voiceBufferCount += 1;
+      return true;
+    };
+
+    controller.setVoiceMuted(true);
+    expect(controller.getIsVoiceMuted()).toBe(true);
+    expect(controller.getIsMuted()).toBe(false);
+    expect(controller.getVoicePlaybackState().muteReason).toBe('MANUAL');
+
+    let completed = false;
+    controller.playTurnNarration('wolf_pack', () => {
+      completed = true;
+    });
+
+    expect(chimeCount).toBe(1);
+    expect(voiceBufferCount).toBe(0);
+    const validWolfSubtitles = (NARRATION_VARIATIONS.wolf_pack ?? [NARRATION_PROMPTS.wolf_pack]).map(
+      (p) => p.subtitle
+    );
+    expect(validWolfSubtitles).toContain(controller.getCurrentSubtitle());
+    expect(completed).toBe(true);
+  });
+
+  it('ngắt giọng đọc giữa câu qua setVoiceMuted(true) không làm treo callback nối tiếp, còn stopAll() hủy callback cũ', async () => {
+    const controller = new AudioController();
+    let sourceStopped = false;
+    const mockVoiceGain = { gain: { value: 0.9, setValueAtTime: () => undefined } };
+    const mockSource = {
+      buffer: null,
+      onended: null as (() => void) | null,
+      connect: () => undefined,
+      disconnect: () => undefined,
+      start: () => undefined,
+      stop: () => {
+        sourceStopped = true;
+      },
+    };
+    const internal = controller as unknown as {
+      ctx: {
+        state: string;
+        currentTime: number;
+        createBufferSource: () => typeof mockSource;
+      } | null;
+      voiceGain: typeof mockVoiceGain | null;
+      loadAudioBuffer: () => Promise<AudioBuffer>;
+      ensureContext: () => unknown;
+    };
+    const fakeCtx = {
+      state: 'running',
+      currentTime: 0,
+      createBufferSource: () => mockSource,
+    };
+    internal.ctx = fakeCtx;
+    internal.voiceGain = mockVoiceGain;
+    internal.ensureContext = () => fakeCtx;
+    internal.loadAudioBuffer = async () => ({ duration: 5 } as AudioBuffer);
+
+    let chainCalled = false;
+    controller.playTurnNarration('night_end', () => {
+      chainCalled = true;
+    });
+    await new Promise((r) => setTimeout(r, 15));
+
+    // Tắt giọng đọc giữa chừng -> dừng source và vẫn chạy callback nối tiếp
+    controller.setVoiceMuted(true);
+    expect(sourceStopped).toBe(true);
+    expect(chainCalled).toBe(true);
+
+    // Bật lại và thử stopAll() -> hủy callback cũ, không gọi lại
+    controller.setVoiceMuted(false);
+    let staleCalled = false;
+    controller.playTurnNarration('day_discuss', () => {
+      staleCalled = true;
+    }, true);
+    await new Promise((r) => setTimeout(r, 15));
+    controller.stopAll();
+    expect(staleCalled).toBe(false);
+  });
+
+  it('muteDayVoice chỉ tắt lời dẫn ban ngày, vẫn giữ gọi vai ban đêm; muteWhenPaused tự im khi Pause', () => {
+    const controller = new AudioController();
+    controller.setMuteDayVoice(true);
+
+    expect(controller.isEffectivelyVoiceMuted('night_end')).toBe(true);
+    expect(controller.isEffectivelyVoiceMuted('day_discuss')).toBe(true);
+    expect(controller.isEffectivelyVoiceMuted('day_lunar_event')).toBe(true);
+    expect(controller.isEffectivelyVoiceMuted('wolf_pack')).toBe(false);
+    expect(controller.isEffectivelyVoiceMuted('seer')).toBe(false);
+
+    controller.setPlaybackContext({ phase: 'DAY_DISCUSS', isPaused: false });
+    expect(controller.getVoicePlaybackState().muteReason).toBe('DAY_MUTED');
+
+    controller.setPlaybackContext({ phase: 'NIGHT', isPaused: false });
+    expect(controller.getVoicePlaybackState().muteReason).toBeNull();
+
+    controller.setMuteWhenPaused(true);
+    controller.setPlaybackContext({ phase: 'NIGHT', isPaused: true });
+    expect(controller.getVoicePlaybackState().muteReason).toBe('PAUSED');
+    expect(controller.isEffectivelyVoiceMuted('wolf_pack')).toBe(true);
+  });
+
+  it('playLunarAnnouncement khi chỉ tắt giọng đọc vẫn phát chuông Tuần Trăng, hiện phụ đề và gọi onEnded', async () => {
+    const controller = new AudioController();
+    let lunarChimeCalled = false;
+    let voicePlayed = false;
+    const internal = controller as unknown as {
+      playLunarChime: () => Promise<void>;
+      playVoiceBuffer: () => Promise<boolean>;
+    };
+    internal.playLunarChime = async () => {
+      lunarChimeCalled = true;
+    };
+    internal.playVoiceBuffer = async () => {
+      voicePlayed = true;
+      return true;
+    };
+
+    controller.setVoiceMuted(true);
+    let ended = false;
+    controller.playLunarAnnouncement('Đêm Sương Mù', 'Thiên Tượng', () => {
+      ended = true;
+    });
+    await new Promise((r) => setTimeout(r, 10));
+
+    expect(lunarChimeCalled).toBe(true);
+    expect(voicePlayed).toBe(false);
+    expect(controller.getCurrentSubtitle()).toBe('Thiên Tượng: Đêm Sương Mù.');
+    expect(ended).toBe(true);
+  });
+
+  it('không phát bù pendingTurnKey khi unlockAudio nếu người dùng đã bật tắt giọng đọc', async () => {
+    const controller = new AudioController();
+    let replayed = false;
+    const fakeCtx = {
+      state: 'suspended',
+      currentTime: 0,
+      resume: async () => {
+        fakeCtx.state = 'running';
+      },
+    };
+    const internal = controller as unknown as {
+      ctx: typeof fakeCtx | null;
+      ensureContext: () => typeof fakeCtx;
+      playVoiceBuffer: () => Promise<boolean>;
+    };
+    internal.ctx = fakeCtx;
+    internal.ensureContext = () => fakeCtx;
+    internal.playVoiceBuffer = async () => {
+      replayed = true;
+      return true;
+    };
+
+    controller.playTurnNarration('wolf_pack');
+    controller.setVoiceMuted(true);
+    await controller.unlockAudio();
+
+    expect(replayed).toBe(false);
+  });
 });
 
 describe('Screen Wake Lock Utility', () => {

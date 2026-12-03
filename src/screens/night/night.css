@@ -525,6 +525,23 @@ body.night-sleep-active {
   margin-top: 8px;
 }
 
+.role-actions-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.role-actions .primary-confirm-btn,
+.role-actions .secondary-button {
+  width: 100%;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
 .poison-button {
   width: 100%;
   background: #1f1214;
@@ -555,7 +572,8 @@ body.night-sleep-active {
 }
 
 .secondary-button {
-  min-height: 42px;
+  min-height: 44px;
+  padding: 10px 16px;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: transparent;
@@ -1736,6 +1754,38 @@ body.night-sleep-active {
   align-items: center;
   justify-content: center;
   cursor: pointer;
+}
+
+.night-voice-mute-btn {
+  min-height: 40px;
+  padding: 0 12px;
+  gap: 6px;
+  border: 1px solid rgba(201, 134, 56, 0.45);
+  border-radius: 6px;
+  background: rgba(201, 134, 56, 0.12);
+  color: var(--parchment, #ede7dc);
+  font: 700 12px var(--headline);
+  letter-spacing: 0.04em;
+  line-height: 1;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.night-voice-mute-btn.is-muted {
+  border-color: rgba(245, 158, 11, 0.85);
+  color: #fde68a;
+  background: rgba(201, 134, 56, 0.28);
+  box-shadow: 0 0 12px rgba(201, 134, 56, 0.22);
+}
+
+.night-voice-mute-btn:hover {
+  border-color: rgba(245, 158, 11, 0.75);
+  background: rgba(201, 134, 56, 0.22);
+  color: #fff;
 }
 
 .night-rules-quick-btn {

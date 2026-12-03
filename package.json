@@ -5,10 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "prebuild": "node scripts/pack-audio.mjs",
+    "prebuild": "bun scripts/pack-audio.mjs",
     "build": "tsc -b && vite build",
-    "pack:audio": "node scripts/pack-audio.mjs",
+    "pack:audio": "bun scripts/pack-audio.mjs",
     "preview": "vite preview --host 0.0.0.0",
+    "start": "bun src/server/index.ts",
     "test": "bun test",
     "server:dev": "bun src/server/index.ts"
   },

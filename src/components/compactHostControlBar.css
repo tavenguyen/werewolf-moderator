@@ -120,6 +120,23 @@
   opacity: 0.6;
 }
 
+.compact-btn-voice {
+  gap: 5px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  border-color: rgba(212, 175, 55, 0.55);
+  background: rgba(212, 175, 55, 0.14);
+  white-space: nowrap;
+}
+
+.compact-btn-voice.is-muted {
+  opacity: 1;
+  border-color: rgba(245, 158, 11, 0.85);
+  background: rgba(201, 134, 56, 0.28);
+  color: #fde68a;
+}
+
 .compact-btn.is-paused {
   background: rgba(220, 53, 69, 0.3);
   border-color: #dc3545;

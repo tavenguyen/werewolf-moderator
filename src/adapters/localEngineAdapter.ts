@@ -557,7 +557,8 @@ export class LocalEngineAdapter implements GameSessionAdapter {
 
     const nightStartPromptDuration = NARRATION_PROMPTS.night_start?.durationMs ?? 5000;
     const introDurationMs = Math.max(5000, nightStartPromptDuration) + 3500;
-    this.nightIntroUntil = Date.now() + introDurationMs;
+    const introStartedAt = Date.now();
+    this.nightIntroUntil = introStartedAt + introDurationMs;
 
     let announced = false;
     let audioDone = false;
@@ -599,10 +600,12 @@ export class LocalEngineAdapter implements GameSessionAdapter {
         clearTimeout(this.nightIntroTimer);
         this.nightIntroTimer = null;
       }
+      const elapsedMs = Date.now() - introStartedAt;
+      const remainingIntroMs = Math.max(3500, introDurationMs - elapsedMs);
       this.nightIntroTimer = setTimeout(() => {
         bufferDone = true;
         tryAnnounceFirst();
-      }, 3500);
+      }, remainingIntroMs);
     });
   }
 

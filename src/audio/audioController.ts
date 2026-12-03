@@ -5,6 +5,59 @@ export type AudioStatus = 'unlocked' | 'blocked' | 'interrupted';
 export type AudioDeviceMode = 'SINGLE_DEVICE' | 'MULTI_DEVICE';
 export type BgmKey = 'bgm_lobby' | 'bgm_night';
 
+export interface VoiceMuteSettings {
+  isVoiceMuted: boolean;
+  muteDayVoice: boolean;
+  muteWhenPaused: boolean;
+}
+
+export interface AudioPlaybackContext {
+  phase: string | null;
+  isPaused: boolean;
+}
+
+export type VoiceMuteReason = 'MANUAL' | 'MASTER_MUTED' | 'DAY_MUTED' | 'PAUSED';
+
+export interface VoicePlaybackState extends VoiceMuteSettings {
+  isEffectiveVoiceMuted: boolean;
+  muteReason: VoiceMuteReason | null;
+}
+
+const VOICE_PREFS_STORAGE_KEY = 'werewolf_voice_prefs_v1';
+
+const DAY_PHASES = new Set<string>([
+  'DAY_DISCUSS',
+  'DAY_RUNOFF',
+  'DAY_MAYOR_ELECTION',
+  'DAY_VOTE',
+  'HUNTER_SHOT',
+  'MAYOR_SUCCESSION',
+  'LUNAR_SEANCE',
+  'LAST_ECHO_MARK',
+]);
+
+const DAY_NARRATION_KEYS = new Set<string>([
+  'night_end',
+  'night_peaceful',
+  'night_casualties',
+  'day_discuss',
+  'day_vote',
+  'day_runoff',
+  'day_no_execution',
+  'day_execution',
+  'day_prince_reveal',
+  'day_village_idiot_reveal',
+  'day_bear_growl',
+  'day_lunar_event',
+  'day_twilight',
+  'mayor_election',
+  'mayor_succession',
+  'hunter_shot',
+  'hunter_vote_reveal',
+  'lovers_heartbreak',
+  'rusty_knight_curse',
+]);
+
 interface BgmDeck {
   source: AudioBufferSourceNode;
   gain: GainNode;
@@ -539,6 +592,10 @@ export class AudioController {
   private audioStatus: AudioStatus = 'blocked';
   private deviceMode: AudioDeviceMode = 'MULTI_DEVICE';
   private isMuted: boolean = false;
+  private isVoiceMuted: boolean = false;
+  private muteDayVoice: boolean = false;
+  private muteWhenPaused: boolean = false;
+  private playbackContext: AudioPlaybackContext = { phase: null, isPaused: false };
   private bgmVolume: number = 0.2;
   private voiceVolume: number = 0.9;
   private isDucked: boolean = false;
@@ -548,10 +605,14 @@ export class AudioController {
   private voiceSafetyTimer: ReturnType<typeof setTimeout> | null = null;
   private ttsTimer: ReturnType<typeof setTimeout> | null = null;
   private narrationSeq: number = 0;
+  private activeOnComplete: (() => void) | null = null;
+  private activeTurnKey: string | undefined = undefined;
   private subtitleListeners: Set<(sub: string) => void> = new Set();
   private statusListeners: Set<(status: AudioStatus) => void> = new Set();
+  private voiceStateListeners: Set<(state: VoicePlaybackState) => void> = new Set();
 
   constructor() {
+    this.loadVoicePrefs();
     this.setupAutoplayUnlock();
   }
 
@@ -608,7 +669,10 @@ export class AudioController {
       bgmGain.connect(masterGain);
 
       const voiceGain = ctx.createGain();
-      voiceGain.gain.setValueAtTime(this.voiceVolume, ctx.currentTime);
+      voiceGain.gain.setValueAtTime(
+        this.isEffectivelyVoiceMuted() ? 0 : this.voiceVolume,
+        ctx.currentTime
+      );
       voiceGain.connect(masterGain);
 
       this.ctx = ctx;
@@ -698,7 +762,9 @@ export class AudioController {
         if (this.pendingTurnKey) {
           const pendingTurn = this.pendingTurnKey;
           this.pendingTurnKey = null;
-          this.playTurnNarration(pendingTurn, undefined, true);
+          if (!this.isEffectivelyVoiceMuted(pendingTurn)) {
+            this.playTurnNarration(pendingTurn, undefined, true);
+          }
         }
         return true;
       }
@@ -760,11 +826,156 @@ export class AudioController {
       this.pendingBgmKey = null;
       this.playBGM(pendingKey);
     }
+    this.syncVoiceGain();
+    this.notifyVoiceStateListeners();
     return this.isMuted;
   }
 
   public getIsMuted(): boolean {
     return this.isMuted;
+  }
+
+  private loadVoicePrefs(): void {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      const raw = localStorage.getItem(VOICE_PREFS_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Partial<VoiceMuteSettings>;
+      if (typeof parsed.isVoiceMuted === 'boolean') this.isVoiceMuted = parsed.isVoiceMuted;
+      if (typeof parsed.muteDayVoice === 'boolean') this.muteDayVoice = parsed.muteDayVoice;
+      if (typeof parsed.muteWhenPaused === 'boolean') this.muteWhenPaused = parsed.muteWhenPaused;
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  private persistVoicePrefs(): void {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      const payload: VoiceMuteSettings = {
+        isVoiceMuted: this.isVoiceMuted,
+        muteDayVoice: this.muteDayVoice,
+        muteWhenPaused: this.muteWhenPaused,
+      };
+      localStorage.setItem(VOICE_PREFS_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  private isDayNarration(turnKey?: string, phase?: string | null): boolean {
+    if (turnKey && DAY_NARRATION_KEYS.has(turnKey)) return true;
+    if (phase && DAY_PHASES.has(phase)) return true;
+    return false;
+  }
+
+  public getVoiceMuteReason(turnKey?: string): VoiceMuteReason | null {
+    if (this.isMuted) return 'MASTER_MUTED';
+    if (this.isVoiceMuted) return 'MANUAL';
+    if (this.muteWhenPaused && this.playbackContext.isPaused) return 'PAUSED';
+    if (this.muteDayVoice && this.isDayNarration(turnKey, this.playbackContext.phase)) {
+      return 'DAY_MUTED';
+    }
+    return null;
+  }
+
+  public isEffectivelyVoiceMuted(turnKey?: string): boolean {
+    return this.getVoiceMuteReason(turnKey) !== null;
+  }
+
+  public getVoicePlaybackState(): VoicePlaybackState {
+    const muteReason = this.getVoiceMuteReason();
+    return {
+      isVoiceMuted: this.isVoiceMuted,
+      muteDayVoice: this.muteDayVoice,
+      muteWhenPaused: this.muteWhenPaused,
+      isEffectiveVoiceMuted: muteReason !== null,
+      muteReason,
+    };
+  }
+
+  public subscribeVoiceState(listener: (state: VoicePlaybackState) => void): () => void {
+    this.voiceStateListeners.add(listener);
+    listener(this.getVoicePlaybackState());
+    return () => {
+      this.voiceStateListeners.delete(listener);
+    };
+  }
+
+  private notifyVoiceStateListeners(): void {
+    const snapshot = this.getVoicePlaybackState();
+    for (const listener of this.voiceStateListeners) {
+      try {
+        listener(snapshot);
+      } catch {
+        // ignore listener errors
+      }
+    }
+  }
+
+  private syncVoiceGain(): void {
+    if (!this.voiceGain || !this.ctx) return;
+    const target = this.isEffectivelyVoiceMuted(this.activeTurnKey) ? 0 : this.voiceVolume;
+    try {
+      this.voiceGain.gain.setValueAtTime(target, this.ctx.currentTime);
+    } catch {
+      this.voiceGain.gain.value = target;
+    }
+  }
+
+  private handleVoicePolicyChanged(): void {
+    this.syncVoiceGain();
+    if (this.isEffectivelyVoiceMuted(this.activeTurnKey)) {
+      if (this.isEffectivelyVoiceMuted()) {
+        this.pendingTurnKey = null;
+      }
+      if (this.currentVoiceSource || this.activeOnComplete) {
+        this.stopVoice(true);
+      }
+    }
+    this.notifyVoiceStateListeners();
+  }
+
+  public setVoiceMuted(muted: boolean): boolean {
+    if (this.isVoiceMuted === muted) return this.isVoiceMuted;
+    this.isVoiceMuted = muted;
+    this.persistVoicePrefs();
+    this.handleVoicePolicyChanged();
+    return this.isVoiceMuted;
+  }
+
+  public toggleVoiceMute(): boolean {
+    return this.setVoiceMuted(!this.isVoiceMuted);
+  }
+
+  public getIsVoiceMuted(): boolean {
+    return this.isVoiceMuted;
+  }
+
+  public setMuteDayVoice(enabled: boolean): boolean {
+    if (this.muteDayVoice === enabled) return this.muteDayVoice;
+    this.muteDayVoice = enabled;
+    this.persistVoicePrefs();
+    this.handleVoicePolicyChanged();
+    return this.muteDayVoice;
+  }
+
+  public setMuteWhenPaused(enabled: boolean): boolean {
+    if (this.muteWhenPaused === enabled) return this.muteWhenPaused;
+    this.muteWhenPaused = enabled;
+    this.persistVoicePrefs();
+    this.handleVoicePolicyChanged();
+    return this.muteWhenPaused;
+  }
+
+  public setPlaybackContext(context: Partial<AudioPlaybackContext>): void {
+    const nextPhase = context.phase !== undefined ? context.phase : this.playbackContext.phase;
+    const nextPaused = context.isPaused !== undefined ? context.isPaused : this.playbackContext.isPaused;
+    if (this.playbackContext.phase === nextPhase && this.playbackContext.isPaused === nextPaused) {
+      return;
+    }
+    this.playbackContext = { phase: nextPhase, isPaused: nextPaused };
+    this.handleVoicePolicyChanged();
   }
 
   public setDeviceMode(mode: AudioDeviceMode): void {
@@ -799,13 +1010,7 @@ export class AudioController {
   public setVoiceVolume(volume: number): void {
     const clamped = Math.max(0, Math.min(1, volume));
     this.voiceVolume = clamped;
-    if (this.voiceGain && this.ctx) {
-      try {
-        this.voiceGain.gain.setValueAtTime(clamped, this.ctx.currentTime);
-      } catch {
-        this.voiceGain.gain.value = clamped;
-      }
-    }
+    this.syncVoiceGain();
   }
 
   private playSynthChime(startFreq: number, endFreq: number, rampSec: number, durationSec: number): void {
@@ -938,9 +1143,13 @@ export class AudioController {
     ctx: AudioContext,
     seq: number,
     onEnd: () => void,
+    ignoreVoicePolicy = false,
   ): Promise<boolean> {
     const buffer = await this.loadAudioBuffer(audioKey, ctx);
-    if (!buffer || seq !== this.narrationSeq || this.isMuted || !this.voiceGain) {
+    const voiceBlocked = ignoreVoicePolicy
+      ? this.isMuted
+      : this.isEffectivelyVoiceMuted(this.activeTurnKey);
+    if (!buffer || seq !== this.narrationSeq || voiceBlocked || !this.voiceGain) {
       return false;
     }
 
@@ -995,17 +1204,21 @@ export class AudioController {
       return;
     }
 
+    const voiceMutedForLunar = this.isEffectivelyVoiceMuted('day_lunar_event');
+
     void this.playLunarChime().then(() => {
       if (seq !== this.narrationSeq) return;
 
       const ctx = this.ensureContext();
-      if (this.isMuted || !ctx || !this.voiceGain) {
+      if (voiceMutedForLunar || this.isEffectivelyVoiceMuted('day_lunar_event') || !ctx || !this.voiceGain) {
         this.duckBGM(false);
         onEnded?.();
         return;
       }
 
       this.duckBGM(true);
+      this.activeTurnKey = 'day_lunar_event';
+      this.activeOnComplete = onEnded ?? null;
 
       let finished = false;
       const finishVoice = () => {
@@ -1016,8 +1229,11 @@ export class AudioController {
           this.voiceSafetyTimer = null;
         }
         if (seq !== this.narrationSeq) return;
+        const cb = this.activeOnComplete;
+        this.activeOnComplete = null;
+        this.activeTurnKey = undefined;
         this.duckBGM(false);
-        onEnded?.();
+        cb?.();
       };
 
       const lunarSafetyMs = Math.max(
@@ -1441,6 +1657,8 @@ export class AudioController {
 
   private resetVoicePlayback(): number {
     const seq = ++this.narrationSeq;
+    this.activeOnComplete = null;
+    this.activeTurnKey = undefined;
     if (this.voiceSafetyTimer) {
       clearTimeout(this.voiceSafetyTimer);
       this.voiceSafetyTimer = null;
@@ -1465,8 +1683,13 @@ export class AudioController {
     fallbackPrompt: NarrationPrompt | undefined,
     seq: number,
     onComplete?: () => void,
+    turnKey?: string,
+    ignoreVoicePolicy = false,
   ): void {
-    if (this.isMuted) {
+    const voiceBlocked = ignoreVoicePolicy
+      ? this.isMuted
+      : this.isEffectivelyVoiceMuted(turnKey);
+    if (voiceBlocked) {
       this.duckBGM(false);
       onComplete?.();
       return;
@@ -1480,8 +1703,12 @@ export class AudioController {
       return;
     }
 
+    this.syncVoiceGain();
+
     // Hạ BGM khi đọc voice
     this.duckBGM(true);
+    this.activeTurnKey = turnKey;
+    this.activeOnComplete = onComplete ?? null;
 
     let finished = false;
     const finishVoice = () => {
@@ -1492,8 +1719,11 @@ export class AudioController {
         this.voiceSafetyTimer = null;
       }
       if (seq !== this.narrationSeq) return;
+      const cb = this.activeOnComplete;
+      this.activeOnComplete = null;
+      this.activeTurnKey = undefined;
       this.duckBGM(false);
-      onComplete?.();
+      cb?.();
     };
 
     // Safety timer: Đảm bảo 100% kết thúc lượt và trả BGM volume bình thường
@@ -1503,7 +1733,13 @@ export class AudioController {
     // Thử tải audio biến thể qua Web Audio; nếu thiếu thì fallback về NARRATION_PROMPTS[turnKey].
     void (async () => {
       try {
-        const played = await this.playVoiceBuffer(prompt.audioKey, ctx, seq, finishVoice);
+        const played = await this.playVoiceBuffer(
+          prompt.audioKey,
+          ctx,
+          seq,
+          finishVoice,
+          ignoreVoicePolicy,
+        );
         if (played || seq !== this.narrationSeq) return;
 
         if (fallbackPrompt && fallbackPrompt.audioKey !== prompt.audioKey) {
@@ -1512,6 +1748,7 @@ export class AudioController {
             ctx,
             seq,
             finishVoice,
+            ignoreVoicePolicy,
           );
           if (fallbackPlayed || seq !== this.narrationSeq) return;
         }
@@ -1536,7 +1773,7 @@ export class AudioController {
     }
 
     const seq = this.resetVoicePlayback();
-    this.playPromptAudio(prompt, fallbackPrompt, seq, onComplete);
+    this.playPromptAudio(prompt, fallbackPrompt, seq, onComplete, turnKey);
   }
 
   /**
@@ -1546,15 +1783,24 @@ export class AudioController {
   public playAudioSample(audioKey: string, durationMs = 5000, onComplete?: () => void): void {
     void this.unlockAudio();
     const seq = this.resetVoicePlayback();
-    this.playPromptAudio({ audioKey, subtitle: '', durationMs }, undefined, seq, onComplete);
+    this.playPromptAudio({ audioKey, subtitle: '', durationMs }, undefined, seq, onComplete, undefined, true);
   }
 
   /**
    * Dừng ngay voice/sample đang phát và khôi phục âm lượng BGM.
+   * @param invokePendingComplete Khi true (ví dụ tắt giọng đọc giữa câu), gọi nốt callback nối tiếp để không kẹt chuỗi pha.
    */
-  public stopVoice(): void {
+  public stopVoice(invokePendingComplete = false): void {
+    const pendingComplete = invokePendingComplete ? this.activeOnComplete : null;
     this.resetVoicePlayback();
     this.duckBGM(false);
+    if (pendingComplete) {
+      try {
+        pendingComplete();
+      } catch {
+        // ignore callback errors
+      }
+    }
   }
 
   /**
@@ -1588,6 +1834,16 @@ export class AudioController {
       return;
     }
 
+    if (this.isEffectivelyVoiceMuted(turnKey)) {
+      this.pendingTurnKey = null;
+      this.lastPlayedTurnKey = turnKey;
+      this.setSubtitle(prompt.subtitle);
+      this.playTransitionChime();
+      this.resetVoicePlayback();
+      this.duckBGM(false);
+      onComplete?.();
+      return;
+    }
     if (typeof window !== 'undefined' && (!this.ctx || this.ctx.state !== 'running')) {
       this.pendingTurnKey = turnKey;
       this.setSubtitle(prompt.subtitle);
@@ -1606,7 +1862,7 @@ export class AudioController {
 
     // 4. Dừng voice trước đó và phát câu lệnh mới
     const seq = this.resetVoicePlayback();
-    this.playPromptAudio(prompt, fallbackPrompt, seq, onComplete);
+    this.playPromptAudio(prompt, fallbackPrompt, seq, onComplete, turnKey);
   }
 
   /**
@@ -1615,12 +1871,15 @@ export class AudioController {
   public stopAll(): void {
     this.pendingBgmKey = null;
     this.pendingTurnKey = null;
+    this.playbackContext = { phase: null, isPaused: false };
     this.resetVoicePlayback();
     this.duckBGM(false);
     this.stopBGM(0);
     this.bufferCache.clear();
     this.clearSubtitle();
     this.resetLastPlayedTurn();
+    this.syncVoiceGain();
+    this.notifyVoiceStateListeners();
   }
 }
 
