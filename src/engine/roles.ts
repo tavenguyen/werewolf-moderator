@@ -232,6 +232,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
       'Ngay sau lượt Cupid ở Đêm 1, hai người yêu nhau sẽ mở mắt nhận diện nhau.',
     ],
     implementedInEngine: true,
+    multiDeviceOnly: true,
   },
   {
     id: 'tough_guy',

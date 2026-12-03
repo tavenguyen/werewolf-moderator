@@ -160,11 +160,11 @@ const RAW_PRESETS: RawPresetDef[] = [
   // ------------------ 9 NGƯỜI ------------------
   {
     id: '9_classic',
-    nameVi: 'Mũi Tên Định Mệnh',
+    nameVi: 'Đêm Cổ Điển 9 Người',
     theme: 'CLASSIC',
     playerCount: 9,
-    roles: ['werewolf', 'werewolf', 'seer', 'bodyguard', 'witch', 'cupid', 'hunter', 'lycan', 'villager'],
-    descriptionVi: 'Thần tình yêu gieo duyên trớ trêu giữa bão táp ma sói.',
+    roles: ['werewolf', 'werewolf', 'seer', 'bodyguard', 'witch', 'tanner', 'lycan', 'villager', 'villager'],
+    descriptionVi: 'Cân bằng kinh điển giữa Tiên tri, Bảo vệ, Phù thủy và Kẻ chán đời.',
   },
   {
     id: '9_deduction',
@@ -197,8 +197,8 @@ const RAW_PRESETS: RawPresetDef[] = [
     nameVi: 'Cổ Điển Đại Ngàn',
     theme: 'CLASSIC',
     playerCount: 10,
-    roles: ['werewolf', 'werewolf', 'wolf_cub', 'seer', 'bodyguard', 'witch', 'hunter', 'elder', 'cupid', 'villager'],
-    descriptionVi: 'Già làng hai mạng cùng Thần tình yêu tạo nên chiều sâu chiến thuật.',
+    roles: ['werewolf', 'werewolf', 'wolf_cub', 'seer', 'bodyguard', 'witch', 'hunter', 'elder', 'tanner', 'villager'],
+    descriptionVi: 'Già làng hai mạng cùng Kẻ chán đời tạo nên chiều sâu chiến thuật.',
   },
   {
     id: '10_deduction',
@@ -231,7 +231,7 @@ const RAW_PRESETS: RawPresetDef[] = [
     nameVi: 'Làng Quê Sóng Gió',
     theme: 'CLASSIC',
     playerCount: 11,
-    roles: ['werewolf', 'werewolf', 'wolf_cub', 'seer', 'bodyguard', 'witch', 'hunter', 'elder', 'village_idiot', 'cupid', 'villager'],
+    roles: ['werewolf', 'werewolf', 'wolf_cub', 'seer', 'bodyguard', 'witch', 'hunter', 'elder', 'village_idiot', 'tanner', 'villager'],
     descriptionVi: 'Thằng ngốc thoát án treo cổ, tăng thêm bất ngờ cho cuộc tranh luận.',
   },
   {
@@ -265,7 +265,7 @@ const RAW_PRESETS: RawPresetDef[] = [
     nameVi: 'Bóng Đêm Sói Trắng',
     theme: 'CLASSIC',
     playerCount: 12,
-    roles: ['werewolf', 'werewolf', 'white_wolf', 'seer', 'bodyguard', 'witch', 'hunter', 'elder', 'cupid', 'village_idiot', 'villager', 'villager'],
+    roles: ['werewolf', 'werewolf', 'white_wolf', 'seer', 'bodyguard', 'witch', 'hunter', 'elder', 'tanner', 'village_idiot', 'villager', 'villager'],
     descriptionVi: 'Sói trắng đơn độc săn lùng cả làng lẫn đồng loại bầy sói.',
   },
   {
@@ -299,7 +299,7 @@ const RAW_PRESETS: RawPresetDef[] = [
     nameVi: 'Cổ Điển Hoàng Gia',
     theme: 'CLASSIC',
     playerCount: 13,
-    roles: ['werewolf', 'werewolf', 'werewolf', 'wolf_cub', 'seer', 'bodyguard', 'witch', 'hunter', 'elder', 'cupid', 'prince', 'village_idiot', 'villager'],
+    roles: ['werewolf', 'werewolf', 'werewolf', 'wolf_cub', 'seer', 'bodyguard', 'witch', 'hunter', 'elder', 'tanner', 'prince', 'village_idiot', 'villager'],
     descriptionVi: 'Hoàng tử và Thần tình yêu đối đầu bầy sói 4 con hung bạo.',
   },
   {
@@ -333,7 +333,7 @@ const RAW_PRESETS: RawPresetDef[] = [
     nameVi: 'Sói Trắng & Hoàng Tử',
     theme: 'CLASSIC',
     playerCount: 14,
-    roles: ['werewolf', 'werewolf', 'werewolf', 'white_wolf', 'seer', 'bodyguard', 'witch', 'hunter', 'elder', 'cupid', 'prince', 'tough_guy', 'village_idiot', 'villager'],
+    roles: ['werewolf', 'werewolf', 'werewolf', 'white_wolf', 'seer', 'bodyguard', 'witch', 'hunter', 'elder', 'tanner', 'prince', 'tough_guy', 'village_idiot', 'villager'],
     descriptionVi: 'Sói trắng đơn độc len lỏi giữa triều đình và bầy sói đói khát.',
   },
   {
@@ -367,7 +367,7 @@ const RAW_PRESETS: RawPresetDef[] = [
     nameVi: 'Hào Khí Làng Quê',
     theme: 'CLASSIC',
     playerCount: 15,
-    roles: ['werewolf', 'werewolf', 'werewolf', 'wolf_cub', 'seer', 'bodyguard', 'witch', 'hunter', 'elder', 'cupid', 'prince', 'rusty_knight', 'village_idiot', 'lycan', 'villager'],
+    roles: ['werewolf', 'werewolf', 'werewolf', 'wolf_cub', 'seer', 'bodyguard', 'witch', 'hunter', 'elder', 'tanner', 'prince', 'rusty_knight', 'village_idiot', 'lycan', 'villager'],
     descriptionVi: 'Bàn chơi đông đúc tái hiện trọn vẹn hào khí làng quê ma sói truyền thống.',
   },
   {
@@ -401,7 +401,7 @@ const RAW_PRESETS: RawPresetDef[] = [
     nameVi: 'Đại Chiến 16 Người',
     theme: 'CLASSIC',
     playerCount: 16,
-    roles: ['werewolf', 'werewolf', 'werewolf', 'werewolf', 'white_wolf', 'seer', 'bodyguard', 'witch', 'hunter', 'elder', 'cupid', 'prince', 'rusty_knight', 'tough_guy', 'village_idiot', 'bear_tamer'],
+    roles: ['werewolf', 'werewolf', 'werewolf', 'werewolf', 'white_wolf', 'seer', 'bodyguard', 'witch', 'hunter', 'elder', 'tanner', 'prince', 'rusty_knight', 'tough_guy', 'village_idiot', 'bear_tamer'],
     descriptionVi: 'Đại chiến 16 người quy mô tối đa với Sói trắng và toàn bộ tướng tài dân làng.',
   },
   {

@@ -880,11 +880,12 @@ export default function LobbyScreen({ onNavigate, onOpenRules }: Props) {
                   const isExpanded = expandedRoleId === role.id;
                   const weight = role.balanceWeight;
                   const weightFormatted = weight > 0 ? `+${weight}` : `${weight}`;
+                  const isMultiDeviceBlocked = Boolean(role.multiDeviceOnly && isSingleDevice);
 
                   return (
                     <div
                       key={role.id}
-                      className={`compact-role-row ${isSelected ? 'selected' : ''}`}
+                      className={`compact-role-row ${isSelected ? 'selected' : ''} ${isMultiDeviceBlocked ? 'role-row-blocked' : ''}`}
                     >
                       <div className="role-main-row">
                         <button
@@ -896,6 +897,14 @@ export default function LobbyScreen({ onNavigate, onOpenRules }: Props) {
                         >
                           {renderRoleMiniAvatar(role.id, role.faction)}
                           <span className="role-title">{role.nameVi}</span>
+                          {role.multiDeviceOnly && (
+                            <span
+                              className={`role-device-badge ${isMultiDeviceBlocked ? 'blocked' : ''}`}
+                              title={isSingleDevice ? 'Chỉ khả dụng ở chế độ Nhiều máy' : 'Yêu cầu màn hình riêng'}
+                            >
+                              {isSingleDevice ? 'Chỉ khả dụng ở chế độ Nhiều máy' : 'Nhiều máy'}
+                            </span>
+                          )}
                           <span className="role-weight-gray">{weightFormatted}</span>
                         </button>
 
@@ -929,7 +938,7 @@ export default function LobbyScreen({ onNavigate, onOpenRules }: Props) {
                               type="button"
                               role="switch"
                               aria-checked={isSelected}
-                              disabled={!isHost || (!isSelected && metrics.totalCards >= 16)}
+                              disabled={!isHost || isMultiDeviceBlocked || (!isSelected && metrics.totalCards >= 16)}
                               className={`compact-toggle-switch ${isSelected ? 'active' : ''}`}
                               onClick={() => handleRoleToggle(role.id)}
                               aria-label={`Chọn vai ${role.nameVi}`}

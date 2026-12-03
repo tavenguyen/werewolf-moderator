@@ -274,6 +274,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
   const [showHeaderMenu, setShowHeaderMenu] = useState(false);
   const [showQuickEndModal, setShowQuickEndModal] = useState(false);
   const [isQuickEnding, setIsQuickEnding] = useState(false);
+  const [showActionHurryBanner, setShowActionHurryBanner] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isSubmittingRef = useRef(false);
   const headerMenuRef = useRef<HTMLDivElement>(null);
@@ -497,6 +498,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
     setIsFoxSkip(false);
     setNotice('');
     setSleepNotice('');
+    setShowActionHurryBanner(false);
     if (isSingleDevice) {
       setMode('sleep');
     }
@@ -572,10 +574,11 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
       delayMs = introLeadMs + audioDurationMs + postNarrationWaitMs;
 
       if (shouldSimulateHurry) {
+        const hurryAtMs = introLeadMs + audioDurationMs + 14000;
         hurryTimerRef.current = window.setTimeout(() => {
           hurryTimerRef.current = null;
           audioController.playNarrationOverlay('night_hurry_up');
-        }, 18000);
+        }, hurryAtMs);
       }
     }
 
@@ -608,8 +611,9 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
     actions,
   ]);
 
-  // Single-device 18s hurry-up prompt during active turn (NO auto-skip)
+  // Single-device: Khi người chơi ĐÃ cầm máy (mode === 'action'), chỉ nhắc nhẹ trên UI sau 25s, KHÔNG phát loa ngoài
   useEffect(() => {
+    setShowActionHurryBanner(false);
     if (
       !isSingleDevice ||
       mode !== 'action' ||
@@ -620,20 +624,12 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
       return;
     }
 
-    if (hurryTimerRef.current !== null) {
-      window.clearTimeout(hurryTimerRef.current);
-    }
-
-    hurryTimerRef.current = window.setTimeout(() => {
-      hurryTimerRef.current = null;
-      audioController.playNarrationOverlay('night_hurry_up');
-    }, 18000);
+    const timerId = window.setTimeout(() => {
+      setShowActionHurryBanner(true);
+    }, 25000);
 
     return () => {
-      if (hurryTimerRef.current !== null) {
-        window.clearTimeout(hurryTimerRef.current);
-        hurryTimerRef.current = null;
-      }
+      window.clearTimeout(timerId);
     };
   }, [
     isSingleDevice,
@@ -1874,6 +1870,12 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                   {isMistyMoonSeerRole && privateView?.skills?.mistyMoonActiveTonight && (
                     <div className="lunar-night-hint misty-moon-hint" role="status">
                       <span><GameIcon name="fog" /> Đêm Sương Mù: Chạm 1 người để soi cụm 3 người cạnh nhau</span>
+                    </div>
+                  )}
+
+                  {showActionHurryBanner && (
+                    <div className="lunar-night-hint misty-moon-hint" role="status">
+                      <span>Cả làng đang chờ bạn chốt lượt...</span>
                     </div>
                   )}
 

@@ -11,7 +11,7 @@ import { LocalEngineAdapter } from './localEngineAdapter';
 import type { GamePhase, PlayerId, RoomSettings, SeanceQuestionId, WinOutcome } from '../engine/types';
 import type { VoteRevealCard } from '../server/types';
 import { requestWakeLock, releaseWakeLock } from '../utils/wakeLock';
-import { audioController } from '../audio/audioController';
+import { audioController, NARRATION_PROMPTS } from '../audio/audioController';
 
 const VOTE_REVEAL_AUDIO_KEYS: Record<VoteRevealCard['roleId'], string> = {
   prince: 'day_prince_reveal',
@@ -316,6 +316,29 @@ export function GameSessionProvider({
     state.publicView?.voteRevealCards,
     state.publicView?.currentTurnInfo?.turnKey,
     state.postGameView?.winOutcome?.winner,
+  ]);
+
+  // MULTI_DEVICE Host: nhắc nhở night_hurry_up nếu lượt đêm kéo dài quá lâu (18s sau khi đọc xong lời gọi vai)
+  useEffect(() => {
+    if (deviceMode !== 'MULTI_DEVICE' || !state.isHost) return;
+    const phase = state.publicView?.phase;
+    const turnKey = state.publicView?.currentTurnInfo?.turnKey;
+    if (phase !== 'NIGHT' || !turnKey) return;
+
+    const audioDurationMs = NARRATION_PROMPTS[turnKey]?.durationMs ?? 6000;
+    const timer = window.setTimeout(() => {
+      audioController.playNarrationOverlay('night_hurry_up');
+    }, audioDurationMs + 18000);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [
+    deviceMode,
+    state.isHost,
+    state.publicView?.phase,
+    state.publicView?.currentTurnInfo?.turnKey,
+    state.publicView?.currentTurnInfo?.turnIndex,
   ]);
 
   const setDeviceMode = (mode: DeviceMode) => {
