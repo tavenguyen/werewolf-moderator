@@ -726,6 +726,24 @@ describe('AudioController & Fallbacks', () => {
     const decoded = new Uint8Array(decodePackedAudio(packed.buffer, seed));
     expect(decoded).toEqual(sample);
   });
+
+  it('playAudioSample phát audio mẫu không đụng state lượt chơi và stopVoice dọn dẹp an toàn', () => {
+    const controller = new AudioController();
+    controller.setDeviceMode('MULTI_DEVICE');
+    controller.playTurnNarration('night_start');
+    const prevSubtitle = controller.getCurrentSubtitle();
+
+    let completed = false;
+    controller.playAudioSample('day_prince_reveal_v2', 4500, () => {
+      completed = true;
+    });
+
+    // Trong môi trường headless/test không có Web Audio, callback hoàn tất ngay và giữ nguyên phụ đề lượt chơi
+    expect(controller.getCurrentSubtitle()).toBe(prevSubtitle);
+    expect(completed).toBe(true);
+
+    expect(() => controller.stopVoice()).not.toThrow();
+  });
 });
 
 describe('Screen Wake Lock Utility', () => {

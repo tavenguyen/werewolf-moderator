@@ -220,52 +220,33 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
     }
   };
 
-  // Test Speaker button logic (SpeechSynthesis + Web Audio fallback)
+  const isTestingSpeakerRef = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      if (isTestingSpeakerRef.current) {
+        audioController.stopVoice();
+      }
+    };
+  }, []);
+
+  // Test Speaker button logic (phát audio mẫu day_prince_reveal_v2 qua audioController)
   const handleTestSpeaker = () => {
     void audioController.unlockAudio();
     triggerHaptic();
     if (isTestingSpeaker) {
-      if ('speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
+      audioController.stopVoice();
+      isTestingSpeakerRef.current = false;
       setIsTestingSpeaker(false);
       return;
     }
 
+    isTestingSpeakerRef.current = true;
     setIsTestingSpeaker(true);
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance('Loa quản trò hoạt động tốt. Sẵn sàng bắt đầu ván đấu.');
-      utterance.lang = 'vi-VN';
-      utterance.rate = 0.95;
-      utterance.onend = () => setIsTestingSpeaker(false);
-      utterance.onerror = () => setIsTestingSpeaker(false);
-      window.speechSynthesis.speak(utterance);
-    } else {
-      try {
-        const win = window as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext };
-        const AudioCtx = win.AudioContext || win.webkitAudioContext;
-        if (!AudioCtx) {
-          setIsTestingSpeaker(false);
-          return;
-        }
-        const ctx = new AudioCtx();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.frequency.setValueAtTime(520, ctx.currentTime);
-        gain.gain.setValueAtTime(0.3, ctx.currentTime);
-        osc.start();
-        setTimeout(() => {
-          osc.stop();
-          ctx.close();
-          setIsTestingSpeaker(false);
-        }, 800);
-      } catch {
-        setIsTestingSpeaker(false);
-      }
-    }
+    audioController.playAudioSample('day_prince_reveal_v2', 4500, () => {
+      isTestingSpeakerRef.current = false;
+      setIsTestingSpeaker(false);
+    });
   };
 
   // Enter lobby with cinematic Camera Dolly-in

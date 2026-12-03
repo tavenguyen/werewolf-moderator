@@ -1532,6 +1532,24 @@ export class AudioController {
   }
 
   /**
+   * Phát trực tiếp một audioKey mẫu (ví dụ nút thử loa ở màn hình chính)
+   * mà không chạm vào state lượt chơi hay phụ đề.
+   */
+  public playAudioSample(audioKey: string, durationMs = 5000, onComplete?: () => void): void {
+    void this.unlockAudio();
+    const seq = this.resetVoicePlayback();
+    this.playPromptAudio({ audioKey, subtitle: '', durationMs }, undefined, seq, onComplete);
+  }
+
+  /**
+   * Dừng ngay voice/sample đang phát và khôi phục âm lượng BGM.
+   */
+  public stopVoice(): void {
+    this.resetVoicePlayback();
+    this.duckBGM(false);
+  }
+
+  /**
    * Điều phối phát câu lệnh âm thanh theo turnKey:
    * 1. Chống phát đúp sau khi Host reconnect hoặc socket gửi snapshot lặp.
    * 2. Chọn biến thể lời dẫn khác lần gần nhất (nếu có trong NARRATION_VARIATIONS).
