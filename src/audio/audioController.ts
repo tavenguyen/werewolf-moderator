@@ -1844,7 +1844,6 @@ export class AudioController {
       onComplete?.();
       return;
     }
-
     if (typeof window !== 'undefined' && (!this.ctx || this.ctx.state !== 'running')) {
       this.pendingTurnKey = turnKey;
       this.setSubtitle(prompt.subtitle);
