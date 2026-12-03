@@ -14,7 +14,7 @@ type HostScreenProps = {
 };
 
 export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps) {
-  const { state, actions } = useGameSession();
+  const { state, actions, wakeLockBlocked } = useGameSession();
 
   const publicView = state.publicView;
   const hostView = state.hostView;
@@ -27,6 +27,8 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
   const [remainingTime, setRemainingTime] = useState(180);
   const [qrOpen, setQrOpen] = useState(false);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
+  const [confirmEliminateId, setConfirmEliminateId] = useState<PlayerId | null>(null);
+  const [wakeLockDismissed, setWakeLockDismissed] = useState(false);
   const [confirmFinalizeOpen, setConfirmFinalizeOpen] = useState(false);
   const [isSubmittingFinalize, setIsSubmittingFinalize] = useState(false);
   const [announcement, setAnnouncement] = useState('');
@@ -167,6 +169,11 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
   };
 
   const handleEmergencyEliminate = async (playerId: PlayerId, name: string) => {
+    if (confirmEliminateId !== playerId) {
+      setConfirmEliminateId(playerId);
+      return;
+    }
+    setConfirmEliminateId(null);
     await actions.hostEmergencyEliminate(playerId);
     setAnnouncement(`${name} đã được Quản trò trục xuất khỏi bàn.`);
     setEmergencyOpen(false);
@@ -286,27 +293,43 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
 
           <div className="host-emergency-wrap">
             {!emergencyOpen ? (
-              <button className="host-emergency" onClick={() => setEmergencyOpen(true)}>
+              <button
+                className="host-emergency"
+                onClick={() => {
+                  setConfirmEliminateId(null);
+                  setEmergencyOpen(true);
+                }}
+              >
                 <span>TRỤC XUẤT KHẨN CẤP (RỜI BÀN)</span>
                 <span aria-hidden="true"><GameIcon name="alert" size={14} /></span>
               </button>
             ) : (
               <div className="host-emergency-picker">
                 <strong>Chọn người chơi rời bàn khẩn cấp:</strong>
-                {eliminatablePlayers.map((p) => (
-                  <button
-                    key={p.id}
-                    onClick={() => handleEmergencyEliminate(p.id, p.name)}
-                  >
-                    #{p.seatIndex} {p.name}
-                  </button>
-                ))}
+                {eliminatablePlayers.map((p) => {
+                  const isConfirming = confirmEliminateId === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      style={{ minHeight: 44 }}
+                      onClick={() => void handleEmergencyEliminate(p.id, p.name)}
+                    >
+                      #{p.seatIndex} {p.name} {isConfirming ? '— Xác nhận loại?' : ''}
+                    </button>
+                  );
+                })}
                 {eliminatablePlayers.length === 0 && (
                   <p style={{ fontSize: '12px', color: '#717885', margin: '4px 0' }}>
                     Không có người chơi khác để trục xuất
                   </p>
                 )}
-                <button className="host-cancel" onClick={() => setEmergencyOpen(false)}>
+                <button
+                  className="host-cancel"
+                  onClick={() => {
+                    setConfirmEliminateId(null);
+                    setEmergencyOpen(false);
+                  }}
+                >
                   Hủy bỏ
                 </button>
               </div>
@@ -316,6 +339,21 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
 
         {/* Center Column: Phase-Aware Big Clock & Controls */}
         <section className={`host-panel host-main-panel ${isUrgent && isTimedDayPhase ? 'host-urgent' : ''}`}>
+          {wakeLockBlocked && !wakeLockDismissed && (
+            <div className="wake-lock-warning-banner" role="status">
+              <span>
+                Trình duyệt không giữ sáng màn hình (có thể do Tiết kiệm pin iOS). Hãy giữ màn hình sáng để loa không bị ngắt.
+              </span>
+              <button
+                type="button"
+                className="wake-lock-warning-dismiss"
+                aria-label="Đóng cảnh báo giữ sáng màn hình"
+                onClick={() => setWakeLockDismissed(true)}
+              >
+                ×
+              </button>
+            </div>
+          )}
           <div className="host-panel-title host-center-title">
             <div className="host-title-left">
               <span className="phase-badge">

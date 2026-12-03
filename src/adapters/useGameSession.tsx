@@ -48,6 +48,7 @@ export interface GameSessionContextValue {
   deviceMode: DeviceMode;
   setDeviceMode: (mode: DeviceMode) => void;
   isAutoResumed: boolean;
+  wakeLockBlocked: boolean;
   actions: {
     createRoom: (options: CreateRoomOptions) => Promise<{ roomCode: string }>;
     joinRoom: (roomCode: string, username: string) => Promise<{ playerId: PlayerId; seatIndex: number }>;
@@ -98,6 +99,7 @@ export function GameSessionProvider({
 }: GameSessionProviderProps) {
   const [deviceMode, setDeviceModeState] = useState<DeviceMode>(initialDeviceMode);
   const [isAutoResumed, setIsAutoResumed] = useState(false);
+  const [wakeLockBlocked, setWakeLockBlocked] = useState(false);
   const userActionStartedRef = useRef(0);
   const prevHostAudioRef = useRef<{
     gameGeneration?: number;
@@ -166,8 +168,11 @@ export function GameSessionProvider({
   useEffect(() => {
     const phase = state.publicView?.phase;
     if (phase && phase !== 'LOBBY' && phase !== 'GAME_OVER') {
-      void requestWakeLock();
+      void requestWakeLock().then((ok) => {
+        setWakeLockBlocked(!ok);
+      });
     } else {
+      setWakeLockBlocked(false);
       void releaseWakeLock();
       if (phase === 'GAME_OVER') {
         audioController.stopBGM(500);
@@ -535,6 +540,7 @@ export function GameSessionProvider({
     deviceMode,
     setDeviceMode,
     isAutoResumed,
+    wakeLockBlocked,
     actions,
   };
 

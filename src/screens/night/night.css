@@ -1509,6 +1509,7 @@ body.night-sleep-active {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
   transition: border-color 0.16s ease, color 0.16s ease, background 0.16s ease;
 }
 
@@ -1922,6 +1923,74 @@ body.night-sleep-active {
 
 .misty-moon-fox-kept {
   color: #fde047;
+}
+
+.witch-potion-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.witch-potion-tab {
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(17, 22, 32, 0.85);
+  color: #cbd5e1;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.witch-potion-tab.active {
+  border-color: rgba(245, 158, 11, 0.7);
+  background: rgba(245, 158, 11, 0.16);
+  color: #fef3c7;
+}
+
+.witch-sticky-confirm {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  background: linear-gradient(180deg, rgba(11, 14, 20, 0.88), rgba(11, 14, 20, 0.98) 28%);
+  padding-top: 8px;
+}
+
+.witch-selection-summary {
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #e2e8f0;
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.wake-lock-warning-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+  font-size: 12px;
+}
+
+.wake-lock-warning-dismiss {
+  background: transparent;
+  border: 0;
+  color: #fde68a;
+  font-size: 16px;
+  min-width: 32px;
+  min-height: 32px;
+  cursor: pointer;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -54,19 +54,65 @@ function CircularSeatMap({
 }: CircularSeatMapProps) {
   const [isRotated, setIsRotated] = useState(false);
   const isDense = targets.length >= 12;
+  const [preferGrid, setPreferGrid] = useState(isDense);
+  const showGrid = isDense ? preferGrid : !preferGrid && false;
 
   return (
     <div className="circular-seat-map-wrap">
       <div className="circular-seat-toolbar">
-        <button
-          type="button"
-          className={`circular-rotate-btn ${isRotated ? 'is-rotated' : ''}`}
-          aria-pressed={isRotated}
-          onClick={() => setIsRotated((prev) => !prev)}
-        >
-          ↻ Xoay 180°
-        </button>
+        {!showGrid && (
+          <button
+            type="button"
+            className={`circular-rotate-btn ${isRotated ? 'is-rotated' : ''}`}
+            aria-pressed={isRotated}
+            onClick={() => setIsRotated((prev) => !prev)}
+          >
+            ↻ Xoay 180°
+          </button>
+        )}
+        {isDense && (
+          <button
+            type="button"
+            className={`circular-rotate-btn ${showGrid ? 'is-rotated' : ''}`}
+            aria-pressed={showGrid}
+            onClick={() => setPreferGrid((prev) => !prev)}
+          >
+            {showGrid ? '◎ Sơ đồ tròn' : '⊞ Dạng lưới'}
+          </button>
+        )}
       </div>
+      {showGrid ? (
+        <div className="target-grid" role="group" aria-label={ariaLabel}>
+          {targets.map((tId) => {
+            const targetP = players.find((p) => p.id === tId);
+            if (!targetP) return null;
+            const orderIdx = selectedIds.indexOf(tId);
+            const isSelected = orderIdx !== -1;
+            const variantClass =
+              isSelected && variant !== 'default' ? `${variant}-selected` : '';
+            const orderLabel = showOrderBadge && isSelected ? `, đã chọn #${orderIdx + 1}` : '';
+            return (
+              <button
+                type="button"
+                key={`${variant}-grid-${tId}`}
+                disabled={disabled}
+                aria-pressed={isSelected}
+                aria-label={`Ghế #${targetP.seatIndex} ${targetP.name}${orderLabel}`}
+                onClick={() => onSelect(tId)}
+                className={`target-card ${isSelected ? 'selected' : ''} ${variantClass}`}
+              >
+                <div className="target-meta">
+                  <span className="target-num">#{String(targetP.seatIndex).padStart(2, '0')}</span>
+                  <span className="target-name">{targetP.name}</span>
+                </div>
+                <span className="target-crosshair" aria-hidden="true">
+                  {showOrderBadge && isSelected ? `#${orderIdx + 1}` : isSelected ? '⦿' : '○'}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
       <div
         className={`circular-seat-map ${isDense ? 'is-dense' : ''}`}
         data-count={targets.length}
@@ -121,9 +167,12 @@ function CircularSeatMap({
           );
         })}
       </div>
-      <div className="circular-seat-orientation" aria-hidden="true">
-        <span>▲ Cạnh dưới / Cổng sạc</span>
-      </div>
+      )}
+      {!showGrid && (
+        <div className="circular-seat-orientation" aria-hidden="true">
+          <span>▲ Cạnh dưới / Cổng sạc</span>
+        </div>
+      )}
     </div>
   );
 }
@@ -144,9 +193,11 @@ const INVESTIGATION_TURN_KEYS = new Set([
 ]);
 
 export default function NightScreen({ onOpenRules }: NightScreenProps) {
-  const { state, actions, deviceMode } = useGameSession();
+  const { state, actions, deviceMode, wakeLockBlocked } = useGameSession();
 
   const [mode, setMode] = useState<'sleep' | 'action'>('sleep');
+  const [witchTab, setWitchTab] = useState<'heal' | 'poison'>('heal');
+  const [wakeLockDismissed, setWakeLockDismissed] = useState(false);
   const [selectedTargetId, setSelectedTargetId] = useState<PlayerId | null>(null);
   const [cupidTargets, setCupidTargets] = useState<PlayerId[]>([]);
   const [hoodlumTargets, setHoodlumTargets] = useState<PlayerId[]>([]);
@@ -392,6 +443,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
     setIsSubmitting(false);
     setIsCooldownAfterAction(false);
     setHasSubmitted(false);
+    setWitchTab('heal');
     if (resultTimerRef.current !== null) {
       window.clearTimeout(resultTimerRef.current);
       resultTimerRef.current = null;
@@ -1022,6 +1074,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
   };
 
   const handleTapToAct = () => {
+    void audioController.unlockAudio();
     if (!isSingleDevice) {
       setMode('action');
       return;
@@ -1254,6 +1307,22 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
               ? 'Đang kết nối lại máy chủ...'
               : 'Mất kết nối máy chủ. Thao tác tạm khóa cho đến khi kết nối lại.'}
           </span>
+        </div>
+      )}
+
+      {isSingleDevice && wakeLockBlocked && !wakeLockDismissed && (
+        <div className="wake-lock-warning-banner" role="status">
+          <span>
+            Trình duyệt không giữ sáng màn hình (có thể do Tiết kiệm pin iOS). Hãy giữ màn hình sáng để loa không bị ngắt.
+          </span>
+          <button
+            type="button"
+            className="wake-lock-warning-dismiss"
+            aria-label="Đóng cảnh báo giữ sáng màn hình"
+            onClick={() => setWakeLockDismissed(true)}
+          >
+            ×
+          </button>
         </div>
       )}
 
@@ -1710,7 +1779,31 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
           ) : (
             <>
               {/* Nạn nhân Phù Thủy / Bình thuốc cứu */}
-              {isWitch && !privateView?.skills?.witchHealUsed && (() => {
+              {isSingleDevice && isWitch && !privateView?.skills?.witchHealUsed && !privateView?.skills?.witchPoisonUsed && (
+                <div className="witch-potion-tabs" role="tablist" aria-label="Chọn bình thuốc Phù Thủy">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={witchTab === 'heal'}
+                    className={`witch-potion-tab ${witchTab === 'heal' ? 'active' : ''}`}
+                    onClick={() => setWitchTab('heal')}
+                  >
+                    Bình Cứu {isWitchHeal ? '✓' : ''}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={witchTab === 'poison'}
+                    className={`witch-potion-tab ${witchTab === 'poison' ? 'active' : ''}`}
+                    onClick={() => setWitchTab('poison')}
+                  >
+                    Bình Độc {witchPoisonTargetId ? '✓' : ''}
+                  </button>
+                </div>
+              )}
+              {isWitch &&
+                !privateView?.skills?.witchHealUsed &&
+                (!isSingleDevice || Boolean(privateView?.skills?.witchPoisonUsed) || witchTab === 'heal') && (() => {
                 const isHealBlockedByPoison = disallowBothWitchPotions && witchPoisonTargetId !== null;
                 const isEmptyKnownVictim = witchKnowsVictim && victimPlayers.length === 0;
                 const selectedHealVictim = validWitchHealTargetId
@@ -2115,7 +2208,9 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
               )}
 
               {/* Bình thuốc độc cho Phù Thủy */}
-              {isWitch && !privateView?.skills?.witchPoisonUsed && (() => {
+              {isWitch &&
+                !privateView?.skills?.witchPoisonUsed &&
+                (!isSingleDevice || Boolean(privateView?.skills?.witchHealUsed) || witchTab === 'poison') && (() => {
                 const isPoisonBlockedByHeal = disallowBothWitchPotions && isWitchHeal;
                 return (
                   <div className="witch-poison-section">
@@ -2189,7 +2284,28 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                     <span>{isSubmitting ? 'ĐANG GỬI...' : <><GameIcon name="check" size={14} /> XÁC NHẬN BỎ QUA LƯỢT</>}</span>
                   </button>
                 ) : (
-                  <>
+                  <div className={isSingleDevice && isWitch ? 'witch-sticky-confirm' : undefined}>
+                    {isSingleDevice && isWitch && (() => {
+                      const healVictim = validWitchHealTargetId
+                        ? victimPlayers.find((vp) => vp.id === validWitchHealTargetId)
+                        : null;
+                      const poisonTarget = witchPoisonTargetId
+                        ? publicView?.players.find((p) => p.id === witchPoisonTargetId)
+                        : null;
+                      const healSummary = isWitchHeal
+                        ? healVictim
+                          ? `#${healVictim.seatIndex} ${healVictim.name}`
+                          : 'Có'
+                        : 'Không';
+                      const poisonSummary = poisonTarget
+                        ? `#${poisonTarget.seatIndex} ${poisonTarget.name}`
+                        : 'Không';
+                      return (
+                        <p className="witch-selection-summary" role="status">
+                          Đang chọn: <strong>Bình Cứu: {healSummary}</strong> · <strong>Bình Độc: {poisonSummary}</strong>
+                        </p>
+                      );
+                    })()}
                     <button
                       type="button"
                       className={`primary-confirm-btn ${!canConfirm || isSubmitting || (!isSingleDevice && !state.isConnected) ? 'disabled' : ''}`}
@@ -2265,7 +2381,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                         Bỏ qua đêm nay
                       </button>
                     )}
-                  </>
+                  </div>
                 )}
               </div>
             </>

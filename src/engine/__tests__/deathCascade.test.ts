@@ -175,4 +175,42 @@ describe('Engine - Death Cascade & Cascading Effects', () => {
     expect(dg.faction).toBe('VILLAGER');
     expect(dg.elderHp).toBe(2);
   });
+
+  it('should not wipe cult_leader progress when doppelganger inherits pied_piper', () => {
+    const game = createTestGame([
+      'doppelganger', // p1
+      'pied_piper',   // p2
+      'cult_leader',  // p3
+      'villager',     // p4
+      'werewolf',     // p5
+      'seer',         // p6
+    ]);
+    game.players[0].doppelgangerTargetId = 'p2';
+    game.players[3].isEnchanted = true;
+    game.players[3].isCultMember = true;
+
+    processDeathCascade(game, [{ playerId: 'p2', cause: 'WOLF_PACK' }]);
+
+    expect(game.players[0].roleId).toBe('pied_piper');
+    expect(game.players[3].isEnchanted).toBe(false);
+    expect(game.players[3].isCultMember).toBe(true);
+  });
+
+  it('should not strip village powers when elder dies from COUPLE_HEARTBREAK', () => {
+    const game = createTestGame([
+      'elder',     // p1
+      'villager',  // p2
+      'werewolf',  // p3
+      'seer',      // p4
+      'witch',     // p5
+      'bodyguard', // p6
+    ]);
+    game.players[0].loverId = 'p2';
+    game.players[1].loverId = 'p1';
+
+    processDeathCascade(game, [{ playerId: 'p2', cause: 'WOLF_PACK' }]);
+
+    expect(game.players[0].isAlive).toBe(false);
+    expect(game.villagePowerStripped).toBe(false);
+  });
 });

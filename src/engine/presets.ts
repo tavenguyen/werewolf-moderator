@@ -142,11 +142,11 @@ const RAW_PRESETS: RawPresetDef[] = [
   },
   {
     id: '8_chaos',
-    nameVi: 'Khúc Nhạc Mê Hoặc',
+    nameVi: 'Giáo Phái Bí Ẩn',
     theme: 'CHAOS',
     playerCount: 8,
-    roles: ['werewolf', 'wolf_cub', 'pied_piper', 'seer', 'witch', 'bodyguard', 'hunter', 'prince'],
-    descriptionVi: 'Người thổi sáo mê hoặc dân làng, Hoàng tử kháng án treo cổ.',
+    roles: ['werewolf', 'wolf_cub', 'cult_leader', 'seer', 'witch', 'bodyguard', 'hunter', 'prince'],
+    descriptionVi: 'Giáo chủ bí mật chiêu mộ tín đồ, Hoàng tử kháng án treo cổ.',
   },
   {
     id: '8_wolves',
@@ -221,8 +221,8 @@ const RAW_PRESETS: RawPresetDef[] = [
     nameVi: 'Đêm Trăng Máu',
     theme: 'WOLVES',
     playerCount: 10,
-    roles: ['big_bad_wolf', 'wolf_accursed', 'werewolf', 'seer', 'witch', 'bodyguard', 'tough_guy', 'rusty_knight', 'villager', 'villager'],
-    descriptionVi: 'Song sát Sói đại ca và Sói nguyền đẩy ngôi làng vào thảm cảnh.',
+    roles: ['big_bad_wolf', 'wolf_accursed', 'dream_wolf', 'seer', 'witch', 'bodyguard', 'tough_guy', 'rusty_knight', 'villager', 'villager'],
+    descriptionVi: 'Song sát Sói đại ca và Sói nguyền cùng Sói mơ ngủ ẩn mình trong làng.',
   },
 
   // ------------------ 11 NGƯỜI ------------------
