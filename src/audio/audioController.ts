@@ -969,12 +969,25 @@ export class AudioController {
   }
 
   public setPlaybackContext(context: Partial<AudioPlaybackContext>): void {
-    const nextPhase = context.phase !== undefined ? context.phase : this.playbackContext.phase;
+    const prevPhase = this.playbackContext.phase;
+    const nextPhase = context.phase !== undefined ? context.phase : prevPhase;
     const nextPaused = context.isPaused !== undefined ? context.isPaused : this.playbackContext.isPaused;
-    if (this.playbackContext.phase === nextPhase && this.playbackContext.isPaused === nextPaused) {
+    if (prevPhase === nextPhase && this.playbackContext.isPaused === nextPaused) {
       return;
     }
     this.playbackContext = { phase: nextPhase, isPaused: nextPaused };
+
+    // Khi bước vào pha Đêm (từ sảnh, ban ngày hoặc khởi tạo lại), tự động bật lại giọng đọc
+    // để quản trò luôn nghe thấy lời gọi từng vai trò.
+    const isEnteringNight =
+      (nextPhase === 'NIGHT' || nextPhase === 'FIRST_NIGHT_SETUP') &&
+      prevPhase !== 'NIGHT' &&
+      prevPhase !== 'FIRST_NIGHT_SETUP';
+    if (isEnteringNight && this.isVoiceMuted) {
+      this.isVoiceMuted = false;
+      this.persistVoicePrefs();
+    }
+
     this.handleVoicePolicyChanged();
   }
 

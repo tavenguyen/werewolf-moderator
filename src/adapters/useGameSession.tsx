@@ -180,6 +180,12 @@ export function GameSessionProvider({
     }
   }, [state.publicView?.phase]);
 
+  useEffect(() => {
+    const phase = state.publicView?.phase ?? null;
+    const isPaused = Boolean(state.publicView?.isPaused);
+    audioController.setPlaybackContext({ phase, isPaused });
+  }, [state.publicView?.phase, state.publicView?.isPaused]);
+
   // Điều phối âm thanh tự động cho Host trong chế độ nhiều máy (MULTI_DEVICE)
   // Quy tắc SKILL: Chỉ Host mới được phát loa công cộng, máy người chơi tuyệt đối im lặng
   useEffect(() => {
@@ -354,12 +360,6 @@ export function GameSessionProvider({
   useEffect(() => {
     audioController.setDeviceMode(deviceMode);
   }, [deviceMode]);
-
-  useEffect(() => {
-    const phase = state.publicView?.phase ?? null;
-    const isPaused = Boolean(state.publicView?.isPaused);
-    audioController.setPlaybackContext({ phase, isPaused });
-  }, [state.publicView?.phase, state.publicView?.isPaused]);
 
   const actions = useMemo(() => {
     return {
