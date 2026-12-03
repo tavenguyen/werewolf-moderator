@@ -5,6 +5,7 @@ import {
   audioController,
   NARRATION_PROMPTS,
   type AudioStatus,
+  type VoicePlaybackState,
 } from '../../audio/audioController';
 import { ROLES_BY_ID } from '../../engine/roles';
 import { getRoleImage } from '../../assets/roles';
@@ -211,6 +212,9 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [showingResult, setShowingResult] = useState(false);
   const [audioStatus, setAudioStatus] = useState<AudioStatus>(() => audioController.getAudioStatus());
+  const [voiceState, setVoiceState] = useState<VoicePlaybackState>(() =>
+    audioController.getVoicePlaybackState()
+  );
 
   const privateView = state.privateView;
   const publicView = state.publicView;
@@ -371,9 +375,16 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
   }, [isPeekingRole]);
 
   useEffect(() => {
-    return audioController.subscribeAudioStatus((status) => {
+    const unsubStatus = audioController.subscribeAudioStatus((status) => {
       setAudioStatus(status);
     });
+    const unsubVoice = audioController.subscribeVoiceState((nextVoiceState) => {
+      setVoiceState(nextVoiceState);
+    });
+    return () => {
+      unsubStatus();
+      unsubVoice();
+    };
   }, []);
 
   useEffect(() => {
@@ -1264,33 +1275,68 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
             </nav>
           )}
           {isSingleDevice && state.isHost && (
-            <div className="night-more-menu-wrap" ref={headerMenuRef}>
+            <>
               <button
                 type="button"
-                className="night-more-menu-btn"
-                aria-haspopup="menu"
-                aria-expanded={showHeaderMenu}
-                aria-label="Tùy chọn quản trò"
-                onClick={() => setShowHeaderMenu((prev) => !prev)}
+                className={`night-voice-mute-btn ${voiceState.isVoiceMuted ? 'is-muted' : ''}`}
+                aria-pressed={voiceState.isVoiceMuted}
+                aria-label={voiceState.isVoiceMuted ? 'Bật giọng đọc Quản trò' : 'Tắt giọng đọc Quản trò'}
+                title={
+                  voiceState.isVoiceMuted
+                    ? 'Đang tắt giọng đọc Quản trò (giữ BGM & chuông) · Bấm để bật lại'
+                    : 'Tắt riêng giọng đọc Quản trò (giữ BGM & chuông)'
+                }
+                onClick={() => audioController.toggleVoiceMute()}
               >
-                ⋮
+                <GameIcon name={voiceState.isVoiceMuted ? 'micOff' : 'mic'} size={14} />
+                <span>{voiceState.isVoiceMuted ? 'Giọng: TẮT' : 'Giọng: BẬT'}</span>
               </button>
-              {showHeaderMenu && (
-                <div className="night-more-dropdown" role="menu">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="night-more-dropdown-item is-danger"
-                    onClick={() => {
-                      setShowHeaderMenu(false);
-                      setShowQuickEndModal(true);
-                    }}
-                  >
-                    Kết thúc ván...
-                  </button>
-                </div>
-              )}
-            </div>
+              <div className="night-more-menu-wrap" ref={headerMenuRef}>
+                <button
+                  type="button"
+                  className="night-more-menu-btn"
+                  aria-haspopup="menu"
+                  aria-expanded={showHeaderMenu}
+                  aria-label="Tùy chọn quản trò"
+                  onClick={() => setShowHeaderMenu((prev) => !prev)}
+                >
+                  ⋮
+                </button>
+                {showHeaderMenu && (
+                  <div className="night-more-dropdown" role="menu">
+                    <button
+                      type="button"
+                      role="menuitemcheckbox"
+                      aria-checked={voiceState.muteDayVoice}
+                      className="night-more-dropdown-item"
+                      onClick={() => audioController.setMuteDayVoice(!voiceState.muteDayVoice)}
+                    >
+                      <span>{voiceState.muteDayVoice ? '✓ ' : ''}Tắt đọc ban ngày</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitemcheckbox"
+                      aria-checked={voiceState.muteWhenPaused}
+                      className="night-more-dropdown-item"
+                      onClick={() => audioController.setMuteWhenPaused(!voiceState.muteWhenPaused)}
+                    >
+                      <span>{voiceState.muteWhenPaused ? '✓ ' : ''}Tự im khi Pause</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="night-more-dropdown-item is-danger"
+                      onClick={() => {
+                        setShowHeaderMenu(false);
+                        setShowQuickEndModal(true);
+                      }}
+                    >
+                      Kết thúc ván...
+                    </button>
+                  </div>
+                )}
+              </div>
+            </>
           )}
         </div>
       </header>
@@ -2284,7 +2330,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                     <span>{isSubmitting ? 'ĐANG GỬI...' : <><GameIcon name="check" size={14} /> XÁC NHẬN BỎ QUA LƯỢT</>}</span>
                   </button>
                 ) : (
-                  <div className={isSingleDevice && isWitch ? 'witch-sticky-confirm' : undefined}>
+                  <div className={isSingleDevice && isWitch ? 'role-actions-stack witch-sticky-confirm' : 'role-actions-stack'}>
                     {isSingleDevice && isWitch && (() => {
                       const healVictim = validWitchHealTargetId
                         ? victimPlayers.find((vp) => vp.id === validWitchHealTargetId)

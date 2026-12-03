@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useGameSession } from '../adapters/useGameSession';
-import { audioController, type AudioStatus } from '../audio/audioController';
+import {
+  audioController,
+  type AudioStatus,
+  type VoicePlaybackState,
+} from '../audio/audioController';
 import { generateQrSvgString } from '../utils/qrCodeSvg';
 import { GameIcon } from './GameIcons';
 import type { PlayerId } from '../engine/types';
@@ -9,6 +13,9 @@ import './compactHostControlBar.css';
 export default function CompactHostControlBar() {
   const { state, actions } = useGameSession();
   const [isMuted, setIsMuted] = useState(() => audioController.getIsMuted());
+  const [voiceState, setVoiceState] = useState<VoicePlaybackState>(() =>
+    audioController.getVoicePlaybackState()
+  );
   const [subtitle, setSubtitle] = useState(() => audioController.getCurrentSubtitle());
   const [audioStatus, setAudioStatus] = useState<AudioStatus>(() => audioController.getAudioStatus());
   const [emergencyOpen, setEmergencyOpen] = useState(false);
@@ -22,15 +29,23 @@ export default function CompactHostControlBar() {
     const unsubStatus = audioController.subscribeAudioStatus((status) => {
       setAudioStatus(status);
     });
+    const unsubVoice = audioController.subscribeVoiceState((nextVoiceState) => {
+      setVoiceState(nextVoiceState);
+    });
     return () => {
       unsubSub();
       unsubStatus();
+      unsubVoice();
     };
   }, []);
 
   const handleToggleMute = () => {
     const muted = audioController.toggleMute();
     setIsMuted(muted);
+  };
+
+  const handleToggleVoiceMute = () => {
+    audioController.toggleVoiceMute();
   };
 
   const isPaused = state.publicView?.isPaused ?? false;
@@ -110,13 +125,33 @@ export default function CompactHostControlBar() {
             </button>
           )}
 
-          {/* Loa âm thanh */}
+          {/* Tắt riêng giọng đọc Quản trò (giữ BGM & chuông) */}
+          <button
+            type="button"
+            className={`compact-btn compact-btn-voice ${voiceState.isVoiceMuted ? 'is-muted' : ''}`}
+            onClick={handleToggleVoiceMute}
+            aria-pressed={voiceState.isVoiceMuted}
+            title={
+              voiceState.isVoiceMuted
+                ? 'Đang tắt giọng đọc Quản trò (giữ BGM & chuông) · Bấm để bật lại'
+                : 'Tắt riêng giọng đọc Quản trò (giữ BGM & chuông)'
+            }
+            aria-label={voiceState.isVoiceMuted ? 'Bật giọng đọc Quản trò' : 'Tắt giọng đọc Quản trò'}
+          >
+            <span aria-hidden="true">
+              <GameIcon name={voiceState.isVoiceMuted ? 'micOff' : 'mic'} size={14} />
+            </span>
+            <span>{voiceState.isVoiceMuted ? 'Giọng: TẮT' : 'Giọng: BẬT'}</span>
+          </button>
+
+          {/* Loa âm thanh tổng */}
           <button
             type="button"
             className={`compact-btn ${isMuted ? 'is-muted' : ''}`}
             onClick={handleToggleMute}
-            title={isMuted ? 'Bật âm thanh hiệu lệnh' : 'Tắt âm thanh (Mute)'}
-            aria-label={isMuted ? 'Bật âm thanh' : 'Tắt âm thanh'}
+            aria-pressed={isMuted}
+            title={isMuted ? 'Bật toàn bộ âm thanh' : 'Tắt toàn bộ âm thanh (Mute)'}
+            aria-label={isMuted ? 'Bật toàn bộ âm thanh' : 'Tắt toàn bộ âm thanh'}
           >
             <span aria-hidden="true"><GameIcon name={isMuted ? 'volumeOff' : 'volumeOn'} size={14} /></span>
           </button>

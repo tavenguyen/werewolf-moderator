@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ScreenName } from '../../navigation';
 import { useGameSession } from '../../adapters/useGameSession';
-import { audioController, type AudioStatus } from '../../audio/audioController';
+import {
+  audioController,
+  type AudioStatus,
+  type VoicePlaybackState,
+} from '../../audio/audioController';
 import { formatTime } from '../../utils/formatTime';
 import { generateQrSvgString } from '../../utils/qrCodeSvg';
 import { GameIcon } from '../../components/GameIcons';
@@ -34,6 +38,9 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
   const [announcement, setAnnouncement] = useState('');
   const [subtitle, setSubtitle] = useState(() => audioController.getCurrentSubtitle());
   const [isMuted, setIsMuted] = useState(() => audioController.getIsMuted());
+  const [voiceState, setVoiceState] = useState<VoicePlaybackState>(() =>
+    audioController.getVoicePlaybackState()
+  );
   const [bgmVolume, setBgmVolume] = useState(() => Math.round(audioController.getBgmVolume() * 100));
   const [voiceVolume, setVoiceVolume] = useState(() => Math.round(audioController.getVoiceVolume() * 100));
   const [audioStatus, setAudioStatus] = useState<AudioStatus>(() => audioController.getAudioStatus());
@@ -73,9 +80,13 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
     const unsubStatus = audioController.subscribeAudioStatus((status) => {
       setAudioStatus(status);
     });
+    const unsubVoice = audioController.subscribeVoiceState((nextVoiceState) => {
+      setVoiceState(nextVoiceState);
+    });
     return () => {
       unsubSubtitle();
       unsubStatus();
+      unsubVoice();
     };
   }, []);
 
@@ -163,9 +174,34 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
     }
   };
 
+  const voiceMuteBadgeLabel =
+    voiceState.muteReason === 'MASTER_MUTED'
+      ? 'TẮT LOA TỔNG'
+      : voiceState.muteReason === 'MANUAL'
+      ? 'TẮT GIỌNG ĐỌC'
+      : voiceState.muteReason === 'PAUSED'
+      ? 'TẠM IM (PAUSE)'
+      : voiceState.muteReason === 'DAY_MUTED'
+      ? 'IM BAN NGÀY'
+      : null;
+
+  const isReplayBlocked = voiceState.isEffectiveVoiceMuted;
+  const replayBlockedTooltip =
+    voiceState.muteReason === 'MASTER_MUTED'
+      ? 'Đang tắt toàn bộ loa — Bật lại loa để phát'
+      : voiceState.muteReason === 'PAUSED'
+      ? 'Đang bật Tự im khi tạm dừng — Tiếp tục đồng hồ để phát'
+      : voiceState.muteReason === 'DAY_MUTED'
+      ? 'Đang bật Tắt đọc ban ngày — Bỏ chọn để phát lại lời thoại ban ngày'
+      : 'Đang tắt giọng đọc Quản trò — Bật lại giọng đọc để phát';
+
   const handleToggleMute = () => {
     const muted = audioController.toggleMute();
     setIsMuted(muted);
+  };
+
+  const handleToggleVoiceMute = () => {
+    audioController.toggleVoiceMute();
   };
 
   const handleEmergencyEliminate = async (playerId: PlayerId, name: string) => {
@@ -477,9 +513,12 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
             <div className="host-script-text">
               <div className="host-script-header">
                 <strong>CÂU LỆNH QUẢN TRÒ (PHÁT LOA TRUNG TÂM):</strong>
-                <div className="host-script-ember" title="Loa đang phát giọng nói">
+                <div
+                  className={`host-script-ember ${voiceMuteBadgeLabel ? 'is-silenced' : ''}`}
+                  title={voiceMuteBadgeLabel ? replayBlockedTooltip : 'Loa đang phát giọng nói'}
+                >
                   <span className="ember-dot" />
-                  <small>ĐANG PHÁT</small>
+                  <small>{voiceMuteBadgeLabel ?? 'ĐANG PHÁT'}</small>
                 </div>
               </div>
               <p>
@@ -490,7 +529,10 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
               </p>
             </div>
             <button
+              type="button"
               className="host-button host-speaker"
+              disabled={isReplayBlocked}
+              title={isReplayBlocked ? replayBlockedTooltip : 'Phát lại lời thoại'}
               onClick={() => {
                 if (publicView?.currentTurnInfo?.turnKey) {
                   audioController.playTurnNarration(publicView.currentTurnInfo.turnKey, undefined, true);
@@ -560,15 +602,29 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
         <aside className="host-panel host-audio-panel">
           <div className="host-panel-title">
             <strong>ÂM HƯỞNG &amp; NHẬT KÝ LÀNG</strong>
-            <button
-              type="button"
-              className="audio-badge"
-              onClick={handleToggleMute}
-              style={{ cursor: 'pointer', border: 'none' }}
-            >
-              <GameIcon name={isMuted ? 'volumeOff' : 'volumeOn'} size={14} />{' '}
-              {isMuted ? 'ĐANG TẮT TIẾNG' : 'ĐANG BẬT LOA'}
-            </button>
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className={`audio-badge ${voiceState.isVoiceMuted ? 'is-muted' : ''}`}
+                onClick={handleToggleVoiceMute}
+                aria-pressed={voiceState.isVoiceMuted}
+                title="Tắt/bật riêng giọng đọc Quản trò (vẫn giữ BGM & chuông)"
+                style={{ cursor: 'pointer' }}
+              >
+                <GameIcon name={voiceState.isVoiceMuted ? 'micOff' : 'mic'} size={14} />{' '}
+                {voiceState.isVoiceMuted ? 'TẮT GIỌNG ĐỌC' : 'ĐANG ĐỌC'}
+              </button>
+              <button
+                type="button"
+                className={`audio-badge ${isMuted ? 'is-muted' : ''}`}
+                onClick={handleToggleMute}
+                aria-pressed={isMuted}
+                style={{ cursor: 'pointer' }}
+              >
+                <GameIcon name={isMuted ? 'volumeOff' : 'volumeOn'} size={14} />{' '}
+                {isMuted ? 'ĐANG TẮT TIẾNG' : 'ĐANG BẬT LOA'}
+              </button>
+            </div>
           </div>
 
           <div className="host-slider-group">
@@ -593,13 +649,14 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
             <label className="host-slider">
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
                 <span>Giọng Quản trò</span>
-                <strong>{voiceVolume}%</strong>
+                <strong>{voiceState.isVoiceMuted ? 'Tắt' : `${voiceVolume}%`}</strong>
               </div>
               <input
                 type="range"
                 min={0}
                 max={100}
                 value={voiceVolume}
+                disabled={voiceState.isVoiceMuted}
                 onChange={(e) => {
                   const val = Number(e.target.value);
                   setVoiceVolume(val);
@@ -608,6 +665,25 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
                 aria-label="Âm lượng giọng Quản trò"
               />
             </label>
+
+            <div className="host-voice-toggles">
+              <label className="host-voice-toggle-row">
+                <span>Tắt đọc ban ngày (chỉ gọi vai đêm)</span>
+                <input
+                  type="checkbox"
+                  checked={voiceState.muteDayVoice}
+                  onChange={(e) => audioController.setMuteDayVoice(e.target.checked)}
+                />
+              </label>
+              <label className="host-voice-toggle-row">
+                <span>Tự im khi tạm dừng (Pause)</span>
+                <input
+                  type="checkbox"
+                  checked={voiceState.muteWhenPaused}
+                  onChange={(e) => audioController.setMuteWhenPaused(e.target.checked)}
+                />
+              </label>
+            </div>
           </div>
 
           <div className="host-logs-scroll">

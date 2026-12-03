@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ScreenName } from '../../navigation';
 import { useGameSession } from '../../adapters/useGameSession';
-import { audioController } from '../../audio/audioController';
+import { audioController, type VoicePlaybackState } from '../../audio/audioController';
 import { ROLES_BY_ID } from '../../engine/roles';
 import { SEANCE_QUESTIONS } from '../../engine/lunarEvents';
 import { getRoleImage } from '../../assets/roles';
@@ -43,6 +43,15 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
   const [showConfirmFinalize, setShowConfirmFinalize] = useState(false);
   const [isSubmittingFinalize, setIsSubmittingFinalize] = useState(false);
   const [notice, setNotice] = useState('');
+  const [voiceState, setVoiceState] = useState<VoicePlaybackState>(() =>
+    audioController.getVoicePlaybackState()
+  );
+
+  useEffect(() => {
+    return audioController.subscribeVoiceState((nextVoiceState) => {
+      setVoiceState(nextVoiceState);
+    });
+  }, []);
   const [remainingTime, setRemainingTime] = useState(180);
   const [isPeekingRole, setIsPeekingRole] = useState(false);
   const [peekAvatarError, setPeekAvatarError] = useState(false);
@@ -530,33 +539,68 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
             <span>Luật &amp; Vai trò</span>
           </button>
           {isSingleDevice && state.isHost && (
-            <div className="day-more-menu-wrap" ref={headerMenuRef}>
+            <>
               <button
                 type="button"
-                className="day-more-menu-btn"
-                aria-haspopup="menu"
-                aria-expanded={showHeaderMenu}
-                aria-label="Tùy chọn quản trò"
-                onClick={() => setShowHeaderMenu((prev) => !prev)}
+                className={`day-voice-mute-btn ${voiceState.isVoiceMuted ? 'is-muted' : ''}`}
+                aria-pressed={voiceState.isVoiceMuted}
+                aria-label={voiceState.isVoiceMuted ? 'Bật giọng đọc Quản trò' : 'Tắt giọng đọc Quản trò'}
+                title={
+                  voiceState.isVoiceMuted
+                    ? 'Đang tắt giọng đọc Quản trò (giữ BGM & chuông) · Bấm để bật lại'
+                    : 'Tắt riêng giọng đọc Quản trò (giữ BGM & chuông)'
+                }
+                onClick={() => audioController.toggleVoiceMute()}
               >
-                ⋮
+                <GameIcon name={voiceState.isVoiceMuted ? 'micOff' : 'mic'} size={14} />
+                <span>{voiceState.isVoiceMuted ? 'Giọng: TẮT' : 'Giọng: BẬT'}</span>
               </button>
-              {showHeaderMenu && (
-                <div className="day-more-dropdown" role="menu">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="day-more-dropdown-item is-danger"
-                    onClick={() => {
-                      setShowHeaderMenu(false);
-                      setShowQuickEndModal(true);
-                    }}
-                  >
-                    Kết thúc ván...
-                  </button>
-                </div>
-              )}
-            </div>
+              <div className="day-more-menu-wrap" ref={headerMenuRef}>
+                <button
+                  type="button"
+                  className="day-more-menu-btn"
+                  aria-haspopup="menu"
+                  aria-expanded={showHeaderMenu}
+                  aria-label="Tùy chọn quản trò"
+                  onClick={() => setShowHeaderMenu((prev) => !prev)}
+                >
+                  ⋮
+                </button>
+                {showHeaderMenu && (
+                  <div className="day-more-dropdown" role="menu">
+                    <button
+                      type="button"
+                      role="menuitemcheckbox"
+                      aria-checked={voiceState.muteDayVoice}
+                      className="day-more-dropdown-item"
+                      onClick={() => audioController.setMuteDayVoice(!voiceState.muteDayVoice)}
+                    >
+                      <span>{voiceState.muteDayVoice ? '✓ ' : ''}Tắt đọc ban ngày</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitemcheckbox"
+                      aria-checked={voiceState.muteWhenPaused}
+                      className="day-more-dropdown-item"
+                      onClick={() => audioController.setMuteWhenPaused(!voiceState.muteWhenPaused)}
+                    >
+                      <span>{voiceState.muteWhenPaused ? '✓ ' : ''}Tự im khi Pause</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="day-more-dropdown-item is-danger"
+                      onClick={() => {
+                        setShowHeaderMenu(false);
+                        setShowQuickEndModal(true);
+                      }}
+                    >
+                      Kết thúc ván...
+                    </button>
+                  </div>
+                )}
+              </div>
+            </>
           )}
         </div>
       </header>

@@ -555,13 +555,57 @@
 }
 
 .audio-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font: 700 9px var(--headline);
   letter-spacing: 0.08em;
   color: var(--lantern);
   background: rgba(201, 134, 56, 0.12);
   border: 1px solid rgba(201, 134, 56, 0.3);
-  padding: 2px 7px;
+  padding: 4px 8px;
   border-radius: 3px;
+}
+
+.audio-badge.is-muted {
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.04);
+  border-color: var(--border);
+}
+
+.host-voice-toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.host-voice-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--parchment);
+  cursor: pointer;
+}
+
+.host-voice-toggle-row input[type="checkbox"] {
+  accent-color: var(--lantern);
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+
+.host-script-ember.is-silenced .ember-dot {
+  background: var(--muted);
+  animation: none;
+}
+
+.host-button.host-speaker:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .host-slider-group {

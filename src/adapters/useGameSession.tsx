@@ -355,6 +355,12 @@ export function GameSessionProvider({
     audioController.setDeviceMode(deviceMode);
   }, [deviceMode]);
 
+  useEffect(() => {
+    const phase = state.publicView?.phase ?? null;
+    const isPaused = Boolean(state.publicView?.isPaused);
+    audioController.setPlaybackContext({ phase, isPaused });
+  }, [state.publicView?.phase, state.publicView?.isPaused]);
+
   const actions = useMemo(() => {
     return {
       createRoom: async (options: CreateRoomOptions) => {
