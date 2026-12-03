@@ -1,5 +1,7 @@
 # Ma Sói Host (`werewolf-moderator`)
 
+**Tiếng Việt** | [English](README.en.md)
+
 Ứng dụng web giúp nhóm bạn chơi **Ma Sói trực tiếp** mà không ai phải ngồi ngoài làm quản trò, cũng không cần bài giấy hay tài khoản. Web lo trọn việc đọc lệnh, đếm giờ, ghi nhận thao tác ban đêm, tính thắng thua và cố ý bỏ khung chat để cả bàn tranh luận mặt đối mặt.
 
 **Tech Stack:** React · TypeScript · Vite · Socket.io · Bun
