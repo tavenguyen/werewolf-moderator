@@ -30,7 +30,7 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   lovers: {
     audioKey: 'lovers',
     subtitle: 'Hai bạn tình nhân dậy đi! Mở mắt liếc nhau nhận diện một cái rồi ngủ, cấm sến súa!',
-    durationMs: 6500,
+    durationMs: 7200,
   },
   bodyguard: {
     audioKey: 'bodyguard',
@@ -70,42 +70,42 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   night_hoodlum: {
     audioKey: 'night_hoodlum',
     subtitle: 'Du côn dậy đi! Chọn hai kẻ thù không đội trời chung cần tiễn thẳng ra chuồng gà đi!',
-    durationMs: 6500,
+    durationMs: 6700,
   },
   hoodlum: {
     audioKey: 'night_hoodlum',
     subtitle: 'Du côn dậy đi! Chọn hai kẻ thù không đội trời chung cần tiễn thẳng ra chuồng gà đi!',
-    durationMs: 6500,
+    durationMs: 6700,
   },
   night_mason: {
     audioKey: 'night_mason',
     subtitle: 'Hội Tam Điểm dậy đi! Mở mắt ngó mặt đồng bọn một cái để biết đường bao che nhau rồi ngủ tiếp!',
-    durationMs: 6000,
+    durationMs: 7100,
   },
   mason: {
     audioKey: 'night_mason',
     subtitle: 'Hội Tam Điểm dậy đi! Mở mắt ngó mặt đồng bọn một cái để biết đường bao che nhau rồi ngủ tiếp!',
-    durationMs: 6000,
+    durationMs: 7100,
   },
   night_dire_wolf: {
     audioKey: 'night_dire_wolf',
     subtitle: 'Sói tuyết dậy đi! Chọn lẹ một đứa làm bạn đồng hành sống chết có nhau, kéo nó xuống hố cùng luôn!',
-    durationMs: 6500,
+    durationMs: 8000,
   },
   dire_wolf: {
     audioKey: 'night_dire_wolf',
     subtitle: 'Sói tuyết dậy đi! Chọn lẹ một đứa làm bạn đồng hành sống chết có nhau, kéo nó xuống hố cùng luôn!',
-    durationMs: 6500,
+    durationMs: 8000,
   },
   night_wolf_accursed: {
     audioKey: 'night_wolf_accursed',
     subtitle: 'Sói nguyền dậy đi! Đêm nay có muốn truyền nọc độc... kéo nạn nhân sang phe Sói luôn không?',
-    durationMs: 7000,
+    durationMs: 7600,
   },
   wolf_accursed: {
     audioKey: 'night_wolf_accursed',
     subtitle: 'Sói nguyền dậy đi! Đêm nay có muốn truyền nọc độc... kéo nạn nhân sang phe Sói luôn không?',
-    durationMs: 7000,
+    durationMs: 7600,
   },
   night_big_bad_wolf: {
     audioKey: 'night_big_bad_wolf',
@@ -120,12 +120,12 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   night_aura_seer: {
     audioKey: 'night_aura_seer',
     subtitle: 'Tiên tri hào quang dậy đi! Đêm nay muốn check var xem đứa nào tỏa mùi nguy hiểm thì chỉ tay lẹ!',
-    durationMs: 7000,
+    durationMs: 7100,
   },
   aura_seer: {
     audioKey: 'night_aura_seer',
     subtitle: 'Tiên tri hào quang dậy đi! Đêm nay muốn check var xem đứa nào tỏa mùi nguy hiểm thì chỉ tay lẹ!',
-    durationMs: 7000,
+    durationMs: 7100,
   },
   night_pi: {
     audioKey: 'night_pi',
@@ -150,22 +150,22 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   night_spellcaster: {
     audioKey: 'night_spellcaster',
     subtitle: 'Người phù phép dậy đi! Chọn đại một đứa để khóa mõm, sáng mai cho nó làm người câm cả ngày luôn!',
-    durationMs: 7000,
+    durationMs: 7700,
   },
   spellcaster: {
     audioKey: 'night_spellcaster',
     subtitle: 'Người phù phép dậy đi! Chọn đại một đứa để khóa mõm, sáng mai cho nó làm người câm cả ngày luôn!',
-    durationMs: 7000,
+    durationMs: 7700,
   },
   night_troublemaker: {
     audioKey: 'night_troublemaker',
     subtitle: 'Kẻ phá rối dậy đi! Đêm nay có muốn quậy đục nước... cho cả làng cắn xé nhau chơi không?',
-    durationMs: 7000,
+    durationMs: 7400,
   },
   troublemaker: {
     audioKey: 'night_troublemaker',
     subtitle: 'Kẻ phá rối dậy đi! Đêm nay có muốn quậy đục nước... cho cả làng cắn xé nhau chơi không?',
-    durationMs: 7000,
+    durationMs: 7400,
   },
   night_doppelganger: {
     audioKey: 'night_doppelganger',
@@ -190,22 +190,22 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   night_cult_leader: {
     audioKey: 'night_cult_leader',
     subtitle: 'Trưởng giáo phái dậy đi! Nhắm xem hôm nay tẩy não được đứa nào vào giáo phái của mình thì chốt đơn!',
-    durationMs: 6500,
+    durationMs: 7600,
   },
   cult_leader: {
     audioKey: 'night_cult_leader',
     subtitle: 'Trưởng giáo phái dậy đi! Nhắm xem hôm nay tẩy não được đứa nào vào giáo phái của mình thì chốt đơn!',
-    durationMs: 6500,
+    durationMs: 7600,
   },
   night_drunk: {
     audioKey: 'night_drunk',
     subtitle: 'Kẻ say rượu vẫn chưa tỉnh đâu... cứ ngủ tiếp đi, tỉnh dậy cũng chẳng làm được gì đâu!',
-    durationMs: 5500,
+    durationMs: 6400,
   },
   drunk: {
     audioKey: 'night_drunk',
     subtitle: 'Kẻ say rượu vẫn chưa tỉnh đâu... cứ ngủ tiếp đi, tỉnh dậy cũng chẳng làm được gì đâu!',
-    durationMs: 5500,
+    durationMs: 6400,
   },
   night_apprentice_seer: {
     audioKey: 'seer',
@@ -280,7 +280,7 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   mayor_election: {
     audioKey: 'mayor_election',
     subtitle: 'Cả làng ơi! Tới giờ bầu Trưởng làng rồi, chọn mặt gửi vàng đi chứ đừng bầu nhầm Sói đầu đàn là cút cả lũ!',
-    durationMs: 7000,
+    durationMs: 8800,
   },
   mayor_succession: {
     audioKey: 'mayor_succession',
@@ -295,7 +295,7 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   day_prince_reveal: {
     audioKey: 'day_prince_reveal',
     subtitle: 'Khoan đã! Người vừa lên thớt là Hoàng tử! Hoàng tử lật thẻ bài miễn tử, hôm nay cả làng giải tán, không ai cút hết!',
-    durationMs: 8500,
+    durationMs: 9400,
   },
   day_lunar_event: {
     audioKey: 'day_lunar_event',
@@ -305,72 +305,72 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   angel_win: {
     audioKey: 'angel_win',
     subtitle: 'Ối dồi ôiii! Thiên sứ bị cả làng tiễn ngay Ngày một rồi! Chúc mừng Thiên sứ ôm cúp thắng một cách nhàn hạ nhất lịch sử!',
-    durationMs: 7500,
+    durationMs: 9800,
   },
   night_hurry_up: {
     audioKey: 'night_hurry_up',
     subtitle: 'Ê ê dậy làm việc đi chứ! Đợi hơi lâu rồi đó, lề mề là mất lượt ráng chịu!',
-    durationMs: 6000,
+    durationMs: 6300,
   },
   setup_role_reveal: {
     audioKey: 'setup_role_reveal',
     subtitle: 'Cả làng nhìn vô điện thoại nhận vai trò đi! Giữ bí mật tuyệt đối, đứa nào liếc trộm màn hình hàng xóm là nhân phẩm bằng không!',
-    durationMs: 7500,
+    durationMs: 9900,
   },
   day_runoff: {
     audioKey: 'day_runoff',
     subtitle: 'Úi chà, hòa phiếu rồi! Mời mấy ứng cử viên bước lên thớt vòng phụ, cả làng bỏ phiếu chốt lại xem ai cút!',
-    durationMs: 7500,
+    durationMs: 8300,
   },
   day_execution: {
     audioKey: 'day_execution',
     subtitle: 'Chốt kèo rồi! Cả làng đồng lòng tiễn một người lên bảng đếm số ngay bây giờ!',
-    durationMs: 6500,
+    durationMs: 6400,
   },
   day_no_execution: {
     audioKey: 'day_no_execution',
     subtitle: 'Chốt phiếu xong rồi... hôm nay cả làng tự nhiên hiền đột xuất, không ai bị treo cổ hết!',
-    durationMs: 6500,
+    durationMs: 7300,
   },
   day_village_idiot_reveal: {
     audioKey: 'day_village_idiot_reveal',
     subtitle: 'Ủa khoan! Treo nhầm Thằng ngốc rồi mấy bạn ơi! Thằng ngốc thoát chết tại chỗ, nhưng từ giờ chính thức phế quyền bỏ phiếu!',
-    durationMs: 7800,
+    durationMs: 9900,
   },
   hunter_vote_reveal: {
     audioKey: 'hunter_vote_reveal',
     subtitle: 'YEAHH BABY! Thợ săn lên đạn rồi, chuẩn bị kéo theo một đứa xuống mồ!',
-    durationMs: 6000,
+    durationMs: 5900,
   },
   tanner_win_reveal: {
     audioKey: 'tanner_win_reveal',
     subtitle: 'Ối dồi ôiii! Bị dắt mũi cả lũ rồi! Người vừa bị treo cổ là Kẻ chán đời, chúc mừng ôm cúp thắng một mình cực thuyết phục!',
-    durationMs: 7500,
+    durationMs: 9900,
   },
   lovers_heartbreak: {
     audioKey: 'lovers_heartbreak',
     subtitle: 'Ôi tình yêu ngang trái! Một nửa vừa ra đi... người kia đau tim đăng xuất theo luôn rồi mấy bạn ơi!',
-    durationMs: 7000,
+    durationMs: 8000,
   },
   rusty_knight_curse: {
     audioKey: 'rusty_knight_curse',
     subtitle: 'Trời ơi tin được không! Kỵ sĩ gỉ sắt dính nanh Sói nhưng kịp để lại lời nguyền uốn ván, đêm mai có Sói chuẩn bị cút theo!',
-    durationMs: 7500,
+    durationMs: 9600,
   },
   game_over_village: {
     audioKey: 'game_over_village',
     subtitle: 'Hết phim! Lũ Sói lên dĩa sạch bóng rồi! Chúc mừng phe Dân làng lật kèo gáy vang trời!',
-    durationMs: 6800,
+    durationMs: 7600,
   },
   game_over_werewolf: {
     audioKey: 'game_over_werewolf',
     subtitle: 'Toang thật rồi dân làng ơi! Bầy Sói đã làm chủ cuộc chơi, chúc mừng phe Sói ăn no ngủ kỹ!',
-    durationMs: 6800,
+    durationMs: 7000,
   },
   game_over_third_party: {
     audioKey: 'game_over_third_party',
     subtitle: 'Ú òa bất ngờ chưa! Cả Dân lẫn Sói đều cút sạch ra chuồng gà rồi, chúc mừng phe thứ ba cướp cúp ngoạn mục!',
-    durationMs: 7000,
+    durationMs: 8500,
   },
 };
 
@@ -380,12 +380,12 @@ export const NARRATION_VARIATIONS: Record<string, NarrationPrompt[]> = {
     {
       audioKey: 'night_hurry_up_v2',
       subtitle: 'Alo alo! Ngủ quên luôn trên bàn hả trời? Bấm lẹ cái tay lên không hệ thống tự sủi lượt bây giờ!',
-      durationMs: 6000,
+      durationMs: 8100,
     },
     {
       audioKey: 'night_hurry_up_v3',
       subtitle: 'Nhanh cái tay lên bạn ơi! Sắp hết giờ gọi hồn rồi đó, chốt kèo lẹ cho người khác còn ngủ!',
-      durationMs: 5500,
+      durationMs: 7000,
     },
   ],
   night_start: [
@@ -393,12 +393,12 @@ export const NARRATION_VARIATIONS: Record<string, NarrationPrompt[]> = {
     {
       audioKey: 'night_start_v2',
       subtitle: 'Tắt đèn đi ngủ thôi mấy keo ơi! Nhắm tịt mắt lại... đêm nay dài và nhiều drama lắm đó!',
-      durationMs: 7500,
+      durationMs: 7200,
     },
     {
       audioKey: 'night_start_v3',
       subtitle: 'Trời tối rồi, cả làng vào giấc ngủ sâu đi nào! Ai lén hé mắt là sáng mai mất tích không dấu vết!',
-      durationMs: 7800,
+      durationMs: 8000,
     },
   ],
   night_end: [
@@ -406,12 +406,12 @@ export const NARRATION_VARIATIONS: Record<string, NarrationPrompt[]> = {
     {
       audioKey: 'night_end_v2',
       subtitle: 'Trời sáng trưng rồi mấy bạn ơi! Mở mắt ra check var xem đêm qua có đứa nào bay màu không!',
-      durationMs: 7200,
+      durationMs: 6100,
     },
     {
       audioKey: 'night_end_v3',
       subtitle: 'Bình minh ló dạng rồi! Dậy hết đi cả làng ơi, điểm danh xem còn đủ quân số hay sủi mất mấy mạng rồi!',
-      durationMs: 7400,
+      durationMs: 8100,
     },
   ],
   night_peaceful: [
@@ -419,7 +419,7 @@ export const NARRATION_VARIATIONS: Record<string, NarrationPrompt[]> = {
     {
       audioKey: 'night_peaceful_v2',
       subtitle: 'Ồ hố! Đêm qua bình yên vô sự luôn! Không biết Sói ăn chay trường hay Bảo vệ gánh đội còng lưng đây!',
-      durationMs: 6800,
+      durationMs: 8400,
     },
   ],
   night_casualties: [
@@ -427,7 +427,7 @@ export const NARRATION_VARIATIONS: Record<string, NarrationPrompt[]> = {
     {
       audioKey: 'night_casualties_v2',
       subtitle: 'Trời đất ơi... đêm qua có biến căng cực! Nhìn lên màn hình chia buồn với người vừa bị tiễn khỏi làng!',
-      durationMs: 7500,
+      durationMs: 8500,
     },
   ],
   day_discuss: [
@@ -435,7 +435,7 @@ export const NARRATION_VARIATIONS: Record<string, NarrationPrompt[]> = {
     {
       audioKey: 'day_discuss_v2',
       subtitle: 'Bắt đầu giờ đấu tố rồi! Ai có manh mối hay nghi ngờ đứa nào là Sói thì lôi cổ nó ra xử đi!',
-      durationMs: 7200,
+      durationMs: 6600,
     },
   ],
   day_vote: [
@@ -443,7 +443,7 @@ export const NARRATION_VARIATIONS: Record<string, NarrationPrompt[]> = {
     {
       audioKey: 'day_vote_v2',
       subtitle: 'Ngưng cãi lộn! Tới giờ cầm lá phiếu định mệnh chọn một người lên thớt rồi đó!',
-      durationMs: 7200,
+      durationMs: 6400,
     },
   ],
   day_execution: [
@@ -459,7 +459,7 @@ export const NARRATION_VARIATIONS: Record<string, NarrationPrompt[]> = {
     {
       audioKey: 'day_no_execution_v2',
       subtitle: 'Bỏ phiếu xong xuôi! Hôm nay cả làng tha cho nhau, không có ai lên dĩa hết!',
-      durationMs: 6800,
+      durationMs: 6300,
     },
   ],
   wolf_pack: [
@@ -467,7 +467,7 @@ export const NARRATION_VARIATIONS: Record<string, NarrationPrompt[]> = {
     {
       audioKey: 'wolf_pack_v2',
       subtitle: 'Bầy Sói ơi thức dậy đi săn đêm! Hội ý lẹ tay chọn một con mồi béo bở nhất tối nay đi!',
-      durationMs: 6500,
+      durationMs: 6300,
     },
   ],
   night_werewolf_sleep: [
@@ -475,7 +475,7 @@ export const NARRATION_VARIATIONS: Record<string, NarrationPrompt[]> = {
     {
       audioKey: 'night_werewolf_sleep_v2',
       subtitle: 'Xong kèo rồi mấy con Sói! Nhắm mắt ngủ tiếp diễn vai người lương thiện đi!',
-      durationMs: 5200,
+      durationMs: 5700,
     },
   ],
   seer: [
@@ -483,7 +483,7 @@ export const NARRATION_VARIATIONS: Record<string, NarrationPrompt[]> = {
     {
       audioKey: 'seer_v2',
       subtitle: 'Tiên tri ơi dậy mở mắt thần! Đêm nay muốn kiểm tra nhân phẩm của ai thì chỉ tay lẹ!',
-      durationMs: 6800,
+      durationMs: 6100,
     },
   ],
   bodyguard: [
@@ -491,7 +491,7 @@ export const NARRATION_VARIATIONS: Record<string, NarrationPrompt[]> = {
     {
       audioKey: 'bodyguard_v2',
       subtitle: 'Bảo vệ ơi tới ca trực rồi! Chọn một người để đứng canh cửa đêm nay, nhớ né người đêm qua ra đó!',
-      durationMs: 7600,
+      durationMs: 7400,
     },
   ],
   witch: [
@@ -499,7 +499,7 @@ export const NARRATION_VARIATIONS: Record<string, NarrationPrompt[]> = {
     {
       audioKey: 'witch_v2',
       subtitle: 'Phù thủy ơi dậy pha thuốc đi! Đêm nay tính rút bình cứu... hay tiễn thẳng một đứa xuống gặp ông bà đây?',
-      durationMs: 7800,
+      durationMs: 8000,
     },
   ],
   day_prince_reveal: [
@@ -507,7 +507,7 @@ export const NARRATION_VARIATIONS: Record<string, NarrationPrompt[]> = {
     {
       audioKey: 'day_prince_reveal_v2',
       subtitle: 'KHỎE RỒI! Án treo cổ hủy kèo toàn tập mấy bạn ơi!',
-      durationMs: 5000,
+      durationMs: 4500,
     },
   ],
   day_village_idiot_reveal: [
@@ -515,7 +515,7 @@ export const NARRATION_VARIATIONS: Record<string, NarrationPrompt[]> = {
     {
       audioKey: 'day_prince_reveal_v2',
       subtitle: 'KHỎE RỒI! Án treo cổ hủy kèo toàn tập mấy bạn ơi!',
-      durationMs: 5000,
+      durationMs: 4500,
     },
   ],
 };
