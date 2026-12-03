@@ -25,6 +25,17 @@ export class RoomService {
   private rooms = new Map<string, RoomState>();
   private cleanupTimer: NodeJS.Timeout | null = null;
   private commandQueues = new Map<string, CommandQueue>();
+  private roomCleanupHooks = new Set<(roomCode: string) => void>();
+
+  public registerCleanupHook(hook: (roomCode: string) => void): void {
+    this.roomCleanupHooks.add(hook);
+  }
+
+  private notifyRoomRemoved(roomCode: string): void {
+    for (const hook of this.roomCleanupHooks) {
+      hook(roomCode);
+    }
+  }
 
   constructor() {
     // Tự động quét dọn phòng idle mỗi 10 phút
@@ -549,6 +560,7 @@ export class RoomService {
           this.commandQueues.delete(code);
         }
         this.rooms.delete(code);
+        this.notifyRoomRemoved(code);
         cleanedCount++;
       }
     }
@@ -569,6 +581,7 @@ export class RoomService {
         this.commandQueues.delete(roomCode);
       }
       this.rooms.delete(roomCode);
+      this.notifyRoomRemoved(roomCode);
     }
   }
 
@@ -577,10 +590,11 @@ export class RoomService {
       clearInterval(this.cleanupTimer);
       this.cleanupTimer = null;
     }
-    for (const room of this.rooms.values()) {
+    for (const [code, room] of this.rooms.entries()) {
       if (room.timers.timerId) {
         clearTimeout(room.timers.timerId);
       }
+      this.notifyRoomRemoved(code);
     }
     this.rooms.clear();
     this.commandQueues.clear();

@@ -11,8 +11,7 @@ import { appendMatchEvent, recordWinOutcomeEvent, snapshotPlayer } from '../engi
 import { ROLES_BY_ID } from '../engine/roles';
 import { generateNightTurnPlan } from '../engine/turnPlan';
 import { getSmartPreset } from '../engine/presets';
-import { getAliveNeighbors } from '../engine/seating';
-import { getAuraSeerResult, isWerewolfForInvestigation } from '../engine/nightResolution';
+import { applyAndValidateNightAction } from '../engine/nightActionValidator';
 import {
   applyLastEchoChoice,
   applySeanceAnswer,
@@ -654,242 +653,55 @@ export class LocalEngineAdapter implements GameSessionAdapter {
 
   public async sendNightAction(_roleId: string, action: NightActionInput): Promise<void> {
     const currentTurn = this.roomState.nightTurnPlan[this.roomState.currentNightTurnIndex];
-    if (!currentTurn || !currentTurn.canAct) return;
+    const gameState = this.roomState.gameState;
+    if (!currentTurn || !currentTurn.canAct || !gameState) return;
 
     const acc = this.roomState.nightActionsAccumulator;
-    const actorId = this.activeLocalPlayerId ?? currentTurn.activePlayerIds[0];
+    const actorId = this.activeLocalPlayerId ?? currentTurn.activePlayerIds[0] ?? 'local_actor';
 
-    switch (currentTurn.turnKey) {
-      case 'cupid':
-        if (action.target1 && action.target2) {
-          acc.cupid = { target1: action.target1, target2: action.target2 };
-        }
-        break;
-      case 'bodyguard':
-        if (action.targetId) {
-          acc.bodyguard = { targetId: action.targetId };
-        }
-        break;
-      case 'wolf_pack': {
-        if (!acc.wolfPack) {
-          acc.wolfPack = { targets: [] };
-        }
-        const maxTargets = this.roomState.gameState?.wolfCubDoubleKillNextNight ? 2 : 1;
-        if (action.isSkip) {
-          acc.wolfPack.isSkip = true;
-          acc.wolfPack.targets = [];
-        } else if (action.targetIds && action.targetIds.length > 0) {
-          acc.wolfPack.isSkip = false;
-          acc.wolfPack.targets = Array.from(new Set(action.targetIds)).slice(0, maxTargets);
-        } else if (action.targetId) {
-          acc.wolfPack.isSkip = false;
-          acc.wolfPack.targets = [action.targetId];
-        }
-        break;
-      }
-      case 'white_wolf':
-        acc.whiteWolf = { targetId: action.targetId ?? null };
-        break;
-      case 'seer':
-      case 'apprentice_seer':
-        if (action.targetId) {
-          acc.seer = { targetId: action.targetId };
-          const target = this.roomState.gameState?.players.find((p) => p.id === action.targetId);
-          if (target && this.roomState.gameState) {
-            if (this.roomState.gameState.lunarState?.mistyMoonActiveTonight) {
-              const neighbors = getAliveNeighbors(this.roomState.gameState.players, action.targetId);
-              const group = neighbors ? neighbors.group : (target.isAlive ? [target] : []);
-              const inspectedPlayerIds = group.map((p) => p.id);
-              const roundNumber = this.roomState.gameState.roundNumber;
-              const hasWerewolf = group.some((p) => isWerewolfForInvestigation(p, roundNumber));
-              this.roomState.seerInvestigationResult = {
-                targetId: action.targetId,
-                result: hasWerewolf ? 'WEREWOLF' : 'VILLAGER',
-                hasWerewolf,
-                inspectedPlayerIds,
-                mistyMoon: true,
-              };
-            } else {
-              const effectiveRoleId =
-                target.roleId === 'drunk' &&
-                this.roomState.gameState.roundNumber >= 3 &&
-                target.drunkRealRoleId
-                  ? target.drunkRealRoleId
-                  : target.roleId;
-              const def = ROLES_BY_ID[effectiveRoleId];
-              let result: string = def?.seerResult ?? 'VILLAGER';
-              if (this.roomState.settings.seerRevealMode === 'EXACT_ROLE') {
-                result = effectiveRoleId;
-              } else {
-                if (effectiveRoleId === 'lycan') result = 'WEREWOLF';
-                if (effectiveRoleId === 'minion') result = 'VILLAGER';
-              }
-              this.roomState.seerInvestigationResult = {
-                targetId: action.targetId,
-                result,
-              };
-            }
-          }
-        }
-        break;
-      case 'sorcerer':
-        if (action.targetId) {
-          acc.sorcerer = { targetId: action.targetId };
-          const target = this.roomState.gameState?.players.find((p) => p.id === action.targetId);
-          if (target && this.roomState.gameState) {
-            if (this.roomState.gameState.lunarState?.mistyMoonActiveTonight) {
-              const neighbors = getAliveNeighbors(this.roomState.gameState.players, action.targetId);
-              const group = neighbors ? neighbors.group : (target.isAlive ? [target] : []);
-              const inspectedPlayerIds = group.map((p) => p.id);
-              const roundNumber = this.roomState.gameState.roundNumber;
-              const hasWerewolf = group.some((p) => isWerewolfForInvestigation(p, roundNumber));
-              this.roomState.sorcererInvestigationResult = {
-                targetId: action.targetId,
-                isSeer: false,
-                hasWerewolf,
-                inspectedPlayerIds,
-                mistyMoon: true,
-              };
-            } else {
-              const effectiveRoleId =
-                target.roleId === 'drunk' &&
-                this.roomState.gameState.roundNumber >= 3 &&
-                target.drunkRealRoleId
-                  ? target.drunkRealRoleId
-                  : target.roleId;
-              this.roomState.sorcererInvestigationResult = {
-                targetId: action.targetId,
-                isSeer: effectiveRoleId === 'seer',
-              };
-            }
-          }
-        }
-        break;
-      case 'witch': {
-        const disallowBoth = this.roomState.settings.allowWitchBothPotionsSameNight === false;
-        const canHeal = Boolean(action.heal && !this.roomState.gameState?.witchHealUsed);
-        const poisonTargetId =
-          disallowBoth && canHeal ? null : (action.poisonTargetId ?? null);
-        acc.witch = {
-          heal: action.heal,
-          healTargetId: action.healTargetId ?? null,
-          poisonTargetId,
-        };
-        break;
-      }
-      case 'wild_child':
-      case 'night_wild_child':
-        if (action.targetId) {
-          acc.wildChild = { targetId: action.targetId };
-        }
-        break;
-      case 'dire_wolf':
-      case 'night_dire_wolf':
-        if (action.targetId) {
-          acc.direWolf = { targetId: action.targetId };
-        }
-        break;
-      case 'hoodlum':
-      case 'night_hoodlum':
-        if (action.target1 && action.target2) {
-          acc.hoodlum = { target1: action.target1, target2: action.target2 };
-        }
-        break;
-      case 'mason':
-      case 'night_mason':
-        // Xác nhận lượt (acknowledgement)
-        break;
-      case 'wolf_accursed':
-      case 'night_wolf_accursed':
-        acc.accursedWolf = { curseTargetId: action.curseTargetId ?? null };
-        break;
-      case 'big_bad_wolf':
-      case 'night_big_bad_wolf':
-        acc.bigBadWolf = { targetId: action.targetId ?? null };
-        break;
-      case 'aura_seer':
-      case 'night_aura_seer':
-        if (action.targetId) {
-          acc.auraSeer = { targetId: action.targetId };
-          const target = this.roomState.gameState?.players.find((p) => p.id === action.targetId);
-          if (target && this.roomState.gameState) {
-            this.roomState.auraInvestigationResult = {
-              targetId: action.targetId,
-              result: getAuraSeerResult(target, this.roomState.gameState.roundNumber),
-            };
-          }
-        }
-        break;
-      case 'pi':
-      case 'night_pi':
-        if (action.targetId && this.roomState.gameState) {
-          acc.pi = { targetId: action.targetId };
-          const neighbors = getAliveNeighbors(this.roomState.gameState.players, action.targetId);
-          const group = neighbors ? neighbors.group : [];
-          const inspectedPlayerIds = group.map((p) => p.id);
-          const roundNumber = this.roomState.gameState.roundNumber;
-          const hasWerewolf = group.some((p) => isWerewolfForInvestigation(p, roundNumber));
-          this.roomState.piInvestigationResult = {
-            targetId: action.targetId,
-            hasWerewolf,
-            inspectedPlayerIds,
-          };
-        }
-        break;
-      case 'fox':
-      case 'night_fox':
-        if (this.roomState.gameState?.foxLostPower) {
-          acc.fox = { targetId: '', isSkip: true };
-          break;
-        }
-        acc.fox = { targetId: action.targetId ?? '', isSkip: action.isSkip };
-        if (action.targetId && !action.isSkip && this.roomState.gameState) {
-          const neighbors = getAliveNeighbors(this.roomState.gameState.players, action.targetId);
-          const target = this.roomState.gameState.players.find((p) => p.id === action.targetId && p.isAlive);
-          const group = neighbors ? neighbors.group : (target ? [target] : []);
-          const inspectedPlayerIds = group.map((p) => p.id);
-          const roundNumber = this.roomState.gameState.roundNumber;
-          const hasWerewolf = group.some((p) => isWerewolfForInvestigation(p, roundNumber));
-          const mistyMoon = Boolean(this.roomState.gameState.lunarState?.mistyMoonActiveTonight);
-          this.roomState.foxInvestigationResult = {
-            targetId: action.targetId,
-            hasWerewolf,
-            inspectedPlayerIds,
-            ...(hasWerewolf || mistyMoon ? { keptPower: true } : {}),
-          };
-        }
-        break;
-      case 'spellcaster':
-      case 'night_spellcaster':
-        if (action.targetId) {
-          acc.spellcaster = { targetId: action.targetId };
-        }
-        break;
-      case 'troublemaker':
-      case 'night_troublemaker':
-        acc.troublemaker = { activate: Boolean(action.activate) };
-        break;
-      case 'doppelganger':
-      case 'night_doppelganger':
-        if (action.targetId) {
-          acc.doppelganger = { targetId: action.targetId };
-        }
-        break;
-      case 'pied_piper':
-      case 'night_pied_piper':
-        if (action.targetIds) {
-          acc.piedPiper = { targetIds: action.targetIds };
-        }
-        break;
-      case 'cult_leader':
-      case 'night_cult_leader':
-        if (action.targetId) {
-          acc.cultLeader = { targetId: action.targetId };
-        }
-        break;
+    const normalizedAction =
+      currentTurn.turnKey === 'witch' &&
+      this.roomState.settings.allowWitchBothPotionsSameNight === false &&
+      action.heal &&
+      !gameState.witchHealUsed
+        ? { ...action, poisonTargetId: null }
+        : action;
+
+    const results = applyAndValidateNightAction({
+      gameState,
+      settings: this.roomState.settings,
+      accumulator: acc,
+      playerId: actorId,
+      turnKey: currentTurn.turnKey,
+      action: normalizedAction,
+      mode: 'SINGLE_DEVICE',
+      rawWolfPackVictim:
+        currentTurn.turnKey === 'wolf_accursed' || currentTurn.turnKey === 'night_wolf_accursed'
+          ? (acc.wolfPack?.targets?.[0] ?? null)
+          : undefined,
+      wolfPackVictimCandidates:
+        currentTurn.turnKey === 'big_bad_wolf' || currentTurn.turnKey === 'night_big_bad_wolf'
+          ? (acc.wolfPack?.targets ?? [])
+          : undefined,
+    });
+
+    if (results.seerInvestigationResult) {
+      this.roomState.seerInvestigationResult = results.seerInvestigationResult;
+    }
+    if (results.sorcererInvestigationResult) {
+      this.roomState.sorcererInvestigationResult = results.sorcererInvestigationResult;
+    }
+    if (results.auraInvestigationResult) {
+      this.roomState.auraInvestigationResult = results.auraInvestigationResult;
+    }
+    if (results.piInvestigationResult) {
+      this.roomState.piInvestigationResult = results.piInvestigationResult;
+    }
+    if (results.foxInvestigationResult) {
+      this.roomState.foxInvestigationResult = results.foxInvestigationResult;
     }
 
-    if (actorId) {
+    if (this.activeLocalPlayerId ?? currentTurn.activePlayerIds[0]) {
       this.roomState.nightActionAcks.add(actorId);
     }
 

@@ -58,7 +58,7 @@ export class SocketAdapter implements GameSessionAdapter {
     serverUrl?: string,
     options?: { resumeTimeoutMs?: number; socketFactory?: (url: string) => Socket }
   ) {
-    this.resumeTimeoutMs = options?.resumeTimeoutMs ?? 5000;
+    this.resumeTimeoutMs = options?.resumeTimeoutMs ?? 15000;
     this.socketFactory = options?.socketFactory;
     if (serverUrl) {
       this.serverUrl = serverUrl;
@@ -180,6 +180,26 @@ export class SocketAdapter implements GameSessionAdapter {
         privateView,
         playerId: privateView.playerId,
         mySeatIndex: privateView.seatIndex,
+      });
+    });
+
+    this.socket.on('room:closed', (payload?: { message?: string }) => {
+      this.sessionEpoch += 1;
+      this.clearStoredSession();
+      this.updateState({
+        roomCode: undefined,
+        playerId: undefined,
+        mySeatIndex: undefined,
+        isHost: false,
+        publicView: null,
+        hostView: null,
+        privateView: null,
+        postGameView: null,
+        timerSnapshot: null,
+        error: {
+          code: 'ROOM_CLOSED',
+          message: payload?.message || 'Quản trò đã đóng phòng.',
+        },
       });
     });
 

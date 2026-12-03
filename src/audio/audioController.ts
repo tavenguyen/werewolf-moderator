@@ -533,6 +533,7 @@ export class AudioController {
   private bgmSeq = 0;
   private bgmKey: BgmKey | null = null;
   private pendingBgmKey: BgmKey | null = null;
+  private pendingTurnKey: string | null = null;
   private bgmTimer: ReturnType<typeof setTimeout> | null = null;
   private bgmFadeOutTimer: ReturnType<typeof setTimeout> | null = null;
   private audioStatus: AudioStatus = 'blocked';
@@ -660,8 +661,10 @@ export class AudioController {
           this.setAudioStatus('unlocked');
         } else if (ctx.state === 'suspended') {
           this.setAudioStatus('blocked');
+          this.setupAutoplayUnlock();
         } else if ((ctx.state as string) === 'interrupted') {
           this.setAudioStatus('interrupted');
+          this.setupAutoplayUnlock();
         }
       };
     }
@@ -691,6 +694,11 @@ export class AudioController {
           const pendingKey = this.pendingBgmKey;
           this.pendingBgmKey = null;
           this.playBGM(pendingKey);
+        }
+        if (this.pendingTurnKey) {
+          const pendingTurn = this.pendingTurnKey;
+          this.pendingTurnKey = null;
+          this.playTurnNarration(pendingTurn, undefined, true);
         }
         return true;
       }
@@ -1579,6 +1587,15 @@ export class AudioController {
       onComplete?.();
       return;
     }
+
+    if (typeof window !== 'undefined' && (!this.ctx || this.ctx.state !== 'running')) {
+      this.pendingTurnKey = turnKey;
+      this.setSubtitle(prompt.subtitle);
+      onComplete?.();
+      return;
+    }
+
+    this.pendingTurnKey = null;
     this.lastPlayedTurnKey = turnKey;
 
     // 2. Phụ đề trực quan
@@ -1596,6 +1613,8 @@ export class AudioController {
    * Dọn sạch toàn bộ âm thanh và giải phóng tài nguyên (dùng khi Rời phòng hoặc Rematch).
    */
   public stopAll(): void {
+    this.pendingBgmKey = null;
+    this.pendingTurnKey = null;
     this.resetVoicePlayback();
     this.duckBGM(false);
     this.stopBGM(0);

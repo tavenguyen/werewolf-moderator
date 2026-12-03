@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { Server, Socket } from 'socket.io';
 import { executeDayVote, executeHunterShot, executeMayorSuccession, executeNightPhase } from '../engine/gameEngine';
+import { applyAndValidateNightAction } from '../engine/nightActionValidator';
 import { generateNightTurnPlan } from '../engine/turnPlan';
 import {
   buildVoteMetadata,
@@ -24,13 +25,7 @@ import {
   submitNightmarePoint,
   submitRetributionGuarantee,
 } from '../engine/lunarEvents';
-import { ROLES_BY_ID } from '../engine/roles';
-import { getAliveNeighbors } from '../engine/seating';
-import {
-  getAuraSeerResult,
-  getRawWolfTargets,
-  isWerewolfForInvestigation,
-} from '../engine/nightResolution';
+import { getRawWolfTargets } from '../engine/nightResolution';
 import {
   createHostBoardView,
   createPlayerPrivateView,
@@ -75,6 +70,9 @@ export class SocketGateway {
     this.io = io;
     this.roomService = roomService;
     this.timerManager = timerManager;
+    this.roomService.registerCleanupHook((roomCode) => {
+      this.timerManager.clearVoteUnlockTimer(roomCode);
+    });
   }
 
   public registerEvents(): void {
@@ -225,8 +223,16 @@ export class SocketGateway {
         return;
       }
 
+      const isHostInLobby = room.host.hostToken === token && room.gameState === null;
       const ok = this.roomService.leaveRoom(roomCode, token);
       socket.leave(roomCode);
+
+      if (ok && isHostInLobby) {
+        this.io.to(roomCode).emit('room:closed', {
+          reason: 'HOST_LEFT',
+          message: 'Quản trò đã đóng phòng chờ.',
+        });
+      }
 
       this.sendOk(cb, { left: ok });
       const updatedRoom = this.roomService.getRoom(roomCode);
@@ -239,7 +245,7 @@ export class SocketGateway {
     socket.on(
       'lobby:updateSettings',
       (payload: ClientUpdateSettingsPayload, cb?: (res: ServerResponse) => void) => {
-        this.runInQueue(payload.roomCode, cb, async (room) => {
+        this.runInQueueWithPayload(payload, cb, async (room) => {
           if (room.host.hostToken !== payload.token) {
             throw { code: 'NOT_HOST', message: 'Chỉ Host mới có quyền đổi cài đặt.' };
           }
@@ -258,7 +264,7 @@ export class SocketGateway {
     socket.on(
       'lobby:start',
       (payload: ClientStartGamePayload, cb?: (res: ServerResponse) => void) => {
-        this.runInQueue(payload.roomCode, cb, async (room) => {
+        this.runInQueueWithPayload(payload, cb, async (room) => {
           if (room.host.hostToken !== payload.token) {
             throw { code: 'NOT_HOST', message: 'Chỉ Host mới có quyền bắt đầu ván đấu.' };
           }
@@ -420,7 +426,7 @@ export class SocketGateway {
     socket.on(
       'day:finalizePublicVote',
       (payload: ClientHostControlPayload, cb?: (res: ServerResponse) => void) => {
-        this.runInQueue(payload.roomCode, cb, async (room) => {
+        this.runInQueueWithPayload(payload, cb, async (room) => {
           if (room.host.hostToken !== payload.token) {
             throw { code: 'NOT_HOST', message: 'Chỉ Host mới có quyền chốt biểu quyết.' };
           }
@@ -461,7 +467,7 @@ export class SocketGateway {
     socket.on(
       'mayor:elect',
       (payload: ClientMayorElectPayload, cb?: (res: ServerResponse) => void) => {
-        this.runInQueue(payload.roomCode, cb, async (room) => {
+        this.runInQueueWithPayload(payload, cb, async (room) => {
           const player = this.findPlayerByToken(room, payload.token);
           if (!player) {
             throw { code: 'INVALID_TOKEN', message: 'Người chơi không hợp lệ.' };
@@ -495,7 +501,7 @@ export class SocketGateway {
     socket.on(
       'hunter:shot',
       (payload: ClientHunterShotPayload, cb?: (res: ServerResponse) => void) => {
-        this.runInQueue(payload.roomCode, cb, async (room) => {
+        this.runInQueueWithPayload(payload, cb, async (room) => {
           const player = this.findPlayerByToken(room, payload.token);
           if (!player) {
             throw { code: 'INVALID_TOKEN', message: 'Người chơi không hợp lệ.' };
@@ -530,7 +536,7 @@ export class SocketGateway {
     socket.on(
       'mayor:transfer',
       (payload: ClientMayorTransferPayload, cb?: (res: ServerResponse) => void) => {
-        this.runInQueue(payload.roomCode, cb, async (room) => {
+        this.runInQueueWithPayload(payload, cb, async (room) => {
           const player = this.findPlayerByToken(room, payload.token);
           if (!player) {
             throw { code: 'INVALID_TOKEN', message: 'Người chơi không hợp lệ.' };
@@ -565,7 +571,7 @@ export class SocketGateway {
     socket.on(
       'seance:pickQuestion',
       (payload: ClientSeancePickQuestionPayload, cb?: (res: ServerResponse) => void) => {
-        this.runInQueue(payload.roomCode, cb, async (room) => {
+        this.runInQueueWithPayload(payload, cb, async (room) => {
           const player = this.findPlayerByToken(room, payload.token);
           if (!player) {
             throw { code: 'INVALID_TOKEN', message: 'Người chơi không hợp lệ.' };
@@ -595,7 +601,7 @@ export class SocketGateway {
     socket.on(
       'seance:answer',
       (payload: ClientSeanceAnswerPayload, cb?: (res: ServerResponse) => void) => {
-        this.runInQueue(payload.roomCode, cb, async (room) => {
+        this.runInQueueWithPayload(payload, cb, async (room) => {
           const player = this.findPlayerByToken(room, payload.token);
           if (!player) {
             throw { code: 'INVALID_TOKEN', message: 'Người chơi không hợp lệ.' };
@@ -623,7 +629,7 @@ export class SocketGateway {
     socket.on(
       'lunar:submitLastEcho',
       (payload: ClientLastEchoSubmitPayload, cb?: (res: ServerResponse) => void) => {
-        this.runInQueue(payload.roomCode, cb, async (room) => {
+        this.runInQueueWithPayload(payload, cb, async (room) => {
           const player = this.findPlayerByToken(room, payload.token);
           if (!player) {
             throw { code: 'INVALID_TOKEN', message: 'Người chơi không hợp lệ.' };
@@ -652,7 +658,7 @@ export class SocketGateway {
         payload: { roomCode: string; token: string; targetPlayerId: PlayerId },
         cb?: (res: ServerResponse) => void
       ) => {
-        this.runInQueue(payload.roomCode, cb, async (room) => {
+        this.runInQueueWithPayload(payload, cb, async (room) => {
           const player = this.findPlayerByToken(room, payload.token);
           if (!player) {
             throw { code: 'INVALID_TOKEN', message: 'Người chơi không hợp lệ.' };
@@ -674,7 +680,7 @@ export class SocketGateway {
     socket.on(
       'lunar:retributionGuarantee',
       (payload: ClientHostControlPayload, cb?: (res: ServerResponse) => void) => {
-        this.runInQueue(payload.roomCode, cb, async (room) => {
+        this.runInQueueWithPayload(payload, cb, async (room) => {
           const player = this.findPlayerByToken(room, payload.token);
           if (!player) {
             throw { code: 'INVALID_TOKEN', message: 'Người chơi không hợp lệ.' };
@@ -700,7 +706,7 @@ export class SocketGateway {
         payload: { roomCode: string; token: string; targetPlayerId: PlayerId | null },
         cb?: (res: ServerResponse) => void
       ) => {
-        this.runInQueue(payload.roomCode, cb, async (room) => {
+        this.runInQueueWithPayload(payload, cb, async (room) => {
           const player = this.findPlayerByToken(room, payload.token);
           if (!player) {
             throw { code: 'INVALID_TOKEN', message: 'Người chơi không hợp lệ.' };
@@ -730,7 +736,7 @@ export class SocketGateway {
     socket.on(
       'host:pause',
       (payload: ClientHostControlPayload, cb?: (res: ServerResponse) => void) => {
-        this.runInQueue(payload.roomCode, cb, async (room) => {
+        this.runInQueueWithPayload(payload, cb, async (room) => {
           if (room.host.hostToken !== payload.token) {
             throw { code: 'NOT_HOST', message: 'Chỉ Host mới có quyền tạm dừng.' };
           }
@@ -751,7 +757,7 @@ export class SocketGateway {
     socket.on(
       'host:resume',
       (payload: ClientHostControlPayload, cb?: (res: ServerResponse) => void) => {
-        this.runInQueue(payload.roomCode, cb, async (room) => {
+        this.runInQueueWithPayload(payload, cb, async (room) => {
           if (room.host.hostToken !== payload.token) {
             throw { code: 'NOT_HOST', message: 'Chỉ Host mới có quyền tiếp tục.' };
           }
@@ -773,9 +779,15 @@ export class SocketGateway {
     socket.on(
       'host:extendTime',
       (payload: ClientHostControlPayload, cb?: (res: ServerResponse) => void) => {
-        this.runInQueue(payload.roomCode, cb, async (room) => {
+        this.runInQueueWithPayload(payload, cb, async (room) => {
           if (room.host.hostToken !== payload.token) {
             throw { code: 'NOT_HOST', message: 'Chỉ Host mới có quyền gia hạn thời gian.' };
+          }
+          if (!room.gameState || room.gameState.phase !== 'DAY_DISCUSS') {
+            throw {
+              code: 'INVALID_PHASE',
+              message: 'Chỉ có thể gia hạn thời gian trong pha thảo luận ngày.',
+            };
           }
           const expectedGeneration = room.gameGeneration;
           const ok = this.timerManager.extendDayTimer(room, () =>
@@ -796,7 +808,7 @@ export class SocketGateway {
     socket.on(
       'host:unlockVote',
       (payload: ClientHostControlPayload, cb?: (res: ServerResponse) => void) => {
-        this.runInQueue(payload.roomCode, cb, async (room) => {
+        this.runInQueueWithPayload(payload, cb, async (room) => {
           if (room.host.hostToken !== payload.token) {
             throw { code: 'NOT_HOST', message: 'Chỉ Host mới có quyền mở hòm phiếu sớm.' };
           }
@@ -819,7 +831,7 @@ export class SocketGateway {
     socket.on(
       'host:emergencyEliminate',
       (payload: ClientEmergencyEliminatePayload, cb?: (res: ServerResponse) => void) => {
-        this.runInQueue(payload.roomCode, cb, async (room) => {
+        this.runInQueueWithPayload(payload, cb, async (room) => {
           if (room.host.hostToken !== payload.token) {
             throw { code: 'NOT_HOST', message: 'Chỉ Host mới có quyền loại khẩn cấp.' };
           }
@@ -878,7 +890,7 @@ export class SocketGateway {
     socket.on(
       'host:rematch',
       (payload: ClientHostControlPayload, cb?: (res: ServerResponse) => void) => {
-        this.runInQueue(payload.roomCode, cb, async (room) => {
+        this.runInQueueWithPayload(payload, cb, async (room) => {
           if (room.host.hostToken !== payload.token) {
             throw { code: 'NOT_HOST', message: 'Chỉ Host mới có quyền tái đấu.' };
           }
@@ -1636,330 +1648,41 @@ export class SocketGateway {
     turnKey: string,
     action: ClientNightActionPayload['action']
   ): void {
-    const acc = room.nightActionsAccumulator;
     const gameState = room.gameState;
     if (!gameState) return;
 
-    switch (turnKey) {
-      case 'cupid':
-        if (action.target1 && action.target2) {
-          acc.cupid = { target1: action.target1, target2: action.target2 };
-        }
-        break;
+    const results = applyAndValidateNightAction({
+      gameState,
+      settings: room.settings,
+      accumulator: room.nightActionsAccumulator,
+      playerId,
+      turnKey,
+      action,
+      mode: 'MULTI_DEVICE',
+      rawWolfPackVictim:
+        turnKey === 'wolf_accursed' || turnKey === 'night_wolf_accursed'
+          ? getRawWolfPackVictim(room)
+          : undefined,
+      wolfPackVictimCandidates:
+        turnKey === 'big_bad_wolf' || turnKey === 'night_big_bad_wolf'
+          ? getWolfPackVictimCandidates(room)
+          : undefined,
+    });
 
-      case 'bodyguard': {
-        if (action.targetId) {
-          const target = gameState.players.find((p) => p.id === action.targetId);
-          if (!target || !target.isAlive) {
-            throw { code: 'INVALID_TARGET', message: 'Mục tiêu Bảo Vệ không hợp lệ.' };
-          }
-          if (
-            !gameState.lunarState?.silverShieldActiveTonight &&
-            target.id === gameState.lastProtectedPlayerId
-          ) {
-            throw {
-              code: 'INVALID_TARGET',
-              message: 'Không thể bảo vệ cùng một người hai đêm liên tiếp.',
-            };
-          }
-          acc.bodyguard = { targetId: action.targetId };
-        }
-        break;
-      }
-
-      case 'wolf_pack': {
-        if (action.isSkip && !room.settings.allowWolfSkip) {
-          throw { code: 'INVALID_TARGET', message: 'Không được phép bỏ qua lượt cắn.' };
-        }
-        const isDoubleKill = Boolean(
-          gameState.wolfCubDoubleKillNextNight || gameState.lunarState?.wolfDoubleKillTonight
-        );
-        const maxTargets = isDoubleKill ? 2 : 1;
-        const targetsToValidate = action.isSkip
-          ? []
-          : isDoubleKill && action.targetIds
-            ? Array.from(new Set(action.targetIds)).slice(0, maxTargets)
-            : (() => {
-                const singleTarget = action.targetId ?? action.targetIds?.[0] ?? null;
-                return singleTarget ? [singleTarget] : [];
-              })();
-
-        for (const targetId of targetsToValidate) {
-          const target = gameState.players.find((p) => p.id === targetId);
-          if (!target || !target.isAlive) {
-            throw { code: 'INVALID_TARGET', message: 'Mục tiêu bầy Sói không hợp lệ.' };
-          }
-          if (
-            !room.settings.allowWolfFriendlyFire &&
-            (target.faction === 'WEREWOLF' || target.roleId === 'white_wolf')
-          ) {
-            throw { code: 'INVALID_TARGET', message: 'Không thể cắn đồng đội Ma Sói.' };
-          }
-        }
-
-        if (!acc.wolfPack) {
-          acc.wolfPack = { individualVotes: {} };
-        }
-        if (isDoubleKill && action.targetIds) {
-          if (!acc.wolfPack.multiVotes) {
-            acc.wolfPack.multiVotes = {};
-          }
-          acc.wolfPack.multiVotes[playerId] = action.isSkip ? [] : targetsToValidate;
-        } else {
-          if (!acc.wolfPack.individualVotes) {
-            acc.wolfPack.individualVotes = {};
-          }
-          const singleTarget = action.targetId ?? action.targetIds?.[0] ?? null;
-          acc.wolfPack.individualVotes[playerId] = action.isSkip ? null : singleTarget;
-        }
-        break;
-      }
-
-      case 'white_wolf': {
-        if (action.targetId) {
-          const target = gameState.players.find((p) => p.id === action.targetId);
-          if (
-            !target ||
-            !target.isAlive ||
-            target.id === playerId ||
-            (target.faction !== 'WEREWOLF' && target.roleId !== 'werewolf')
-          ) {
-            throw { code: 'INVALID_TARGET', message: 'Mục tiêu Sói Trắng không hợp lệ.' };
-          }
-        }
-        acc.whiteWolf = { targetId: action.targetId ?? null };
-        break;
-      }
-
-      case 'seer':
-        if (action.targetId) {
-          const target = gameState.players.find((p) => p.id === action.targetId);
-          if (!target || !target.isAlive || target.id === playerId) {
-            throw { code: 'INVALID_TARGET', message: 'Mục tiêu Tiên Tri không hợp lệ.' };
-          }
-          acc.seer = { targetId: action.targetId };
-          if (gameState.lunarState?.mistyMoonActiveTonight) {
-            const cluster = this.inspectClusterForMistyMoon(gameState, action.targetId);
-            room.seerInvestigationResult = {
-              targetId: action.targetId,
-              result: cluster.hasWerewolf ? 'WEREWOLF' : 'VILLAGER',
-              hasWerewolf: cluster.hasWerewolf,
-              inspectedPlayerIds: cluster.inspectedPlayerIds,
-              mistyMoon: true,
-            };
-          } else {
-            const effectiveRoleId =
-              target.roleId === 'drunk' && gameState.roundNumber >= 3 && target.drunkRealRoleId
-                ? target.drunkRealRoleId
-                : target.roleId;
-            const def = ROLES_BY_ID[effectiveRoleId];
-            let result: string = def?.seerResult ?? 'VILLAGER';
-            if (room.settings.seerRevealMode === 'EXACT_ROLE') {
-              result = effectiveRoleId;
-            } else {
-              if (effectiveRoleId === 'lycan') result = 'WEREWOLF';
-              if (effectiveRoleId === 'minion') result = 'VILLAGER';
-            }
-            room.seerInvestigationResult = {
-              targetId: action.targetId,
-              result,
-            };
-          }
-        }
-        break;
-
-      case 'sorcerer':
-        if (action.targetId) {
-          const target = gameState.players.find((p) => p.id === action.targetId);
-          if (!target || !target.isAlive || target.id === playerId) {
-            throw { code: 'INVALID_TARGET', message: 'Mục tiêu Pháp Sư không hợp lệ.' };
-          }
-          acc.sorcerer = { targetId: action.targetId };
-          if (gameState.lunarState?.mistyMoonActiveTonight) {
-            const cluster = this.inspectClusterForMistyMoon(gameState, action.targetId);
-            room.sorcererInvestigationResult = {
-              targetId: action.targetId,
-              isSeer: false,
-              hasWerewolf: cluster.hasWerewolf,
-              inspectedPlayerIds: cluster.inspectedPlayerIds,
-              mistyMoon: true,
-            };
-          } else {
-            const effectiveRoleId =
-              target.roleId === 'drunk' && gameState.roundNumber >= 3 && target.drunkRealRoleId
-                ? target.drunkRealRoleId
-                : target.roleId;
-            room.sorcererInvestigationResult = {
-              targetId: action.targetId,
-              isSeer: effectiveRoleId === 'seer',
-            };
-          }
-        }
-        break;
-
-      case 'witch': {
-        if (action.heal && gameState.witchHealUsed) {
-          throw { code: 'INVALID_TARGET', message: 'Bình cứu đã hết.' };
-        }
-        if (action.poisonTargetId && gameState.witchPoisonUsed) {
-          throw { code: 'INVALID_TARGET', message: 'Bình độc đã hết.' };
-        }
-        if (action.heal && action.poisonTargetId && !room.settings.allowWitchBothPotionsSameNight) {
-          throw {
-            code: 'INVALID_TARGET',
-            message: 'Không được dùng cả hai bình trong cùng một đêm.',
-          };
-        }
-        acc.witch = {
-          heal: action.heal,
-          healTargetId: action.healTargetId ?? null,
-          poisonTargetId: action.poisonTargetId ?? null,
-        };
-        break;
-      }
-
-      case 'wild_child':
-      case 'night_wild_child':
-        if (action.targetId) {
-          acc.wildChild = { targetId: action.targetId };
-        }
-        break;
-
-      case 'dire_wolf':
-      case 'night_dire_wolf':
-        if (action.targetId) {
-          acc.direWolf = { targetId: action.targetId };
-        }
-        break;
-
-      case 'hoodlum':
-      case 'night_hoodlum':
-        if (action.target1 && action.target2) {
-          acc.hoodlum = { target1: action.target1, target2: action.target2 };
-        }
-        break;
-
-      case 'mason':
-      case 'night_mason':
-        // Xác nhận lượt (acknowledgement)
-        break;
-
-      case 'wolf_accursed':
-      case 'night_wolf_accursed':
-        if (action.curseTargetId) {
-          const victimId = getRawWolfPackVictim(room);
-          const target = gameState.players.find((p) => p.id === action.curseTargetId);
-          if (
-            !target ||
-            !target.isAlive ||
-            target.id === playerId ||
-            (victimId !== null && target.id !== victimId)
-          ) {
-            throw { code: 'INVALID_TARGET', message: 'Mục tiêu Sói Nguyền không hợp lệ.' };
-          }
-        }
-        acc.accursedWolf = { curseTargetId: action.curseTargetId ?? null };
-        break;
-
-      case 'big_bad_wolf':
-      case 'night_big_bad_wolf':
-        if (action.targetId) {
-          const packVictims = new Set(getWolfPackVictimCandidates(room));
-          const target = gameState.players.find((p) => p.id === action.targetId);
-          if (
-            !target ||
-            !target.isAlive ||
-            target.id === playerId ||
-            packVictims.has(target.id) ||
-            (!room.settings.allowWolfFriendlyFire &&
-              (target.faction === 'WEREWOLF' || target.roleId === 'white_wolf'))
-          ) {
-            throw { code: 'INVALID_TARGET', message: 'Mục tiêu Sói Đói không hợp lệ.' };
-          }
-        }
-        acc.bigBadWolf = { targetId: action.targetId ?? null };
-        break;
-
-      case 'aura_seer':
-      case 'night_aura_seer':
-        if (action.targetId) {
-          const target = gameState.players.find((p) => p.id === action.targetId);
-          if (!target || !target.isAlive || target.id === playerId) {
-            throw { code: 'INVALID_TARGET', message: 'Mục tiêu Tiên Tri Hào Quang không hợp lệ.' };
-          }
-          acc.auraSeer = { targetId: action.targetId };
-          room.auraInvestigationResult = {
-            targetId: action.targetId,
-            result: getAuraSeerResult(target, gameState.roundNumber),
-          };
-        }
-        break;
-
-      case 'pi':
-      case 'night_pi':
-        if (action.targetId) {
-          acc.pi = { targetId: action.targetId };
-          const neighbors = getAliveNeighbors(gameState.players, action.targetId);
-          const group = neighbors ? neighbors.group : [];
-          const inspectedPlayerIds = group.map((p) => p.id);
-          const hasWerewolf = group.some((p) =>
-            isWerewolfForInvestigation(p, gameState.roundNumber)
-          );
-          room.piInvestigationResult = {
-            targetId: action.targetId,
-            hasWerewolf,
-            inspectedPlayerIds,
-          };
-        }
-        break;
-
-      case 'fox':
-      case 'night_fox':
-        acc.fox = { targetId: action.targetId ?? '', isSkip: action.isSkip };
-        if (action.targetId && !action.isSkip) {
-          const cluster = this.inspectClusterForMistyMoon(gameState, action.targetId);
-          const mistyMoon = Boolean(gameState.lunarState?.mistyMoonActiveTonight);
-          room.foxInvestigationResult = {
-            targetId: action.targetId,
-            hasWerewolf: cluster.hasWerewolf,
-            inspectedPlayerIds: cluster.inspectedPlayerIds,
-            ...(cluster.hasWerewolf || mistyMoon ? { keptPower: true } : {}),
-          };
-        }
-        break;
-
-      case 'spellcaster':
-      case 'night_spellcaster':
-        if (action.targetId) {
-          acc.spellcaster = { targetId: action.targetId };
-        }
-        break;
-
-      case 'troublemaker':
-      case 'night_troublemaker':
-        acc.troublemaker = { activate: Boolean(action.activate) };
-        break;
-
-      case 'doppelganger':
-      case 'night_doppelganger':
-        if (action.targetId) {
-          acc.doppelganger = { targetId: action.targetId };
-        }
-        break;
-
-      case 'pied_piper':
-      case 'night_pied_piper':
-        if (action.targetIds) {
-          acc.piedPiper = { targetIds: action.targetIds };
-        }
-        break;
-
-      case 'cult_leader':
-      case 'night_cult_leader':
-        if (action.targetId) {
-          acc.cultLeader = { targetId: action.targetId };
-        }
-        break;
+    if (results.seerInvestigationResult) {
+      room.seerInvestigationResult = results.seerInvestigationResult;
+    }
+    if (results.sorcererInvestigationResult) {
+      room.sorcererInvestigationResult = results.sorcererInvestigationResult;
+    }
+    if (results.auraInvestigationResult) {
+      room.auraInvestigationResult = results.auraInvestigationResult;
+    }
+    if (results.piInvestigationResult) {
+      room.piInvestigationResult = results.piInvestigationResult;
+    }
+    if (results.foxInvestigationResult) {
+      room.foxInvestigationResult = results.foxInvestigationResult;
     }
   }
 
@@ -2035,6 +1758,18 @@ export class SocketGateway {
     return undefined;
   }
 
+  private runInQueueWithPayload<T>(
+    payload: unknown,
+    cb: ((res: ServerResponse<T>) => void) | undefined,
+    task: (room: RoomState) => Promise<T>
+  ): void {
+    if (!isPlainObject(payload) || typeof payload.roomCode !== 'string' || !payload.roomCode.trim()) {
+      this.sendError(cb, 'INVALID_PAYLOAD', 'Dữ liệu yêu cầu không hợp lệ.');
+      return;
+    }
+    this.runInQueue(payload.roomCode, cb, task);
+  }
+
   private runInQueue<T>(
     roomCode: string,
     cb: ((res: ServerResponse<T>) => void) | undefined,
@@ -2076,20 +1811,6 @@ export class SocketGateway {
     room.publicHistoryLogs = room.publicHistoryLogs.filter(
       (msg) => msg !== 'Quản trò đã mở hòm phiếu sớm!'
     );
-  }
-
-  private inspectClusterForMistyMoon(
-    gameState: NonNullable<RoomState['gameState']>,
-    targetId: PlayerId
-  ): { hasWerewolf: boolean; inspectedPlayerIds: PlayerId[] } {
-    const neighbors = getAliveNeighbors(gameState.players, targetId);
-    const target = gameState.players.find((p) => p.id === targetId && p.isAlive);
-    const group = neighbors ? neighbors.group : (target ? [target] : []);
-    const inspectedPlayerIds = group.map((p) => p.id);
-    const hasWerewolf = group.some((p) =>
-      isWerewolfForInvestigation(p, gameState.roundNumber)
-    );
-    return { hasWerewolf, inspectedPlayerIds };
   }
 
   private computeBallotTally(

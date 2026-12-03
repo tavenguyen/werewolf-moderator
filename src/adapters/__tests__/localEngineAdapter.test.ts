@@ -362,9 +362,17 @@ describe('LocalEngineAdapter - 100% Offline Single Device Mode', () => {
       },
     ];
     roomState.currentNightTurnIndex = 0;
-    await adapter.sendNightAction('big_bad_wolf', { targetId: 'player_4' });
+    const nonWolfTarget = roomState.gameState.players.find(
+      (p: { id: string; isAlive: boolean; faction: string; roleId: string }) =>
+        p.isAlive &&
+        p.id !== 'player_1' &&
+        p.id !== 'player_2' &&
+        p.faction !== 'WEREWOLF' &&
+        p.roleId !== 'white_wolf'
+    );
+    await adapter.sendNightAction('big_bad_wolf', { targetId: nonWolfTarget.id });
     expect(roomState.nightActionsAccumulator.bigBadWolf).toEqual({
-      targetId: 'player_4',
+      targetId: nonWolfTarget.id,
     });
 
     // 4. big_bad_wolf - bỏ qua cắn thêm

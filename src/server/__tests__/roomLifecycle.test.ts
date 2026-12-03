@@ -416,4 +416,91 @@ describe('Realtime Backend - Room Lifecycle & Authentication', () => {
     expect(room.gameState!.dayState!.voteLocked).toBe(false);
     expect(room.gameState!.dayState!.voteLockRemainingSeconds).toBe(0);
   });
+
+  it('rejects host:extendTime outside DAY_DISCUSS and rejects null socket payloads safely', async () => {
+    const hostClient = createClient();
+    const createRes: any = await new Promise((resolve) => {
+      hostClient.emit(
+        'room:create',
+        { hostMode: 'MODERATOR', hostName: 'Host' },
+        resolve
+      );
+    });
+    const { roomCode, hostToken } = createRes.data;
+
+    for (let i = 1; i <= 6; i++) {
+      const c = createClient();
+      await new Promise((resolve) => {
+        c.emit('room:join', { roomCode, username: `P${i}` }, resolve);
+      });
+    }
+
+    await new Promise((resolve) => {
+      hostClient.emit(
+        'lobby:start',
+        {
+          roomCode,
+          token: hostToken,
+          customRoleIds: ['seer', 'werewolf', 'werewolf', 'villager', 'villager', 'villager'],
+        },
+        resolve
+      );
+    });
+
+    const room = roomService.getRoom(roomCode)!;
+    room.gameState!.phase = 'DAY_MAYOR_ELECTION';
+    room.gameState!.dayState = {
+      discussionSecondsRemaining: 45,
+      voteLockRemainingSeconds: 0,
+      voteLocked: false,
+      isPaused: false,
+      extensionsUsed: 0,
+      ballots: {},
+    };
+
+    const extendRes: any = await new Promise((resolve) => {
+      hostClient.emit('host:extendTime', { roomCode, token: hostToken }, resolve);
+    });
+    expect(extendRes.ok).toBe(false);
+    expect(extendRes.error.code).toBe('INVALID_PHASE');
+
+    const nullPayloadRes: any = await new Promise((resolve) => {
+      hostClient.emit('host:extendTime', null, resolve);
+    });
+    expect(nullPayloadRes.ok).toBe(false);
+    expect(nullPayloadRes.error.code).toBe('INVALID_PAYLOAD');
+  });
+
+  it('emits room:closed to lobby guests when Host leaves during LOBBY', async () => {
+    const hostClient = createClient();
+    const createRes: any = await new Promise((resolve) => {
+      hostClient.emit('room:create', { hostMode: 'MODERATOR', hostName: 'Host' }, resolve);
+    });
+    const { roomCode, hostToken } = createRes.data;
+
+    const guestClient = createClient();
+    await new Promise((resolve) => {
+      guestClient.emit('room:join', { roomCode, username: 'Guest' }, resolve);
+    });
+
+    let closedReason: string | null = null;
+    const origTo = mockIo.to.bind(mockIo);
+    mockIo.to = ((target: string) => {
+      const res = origTo(target);
+      return {
+        emit: (event: string, ...args: unknown[]) => {
+          if (target === roomCode && event === 'room:closed') {
+            closedReason = (args[0] as { reason: string })?.reason ?? null;
+          }
+          res.emit(event, ...args);
+        },
+      };
+    }) as typeof mockIo.to;
+
+    const leaveRes: any = await new Promise((resolve) => {
+      hostClient.emit('room:leave', { roomCode, token: hostToken }, resolve);
+    });
+    expect(leaveRes.ok).toBe(true);
+    expect(closedReason).toBe('HOST_LEFT');
+  });
 });
