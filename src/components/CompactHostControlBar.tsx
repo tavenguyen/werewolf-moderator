@@ -12,6 +12,7 @@ export default function CompactHostControlBar() {
   const [subtitle, setSubtitle] = useState(() => audioController.getCurrentSubtitle());
   const [audioStatus, setAudioStatus] = useState<AudioStatus>(() => audioController.getAudioStatus());
   const [emergencyOpen, setEmergencyOpen] = useState(false);
+  const [confirmEliminateId, setConfirmEliminateId] = useState<PlayerId | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
 
   useEffect(() => {
@@ -58,6 +59,11 @@ export default function CompactHostControlBar() {
   };
 
   const handleEmergencyEliminate = async (targetId: PlayerId) => {
+    if (confirmEliminateId !== targetId) {
+      setConfirmEliminateId(targetId);
+      return;
+    }
+    setConfirmEliminateId(null);
     await actions.hostEmergencyEliminate(targetId);
     setEmergencyOpen(false);
   };
@@ -172,7 +178,10 @@ export default function CompactHostControlBar() {
             <button
               type="button"
               className="compact-btn compact-btn-emergency"
-              onClick={() => setEmergencyOpen((prev) => !prev)}
+              onClick={() => {
+                setConfirmEliminateId(null);
+                setEmergencyOpen((prev) => !prev);
+              }}
               title="Menu trục xuất người chơi rời bàn khẩn cấp"
               aria-label="Trục xuất khẩn cấp"
             >
@@ -186,23 +195,31 @@ export default function CompactHostControlBar() {
                   <button
                     type="button"
                     className="emergency-close"
-                    onClick={() => setEmergencyOpen(false)}
+                    onClick={() => {
+                      setConfirmEliminateId(null);
+                      setEmergencyOpen(false);
+                    }}
                   >
                     ×
                   </button>
                 </div>
                 <div className="emergency-player-list">
-                  {eliminatablePlayers.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      className="emergency-player-item"
-                      onClick={() => handleEmergencyEliminate(p.id)}
-                    >
-                      <span>#{p.seatIndex} {p.name}</span>
-                      <span className="danger-text">Loại</span>
-                    </button>
-                  ))}
+                  {eliminatablePlayers.map((p) => {
+                    const isConfirming = confirmEliminateId === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        className={`emergency-player-item ${isConfirming ? 'is-confirming' : ''}`}
+                        onClick={() => void handleEmergencyEliminate(p.id)}
+                      >
+                        <span>#{p.seatIndex} {p.name}</span>
+                        <span className="danger-text">
+                          {isConfirming ? 'Xác nhận loại?' : 'Loại'}
+                        </span>
+                      </button>
+                    );
+                  })}
                   {eliminatablePlayers.length === 0 && (
                     <span className="emergency-empty">Không có người chơi khác để loại</span>
                   )}

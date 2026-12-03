@@ -49,6 +49,7 @@ export type ServerErrorCode =
   | 'PAUSE_NOT_ALLOWED'
   | 'CANNOT_TALLY_YET'
   | 'INVALID_SETTINGS'
+  | 'INVALID_PAYLOAD'
   | 'INTERNAL_ERROR';
 
 // -------------------------------------------------------------

@@ -256,22 +256,22 @@ describe('lobbyValidation - getPresetRoleSelection (Auto-fill)', () => {
     // DEDUCTION 8 có Fox hoặc PI
     expect((deduction8.fox || 0) + (deduction8.pi || 0)).toBeGreaterThan(0);
 
-    // CHAOS 8 có Pied Piper
-    expect(chaos8.pied_piper || 0).toBe(1);
+    // CHAOS 8 có Cult Leader
+    expect(chaos8.cult_leader || 0).toBe(1);
 
     // WOLVES 8 có Big Bad Wolf
     expect(wolves8.big_bad_wolf || 0).toBe(1);
   });
 
   it('loại trừ hoàn toàn các vai multiDeviceOnly khi isSingleDevice === true', () => {
-    // 8 CHAOS mặc định có pied_piper (multiDeviceOnly)
-    const multiChaos8 = getPresetRoleSelection(8, 'CHAOS', false);
-    expect(multiChaos8.pied_piper).toBe(1);
+    // 10 CHAOS mặc định có pied_piper (multiDeviceOnly)
+    const multiChaos10 = getPresetRoleSelection(10, 'CHAOS', false);
+    expect(multiChaos10.pied_piper).toBe(1);
 
-    // Khi bật isSingleDevice = true, 8 CHAOS bị loại và fallback sang preset an toàn (CLASSIC)
-    const singleChaos8 = getPresetRoleSelection(8, 'CHAOS', true);
-    expect(singleChaos8.pied_piper).toBeUndefined();
-    expect(Object.values(singleChaos8).reduce((a, b) => a + b, 0)).toBe(8);
+    // Khi bật isSingleDevice = true, 10 CHAOS bị loại và fallback sang preset an toàn (CLASSIC)
+    const singleChaos10 = getPresetRoleSelection(10, 'CHAOS', true);
+    expect(singleChaos10.pied_piper).toBeUndefined();
+    expect(Object.values(singleChaos10).reduce((a, b) => a + b, 0)).toBe(10);
 
     // Kiểm tra tất cả các mốc 6-16 ở chế độ isSingleDevice = true
     const multiOnlyRoles = [
