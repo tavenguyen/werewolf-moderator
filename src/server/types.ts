@@ -445,3 +445,7 @@ export interface TimerSnapshotPayload {
   titleVi?: string;
   titleEn?: string;
 }
+
+export interface PresenceUpdatePayload {
+  onlineCount: number;
+}
