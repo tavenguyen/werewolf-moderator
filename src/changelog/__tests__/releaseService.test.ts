@@ -137,29 +137,29 @@ describe('releaseService', () => {
     // Never seen before
     const initial = getReleaseNotificationState(catalog, storage);
     expect(initial).toEqual({
-      latestVersion: 'v3.2.0',
+      latestVersion: APP_VERSION,
       seenVersion: null,
       hasUnread: true,
       unreadReleaseCount: catalog.length,
     });
 
-    // Seen older version v3.0.0 -> 3 unread releases (v3.2.0, v3.1.1, v3.1.0)
+    // Seen older version v3.0.0 -> all newer releases unread
     const oldSave = markReleaseSeenSafe('v3.0.0', storage, () => 1700000000000);
     expect(oldSave).toEqual({ ok: true });
     const afterOld = getReleaseNotificationState(catalog, storage);
     expect(afterOld).toEqual({
-      latestVersion: 'v3.2.0',
+      latestVersion: APP_VERSION,
       seenVersion: 'v3.0.0',
       hasUnread: true,
-      unreadReleaseCount: 3,
+      unreadReleaseCount: catalog.length - 1,
     });
 
     // Mark latest seen -> no unread
-    const latestSave = markReleaseSeenSafe('v3.2.0', storage, () => 1700000001000);
+    const latestSave = markReleaseSeenSafe(APP_VERSION, storage, () => 1700000001000);
     expect(latestSave).toEqual({ ok: true });
     expect(getReleaseNotificationState(catalog, storage)).toEqual({
-      latestVersion: 'v3.2.0',
-      seenVersion: 'v3.2.0',
+      latestVersion: APP_VERSION,
+      seenVersion: APP_VERSION,
       hasUnread: false,
       unreadReleaseCount: 0,
     });
@@ -183,16 +183,16 @@ describe('releaseService', () => {
       },
     };
     const writeErr = Effect.runSync(
-      Effect.result(markReleaseSeenEffect('v3.2.0', throwingStorage, () => 123))
+      Effect.result(markReleaseSeenEffect(APP_VERSION, throwingStorage, () => 123))
     );
     expect(Result.isFailure(writeErr)).toBe(true);
     if (Result.isFailure(writeErr)) {
       expect(writeErr.failure).toBeInstanceOf(ReleaseStorageError);
       expect(writeErr.failure._tag).toBe('ReleaseStorageError');
     }
-    // Even if storage write threw, memory fallback recorded v3.2.0
+    // Even if storage write threw, memory fallback recorded APP_VERSION
     const fallbackState = getReleaseNotificationState(catalog, throwingStorage);
-    expect(fallbackState.seenVersion).toBe('v3.2.0');
+    expect(fallbackState.seenVersion).toBe(APP_VERSION);
     expect(fallbackState.hasUnread).toBe(false);
 
     // Explicit empty storage should still report null (not leak memorySeenVersion)
@@ -208,10 +208,10 @@ describe('releaseService', () => {
       },
     };
     try {
-      const omittedErr = markReleaseSeenSafe('v3.2.0');
+      const omittedErr = markReleaseSeenSafe(APP_VERSION);
       expect(omittedErr.ok).toBe(false);
       const omittedState = getReleaseNotificationState(catalog);
-      expect(omittedState.seenVersion).toBe('v3.2.0');
+      expect(omittedState.seenVersion).toBe(APP_VERSION);
       expect(omittedState.hasUnread).toBe(false);
     } finally {
       if (originalLocalStorage === undefined) {

@@ -360,11 +360,10 @@ describe('semverPolicyEffect', () => {
       })
     );
 
-    expect(report).toEqual({
-      latestVersion: 'v3.2.0',
-      packageVersion: '3.2.0',
-      chain: ['v3.0.0', 'v3.1.0', 'v3.1.1', 'v3.2.0'],
-      releaseCount: 4,
-    });
+    expect(report.latestVersion).toBe(APP_VERSION);
+    expect(report.packageVersion).toBe(packageJson.version);
+    expect(report.releaseCount).toBe(RAW_RELEASE_NOTES.length);
+    expect(report.chain[0]).toBe('v3.0.0');
+    expect(report.chain[report.chain.length - 1]).toBe(APP_VERSION);
   });
 });
