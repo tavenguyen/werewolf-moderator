@@ -419,6 +419,19 @@
   background: rgba(201, 134, 56, 0.12);
 }
 
+.hero-feedback-btn {
+  border-color: rgba(201, 134, 56, 0.44);
+  background: linear-gradient(180deg, rgba(201, 134, 56, 0.16), rgba(201, 134, 56, 0.08));
+  color: #f4d3a1;
+  box-shadow: 0 2px 12px rgba(201, 134, 56, 0.14);
+}
+
+.hero-feedback-btn:hover {
+  border-color: var(--lantern, #c98638);
+  background: rgba(201, 134, 56, 0.24);
+  color: #fff6e5;
+}
+
 .hero-version-tag {
   padding: 1px 7px;
   border-radius: 999px;

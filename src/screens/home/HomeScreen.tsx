@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ScreenName } from '../../navigation';
 import RulesAndRolesDrawer from '../../components/RulesAndRolesDrawer';
 import ReleaseNotesModal from '../../components/ReleaseNotesModal';
+import FeedbackModal from '../../components/FeedbackModal';
 import SpeakerAmplifierControl from '../../components/SpeakerAmplifierControl';
 import {
   getReleaseNotificationState,
@@ -36,6 +37,7 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
   const [activeModal, setActiveModal] = useState<'join' | 'create' | null>(null);
   const [fallbackDrawerOpen, setFallbackDrawerOpen] = useState(false);
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [isTestingSpeaker, setIsTestingSpeaker] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -77,6 +79,7 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
   const modalCloseBtn = useRef<HTMLButtonElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const releaseTriggerRef = useRef<HTMLButtonElement>(null);
+  const feedbackTriggerRef = useRef<HTMLButtonElement>(null);
   const navigationTimer = useRef<number | undefined>(undefined);
   const [roomCode, setRoomCode] = useState('');
   const [notice, setNotice] = useState('');
@@ -132,14 +135,16 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        if (activeModal) {
+        if (feedbackOpen) {
+          setFeedbackOpen(false);
+        } else if (activeModal) {
           setActiveModal(null);
         }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeModal]);
+  }, [activeModal, feedbackOpen]);
 
   // Mobile Gyroscope Parallax (DeviceOrientationEvent)
   useEffect(() => {
@@ -334,8 +339,24 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
     });
   }, []);
 
+  const handleOpenFeedback = useCallback(() => {
+    triggerHaptic();
+    setFeedbackOpen(true);
+  }, []);
+
+  const handleCloseFeedback = useCallback(() => {
+    setFeedbackOpen(false);
+    window.requestAnimationFrame(() => {
+      feedbackTriggerRef.current?.focus();
+    });
+  }, []);
+
   const isModalOpen =
-    activeModal !== null || fallbackDrawerOpen || Boolean(isRulesOpen) || releaseNotesOpen;
+    activeModal !== null ||
+    fallbackDrawerOpen ||
+    Boolean(isRulesOpen) ||
+    releaseNotesOpen ||
+    feedbackOpen;
   const atmosphereClass = dayNightFactor < 0.5 ? 'atmosphere-day' : 'atmosphere-night';
 
   return (
@@ -487,6 +508,17 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
                 )}
                 <span>Cập nhật</span>
                 <span className="hero-version-tag">{notificationState.latestVersion}</span>
+              </button>
+
+              <button
+                ref={feedbackTriggerRef}
+                type="button"
+                className="hero-action-sub-btn hero-feedback-btn"
+                onClick={handleOpenFeedback}
+                title="Báo lỗi hoặc gửi ý kiến góp ý nhanh"
+              >
+                <GameIcon name="megaphone" size={14} />
+                <span>Góp ý</span>
               </button>
             </div>
           </div>
@@ -796,6 +828,13 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
         releases={releaseCatalog}
         latestVersion={notificationState.latestVersion}
         seenVersion={notificationState.seenVersion}
+        onOpenFeedback={handleOpenFeedback}
+      />
+
+      <FeedbackModal
+        isOpen={feedbackOpen}
+        onClose={handleCloseFeedback}
+        initialSenderName={nickname}
       />
     </div>
   );

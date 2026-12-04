@@ -14,6 +14,7 @@ interface ReleaseNotesModalProps {
   releases: ReadonlyArray<ReleaseNote>;
   latestVersion: string;
   seenVersion: string | null;
+  onOpenFeedback?: () => void;
 }
 
 const FILTER_OPTIONS: ReadonlyArray<{ readonly value: ReleaseFilterTag; readonly label: string }> = [
@@ -31,6 +32,7 @@ export default function ReleaseNotesModal({
   releases,
   latestVersion,
   seenVersion,
+  onOpenFeedback,
 }: ReleaseNotesModalProps) {
   const [activeFilter, setActiveFilter] = useState<ReleaseFilterTag>('all');
   const closeBtnRef = useRef<HTMLButtonElement>(null);
@@ -167,6 +169,22 @@ export default function ReleaseNotesModal({
             })
           )}
         </div>
+
+        {onOpenFeedback && (
+          <div className="release-modal-footer">
+            <span className="release-footer-prompt">Phát hiện lỗi hoặc có ý tưởng mới?</span>
+            <button
+              type="button"
+              className="release-footer-feedback-btn"
+              onClick={() => {
+                onClose();
+                onOpenFeedback();
+              }}
+            >
+              Gửi góp ý
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
