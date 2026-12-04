@@ -1,3 +1,9 @@
+import { Effect, Result } from 'effect';
+import {
+  assertGameNotPausedEffect,
+  planPauseEffect,
+  planResumeEffect,
+} from '../effects/pauseMachine';
 import {
   createInitialGameState,
   executeDayVote,
@@ -75,6 +81,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   private lastEchoTimer: ReturnType<typeof setTimeout> | null = null;
   private nightIntroTimer: ReturnType<typeof setTimeout> | null = null;
   private nightIntroUntil: number | null = null;
+  private nightIntroRemainingMs: number | null = null;
   private pendingDayVerdict: {
     headline: string;
     detail: string;
@@ -169,10 +176,21 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     };
   }
 
+  private isGamePaused(action: string): boolean {
+    return Result.isFailure(
+      Effect.runSync(
+        Effect.result(assertGameNotPausedEffect(this.roomState.timers.isPaused, action))
+      )
+    );
+  }
+
   private emitState(shouldPersist = true): void {
     const publicView = createPublicRoomView(this.roomState);
     publicView.dayVerdict = this.pendingDayVerdict;
     publicView.nightIntroUntil = this.nightIntroUntil;
+    publicView.nightIntroPausedRemainingMs = this.roomState.timers.isPaused
+      ? this.nightIntroRemainingMs
+      : null;
     if (this.dayVoteRevealCards.length > 0) {
       const merged = [...(publicView.voteRevealCards ?? [])];
       for (const card of this.dayVoteRevealCards) {
@@ -258,9 +276,11 @@ export class LocalEngineAdapter implements GameSessionAdapter {
           phase: this.roomState.timers.phase,
           turnKey: this.roomState.timers.turnKey,
           remainingBeforePause: this.roomState.timers.remainingBeforePause,
+          pausedAt: this.roomState.timers.pausedAt,
           voteLockDeadlineAt: this.roomState.timers.voteLockDeadlineAt,
           remainingVoteLockMs: this.roomState.timers.remainingVoteLockMs,
         },
+        nightIntroRemainingMs: this.nightIntroRemainingMs,
         seerInvestigationResult: this.roomState.seerInvestigationResult,
         sorcererInvestigationResult: this.roomState.sorcererInvestigationResult,
         auraInvestigationResult: this.roomState.auraInvestigationResult,
@@ -314,6 +334,12 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       this.clearNightIntroTimer();
       this.clearDayTimer();
       this.nightIntroUntil = null;
+      this.nightIntroRemainingMs =
+        typeof data.nightIntroRemainingMs === 'number' &&
+        Number.isFinite(data.nightIntroRemainingMs) &&
+        data.nightIntroRemainingMs > 0
+          ? data.nightIntroRemainingMs
+          : null;
       this.pendingDayVerdict = data.pendingDayVerdict ?? null;
       this.dayVoteRevealCards = Array.isArray(data.dayVoteRevealCards)
         ? data.dayVoteRevealCards
@@ -354,6 +380,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
           isPaused: Boolean(data.timers.isPaused),
           phase: data.timers.phase ?? this.roomState.gameState?.phase ?? 'LOBBY',
           turnKey: data.timers.turnKey,
+          pausedAt: data.timers.pausedAt,
           remainingBeforePause: data.timers.remainingBeforePause,
           voteLockDeadlineAt: data.timers.voteLockDeadlineAt,
           remainingVoteLockMs: data.timers.remainingVoteLockMs,
@@ -442,7 +469,10 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   public async leaveRoom(): Promise<void> {
     this.clearNightIntroTimer();
     this.clearDayTimer();
+    this.clearSeanceTimer();
+    this.clearLastEchoTimer();
     this.nightIntroUntil = null;
+    this.nightIntroRemainingMs = null;
     this.pendingDayVerdict = null;
     this.dayVoteRevealCards = [];
     this.activeLocalPlayerId = undefined;
@@ -519,6 +549,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   }
 
   public async startFirstNight(): Promise<void> {
+    if (this.isGamePaused('startFirstNight')) return;
     if (!this.roomState.gameState || this.roomState.gameState.phase !== 'FIRST_NIGHT_SETUP') return;
     this.clearUnlockVoteNotice();
     this.roomState.gameState.phase = 'NIGHT';
@@ -552,12 +583,13 @@ export class LocalEngineAdapter implements GameSessionAdapter {
 
   private startNightIntroAndFirstTurn(): void {
     this.clearNightIntroTimer();
+    this.nightIntroRemainingMs = null;
     audioController.setPlaybackContext({
       phase: this.roomState.gameState?.phase ?? 'NIGHT',
       isPaused: Boolean(this.roomState.timers?.isPaused),
     });
     audioController.resetLastPlayedTurn();
-    audioController.playNightBGM();
+    audioController.stopNightBGM();
 
     const nightStartPromptDuration = NARRATION_PROMPTS.night_start?.durationMs ?? 5000;
     const introDurationMs = Math.max(5000, nightStartPromptDuration) + 3500;
@@ -569,7 +601,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     let bufferDone = false;
 
     const tryAnnounceFirst = () => {
-      if (announced) return;
+      if (announced || this.roomState.timers.isPaused) return;
       if (!audioDone || !bufferDone) return;
       announced = true;
       this.clearNightIntroTimer();
@@ -594,7 +626,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
 
     audioController.playTurnNarration('night_start', () => {
       audioDone = true;
-      if (announced) return;
+      if (announced || this.roomState.timers.isPaused) return;
       if (typeof window === 'undefined' || typeof window.Audio === 'undefined') {
         bufferDone = true;
         tryAnnounceFirst();
@@ -659,6 +691,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   }
 
   public async sendNightAction(_roleId: string, action: NightActionInput): Promise<void> {
+    if (this.isGamePaused('sendNightAction')) return;
     const currentTurn = this.roomState.nightTurnPlan[this.roomState.currentNightTurnIndex];
     const gameState = this.roomState.gameState;
     if (!currentTurn || !currentTurn.canAct || !gameState) return;
@@ -716,6 +749,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   }
 
   public advanceLocalTurn(): void {
+    if (this.isGamePaused('advanceLocalTurn')) return;
     if (this.roomState.gameState?.phase !== 'NIGHT') return;
     this.clearNightIntroTimer();
 
@@ -752,6 +786,10 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     if (winOutcome) {
       this.roomState.gameState.phase = 'GAME_OVER';
       this.roomState.timers.phase = 'GAME_OVER';
+      this.roomState.timers.isPaused = false;
+      this.roomState.timers.pausedAt = undefined;
+      this.roomState.timers.remainingBeforePause = undefined;
+      this.nightIntroRemainingMs = null;
       this.playWinOutcomeAudio(winOutcome);
       this.emitState();
       return;
@@ -893,12 +931,14 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     }
   }
 
-  private startSeanceTimer(): void {
+  private startSeanceTimer(customDurationMs = 20 * 1000): void {
     this.clearSeanceTimer();
+    const durationMs = Math.max(0, customDurationMs);
     const gen = this.roomState.gameGeneration;
     this.roomState.timers.phase = 'LUNAR_SEANCE';
-    this.roomState.timers.deadlineAt = Date.now() + 20 * 1000;
+    this.roomState.timers.deadlineAt = Date.now() + durationMs;
     this.roomState.timers.isPaused = false;
+    this.roomState.timers.pausedAt = undefined;
     this.roomState.timers.remainingBeforePause = undefined;
 
     this.seanceTimer = setTimeout(() => {
@@ -906,7 +946,8 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       if (
         !this.roomState.gameState ||
         this.roomState.gameGeneration !== gen ||
-        this.roomState.gameState.phase !== 'LUNAR_SEANCE'
+        this.roomState.gameState.phase !== 'LUNAR_SEANCE' ||
+        this.roomState.timers.isPaused
       ) {
         return;
       }
@@ -915,7 +956,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
         this.startLocalDayTimer();
       }
       this.emitState();
-    }, 20 * 1000);
+    }, durationMs);
   }
 
   private clearLastEchoTimer(): void {
@@ -925,12 +966,14 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     }
   }
 
-  private startLastEchoTimer(): void {
+  private startLastEchoTimer(customDurationMs = 10 * 1000): void {
     this.clearLastEchoTimer();
+    const durationMs = Math.max(0, customDurationMs);
     const gen = this.roomState.gameGeneration;
     this.roomState.timers.phase = 'LAST_ECHO_MARK';
-    this.roomState.timers.deadlineAt = Date.now() + 10 * 1000;
+    this.roomState.timers.deadlineAt = Date.now() + durationMs;
     this.roomState.timers.isPaused = false;
+    this.roomState.timers.pausedAt = undefined;
     this.roomState.timers.remainingBeforePause = undefined;
 
     this.lastEchoTimer = setTimeout(() => {
@@ -938,14 +981,15 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       if (
         !this.roomState.gameState ||
         this.roomState.gameGeneration !== gen ||
-        this.roomState.gameState.phase !== 'LAST_ECHO_MARK'
+        this.roomState.gameState.phase !== 'LAST_ECHO_MARK' ||
+        this.roomState.timers.isPaused
       ) {
         return;
       }
       this.roomState.gameState = resolveLastEchoTimeout(this.roomState.gameState);
       this.handleAfterLastEchoStep();
       this.emitState();
-    }, 10 * 1000);
+    }, durationMs);
   }
 
   private handleAfterLastEchoStep(): void {
@@ -976,6 +1020,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   }
 
   public async sendSeancePickQuestion(questionId: SeanceQuestionId): Promise<void> {
+    if (this.isGamePaused('sendSeancePickQuestion')) return;
     if (!this.roomState.gameState) return;
     const seance = this.roomState.gameState.lunarState?.seanceState;
     if (this.roomState.gameState.phase !== 'LUNAR_SEANCE' || !seance) return;
@@ -988,6 +1033,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   }
 
   public async sendSeanceAnswer(answer: 'YES' | 'NO'): Promise<void> {
+    if (this.isGamePaused('sendSeanceAnswer')) return;
     if (!this.roomState.gameState) return;
     const seance = this.roomState.gameState.lunarState?.seanceState;
     if (this.roomState.gameState.phase !== 'LUNAR_SEANCE' || !seance) return;
@@ -1004,6 +1050,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   }
 
   public async sendLastEchoTarget(targetPlayerId: PlayerId | null): Promise<void> {
+    if (this.isGamePaused('sendLastEchoTarget')) return;
     if (!this.roomState.gameState) return;
     const activeExecutorId = this.roomState.gameState.lunarState?.lastEchoState?.activeExecutorId;
     if (this.roomState.gameState.phase !== 'LAST_ECHO_MARK' || !activeExecutorId) return;
@@ -1017,6 +1064,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   }
 
   public async sendRetributionPickTarget(targetPlayerId: PlayerId): Promise<void> {
+    if (this.isGamePaused('sendRetributionPickTarget')) return;
     if (!this.roomState.gameState) return;
     const ret = this.roomState.gameState.lunarState?.retributionState;
     if (!ret || ret.stage !== 'PICK_TARGET') return;
@@ -1029,6 +1077,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   }
 
   public async sendRetributionGuarantee(guarantorPlayerId?: PlayerId): Promise<void> {
+    if (this.isGamePaused('sendRetributionGuarantee')) return;
     if (!this.roomState.gameState) return;
     const ret = this.roomState.gameState.lunarState?.retributionState;
     if (!ret || ret.stage !== 'GUARANTEE') return;
@@ -1042,6 +1091,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   }
 
   public async sendNightmarePoint(targetPlayerId: PlayerId | null): Promise<void> {
+    if (this.isGamePaused('sendNightmarePoint')) return;
     if (!this.roomState.gameState) return;
     const nm = this.roomState.gameState.lunarState?.nightmareState;
     if (!nm || !nm.activeVoterId) return;
@@ -1148,6 +1198,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   }
 
   public async sendDayVote(targetPlayerId: PlayerId | null): Promise<void> {
+    if (this.isGamePaused('sendDayVote')) return;
     if (!this.roomState.gameState) return;
     const actorId = this.activeLocalPlayerId;
     if (!actorId) return;
@@ -1189,6 +1240,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   }
 
   public async sendHunterShot(targetPlayerId: PlayerId | null): Promise<void> {
+    if (this.isGamePaused('sendHunterShot')) return;
     if (!this.roomState.gameState) return;
     const { nextState, winOutcome, resumedInterruptedNight } = executeHunterShot(
       this.roomState.gameState,
@@ -1245,6 +1297,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   }
 
   public async sendMayorTransfer(successorPlayerId: PlayerId | null): Promise<void> {
+    if (this.isGamePaused('sendMayorTransfer')) return;
     if (!this.roomState.gameState) return;
     const { nextState, winOutcome, resumedInterruptedNight } = executeMayorSuccession(
       this.roomState.gameState,
@@ -1287,6 +1340,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   }
 
   public async sendMayorElect(candidateId: PlayerId | null): Promise<void> {
+    if (this.isGamePaused('sendMayorElect')) return;
     if (!this.roomState.gameState) return;
     const actorId = this.activeLocalPlayerId;
     if (!actorId) return;
@@ -1299,6 +1353,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   }
 
   public async finalizePublicVote(): Promise<void> {
+    if (this.isGamePaused('finalizePublicVote')) return;
     if (!this.roomState.gameState) return;
     if (this.pendingDayVerdict?.isPendingNextNight) return;
     const phase = this.roomState.gameState.phase;
@@ -1651,6 +1706,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   }
 
   public async proceedToNextNight(): Promise<void> {
+    if (this.isGamePaused('proceedToNextNight')) return;
     if (!this.roomState.gameState) return;
     this.clearUnlockVoteNotice();
     this.pendingDayVerdict = null;
@@ -1661,6 +1717,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   }
 
   public async submitPublicHandVotes(rawTallies: Record<PlayerId, number>): Promise<void> {
+    if (this.isGamePaused('submitPublicHandVotes')) return;
     if (!this.roomState.gameState) return;
     if (this.pendingDayVerdict?.isPendingNextNight) return;
     const gameState = this.roomState.gameState;
@@ -1914,26 +1971,111 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   }
 
   public async hostPause(): Promise<void> {
-    if (this.roomState.timers.isPaused) return;
-    this.roomState.timers.isPaused = true;
-    if (this.roomState.timers.deadlineAt) {
-      const remainingMs = Math.max(0, this.roomState.timers.deadlineAt - Date.now());
-      this.roomState.timers.remainingBeforePause = remainingMs;
+    const planResult = Effect.runSync(
+      Effect.result(
+        planPauseEffect({
+          isHost: true,
+          hasActiveGame: Boolean(this.roomState.gameState),
+          phase: this.roomState.gameState?.phase,
+          isPaused: this.roomState.timers.isPaused,
+          now: Date.now(),
+          deadlineAt: this.roomState.timers.deadlineAt,
+          nightIntroUntil: this.nightIntroUntil,
+        })
+      )
+    );
+    if (Result.isFailure(planResult)) {
+      return;
     }
+
+    const plan = planResult.success;
+    this.roomState.timers.isPaused = true;
+    this.roomState.timers.pausedAt = plan.pausedAt;
+    this.roomState.timers.remainingBeforePause = plan.remainingBeforePause;
+    if (this.roomState.gameState?.dayState) {
+      this.roomState.gameState.dayState.isPaused = true;
+    }
+
+    if (plan.remainingNightIntroMs !== undefined && plan.remainingNightIntroMs > 0) {
+      this.nightIntroRemainingMs = plan.remainingNightIntroMs;
+      this.clearNightIntroTimer();
+    }
+
+    this.clearSeanceTimer();
+    this.clearLastEchoTimer();
     this.emitState();
   }
 
   public async hostResume(): Promise<void> {
-    if (!this.roomState.timers.isPaused) return;
-    this.roomState.timers.isPaused = false;
-    if (this.roomState.timers.remainingBeforePause !== undefined) {
-      this.roomState.timers.deadlineAt = Date.now() + this.roomState.timers.remainingBeforePause;
-      this.roomState.timers.remainingBeforePause = undefined;
+    const now = Date.now();
+    const planResult = Effect.runSync(
+      Effect.result(
+        planResumeEffect({
+          isHost: true,
+          hasActiveGame: Boolean(this.roomState.gameState),
+          phase: this.roomState.gameState?.phase,
+          isPaused: this.roomState.timers.isPaused,
+          now,
+          gracePeriodMs: 0,
+          remainingBeforePause: this.roomState.timers.remainingBeforePause,
+          remainingNightIntroMs: this.nightIntroRemainingMs,
+        })
+      )
+    );
+    if (Result.isFailure(planResult)) {
+      return;
     }
+
+    const plan = planResult.success;
+    this.roomState.timers.isPaused = false;
+    this.roomState.timers.pausedAt = undefined;
+    this.roomState.timers.remainingBeforePause = undefined;
+    this.roomState.timers.deadlineAt = plan.deadlineAt;
+    if (this.roomState.gameState?.dayState) {
+      this.roomState.gameState.dayState.isPaused = false;
+    }
+
+    const phase = this.roomState.gameState?.phase;
+    if (
+      (phase === 'DAY_DISCUSS' || phase === 'DAY_MAYOR_ELECTION' || phase === 'DAY_RUNOFF') &&
+      this.dayTimerInterval === null &&
+      !this.pendingDayVerdict?.isPendingNextNight
+    ) {
+      this.startLocalDayTimer(true, undefined, true);
+    } else if (phase === 'NIGHT') {
+      if (this.nightIntroRemainingMs !== null && this.nightIntroRemainingMs > 0) {
+        const remainingIntro = this.nightIntroRemainingMs;
+        this.nightIntroRemainingMs = null;
+        this.nightIntroUntil = now + remainingIntro;
+        const expectedGen = this.roomState.gameGeneration;
+        this.nightIntroTimer = setTimeout(() => {
+          this.clearNightIntroTimer();
+          if (
+            this.roomState.gameGeneration === expectedGen &&
+            this.roomState.gameState?.phase === 'NIGHT' &&
+            this.roomState.currentNightTurnIndex === 0 &&
+            !this.roomState.timers.isPaused
+          ) {
+            this.emitState(false);
+            this.announceCurrentNightTurn();
+          }
+        }, remainingIntro);
+      }
+    } else if (phase === 'LUNAR_SEANCE') {
+      const remainingMs =
+        plan.deadlineAt !== null ? Math.max(250, plan.deadlineAt - Date.now()) : 20 * 1000;
+      this.startSeanceTimer(remainingMs);
+    } else if (phase === 'LAST_ECHO_MARK') {
+      const remainingMs =
+        plan.deadlineAt !== null ? Math.max(250, plan.deadlineAt - Date.now()) : 10 * 1000;
+      this.startLastEchoTimer(remainingMs);
+    }
+
     this.emitState();
   }
 
   public async hostUnlockVote(): Promise<void> {
+    if (this.isGamePaused('hostUnlockVote')) return;
     const gameState = this.roomState.gameState;
     if (
       !gameState ||
@@ -1991,6 +2133,10 @@ export class LocalEngineAdapter implements GameSessionAdapter {
 
       if (winOutcome || this.roomState.gameState.phase === 'GAME_OVER') {
         this.roomState.timers.phase = 'GAME_OVER';
+        this.roomState.timers.isPaused = false;
+        this.roomState.timers.pausedAt = undefined;
+        this.roomState.timers.remainingBeforePause = undefined;
+        this.nightIntroRemainingMs = null;
         this.pendingDayVerdict = null;
         this.dayVoteRevealCards = [];
         this.clearUnlockVoteNotice();
@@ -2090,6 +2236,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     this.pendingDayVerdict = null;
     this.dayVoteRevealCards = [];
     this.nightIntroUntil = null;
+    this.nightIntroRemainingMs = null;
     const playersList = Array.from(this.roomState.players.values()).sort(
       (a, b) => a.seatIndex - b.seatIndex
     );
@@ -2118,6 +2265,10 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     this.pendingDayVerdict = null;
     this.dayVoteRevealCards = [];
     this.nightIntroUntil = null;
+    this.nightIntroRemainingMs = null;
+    this.roomState.timers.isPaused = false;
+    this.roomState.timers.pausedAt = undefined;
+    this.roomState.timers.remainingBeforePause = undefined;
 
     if (this.roomState.gameState) {
       const hasWinEvent = (this.roomState.gameState.eventLog ?? []).some(

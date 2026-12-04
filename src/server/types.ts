@@ -47,6 +47,7 @@ export type ServerErrorCode =
   | 'INVALID_TARGET'
   | 'MAX_EXTENSIONS_REACHED'
   | 'PAUSE_NOT_ALLOWED'
+  | 'GAME_PAUSED'
   | 'CANNOT_TALLY_YET'
   | 'INVALID_SETTINGS'
   | 'INVALID_PAYLOAD'
@@ -81,6 +82,7 @@ export interface RoomTimers {
   isPaused: boolean;
   phase: GamePhase;
   turnKey?: string;
+  pausedAt?: number;
   remainingBeforePause?: number;
   voteLockDeadlineAt?: number;
   remainingVoteLockMs?: number;
@@ -235,6 +237,7 @@ export interface PublicRoomView {
     reveals?: VoteRevealCard[];
   } | null;
   nightIntroUntil?: number | null;
+  nightIntroPausedRemainingMs?: number | null;
   lunarView?: PublicLunarView | null;
 }
 

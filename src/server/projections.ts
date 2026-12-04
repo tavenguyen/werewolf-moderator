@@ -4,6 +4,7 @@ import { SEANCE_QUESTIONS } from '../engine/lunarEvents';
 import { getRawWolfTargets, getWitchVictimsPreview } from '../engine/nightResolution';
 import { buildPublicTimeline, getMorningAnnouncements } from '../engine/matchLog';
 import { ROLES_BY_ID } from '../engine/roles';
+import { isPausablePhase } from '../effects/pauseMachine';
 import type {
   HostBoardView,
   PlayerPrivateView,
@@ -227,9 +228,7 @@ export function createHostBoardView(room: RoomState): HostBoardView {
   const playerCount = room.players.size;
 
   const canStart = !gameState && playerCount >= 6 && playerCount <= 16;
-  const isDayPhase =
-    gameState?.phase === 'DAY_DISCUSS' || gameState?.phase === 'DAY_MAYOR_ELECTION';
-  const canPause = Boolean(gameState && isDayPhase && !room.timers.isPaused);
+  const canPause = Boolean(gameState && isPausablePhase(gameState.phase) && !room.timers.isPaused);
   const canResume = Boolean(gameState && room.timers.isPaused);
   const canExtend = Boolean(
     gameState &&
@@ -611,6 +610,18 @@ export function createPlayerPrivateView(
           });
         }
       }
+    }
+  }
+
+  if (room.timers.isPaused) {
+    canActCurrentTurn = false;
+    if (lunarActions) {
+      lunarActions = {
+        ...lunarActions,
+        canPickSeanceQuestion: false,
+        canAnswerSeance: false,
+        canMarkLastEcho: false,
+      };
     }
   }
 

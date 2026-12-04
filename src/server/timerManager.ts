@@ -1,3 +1,5 @@
+import { Effect, Result } from 'effect';
+import { planPauseEffect, planResumeEffect } from '../effects/pauseMachine';
 import type { RoomState, TimerSnapshotPayload } from './types';
 
 export const GRACE_PERIOD_MS = 1000; // 1 giây bù trễ mạng ngầm
@@ -85,6 +87,8 @@ export class TimerManager {
     room.timers.deadlineAt = null;
     room.timers.serverCutoffAt = null;
     room.timers.isPaused = false;
+    room.timers.pausedAt = undefined;
+    room.timers.remainingBeforePause = undefined;
     room.timers.voteLockDeadlineAt = undefined;
     room.timers.remainingVoteLockMs = undefined;
   }
@@ -331,25 +335,48 @@ export class TimerManager {
    * Lưu lại phần thời gian còn lại (remainingBeforePause).
    */
   public pauseTimer(room: RoomState): boolean {
-    if (room.timers.isPaused || !room.timers.deadlineAt) {
+    const now = this.getNow();
+    const effectivePhase =
+      room.gameState?.phase ?? (room.timers.deadlineAt !== null ? room.timers.phase : undefined);
+    const hasActiveGame = Boolean(
+      room.gameState ||
+        (room.timers.deadlineAt !== null &&
+          room.timers.phase !== 'LOBBY' &&
+          room.timers.phase !== 'GAME_OVER')
+    );
+    const planResult = Effect.runSync(
+      Effect.result(
+        planPauseEffect({
+          isHost: true,
+          hasActiveGame,
+          phase: effectivePhase,
+          isPaused: room.timers.isPaused,
+          now,
+          deadlineAt: room.timers.deadlineAt,
+          voteLockDeadlineAt: room.gameState?.dayState?.voteLocked
+            ? room.timers.voteLockDeadlineAt
+            : undefined,
+        })
+      )
+    );
+
+    if (Result.isFailure(planResult)) {
       return false;
     }
 
-    const now = this.getNow();
-    const remaining = Math.max(0, room.timers.deadlineAt - now);
-    room.timers.remainingBeforePause = remaining;
+    const plan = planResult.success;
     room.timers.isPaused = true;
+    room.timers.pausedAt = plan.pausedAt;
+    room.timers.remainingBeforePause = plan.remainingBeforePause;
 
     if (room.timers.timerId) {
       clearTimeout(room.timers.timerId);
       room.timers.timerId = null;
     }
 
-    // Nếu đang trong thời gian khóa vote, lưu lại thời gian khóa còn lại
-    if (room.gameState?.dayState?.voteLocked && room.timers.voteLockDeadlineAt) {
-      const remainingLock = Math.max(0, room.timers.voteLockDeadlineAt - now);
-      room.timers.remainingVoteLockMs = remainingLock;
-      room.gameState.dayState.voteLockRemainingSeconds = Math.ceil(remainingLock / 1000);
+    if (room.gameState?.dayState?.voteLocked && plan.remainingVoteLockMs !== undefined) {
+      room.timers.remainingVoteLockMs = plan.remainingVoteLockMs;
+      room.gameState.dayState.voteLockRemainingSeconds = Math.ceil(plan.remainingVoteLockMs / 1000);
     }
 
     const unlockTimer = this.voteUnlockTimers.get(room.roomCode);
@@ -367,45 +394,71 @@ export class TimerManager {
 
   /**
    * Tiếp tục timer (Resume):
-   * Đặt lại deadlineAt = now + remaining, serverCutoffAt = deadlineAt + 1000ms.
+   * Khôi phục deadlineAt + serverCutoffAt (nếu pha có timer) và hỗ trợ cả pha không có deadline.
    */
   public resumeTimer(
     room: RoomState,
     onCutoffExpire: () => void,
     onVoteUnlock?: () => void
   ): boolean {
-    if (!room.timers.isPaused || room.timers.remainingBeforePause === undefined) {
+    const now = this.getNow();
+    const effectivePhase =
+      room.gameState?.phase ?? (room.timers.deadlineAt !== null ? room.timers.phase : undefined);
+    const hasActiveGame = Boolean(
+      room.gameState ||
+        (room.timers.deadlineAt !== null &&
+          room.timers.phase !== 'LOBBY' &&
+          room.timers.phase !== 'GAME_OVER')
+    );
+    const planResult = Effect.runSync(
+      Effect.result(
+        planResumeEffect({
+          isHost: true,
+          hasActiveGame,
+          phase: effectivePhase,
+          isPaused: room.timers.isPaused,
+          now,
+          gracePeriodMs: GRACE_PERIOD_MS,
+          remainingBeforePause: room.timers.remainingBeforePause,
+          remainingVoteLockMs: room.gameState?.dayState?.voteLocked
+            ? room.timers.remainingVoteLockMs
+            : undefined,
+        })
+      )
+    );
+
+    if (Result.isFailure(planResult)) {
       return false;
     }
 
-    const now = this.getNow();
-    const remaining = room.timers.remainingBeforePause;
-    const deadlineAt = now + remaining;
-    const serverCutoffAt = deadlineAt + GRACE_PERIOD_MS;
-
-    room.timers.deadlineAt = deadlineAt;
-    room.timers.serverCutoffAt = serverCutoffAt;
+    const plan = planResult.success;
     room.timers.isPaused = false;
+    room.timers.pausedAt = undefined;
     room.timers.remainingBeforePause = undefined;
+    room.timers.deadlineAt = plan.deadlineAt;
+    room.timers.serverCutoffAt = plan.serverCutoffAt;
 
-    const timeoutDelay = Math.max(0, serverCutoffAt - now);
-    room.timers.timerId = setTimeout(() => {
-      room.timers.timerId = null;
-      onCutoffExpire();
-    }, timeoutDelay);
+    if (plan.serverCutoffAt !== null) {
+      const timeoutDelay = Math.max(0, plan.serverCutoffAt - now);
+      room.timers.timerId = setTimeout(() => {
+        room.timers.timerId = null;
+        onCutoffExpire();
+      }, timeoutDelay);
+    }
 
     // Khôi phục lại timer mở khóa vote nếu chưa mở khóa
-    if (
-      room.gameState?.dayState?.voteLocked &&
-      room.timers.remainingVoteLockMs !== undefined
-    ) {
-      const lockDelay = room.timers.remainingVoteLockMs;
-      room.timers.voteLockDeadlineAt = now + lockDelay;
+    if (room.gameState?.dayState?.voteLocked && plan.voteLockDeadlineAt !== undefined) {
+      const lockDelay = Math.max(0, plan.voteLockDeadlineAt - now);
+      room.timers.voteLockDeadlineAt = plan.voteLockDeadlineAt;
       room.timers.remainingVoteLockMs = undefined;
 
+      const expectedGeneration = room.gameGeneration;
       const unlockTimer = setTimeout(() => {
         this.voteUnlockTimers.delete(room.roomCode);
-        if (room.gameState?.dayState) {
+        if (room.gameGeneration !== expectedGeneration || room.gameState?.phase !== 'DAY_DISCUSS') {
+          return;
+        }
+        if (room.gameState.dayState) {
           room.gameState.dayState.voteLocked = false;
           room.gameState.dayState.voteLockRemainingSeconds = 0;
         }

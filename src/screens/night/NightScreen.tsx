@@ -11,7 +11,9 @@ import { ROLES_BY_ID } from '../../engine/roles';
 import { getRoleImage } from '../../assets/roles';
 import CompactHostControlBar from '../../components/CompactHostControlBar';
 import { GameIcon } from '../../components/GameIcons';
+import GamePausedOverlay from '../../components/GamePausedOverlay';
 import QuickEndGameModal from '../../components/QuickEndGameModal';
+import SpeakerAmplifierControl from '../../components/SpeakerAmplifierControl';
 import type { PlayerId } from '../../engine/types';
 import './night.css';
 
@@ -218,6 +220,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
 
   const privateView = state.privateView;
   const publicView = state.publicView;
+  const isPaused = Boolean(publicView?.isPaused);
   const isSingleDevice = deviceMode === 'SINGLE_DEVICE';
   const isPlayerHost = state.isHost && state.hostMode === 'PLAYER_HOST';
 
@@ -335,6 +338,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
   const headerMenuRef = useRef<HTMLDivElement>(null);
   const turnStartedAtRef = useRef<number>(Date.now());
   const actionFinishedAtRef = useRef<number | null>(null);
+  const pausedAtLocalRef = useRef<number | null>(null);
   const submitSleepTimerRef = useRef<number | null>(null);
   const resultTimerRef = useRef<number | null>(null);
   const autoAdvanceTimerRef = useRef<number | null>(null);
@@ -462,17 +466,41 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
     setShowingResult(false);
   }, [currentTurnInfo?.turnIndex, privateView?.turnKey]);
 
+  // Đóng băng mốc thời gian local khi Pause để auto-advance không nhảy sớm khi Resume
+  useEffect(() => {
+    if (isPaused) {
+      if (pausedAtLocalRef.current === null) {
+        pausedAtLocalRef.current = Date.now();
+      }
+      return;
+    }
+    if (pausedAtLocalRef.current !== null) {
+      const pausedDuration = Math.max(0, Date.now() - pausedAtLocalRef.current);
+      pausedAtLocalRef.current = null;
+      turnStartedAtRef.current += pausedDuration;
+      if (actionFinishedAtRef.current !== null) {
+        actionFinishedAtRef.current += pausedDuration;
+      }
+    }
+  }, [isPaused]);
+
   // Tự động tắt trạng thái cooldown sau 3500ms để màn hình ngủ Single-device trở về trạng thái trung tính
   useEffect(() => {
-    if (!isCooldownAfterAction) return;
+    if (!isCooldownAfterAction || isPaused) return;
     const timerId = window.setTimeout(() => {
       setIsCooldownAfterAction(false);
     }, 3500);
     return () => window.clearTimeout(timerId);
-  }, [isCooldownAfterAction]);
+  }, [isCooldownAfterAction, isPaused]);
 
   // Bộ đếm Night Intro Buffer (Single-device)
   useEffect(() => {
+    if (isPaused) {
+      if (isSingleDevice && publicView?.nightIntroPausedRemainingMs != null) {
+        setIntroSecondsLeft(Math.ceil(publicView.nightIntroPausedRemainingMs / 1000));
+      }
+      return;
+    }
     const introUntil = publicView?.nightIntroUntil;
     if (!isSingleDevice || !introUntil || publicView?.phase !== 'NIGHT') {
       setIntroSecondsLeft(0);
@@ -497,7 +525,13 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
     }, 250);
 
     return () => window.clearInterval(interval);
-  }, [isSingleDevice, publicView?.nightIntroUntil, publicView?.phase]);
+  }, [
+    isSingleDevice,
+    isPaused,
+    publicView?.nightIntroUntil,
+    publicView?.nightIntroPausedRemainingMs,
+    publicView?.phase,
+  ]);
 
   const isNightIntroActive = isSingleDevice && introSecondsLeft > 0;
 
@@ -607,7 +641,13 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
       hurryTimerRef.current = null;
     }
 
-    if (!isSingleDevice || mode !== 'sleep' || publicView?.phase !== 'NIGHT' || isNightIntroActive) {
+    if (
+      !isSingleDevice ||
+      mode !== 'sleep' ||
+      publicView?.phase !== 'NIGHT' ||
+      isNightIntroActive ||
+      isPaused
+    ) {
       return;
     }
 
@@ -665,6 +705,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
   }, [
     isSingleDevice,
     mode,
+    isPaused,
     publicView?.phase,
     publicView?.nightIntroUntil,
     isNightIntroActive,
@@ -682,7 +723,8 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
       mode !== 'action' ||
       hasSubmitted ||
       publicView?.phase !== 'NIGHT' ||
-      isNightIntroActive
+      isNightIntroActive ||
+      isPaused
     ) {
       return;
     }
@@ -697,6 +739,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
   }, [
     isSingleDevice,
     mode,
+    isPaused,
     hasSubmitted,
     publicView?.phase,
     isNightIntroActive,
@@ -1085,6 +1128,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
   };
 
   const handleTapToAct = () => {
+    if (isPaused) return;
     void audioController.unlockAudio();
     if (!isSingleDevice) {
       setMode('action');
@@ -1276,6 +1320,24 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
           )}
           {isSingleDevice && state.isHost && (
             <>
+              <SpeakerAmplifierControl variant="header" allowTestSample={false} />
+              <button
+                type="button"
+                className={`night-pause-btn ${isPaused ? 'is-paused' : ''}`}
+                aria-pressed={isPaused}
+                aria-label={isPaused ? 'Tiếp tục ván đấu' : 'Tạm dừng ván đấu'}
+                title={isPaused ? 'Tiếp tục ván đấu' : 'Tạm dừng ván đấu'}
+                onClick={() => {
+                  if (isPaused) {
+                    void actions.hostResume();
+                  } else {
+                    void actions.hostPause();
+                  }
+                }}
+              >
+                <GameIcon name={isPaused ? 'play' : 'pause'} size={14} />
+                <span>{isPaused ? 'Tiếp tục' : 'Tạm dừng'}</span>
+              </button>
               <button
                 type="button"
                 className={`night-voice-mute-btn ${voiceState.isVoiceMuted ? 'is-muted' : ''}`}
@@ -1283,8 +1345,8 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                 aria-label={voiceState.isVoiceMuted ? 'Bật giọng đọc Quản trò' : 'Tắt giọng đọc Quản trò'}
                 title={
                   voiceState.isVoiceMuted
-                    ? 'Đang tắt giọng đọc Quản trò (giữ BGM & chuông) · Bấm để bật lại'
-                    : 'Tắt riêng giọng đọc Quản trò (giữ BGM & chuông)'
+                    ? 'Đang tắt giọng đọc Quản trò · Bấm để bật lại'
+                    : 'Tắt riêng giọng đọc Quản trò'
                 }
                 onClick={() => audioController.toggleVoiceMute()}
               >
@@ -2449,6 +2511,13 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
         onRevealAndEnd={handleRevealAndEnd}
         onAbortToLobby={handleAbortToLobby}
         isBusy={isQuickEnding}
+      />
+
+      <GamePausedOverlay
+        isPaused={isPaused}
+        isHost={state.isHost}
+        onResume={actions.hostResume}
+        phaseLabel="Ban đêm"
       />
     </main>
   );

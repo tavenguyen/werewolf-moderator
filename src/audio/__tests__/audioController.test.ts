@@ -5,6 +5,7 @@ import {
   NARRATION_PROMPTS,
   NARRATION_VARIATIONS,
 } from '../audioController';
+import { AMPLIFIER_STORAGE_KEY, DEFAULT_AMPLIFIER_PERCENT } from '../audioAmplifierEffect';
 import { AUDIO_MANIFEST } from '../audioManifest';
 import { decodePackedAudio } from '../audioCipher';
 import { requestWakeLock, releaseWakeLock } from '../../utils/wakeLock';
@@ -941,6 +942,357 @@ describe('AudioController & Fallbacks', () => {
     expect(controller.getIsVoiceMuted()).toBe(true);
     controller.setPlaybackContext({ phase: 'NIGHT', isPaused: false });
     expect(controller.getIsVoiceMuted()).toBe(false);
+  });
+
+  it('SINGLE_DEVICE chặn playNightBGM/bgm_night, không xếp hàng pendingBgmKey, dừng bgm_night khi chuyển mode và giữ playLobbyBGM hoạt động', async () => {
+    const originalWindow = (globalThis as Record<string, unknown>).window;
+    const loadedKeys: string[] = [];
+
+    class MockGainNode {
+      public gain = {
+        value: 1,
+        setValueAtTime: (val: number) => {
+          this.gain.value = val;
+        },
+        linearRampToValueAtTime: (val: number) => {
+          this.gain.value = val;
+        },
+        cancelScheduledValues: () => {},
+      };
+      public connect() {}
+      public disconnect() {}
+    }
+
+    class MockPolicyAudioContext {
+      public state: AudioContextState = 'running';
+      public currentTime = 0;
+      public destination = {};
+      public onstatechange: (() => void) | null = null;
+      public resume() {
+        this.state = 'running';
+        return Promise.resolve();
+      }
+      public createGain() {
+        return new MockGainNode();
+      }
+      public createBufferSource() {
+        return {
+          buffer: null as AudioBuffer | null,
+          loop: false,
+          onended: null as (() => void) | null,
+          connect: () => {},
+          disconnect: () => {},
+          start: () => {},
+          stop: () => {},
+        };
+      }
+    }
+
+    (globalThis as Record<string, unknown>).window = {
+      AudioContext: MockPolicyAudioContext,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+
+    try {
+      const controller = new AudioController();
+      const internal = controller as unknown as {
+        bgmActive: boolean;
+        bgmKey: string | null;
+        pendingBgmKey: string | null;
+        loadAudioBuffer: (key: string) => Promise<AudioBuffer>;
+      };
+      const fakeBuffer = {
+        duration: 4,
+        length: 400,
+        sampleRate: 100,
+        numberOfChannels: 1,
+        getChannelData: () => new Float32Array(400).fill(0.1),
+      } as unknown as AudioBuffer;
+      internal.loadAudioBuffer = async (key: string) => {
+        loadedKeys.push(key);
+        return fakeBuffer;
+      };
+
+      // 1. SINGLE_DEVICE blocks bgm_night immediately and does not queue pendingBgmKey
+      controller.setDeviceMode('SINGLE_DEVICE');
+      controller.playNightBGM();
+      expect(internal.bgmActive).toBe(false);
+      expect(internal.bgmKey).toBeNull();
+      expect(internal.pendingBgmKey).toBeNull();
+      expect(loadedKeys).toEqual([]);
+
+      // Even if muted and unlocked or toggled, bgm_night must never play in SINGLE_DEVICE
+      controller.toggleMute();
+      controller.playBGM('bgm_night');
+      expect(internal.pendingBgmKey).toBeNull();
+      controller.toggleMute();
+      await controller.unlockAudio();
+      expect(loadedKeys).toEqual([]);
+
+      // playLobbyBGM still works in SINGLE_DEVICE
+      controller.playLobbyBGM();
+      await new Promise((r) => setTimeout(r, 10));
+      expect(internal.bgmActive).toBe(true);
+      expect(internal.bgmKey).toBe('bgm_lobby');
+      expect(loadedKeys).toEqual(['bgm_lobby']);
+
+      // 2. Switching MULTI_DEVICE -> SINGLE_DEVICE stops active bgm_night
+      controller.setDeviceMode('MULTI_DEVICE');
+      controller.playNightBGM();
+      await new Promise((r) => setTimeout(r, 10));
+      expect(internal.bgmActive).toBe(true);
+      expect(internal.bgmKey).toBe('bgm_night');
+
+      controller.setDeviceMode('SINGLE_DEVICE');
+      expect(internal.bgmActive).toBe(false);
+      expect(internal.bgmKey).toBeNull();
+      controller.stopAll();
+    } finally {
+      if (originalWindow === undefined) {
+        delete (globalThis as Record<string, unknown>).window;
+      } else {
+        (globalThis as Record<string, unknown>).window = originalWindow;
+      }
+    }
+  });
+
+  it('xây dựng chuỗi Web Audio Amplifier DSP, fallback khi thiếu filter/compressor, clamp/bỏ qua NaN, tự bỏ mute và lưu localStorage', () => {
+    const originalWindow = (globalThis as Record<string, unknown>).window;
+    const originalStorage = (globalThis as Record<string, unknown>).localStorage;
+    const storageMap = new Map<string, string>();
+    (globalThis as Record<string, unknown>).localStorage = {
+      getItem: (k: string) => storageMap.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        storageMap.set(k, v);
+      },
+      removeItem: (k: string) => {
+        storageMap.delete(k);
+      },
+    };
+
+    const connections: Array<{ from: string; to: string }> = [];
+    const makeParam = (initial = 0) => ({
+      value: initial,
+      setValueAtTime(val: number) {
+        this.value = val;
+      },
+      setTargetAtTime(val: number) {
+        this.value = val;
+      },
+    });
+
+    const createNamedNode = (name: string) => ({
+      nodeName: name,
+      connect(target: { nodeName?: string }) {
+        connections.push({ from: name, to: target.nodeName ?? 'destination' });
+        return target;
+      },
+      disconnect() {},
+    });
+
+    let gainCount = 0;
+    const gainLabels = ['masterGain', 'bgmGain', 'voiceGain', 'voiceBoostGain'];
+    class MockDspAudioContext {
+      public state: AudioContextState = 'running';
+      public currentTime = 0;
+      public destination = { nodeName: 'destination' };
+      public onstatechange: (() => void) | null = null;
+      public createGain() {
+        const label = gainLabels[gainCount++] ?? `gain_${gainCount}`;
+        return {
+          ...createNamedNode(label),
+          gain: makeParam(1),
+        };
+      }
+      public createBiquadFilter() {
+        return {
+          ...createNamedNode('voicePresenceFilter'),
+          type: 'lowpass',
+          frequency: makeParam(350),
+          Q: makeParam(1),
+          gain: makeParam(0),
+        };
+      }
+      public createDynamicsCompressor() {
+        return {
+          ...createNamedNode('voiceLimiter'),
+          threshold: makeParam(-24),
+          knee: makeParam(30),
+          ratio: makeParam(12),
+          attack: makeParam(0.003),
+          release: makeParam(0.25),
+        };
+      }
+    }
+
+    (globalThis as Record<string, unknown>).window = {
+      AudioContext: MockDspAudioContext,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+
+    try {
+      const controller = new AudioController();
+      expect(controller.getVoiceAmplifierLevel()).toBe(DEFAULT_AMPLIFIER_PERCENT);
+
+      const internal = controller as unknown as {
+        ensureContext: () => unknown;
+        voiceBoostGain: { gain: { value: number } } | null;
+        voicePresenceFilter: { type: string; frequency: { value: number }; gain: { value: number } } | null;
+        voiceLimiter: { threshold: { value: number }; ratio: { value: number } } | null;
+      };
+      internal.ensureContext();
+
+      // Verify full DSP chain wiring: voiceGain -> voiceBoostGain -> voicePresenceFilter -> voiceLimiter -> masterGain -> destination
+      expect(connections).toContainEqual({ from: 'voiceGain', to: 'voiceBoostGain' });
+      expect(connections).toContainEqual({ from: 'voiceBoostGain', to: 'voicePresenceFilter' });
+      expect(connections).toContainEqual({ from: 'voicePresenceFilter', to: 'voiceLimiter' });
+      expect(connections).toContainEqual({ from: 'voiceLimiter', to: 'masterGain' });
+      expect(connections).toContainEqual({ from: 'bgmGain', to: 'masterGain' });
+      expect(connections).toContainEqual({ from: 'masterGain', to: 'destination' });
+      expect(internal.voicePresenceFilter?.type).toBe('peaking');
+      expect(internal.voicePresenceFilter?.frequency.value).toBe(2600);
+      expect(internal.voiceLimiter?.threshold.value).toBe(-4);
+      expect(internal.voiceLimiter?.ratio.value).toBe(12);
+
+      // Clamping & ignoring NaN
+      expect(controller.setVoiceAmplifierLevel(500)).toBe(350);
+      expect(controller.setVoiceAmplifierLevel(Number.NaN)).toBe(350);
+      expect(internal.voiceBoostGain?.gain.value).toBeCloseTo(3.5, 5);
+      expect(JSON.parse(storageMap.get(AMPLIFIER_STORAGE_KEY) ?? '{}')).toEqual({ levelPercent: 350 });
+
+      // Reloading a new AudioController picks up persisted 350%
+      const reloaded = new AudioController();
+      expect(reloaded.getVoiceAmplifierLevel()).toBe(350);
+
+      // Auto-unmute master when raising amplifier above 0 while muted
+      controller.toggleMute();
+      expect(controller.getIsMuted()).toBe(true);
+      controller.setVoiceAmplifierLevel(200);
+      expect(controller.getIsMuted()).toBe(false);
+      expect(controller.getAmplifierState().zone).toBe('boost');
+      expect(controller.getAmplifierState().isLimiterActive).toBe(true);
+
+      // Graceful fallback when createBiquadFilter / createDynamicsCompressor are absent
+      gainCount = 0;
+      connections.length = 0;
+      class MockMinimalAudioContext {
+        public state: AudioContextState = 'running';
+        public currentTime = 0;
+        public destination = { nodeName: 'destination' };
+        public onstatechange: (() => void) | null = null;
+        public createGain() {
+          const label = gainLabels[gainCount++] ?? `gain_${gainCount}`;
+          return { ...createNamedNode(label), gain: makeParam(1) };
+        }
+      }
+      (globalThis as Record<string, unknown>).window = {
+        AudioContext: MockMinimalAudioContext,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      };
+      const minimalController = new AudioController();
+      (minimalController as unknown as { ensureContext: () => unknown }).ensureContext();
+      expect(connections).toContainEqual({ from: 'voiceGain', to: 'voiceBoostGain' });
+      expect(connections).toContainEqual({ from: 'voiceBoostGain', to: 'masterGain' });
+    } finally {
+      if (originalWindow === undefined) {
+        delete (globalThis as Record<string, unknown>).window;
+      } else {
+        (globalThis as Record<string, unknown>).window = originalWindow;
+      }
+      if (originalStorage === undefined) {
+        delete (globalThis as Record<string, unknown>).localStorage;
+      } else {
+        (globalThis as Record<string, unknown>).localStorage = originalStorage;
+      }
+    }
+  });
+
+  it('tự động giảm nhẹ BGM khi Pause (pause ducking) ở MULTI_DEVICE và khôi phục khi Resume', async () => {
+    const originalWindow = (globalThis as Record<string, unknown>).window;
+    const rampCalls: number[] = [];
+
+    class MockGainNode {
+      public gain = {
+        value: 0.2,
+        setValueAtTime: (val: number) => {
+          this.gain.value = val;
+        },
+        linearRampToValueAtTime: (val: number) => {
+          this.gain.value = val;
+          rampCalls.push(val);
+        },
+        cancelScheduledValues: () => {},
+      };
+      public connect() {}
+      public disconnect() {}
+    }
+
+    class MockPauseDuckContext {
+      public state: AudioContextState = 'running';
+      public currentTime = 0;
+      public destination = {};
+      public onstatechange: (() => void) | null = null;
+      public createGain() {
+        return new MockGainNode();
+      }
+      public createBufferSource() {
+        return {
+          buffer: null as AudioBuffer | null,
+          loop: false,
+          onended: null as (() => void) | null,
+          connect: () => {},
+          disconnect: () => {},
+          start: () => {},
+          stop: () => {},
+        };
+      }
+    }
+
+    (globalThis as Record<string, unknown>).window = {
+      AudioContext: MockPauseDuckContext,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+
+    try {
+      const controller = new AudioController();
+      controller.setDeviceMode('MULTI_DEVICE');
+      const internal = controller as unknown as {
+        bgmGain: MockGainNode | null;
+        loadAudioBuffer: () => Promise<AudioBuffer>;
+      };
+      internal.loadAudioBuffer = async () =>
+        ({
+          duration: 4,
+          length: 400,
+          sampleRate: 100,
+          numberOfChannels: 1,
+          getChannelData: () => new Float32Array(400).fill(0.1),
+        }) as unknown as AudioBuffer;
+
+      controller.playNightBGM();
+      await new Promise((r) => setTimeout(r, 10));
+      expect(internal.bgmGain?.gain.value).toBeCloseTo(0.2, 5);
+
+      controller.setPlaybackContext({ phase: 'NIGHT', isPaused: true });
+      expect(rampCalls[rampCalls.length - 1]).toBeCloseTo(0.05, 5);
+      expect(internal.bgmGain?.gain.value).toBeCloseTo(0.05, 5);
+
+      controller.setPlaybackContext({ phase: 'NIGHT', isPaused: false });
+      expect(rampCalls[rampCalls.length - 1]).toBeCloseTo(0.2, 5);
+      expect(internal.bgmGain?.gain.value).toBeCloseTo(0.2, 5);
+
+      controller.stopAll();
+    } finally {
+      if (originalWindow === undefined) {
+        delete (globalThis as Record<string, unknown>).window;
+      } else {
+        (globalThis as Record<string, unknown>).window = originalWindow;
+      }
+    }
   });
 });
 

@@ -6,6 +6,7 @@ import QuickEndGameModal from '../../components/QuickEndGameModal';
 import { ROLES_BY_ID } from '../../engine/roles';
 import { getRoleImage } from '../../assets/roles';
 import { GameIcon } from '../../components/GameIcons';
+import GamePausedOverlay from '../../components/GamePausedOverlay';
 import { getRoleSymbol } from '../home/rolesData';
 import './reveal.css';
 
@@ -179,6 +180,16 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
   useEffect(() => {
     setImgLoadError(false);
   }, [myRoleId, currentIndex]);
+
+  const isPaused = Boolean(publicView?.isPaused);
+
+  // Úp lá bài ngay lập tức khi Host tạm dừng ván đấu
+  useEffect(() => {
+    if (isPaused) {
+      clearHoldDelayTimer();
+      setIsHolding(false);
+    }
+  }, [isPaused]);
 
   const roleDef = myRoleId
     ? (ROLES_BY_ID[myRoleId] ?? {
@@ -424,9 +435,28 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
         {handoffAnnouncement}
       </div>
 
-      {/* 1. Thanh trên: Tiến độ 1 / 6 ở giữa + nút Huỷ ván kín đáo góc phải */}
+      {/* 1. Thanh trên: Nút Tạm dừng góc trái (Host), Tiến độ ở giữa, nút Huỷ ván góc phải */}
       <header className="ritual-top-bar">
-        <span aria-hidden="true" />
+        {state.isHost ? (
+          <button
+            type="button"
+            className={`ritual-pause-btn ${isPaused ? 'is-paused' : ''}`}
+            aria-pressed={isPaused}
+            aria-label={isPaused ? 'Tiếp tục ván đấu' : 'Tạm dừng ván đấu'}
+            onClick={() => {
+              if (isPaused) {
+                void actions.hostResume();
+              } else {
+                void actions.hostPause();
+              }
+            }}
+          >
+            <GameIcon name={isPaused ? 'play' : 'pause'} size={13} />
+            <span>{isPaused ? 'Tiếp tục' : 'Tạm dừng'}</span>
+          </button>
+        ) : (
+          <span aria-hidden="true" />
+        )}
         <div className="ritual-progress" aria-hidden="true">
           {currentIndex + 1} / {totalCount}
         </div>
@@ -586,6 +616,13 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
       </div>
 
       {renderEndGameModal()}
+
+      <GamePausedOverlay
+        isPaused={isPaused}
+        isHost={state.isHost}
+        onResume={actions.hostResume}
+        phaseLabel="Phát vai"
+      />
     </main>
   );
 }

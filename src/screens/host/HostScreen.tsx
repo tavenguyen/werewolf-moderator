@@ -3,9 +3,12 @@ import type { ScreenName } from '../../navigation';
 import { useGameSession } from '../../adapters/useGameSession';
 import {
   audioController,
+  type AudioAmplifierState,
   type AudioStatus,
   type VoicePlaybackState,
 } from '../../audio/audioController';
+import { AMPLIFIER_PRESETS } from '../../audio/audioAmplifierEffect';
+import { isPausablePhase } from '../../effects/pauseMachine';
 import { formatTime } from '../../utils/formatTime';
 import { generateQrSvgString } from '../../utils/qrCodeSvg';
 import { GameIcon } from '../../components/GameIcons';
@@ -42,7 +45,9 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
     audioController.getVoicePlaybackState()
   );
   const [bgmVolume, setBgmVolume] = useState(() => Math.round(audioController.getBgmVolume() * 100));
-  const [voiceVolume, setVoiceVolume] = useState(() => Math.round(audioController.getVoiceVolume() * 100));
+  const [ampState, setAmpState] = useState<AudioAmplifierState>(() =>
+    audioController.getAmplifierState()
+  );
   const [audioStatus, setAudioStatus] = useState<AudioStatus>(() => audioController.getAudioStatus());
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -58,6 +63,7 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
   const isHunterShotPhase = phase === 'HUNTER_SHOT';
   const isMayorSuccessionPhase = phase === 'MAYOR_SUCCESSION';
   const isGameOverPhase = phase === 'GAME_OVER';
+  const canPausePhase = isPausablePhase(phase);
   const isTimedDayPhase =
     phase === 'DAY_DISCUSS' || isMayorElectionPhase || isRunoffPhase;
   const effectiveVoteLocked =
@@ -83,10 +89,14 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
     const unsubVoice = audioController.subscribeVoiceState((nextVoiceState) => {
       setVoiceState(nextVoiceState);
     });
+    const unsubAmp = audioController.subscribeAmplifierState((nextAmpState) => {
+      setAmpState(nextAmpState);
+    });
     return () => {
       unsubSubtitle();
       unsubStatus();
       unsubVoice();
+      unsubAmp();
     };
   }, []);
 
@@ -546,6 +556,43 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
 
           {announcement && <p className="host-notice" role="status">{announcement}</p>}
 
+          {isPaused && (
+            <div className="host-paused-card" role="status" aria-live="polite">
+              <div className="host-paused-card-copy">
+                <span className="host-paused-badge">
+                  <GameIcon name="pause" size={14} />
+                  <span>VÁN ĐẤU ĐANG TẠM DỪNG</span>
+                </span>
+                <p>
+                  Đồng hồ và thao tác người chơi đang được đóng băng an toàn.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="host-button host-paused-resume-btn"
+                onClick={handleTogglePause}
+              >
+                <span aria-hidden="true"><GameIcon name="play" size={14} /></span>
+                <span>Tiếp tục ván đấu</span>
+              </button>
+            </div>
+          )}
+
+          {canPausePhase && !isTimedDayPhase && !isPaused && (
+            <div className="host-controls">
+              <div className="host-control-row">
+                <button
+                  type="button"
+                  className="host-button host-control"
+                  onClick={handleTogglePause}
+                >
+                  <span aria-hidden="true"><GameIcon name="pause" size={14} /></span>
+                  <span>TẠM DỪNG VÁN ĐẤU</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {isTimedDayPhase && (
             <div className="host-controls">
               <div className="host-control-row">
@@ -647,23 +694,48 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
               />
             </label>
             <label className="host-slider">
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
-                <span>Giọng Quản trò</span>
-                <strong>{voiceState.isVoiceMuted ? 'Tắt' : `${voiceVolume}%`}</strong>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', gap: '8px' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  <span>Giọng Quản trò</span>
+                  {ampState.levelPercent > 100 && !voiceState.isVoiceMuted && (
+                    <span className="host-amp-limiter-badge">Chống rè</span>
+                  )}
+                </span>
+                <strong>{voiceState.isVoiceMuted ? 'Tắt' : `${ampState.levelPercent}%`}</strong>
               </div>
               <input
                 type="range"
                 min={0}
-                max={100}
-                value={voiceVolume}
+                max={350}
+                step={5}
+                value={ampState.levelPercent}
                 disabled={voiceState.isVoiceMuted}
                 onChange={(e) => {
-                  const val = Number(e.target.value);
-                  setVoiceVolume(val);
-                  audioController.setVoiceVolume(val / 100);
+                  void audioController.unlockAudio();
+                  audioController.setVoiceAmplifierLevel(Number(e.target.value));
                 }}
-                aria-label="Âm lượng giọng Quản trò"
+                aria-label="Khuếch đại giọng Quản trò"
               />
+              <div className="host-amp-presets" role="group" aria-label="Mức khuếch đại nhanh">
+                {AMPLIFIER_PRESETS.map((preset) => {
+                  const isSelected = ampState.levelPercent === preset;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      disabled={voiceState.isVoiceMuted}
+                      aria-pressed={isSelected}
+                      className={`host-amp-preset-btn ${isSelected ? 'is-selected' : ''}`}
+                      onClick={() => {
+                        void audioController.unlockAudio();
+                        audioController.setVoiceAmplifierLevel(preset);
+                      }}
+                    >
+                      {preset}%
+                    </button>
+                  );
+                })}
+              </div>
             </label>
 
             <div className="host-voice-toggles">

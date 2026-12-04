@@ -1,6 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ScreenName } from '../../navigation';
 import RulesAndRolesDrawer from '../../components/RulesAndRolesDrawer';
+import ReleaseNotesModal from '../../components/ReleaseNotesModal';
+import SpeakerAmplifierControl from '../../components/SpeakerAmplifierControl';
+import {
+  getReleaseNotificationState,
+  getValidatedReleaseCatalog,
+  markReleaseSeenSafe,
+} from '../../changelog/releaseService';
 import DayNightAtmosphereCanvas from './DayNightAtmosphereCanvas';
 import forestBg from '../../assets/dark-forest.jpg';
 import { useGameSession } from '../../adapters/useGameSession';
@@ -28,8 +35,14 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
 
   const [activeModal, setActiveModal] = useState<'join' | 'create' | null>(null);
   const [fallbackDrawerOpen, setFallbackDrawerOpen] = useState(false);
+  const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
   const [isTestingSpeaker, setIsTestingSpeaker] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+
+  const releaseCatalog = useMemo(() => getValidatedReleaseCatalog(), []);
+  const [notificationState, setNotificationState] = useState(() =>
+    getReleaseNotificationState(releaseCatalog)
+  );
 
   // Camera Dolly-in transition state
   const [isDollyIn, setIsDollyIn] = useState(false);
@@ -63,6 +76,7 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
 
   const modalCloseBtn = useRef<HTMLButtonElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
+  const releaseTriggerRef = useRef<HTMLButtonElement>(null);
   const navigationTimer = useRef<number | undefined>(undefined);
   const [roomCode, setRoomCode] = useState('');
   const [notice, setNotice] = useState('');
@@ -305,7 +319,22 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
     }
   };
 
-  const isModalOpen = activeModal !== null || fallbackDrawerOpen || Boolean(isRulesOpen);
+  const handleOpenReleaseNotes = () => {
+    triggerHaptic();
+    setReleaseNotesOpen(true);
+    markReleaseSeenSafe(notificationState.latestVersion);
+    setNotificationState(getReleaseNotificationState(releaseCatalog));
+  };
+
+  const handleCloseReleaseNotes = () => {
+    setReleaseNotesOpen(false);
+    window.requestAnimationFrame(() => {
+      releaseTriggerRef.current?.focus();
+    });
+  };
+
+  const isModalOpen =
+    activeModal !== null || fallbackDrawerOpen || Boolean(isRulesOpen) || releaseNotesOpen;
   const atmosphereClass = dayNightFactor < 0.5 ? 'atmosphere-day' : 'atmosphere-night';
 
   return (
@@ -455,6 +484,22 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
         </div>
 
         <div className="home-ambient-controls">
+          <button
+            ref={releaseTriggerRef}
+            type="button"
+            className="home-ambient-pill home-version-pill"
+            onClick={handleOpenReleaseNotes}
+            aria-label={`Nhật ký cập nhật phiên bản ${notificationState.latestVersion}${
+              notificationState.hasUnread ? ' (có cập nhật mới)' : ''
+            }`}
+            title="Xem nhật ký cập nhật"
+          >
+            {notificationState.hasUnread && (
+              <span className="home-version-unread-dot" aria-hidden="true" />
+            )}
+            <span>{notificationState.latestVersion}</span>
+          </button>
+
           <button
             type="button"
             className="home-ambient-pill"
@@ -675,15 +720,18 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  className={`create-speaker-outline-btn ${isTestingSpeaker ? 'is-testing' : ''}`}
-                  onClick={handleTestSpeaker}
-                  title="Kiểm tra âm lượng loa ngoài"
-                >
-                  <span className="speaker-glyph" aria-hidden="true"><GameIcon name={isTestingSpeaker ? 'volumeOn' : 'volumeOff'} size={15} /></span>
-                  <span>{isTestingSpeaker ? 'Đang phát thử âm thanh...' : 'Thử loa quản trò'}</span>
-                </button>
+                <div className="create-speaker-row">
+                  <button
+                    type="button"
+                    className={`create-speaker-outline-btn ${isTestingSpeaker ? 'is-testing' : ''}`}
+                    onClick={handleTestSpeaker}
+                    title="Kiểm tra âm lượng loa ngoài"
+                  >
+                    <span className="speaker-glyph" aria-hidden="true"><GameIcon name={isTestingSpeaker ? 'volumeOn' : 'volumeOff'} size={15} /></span>
+                    <span>{isTestingSpeaker ? 'Đang phát thử âm thanh...' : 'Thử loa quản trò'}</span>
+                  </button>
+                  <SpeakerAmplifierControl variant="inline" allowTestSample={false} />
+                </div>
               </div>
 
               {/* Khu vực Tên hiển thị (cần khi Host kiêm người chơi) */}
@@ -734,6 +782,14 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
           initialTab="roles"
         />
       )}
+
+      <ReleaseNotesModal
+        isOpen={releaseNotesOpen}
+        onClose={handleCloseReleaseNotes}
+        releases={releaseCatalog}
+        latestVersion={notificationState.latestVersion}
+        seenVersion={notificationState.seenVersion}
+      />
     </div>
   );
 }

@@ -8,7 +8,9 @@ import { getRoleImage } from '../../assets/roles';
 import { formatTime } from '../../utils/formatTime';
 import CompactHostControlBar from '../../components/CompactHostControlBar';
 import { GameIcon } from '../../components/GameIcons';
+import GamePausedOverlay from '../../components/GamePausedOverlay';
 import QuickEndGameModal from '../../components/QuickEndGameModal';
+import SpeakerAmplifierControl from '../../components/SpeakerAmplifierControl';
 import VoteRevealFlipCard from '../../components/VoteRevealFlipCard';
 import type { LunarEventCategory, PlayerId, SeanceQuestionId } from '../../engine/types';
 import type { VoteRevealCard } from '../../server/types';
@@ -540,6 +542,24 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
           </button>
           {isSingleDevice && state.isHost && (
             <>
+              <SpeakerAmplifierControl variant="header" allowTestSample={true} />
+              <button
+                type="button"
+                className={`day-pause-btn ${isPaused ? 'is-paused' : ''}`}
+                aria-pressed={isPaused}
+                aria-label={isPaused ? 'Tiếp tục ván đấu' : 'Tạm dừng ván đấu'}
+                title={isPaused ? 'Tiếp tục ván đấu' : 'Tạm dừng ván đấu'}
+                onClick={() => {
+                  if (isPaused) {
+                    void actions.hostResume();
+                  } else {
+                    void actions.hostPause();
+                  }
+                }}
+              >
+                <GameIcon name={isPaused ? 'play' : 'pause'} size={14} />
+                <span>{isPaused ? 'Tiếp tục' : 'Tạm dừng'}</span>
+              </button>
               <button
                 type="button"
                 className={`day-voice-mute-btn ${voiceState.isVoiceMuted ? 'is-muted' : ''}`}
@@ -547,8 +567,8 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
                 aria-label={voiceState.isVoiceMuted ? 'Bật giọng đọc Quản trò' : 'Tắt giọng đọc Quản trò'}
                 title={
                   voiceState.isVoiceMuted
-                    ? 'Đang tắt giọng đọc Quản trò (giữ BGM & chuông) · Bấm để bật lại'
-                    : 'Tắt riêng giọng đọc Quản trò (giữ BGM & chuông)'
+                    ? 'Đang tắt giọng đọc Quản trò · Bấm để bật lại'
+                    : 'Tắt riêng giọng đọc Quản trò'
                 }
                 onClick={() => audioController.toggleVoiceMute()}
               >
@@ -2034,6 +2054,18 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
         onRevealAndEnd={handleRevealAndEnd}
         onAbortToLobby={handleAbortToLobby}
         isBusy={isQuickEnding}
+      />
+
+      <GamePausedOverlay
+        isPaused={isPaused}
+        isHost={state.isHost}
+        remainingSeconds={
+          publicView?.deadlineAt || publicView?.pausedRemainingSeconds != null
+            ? remainingTime
+            : null
+        }
+        onResume={actions.hostResume}
+        phaseLabel="Ban ngày"
       />
     </main>
   );

@@ -827,6 +827,18 @@
   opacity: 0.9;
 }
 
+.create-speaker-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.create-speaker-row .create-speaker-outline-btn {
+  flex: 1;
+  margin-top: 0;
+}
+
 .create-speaker-outline-btn {
   width: 100%;
   min-height: 38px;
@@ -1533,6 +1545,19 @@
 .ambient-icon {
   font-size: 12px;
   line-height: 1;
+}
+
+.home-version-pill {
+  font-variant-numeric: tabular-nums;
+}
+
+.home-version-unread-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--lantern, #c98638);
+  box-shadow: 0 0 8px rgba(201, 134, 56, 0.85);
+  flex-shrink: 0;
 }
 
 .live-pulse-dot {
