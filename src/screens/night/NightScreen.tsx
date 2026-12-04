@@ -533,7 +533,9 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
     publicView?.phase,
   ]);
 
-  const isNightIntroActive = isSingleDevice && introSecondsLeft > 0;
+  const isNightIntroActive =
+    isSingleDevice &&
+    (introSecondsLeft > 0 || (isPaused && (publicView?.nightIntroPausedRemainingMs ?? 0) > 0));
 
   useEffect(() => {
     if (!showHeaderMenu) return;
@@ -1285,6 +1287,17 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
             Đặt điện thoại ngửa giữa bàn · Cả làng nhắm mắt đi ngủ
           </h1>
           <p className="night-intro-countdown">{introSecondsLeft} giây</p>
+          {state.isHost && (
+            <button
+              type="button"
+              className="night-intro-pause-btn"
+              onClick={() => void actions.hostPause()}
+              aria-label="Tạm dừng trong lúc chuẩn bị đi ngủ"
+            >
+              <GameIcon name="pause" size={16} />
+              <span>Tạm dừng</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -2516,8 +2529,9 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
       <GamePausedOverlay
         isPaused={isPaused}
         isHost={state.isHost}
+        remainingSeconds={isNightIntroActive ? introSecondsLeft : null}
         onResume={actions.hostResume}
-        phaseLabel="Ban đêm"
+        phaseLabel={isNightIntroActive ? 'Chuẩn bị đi ngủ' : 'Ban đêm'}
       />
     </main>
   );

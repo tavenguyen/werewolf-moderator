@@ -1,7 +1,7 @@
 {
   "name": "werewolf-moderator",
   "private": true,
-  "version": "0.1.0",
+  "version": "3.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
@@ -11,7 +11,9 @@
     "preview": "vite preview --host 0.0.0.0",
     "start": "bun src/server/index.ts",
     "test": "bun test",
-    "server:dev": "bun src/server/index.ts"
+    "server:dev": "bun src/server/index.ts",
+    "release:check": "bun scripts/release-check.ts",
+    "release:bump": "bun scripts/release-bump.ts"
   },
   "dependencies": {
     "@tailwindcss/oxide-win32-x64-msvc": "^4.3.5",

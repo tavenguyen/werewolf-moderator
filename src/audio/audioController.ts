@@ -3,6 +3,15 @@ import { AUDIO_MANIFEST } from './audioManifest';
 import { decodePackedAudio } from './audioCipher';
 import { evaluateBgmPolicyEffect, resolveBgmOnDeviceModeChange } from './audioPolicyEffect';
 import {
+  computeBgmPauseSnapshotEffect,
+  computeVoicePauseSnapshotEffect,
+  planVoiceResumeEffect,
+  type ActiveBgmPlayback,
+  type ActiveVoicePlayback,
+  type PausedBgmSnapshot,
+  type PausedVoiceSnapshot,
+} from './audioPlaybackPauseEffect';
+import {
   computeAmplifierDspParams,
   DEFAULT_AMPLIFIER_PERCENT,
   loadAmplifierPrefsEffect,
@@ -622,7 +631,6 @@ export class AudioController {
   private voiceVolume: number = 0.9;
   private voiceAmplifierPercent: number = DEFAULT_AMPLIFIER_PERCENT;
   private isDucked: boolean = false;
-  private isPausedDuck = false;
   private currentSubtitle: string = '';
   private lastPlayedTurnKey: string | null = null;
   private lastVariationIndexByKey: Map<string, number> = new Map();
@@ -631,6 +639,27 @@ export class AudioController {
   private narrationSeq: number = 0;
   private activeOnComplete: (() => void) | null = null;
   private activeTurnKey: string | undefined = undefined;
+  private activeFinishVoice: (() => void) | null = null;
+  private activeVoicePlayback: ActiveVoicePlayback | null = null;
+  private loadingVoicePlayback: {
+    seq: number;
+    prompt: NarrationPrompt;
+    fallbackPrompt?: NarrationPrompt;
+    turnKey?: string;
+    ignoreVoicePolicy: boolean;
+    onComplete?: () => void;
+  } | null = null;
+  private pausedVoiceSnapshot: PausedVoiceSnapshot | null = null;
+  private pendingPausedVoiceLoad: {
+    seq: number;
+    prompt: NarrationPrompt;
+    fallbackPrompt?: NarrationPrompt;
+    turnKey?: string;
+    ignoreVoicePolicy: boolean;
+    onComplete?: () => void;
+  } | null = null;
+  private activeBgmPlayback: ActiveBgmPlayback | null = null;
+  private pausedBgmSnapshot: PausedBgmSnapshot | null = null;
   private subtitleListeners: Set<(sub: string) => void> = new Set();
   private statusListeners: Set<(status: AudioStatus) => void> = new Set();
   private voiceStateListeners: Set<(state: VoicePlaybackState) => void> = new Set();
@@ -848,12 +877,14 @@ export class AudioController {
 
       if (ctx.state === 'running') {
         this.setAudioStatus('unlocked');
-        this.replayPendingBgmIfAllowed();
-        if (this.pendingTurnKey) {
-          const pendingTurn = this.pendingTurnKey;
-          this.pendingTurnKey = null;
-          if (!this.isEffectivelyVoiceMuted(pendingTurn)) {
-            this.playTurnNarration(pendingTurn, undefined, true);
+        if (!this.playbackContext.isPaused) {
+          this.replayPendingBgmIfAllowed();
+          if (this.pendingTurnKey) {
+            const pendingTurn = this.pendingTurnKey;
+            this.pendingTurnKey = null;
+            if (!this.isEffectivelyVoiceMuted(pendingTurn)) {
+              this.playTurnNarration(pendingTurn, undefined, true);
+            }
           }
         }
         return true;
@@ -930,7 +961,7 @@ export class AudioController {
         // ignore
       }
     }
-    if (!this.isMuted && this.ctx?.state === 'running') {
+    if (!this.isMuted && !this.playbackContext.isPaused && this.ctx?.state === 'running') {
       this.replayPendingBgmIfAllowed();
     }
     this.syncVoiceGain();
@@ -1105,11 +1136,25 @@ export class AudioController {
 
   private handleVoicePolicyChanged(): void {
     this.syncVoiceGain();
-    if (this.isEffectivelyVoiceMuted(this.activeTurnKey)) {
-      if (this.isEffectivelyVoiceMuted()) {
+    const effectiveTurnKey =
+      this.activeTurnKey ?? this.pausedVoiceSnapshot?.turnKey ?? this.pendingPausedVoiceLoad?.turnKey;
+    const muteReason = this.getVoiceMuteReason(effectiveTurnKey);
+
+    if (muteReason !== null) {
+      if (this.getVoiceMuteReason() !== null) {
         this.pendingTurnKey = null;
       }
-      if (this.currentVoiceSource || this.activeOnComplete) {
+      if (this.playbackContext.isPaused) {
+        // Khi chỉ im do PAUSED (muteWhenPaused), giữ nguyên snapshot để resume đúng offset.
+        // Nếu người dùng chủ động tắt tiếng (MASTER_MUTED / MANUAL / DAY_MUTED) trong lúc pause, hoàn tất sạch.
+        if (muteReason !== 'PAUSED') {
+          if (this.activeFinishVoice) {
+            this.activeFinishVoice();
+          } else if (this.currentVoiceSource || this.activeOnComplete || this.pausedVoiceSnapshot || this.pendingPausedVoiceLoad) {
+            this.stopVoice(true);
+          }
+        }
+      } else if (this.currentVoiceSource || this.activeOnComplete) {
         this.stopVoice(true);
       }
     }
@@ -1149,6 +1194,260 @@ export class AudioController {
     return this.muteWhenPaused;
   }
 
+  private stopBgmDecksOnly(): void {
+    this.bgmActive = false;
+    this.bgmKey = null;
+    this.activeBgmPlayback = null;
+    this.bgmSeq += 1;
+
+    if (this.bgmTimer) {
+      clearTimeout(this.bgmTimer);
+      this.bgmTimer = null;
+    }
+    if (this.bgmFadeOutTimer) {
+      clearTimeout(this.bgmFadeOutTimer);
+      this.bgmFadeOutTimer = null;
+    }
+    for (const deck of Array.from(this.activeDecks)) {
+      this.cleanupDeck(deck);
+    }
+    for (const deck of Array.from(this.fadingDecks)) {
+      this.cleanupDeck(deck);
+    }
+    this.isDucked = false;
+    if (this.bgmGain && this.ctx) {
+      try {
+        this.bgmGain.gain.cancelScheduledValues?.(this.ctx.currentTime);
+        this.bgmGain.gain.setValueAtTime(this.getEffectiveBgmTargetVolume(), this.ctx.currentTime);
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  private pauseActivePlaybackForGamePause(): void {
+    const nowCtxTime = this.ctx?.currentTime ?? 0;
+    const nowWallMs = Date.now();
+
+    // 1. Voice pause-at-offset
+    if (this.activeVoicePlayback) {
+      this.pausedVoiceSnapshot = Effect.runSync(
+        computeVoicePauseSnapshotEffect({
+          active: this.activeVoicePlayback,
+          nowCtxTime,
+          nowWallMs,
+        })
+      );
+      if (this.voiceSafetyTimer) {
+        clearTimeout(this.voiceSafetyTimer);
+        this.voiceSafetyTimer = null;
+      }
+      this.stopCurrentVoice();
+      this.activeVoicePlayback = null;
+    } else if (this.loadingVoicePlayback) {
+      this.pendingPausedVoiceLoad = this.loadingVoicePlayback;
+      this.loadingVoicePlayback = null;
+      if (this.voiceSafetyTimer) {
+        clearTimeout(this.voiceSafetyTimer);
+        this.voiceSafetyTimer = null;
+      }
+    }
+
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore
+      }
+    }
+
+    // 2. BGM pause-at-offset (stop decks completely)
+    if (this.bgmActive && this.bgmKey) {
+      if (this.activeBgmPlayback) {
+        this.pausedBgmSnapshot = Effect.runSync(
+          computeBgmPauseSnapshotEffect({
+            active: this.activeBgmPlayback,
+            nowCtxTime,
+            nowWallMs,
+          })
+        );
+      } else {
+        this.pausedBgmSnapshot = {
+          key: this.bgmKey,
+          buffer: null,
+          pausedOffsetSec: 0,
+          trimStartOffsetSec: 0,
+          trimDurationSec: 0,
+        };
+      }
+      this.stopBgmDecksOnly();
+    } else if (this.pendingBgmKey) {
+      this.pausedBgmSnapshot = {
+        key: this.pendingBgmKey,
+        buffer: null,
+        pausedOffsetSec: 0,
+        trimStartOffsetSec: 0,
+        trimDurationSec: 0,
+      };
+      this.pendingBgmKey = null;
+    }
+  }
+
+  private resumeBgmSnapshot(bgmSnap: PausedBgmSnapshot): void {
+    const policyResult = Effect.runSync(
+      Effect.result(
+        evaluateBgmPolicyEffect({
+          key: bgmSnap.key,
+          deviceMode: this.deviceMode,
+          isMuted: this.isMuted,
+        })
+      )
+    );
+    if (Result.isFailure(policyResult)) {
+      return;
+    }
+
+    if (bgmSnap.buffer && bgmSnap.trimDurationSec > 0 && this.ctx && this.bgmGain) {
+      if (this.ctx.state !== 'running') {
+        const expectedSeq = this.bgmSeq;
+        void this.unlockAudio().then((ok) => {
+          if (!ok || this.playbackContext.isPaused || this.bgmActive || this.isMuted || expectedSeq !== this.bgmSeq) {
+            return;
+          }
+          this.resumeBgmSnapshot(bgmSnap);
+        });
+        return;
+      }
+
+      if (this.bgmActive || this.activeDecks.size > 0) {
+        this.stopBgmDecksOnly();
+      }
+      this.pendingBgmKey = null;
+      this.bgmActive = true;
+      this.bgmKey = bgmSnap.key;
+      const seq = ++this.bgmSeq;
+      this.setAudioParam(this.bgmGain.gain, this.getEffectiveBgmTargetVolume(), this.ctx.currentTime);
+      this.startDualDeckLoop(bgmSnap.key, bgmSnap.buffer, this.ctx, seq, bgmSnap.pausedOffsetSec);
+      return;
+    }
+
+    this.playBGM(bgmSnap.key);
+  }
+
+  private resumePlaybackAfterGamePause(): void {
+    // 1. BGM resume
+    if (this.pausedBgmSnapshot) {
+      const bgmSnap = this.pausedBgmSnapshot;
+      this.pausedBgmSnapshot = null;
+      this.resumeBgmSnapshot(bgmSnap);
+    }
+
+    // 2. Voice resume
+    if (this.pausedVoiceSnapshot) {
+      const voiceSnap = this.pausedVoiceSnapshot;
+      this.pausedVoiceSnapshot = null;
+
+      const decisionResult = Effect.runSync(
+        Effect.result(
+          planVoiceResumeEffect({
+            snapshot: voiceSnap,
+            currentSeq: this.narrationSeq,
+            isMuted: this.isMuted,
+            isVoiceEffectivelyMuted: this.isEffectivelyVoiceMuted(voiceSnap.turnKey),
+          })
+        )
+      );
+      if (Result.isFailure(decisionResult)) {
+        return;
+      }
+
+      const decision = decisionResult.success;
+      let finished = false;
+      const finishVoice = () => {
+        if (finished) return;
+        finished = true;
+        if (this.voiceSafetyTimer) {
+          clearTimeout(this.voiceSafetyTimer);
+          this.voiceSafetyTimer = null;
+        }
+        if (voiceSnap.seq !== this.narrationSeq) return;
+        const cb = this.activeOnComplete ?? voiceSnap.onComplete ?? null;
+        this.activeOnComplete = null;
+        this.activeTurnKey = undefined;
+        this.activeFinishVoice = null;
+        this.activeVoicePlayback = null;
+        this.loadingVoicePlayback = null;
+        this.duckBGM(false);
+        cb?.();
+      };
+
+      if (decision.action === 'COMPLETE_IMMEDIATELY') {
+        finishVoice();
+        return;
+      }
+
+      const launch = (ctx: AudioContext) => {
+        if (voiceSnap.seq !== this.narrationSeq || this.playbackContext.isPaused) return;
+        this.duckBGM(true);
+        this.activeTurnKey = voiceSnap.turnKey;
+        this.activeOnComplete = voiceSnap.onComplete ?? null;
+        this.activeFinishVoice = finishVoice;
+        this.syncVoiceGain();
+        const started = this.startVoiceSourceFromBuffer(
+          voiceSnap.buffer,
+          voiceSnap.audioKey,
+          ctx,
+          voiceSnap.seq,
+          decision.offsetSec,
+          decision.safetyMs,
+          finishVoice,
+          voiceSnap.turnKey,
+          voiceSnap.ignoreVoicePolicy,
+          voiceSnap.onComplete
+        );
+        if (!started) {
+          finishVoice();
+        }
+      };
+
+      const ctx = this.ensureContext();
+      if (!ctx || !this.voiceGain) {
+        finishVoice();
+        return;
+      }
+
+      if (ctx.state !== 'running') {
+        this.activeTurnKey = voiceSnap.turnKey;
+        this.activeOnComplete = voiceSnap.onComplete ?? null;
+        this.activeFinishVoice = finishVoice;
+        void this.unlockAudio().then((ok) => {
+          if (voiceSnap.seq !== this.narrationSeq || this.playbackContext.isPaused) return;
+          if (ok && this.voiceGain) {
+            launch(ctx);
+          } else {
+            finishVoice();
+          }
+        });
+        return;
+      }
+
+      launch(ctx);
+    } else if (this.pendingPausedVoiceLoad) {
+      const pending = this.pendingPausedVoiceLoad;
+      this.pendingPausedVoiceLoad = null;
+      if (pending.seq === this.narrationSeq) {
+        this.playPromptAudio(
+          pending.prompt,
+          pending.fallbackPrompt,
+          pending.seq,
+          pending.onComplete,
+          pending.turnKey,
+          pending.ignoreVoicePolicy
+        );
+      }
+    }
+  }
+
   public setPlaybackContext(context: Partial<AudioPlaybackContext>): void {
     const prevPhase = this.playbackContext.phase;
     const prevPaused = this.playbackContext.isPaused;
@@ -1171,9 +1470,10 @@ export class AudioController {
     }
 
     if (prevPaused !== nextPaused) {
-      this.isPausedDuck = nextPaused;
-      if (this.bgmActive || this.activeDecks.size > 0) {
-        this.applyBgmDuckRamp();
+      if (nextPaused) {
+        this.pauseActivePlaybackForGamePause();
+      } else {
+        this.resumePlaybackAfterGamePause();
       }
     }
 
@@ -1188,6 +1488,9 @@ export class AudioController {
     }
     if (resolution.clearPendingBgm) {
       this.pendingBgmKey = null;
+    }
+    if (mode === 'SINGLE_DEVICE' && this.pausedBgmSnapshot?.key === 'bgm_night') {
+      this.pausedBgmSnapshot = null;
     }
   }
 
@@ -1344,18 +1647,19 @@ export class AudioController {
     }
   }
 
-  private async playVoiceBuffer(
+  private startVoiceSourceFromBuffer(
+    buffer: AudioBuffer,
     audioKey: string,
     ctx: AudioContext,
     seq: number,
-    onEnd: () => void,
+    offsetSec: number,
+    safetyMs: number,
+    finishVoice: () => void,
+    turnKey?: string,
     ignoreVoicePolicy = false,
-  ): Promise<boolean> {
-    const buffer = await this.loadAudioBuffer(audioKey, ctx);
-    const voiceBlocked = ignoreVoicePolicy
-      ? this.isMuted
-      : this.isEffectivelyVoiceMuted(this.activeTurnKey);
-    if (!buffer || seq !== this.narrationSeq || voiceBlocked || !this.voiceGain) {
+    onComplete?: () => void,
+  ): boolean {
+    if (!this.voiceGain || seq !== this.narrationSeq) {
       return false;
     }
 
@@ -1363,27 +1667,115 @@ export class AudioController {
       const source = ctx.createBufferSource();
       source.buffer = buffer;
       source.connect(this.voiceGain);
+
+      this.stopCurrentVoice();
+      this.currentVoiceSource = source;
+      this.loadingVoicePlayback = null;
+      this.activeFinishVoice = finishVoice;
+      this.activeVoicePlayback = {
+        seq,
+        audioKey,
+        buffer,
+        startOffsetSec: offsetSec,
+        startedAtCtxTime: ctx.currentTime,
+        startedAtWallMs: Date.now(),
+        durationSec: Math.max(0, buffer.duration || 0),
+        turnKey,
+        ignoreVoicePolicy,
+        onComplete,
+      };
+
       source.onended = () => {
         if (this.currentVoiceSource === source) {
           this.currentVoiceSource = null;
+        }
+        if (this.activeVoicePlayback?.seq === seq) {
+          this.activeVoicePlayback = null;
         }
         try {
           source.disconnect();
         } catch {
           // ignore
         }
-        onEnd();
+        finishVoice();
       };
 
-      this.stopCurrentVoice();
-      this.currentVoiceSource = source;
-      source.start(0);
+      if (offsetSec > 0) {
+        source.start(0, offsetSec);
+      } else {
+        source.start(0);
+      }
+
+      if (this.voiceSafetyTimer) {
+        clearTimeout(this.voiceSafetyTimer);
+      }
+      this.voiceSafetyTimer = setTimeout(finishVoice, safetyMs);
       return true;
     } catch {
       this.currentVoiceSource = null;
+      if (this.activeVoicePlayback?.seq === seq) {
+        this.activeVoicePlayback = null;
+      }
       this.setAudioStatus('blocked');
       return false;
     }
+  }
+
+  private async playVoiceBuffer(
+    audioKey: string,
+    ctx: AudioContext,
+    seq: number,
+    onEnd: () => void,
+    ignoreVoicePolicy = false,
+    safetyMsFallback = 8000,
+  ): Promise<boolean> {
+    const buffer = await this.loadAudioBuffer(audioKey, ctx);
+    if (!buffer || seq !== this.narrationSeq || !this.voiceGain) {
+      return false;
+    }
+
+    if (this.playbackContext.isPaused && !ignoreVoicePolicy) {
+      const durationSec = Math.max(0, buffer.duration || 0);
+      this.pausedVoiceSnapshot = {
+        seq,
+        audioKey,
+        buffer,
+        pausedOffsetSec: 0,
+        remainingSec: durationSec,
+        turnKey: this.activeTurnKey,
+        ignoreVoicePolicy,
+        onComplete: this.activeOnComplete ?? undefined,
+      };
+      if (this.voiceSafetyTimer) {
+        clearTimeout(this.voiceSafetyTimer);
+        this.voiceSafetyTimer = null;
+      }
+      this.loadingVoicePlayback = null;
+      this.pendingPausedVoiceLoad = null;
+      return true;
+    }
+
+    const voiceBlocked = ignoreVoicePolicy
+      ? this.isMuted
+      : this.isEffectivelyVoiceMuted(this.activeTurnKey);
+    if (voiceBlocked) {
+      return false;
+    }
+
+    const durationMs = Math.ceil((buffer.duration || 0) * 1000);
+    const safetyMs = durationMs > 0 ? Math.max(4000, durationMs + 2000) : safetyMsFallback;
+    return this.startVoiceSourceFromBuffer(
+      buffer,
+      audioKey,
+      ctx,
+      seq,
+      0,
+      safetyMs,
+      onEnd,
+      this.activeTurnKey,
+      ignoreVoicePolicy,
+      this.activeOnComplete ?? undefined,
+    );
   }
 
   /**
@@ -1596,6 +1988,7 @@ export class AudioController {
     buffer: AudioBuffer,
     ctx: AudioContext,
     seq: number,
+    initialResumeOffsetSec = 0,
   ): void {
     if (!this.bgmActive || seq !== this.bgmSeq || this.bgmKey !== key || this.isMuted || !this.bgmGain) {
       return;
@@ -1605,6 +1998,7 @@ export class AudioController {
     if (trimDur <= 0) {
       this.bgmActive = false;
       this.bgmKey = null;
+      this.activeBgmPlayback = null;
       return;
     }
 
@@ -1615,12 +2009,17 @@ export class AudioController {
       fadeInSec: number,
       outgoingDeck: BgmDeck | null,
       scheduledCtxTime: number,
+      deckRelativeOffsetSec = 0,
     ) => {
       if (!this.bgmActive || seq !== this.bgmSeq || this.bgmKey !== key || this.isMuted || !this.bgmGain) {
         return;
       }
 
       try {
+        const clampedRelative = Math.max(0, Math.min(Math.max(0, trimDur - 0.05), deckRelativeOffsetSec));
+        const playOffset = startOffset + clampedRelative;
+        const playDur = Math.max(0.05, trimDur - clampedRelative);
+
         const source = ctx.createBufferSource();
         const gain = ctx.createGain();
         source.buffer = buffer;
@@ -1644,12 +2043,22 @@ export class AudioController {
           this.setDeckGainImmediate(deck, 1, startAt);
         }
 
-        source.start(startAt, startOffset, trimDur);
+        source.start(startAt, playOffset, playDur);
+        this.activeBgmPlayback = {
+          key,
+          buffer,
+          trimStartOffsetSec: startOffset,
+          trimDurationSec: trimDur,
+          deckStartOffsetSec: playOffset,
+          deckStartedAtCtxTime: startAt,
+          deckStartedAtWallMs: Date.now(),
+        };
 
-        const nextStartTarget = startAt + trimDur - crossfadeSec;
-        const remainingSec = Math.max(0, startAt + trimDur - ctx.currentTime);
-        const lookaheadSec = Math.min(0.15, Math.max(0, (remainingSec - crossfadeSec) * 0.25));
-        const delayMs = Math.max(20, (remainingSec - crossfadeSec - lookaheadSec) * 1000);
+        const deckCrossfade = Math.min(crossfadeSec, playDur * 0.25);
+        const nextStartTarget = startAt + playDur - deckCrossfade;
+        const remainingSec = Math.max(0, startAt + playDur - ctx.currentTime);
+        const lookaheadSec = Math.min(0.15, Math.max(0, (remainingSec - deckCrossfade) * 0.25));
+        const delayMs = Math.max(20, (remainingSec - deckCrossfade - lookaheadSec) * 1000);
 
         if (this.bgmTimer) {
           clearTimeout(this.bgmTimer);
@@ -1664,7 +2073,7 @@ export class AudioController {
           const now = ctx.currentTime;
           const clockAdvanced = now > scheduledCtxTime;
           const nextStartAt = clockAdvanced ? Math.max(now, nextStartTarget) : now;
-          spawnDeck(nextStartAt, crossfadeSec, deck, now);
+          spawnDeck(nextStartAt, crossfadeSec, deck, now, 0);
         }, delayMs);
       } catch {
         this.stopBGM(0);
@@ -1673,8 +2082,11 @@ export class AudioController {
     };
 
     const now = ctx.currentTime;
-    const initialFadeIn = Math.min(0.3, crossfadeSec);
-    spawnDeck(now, initialFadeIn, null, now);
+    const clampedInitial = initialResumeOffsetSec > 0
+      ? Math.max(0, Math.min(Math.max(0, trimDur - 0.05), initialResumeOffsetSec))
+      : 0;
+    const initialFadeIn = clampedInitial > 0 ? Math.min(0.2, crossfadeSec) : Math.min(0.3, crossfadeSec);
+    spawnDeck(now, initialFadeIn, null, now, clampedInitial);
   }
 
   /**
@@ -1700,12 +2112,26 @@ export class AudioController {
         if (this.pendingBgmKey === 'bgm_night') {
           this.pendingBgmKey = null;
         }
+        if (this.pausedBgmSnapshot?.key === 'bgm_night') {
+          this.pausedBgmSnapshot = null;
+        }
         return;
       }
       if (this.bgmActive) {
         this.stopBGM(0);
       }
       this.pendingBgmKey = key;
+      return;
+    }
+
+    if (this.playbackContext.isPaused) {
+      this.pausedBgmSnapshot = {
+        key,
+        buffer: null,
+        pausedOffsetSec: 0,
+        trimStartOffsetSec: 0,
+        trimDurationSec: 0,
+      };
       return;
     }
 
@@ -1730,6 +2156,7 @@ export class AudioController {
     }
 
     this.pendingBgmKey = null;
+    this.pausedBgmSnapshot = null;
     this.bgmActive = true;
     this.bgmKey = key;
     const seq = ++this.bgmSeq;
@@ -1737,7 +2164,14 @@ export class AudioController {
     this.setAudioParam(this.bgmGain.gain, this.getEffectiveBgmTargetVolume(), ctx.currentTime);
 
     void this.loadAudioBuffer(key, ctx).then((buffer) => {
-      if (!buffer || !this.bgmActive || seq !== this.bgmSeq || this.bgmKey !== key || this.isMuted || !this.bgmGain) {
+      if (
+        !buffer ||
+        !this.bgmActive ||
+        seq !== this.bgmSeq ||
+        this.bgmKey !== key ||
+        this.isMuted ||
+        !this.bgmGain
+      ) {
         if (!buffer && seq === this.bgmSeq) {
           this.bgmActive = false;
           this.bgmKey = null;
@@ -1745,7 +2179,20 @@ export class AudioController {
         return;
       }
 
-      this.startDualDeckLoop(key, buffer, ctx, seq);
+      if (this.playbackContext.isPaused) {
+        const { startOffset, duration: trimDur } = this.trimBufferSilence(buffer, ctx);
+        this.pausedBgmSnapshot = {
+          key,
+          buffer,
+          pausedOffsetSec: 0,
+          trimStartOffsetSec: startOffset,
+          trimDurationSec: trimDur,
+        };
+        this.stopBgmDecksOnly();
+        return;
+      }
+
+      this.startDualDeckLoop(key, buffer, ctx, seq, 0);
     });
   }
 
@@ -1770,6 +2217,8 @@ export class AudioController {
     this.bgmActive = false;
     this.bgmKey = null;
     this.pendingBgmKey = null;
+    this.activeBgmPlayback = null;
+    this.pausedBgmSnapshot = null;
     this.bgmSeq += 1;
 
     if (this.bgmTimer) {
@@ -1827,7 +2276,7 @@ export class AudioController {
   }
 
   private getEffectiveBgmTargetVolume(): number {
-    return this.isDucked || this.isPausedDuck ? this.bgmVolume * 0.25 : this.bgmVolume;
+    return this.isDucked ? this.bgmVolume * 0.25 : this.bgmVolume;
   }
 
   private applyBgmDuckRamp(): void {
@@ -1887,6 +2336,11 @@ export class AudioController {
     const seq = ++this.narrationSeq;
     this.activeOnComplete = null;
     this.activeTurnKey = undefined;
+    this.activeFinishVoice = null;
+    this.activeVoicePlayback = null;
+    this.loadingVoicePlayback = null;
+    this.pausedVoiceSnapshot = null;
+    this.pendingPausedVoiceLoad = null;
     if (this.voiceSafetyTimer) {
       clearTimeout(this.voiceSafetyTimer);
       this.voiceSafetyTimer = null;
@@ -1950,8 +2404,20 @@ export class AudioController {
       const cb = this.activeOnComplete;
       this.activeOnComplete = null;
       this.activeTurnKey = undefined;
+      this.activeFinishVoice = null;
+      this.activeVoicePlayback = null;
+      this.loadingVoicePlayback = null;
       this.duckBGM(false);
       cb?.();
+    };
+    this.activeFinishVoice = finishVoice;
+    this.loadingVoicePlayback = {
+      seq,
+      prompt,
+      fallbackPrompt,
+      turnKey,
+      ignoreVoicePolicy,
+      onComplete,
     };
 
     // Safety timer: Đảm bảo 100% kết thúc lượt và trả BGM volume bình thường
@@ -1967,6 +2433,7 @@ export class AudioController {
           seq,
           finishVoice,
           ignoreVoicePolicy,
+          maxSafetyMs,
         );
         if (played || seq !== this.narrationSeq) return;
 
@@ -1977,6 +2444,7 @@ export class AudioController {
             seq,
             finishVoice,
             ignoreVoicePolicy,
+            maxSafetyMs,
           );
           if (fallbackPlayed || seq !== this.narrationSeq) return;
         }
@@ -2062,7 +2530,24 @@ export class AudioController {
       return;
     }
 
-    if (this.isEffectivelyVoiceMuted(turnKey)) {
+    const muteReason = this.getVoiceMuteReason(turnKey);
+    if (this.playbackContext.isPaused && (muteReason === null || muteReason === 'PAUSED')) {
+      this.pendingTurnKey = null;
+      this.lastPlayedTurnKey = turnKey;
+      this.setSubtitle(prompt.subtitle);
+      const seq = this.resetVoicePlayback();
+      this.pendingPausedVoiceLoad = {
+        seq,
+        prompt,
+        fallbackPrompt,
+        turnKey,
+        ignoreVoicePolicy: false,
+        onComplete,
+      };
+      return;
+    }
+
+    if (muteReason !== null) {
       this.pendingTurnKey = null;
       this.lastPlayedTurnKey = turnKey;
       this.setSubtitle(prompt.subtitle);
@@ -2100,7 +2585,8 @@ export class AudioController {
     this.pendingBgmKey = null;
     this.pendingTurnKey = null;
     this.playbackContext = { phase: null, isPaused: false };
-    this.isPausedDuck = false;
+    this.activeBgmPlayback = null;
+    this.pausedBgmSnapshot = null;
     this.resetVoicePlayback();
     this.duckBGM(false);
     this.stopBGM(0);

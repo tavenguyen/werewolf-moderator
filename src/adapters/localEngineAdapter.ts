@@ -82,6 +82,8 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   private nightIntroTimer: ReturnType<typeof setTimeout> | null = null;
   private nightIntroUntil: number | null = null;
   private nightIntroRemainingMs: number | null = null;
+  private nightIntroSeq = 0;
+  private nightIntroAudioDone = false;
   private pendingDayVerdict: {
     headline: string;
     detail: string;
@@ -331,6 +333,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
         return false;
       }
 
+      this.nightIntroSeq += 1;
       this.clearNightIntroTimer();
       this.clearDayTimer();
       this.nightIntroUntil = null;
@@ -340,6 +343,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
         data.nightIntroRemainingMs > 0
           ? data.nightIntroRemainingMs
           : null;
+      this.nightIntroAudioDone = this.nightIntroRemainingMs !== null;
       this.pendingDayVerdict = data.pendingDayVerdict ?? null;
       this.dayVoteRevealCards = Array.isArray(data.dayVoteRevealCards)
         ? data.dayVoteRevealCards
@@ -467,6 +471,8 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   }
 
   public async leaveRoom(): Promise<void> {
+    this.nightIntroSeq += 1;
+    this.nightIntroAudioDone = false;
     this.clearNightIntroTimer();
     this.clearDayTimer();
     this.clearSeanceTimer();
@@ -583,6 +589,8 @@ export class LocalEngineAdapter implements GameSessionAdapter {
 
   private startNightIntroAndFirstTurn(): void {
     this.clearNightIntroTimer();
+    const seq = ++this.nightIntroSeq;
+    this.nightIntroAudioDone = false;
     this.nightIntroRemainingMs = null;
     audioController.setPlaybackContext({
       phase: this.roomState.gameState?.phase ?? 'NIGHT',
@@ -593,56 +601,63 @@ export class LocalEngineAdapter implements GameSessionAdapter {
 
     const nightStartPromptDuration = NARRATION_PROMPTS.night_start?.durationMs ?? 5000;
     const introDurationMs = Math.max(5000, nightStartPromptDuration) + 3500;
-    const introStartedAt = Date.now();
-    this.nightIntroUntil = introStartedAt + introDurationMs;
-
-    let announced = false;
-    let audioDone = false;
-    let bufferDone = false;
-
-    const tryAnnounceFirst = () => {
-      if (announced || this.roomState.timers.isPaused) return;
-      if (!audioDone || !bufferDone) return;
-      announced = true;
-      this.clearNightIntroTimer();
-      if (
-        this.roomState.gameState?.phase === 'NIGHT' &&
-        this.roomState.currentNightTurnIndex === 0
-      ) {
-        this.emitState(false);
-        this.announceCurrentNightTurn();
-      }
-    };
-
-    const forceFinish = () => {
-      audioDone = true;
-      bufferDone = true;
-      tryAnnounceFirst();
-    };
+    this.nightIntroUntil = Date.now() + introDurationMs;
 
     if (typeof window !== 'undefined') {
-      this.nightIntroTimer = setTimeout(forceFinish, introDurationMs);
+      this.nightIntroTimer = setTimeout(
+        () => this.finishNightIntroAndAnnounceFirstTurn(seq),
+        introDurationMs + 2000
+      );
     }
 
-    audioController.playTurnNarration('night_start', () => {
-      audioDone = true;
-      if (announced || this.roomState.timers.isPaused) return;
-      if (typeof window === 'undefined' || typeof window.Audio === 'undefined') {
-        bufferDone = true;
-        tryAnnounceFirst();
-        return;
-      }
-      if (this.nightIntroTimer !== null) {
-        clearTimeout(this.nightIntroTimer);
-        this.nightIntroTimer = null;
-      }
-      const elapsedMs = Date.now() - introStartedAt;
-      const remainingIntroMs = Math.max(3500, introDurationMs - elapsedMs);
-      this.nightIntroTimer = setTimeout(() => {
-        bufferDone = true;
-        tryAnnounceFirst();
-      }, remainingIntroMs);
-    });
+    audioController.playTurnNarration('night_start', () => this.handleNightIntroAudioCompleted(seq));
+  }
+
+  private handleNightIntroAudioCompleted(seq: number): void {
+    if (seq !== this.nightIntroSeq) return;
+    if (this.roomState.gameState?.phase !== 'NIGHT' || this.roomState.currentNightTurnIndex !== 0) {
+      return;
+    }
+
+    this.nightIntroAudioDone = true;
+
+    if (this.roomState.timers.isPaused) {
+      this.nightIntroRemainingMs = Math.max(3500, this.nightIntroRemainingMs ?? 3500);
+      return;
+    }
+
+    if (typeof window === 'undefined' || typeof window.Audio === 'undefined') {
+      this.finishNightIntroAndAnnounceFirstTurn(seq);
+      return;
+    }
+
+    if (this.nightIntroTimer !== null) {
+      clearTimeout(this.nightIntroTimer);
+      this.nightIntroTimer = null;
+    }
+    const remainingBufferMs = Math.max(3500, (this.nightIntroUntil ?? 0) - Date.now());
+    this.nightIntroUntil = Date.now() + remainingBufferMs;
+    this.emitState(false);
+    this.nightIntroTimer = setTimeout(
+      () => this.finishNightIntroAndAnnounceFirstTurn(seq),
+      remainingBufferMs
+    );
+  }
+
+  private finishNightIntroAndAnnounceFirstTurn(seq: number): void {
+    if (seq !== this.nightIntroSeq || this.roomState.timers.isPaused) return;
+    this.nightIntroSeq += 1;
+    this.clearNightIntroTimer();
+    this.nightIntroRemainingMs = null;
+    this.nightIntroAudioDone = true;
+
+    if (
+      this.roomState.gameState?.phase === 'NIGHT' &&
+      this.roomState.currentNightTurnIndex === 0
+    ) {
+      this.emitState(false);
+      this.announceCurrentNightTurn();
+    }
   }
 
   private announceCurrentNightTurn(): void {
@@ -789,7 +804,10 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       this.roomState.timers.isPaused = false;
       this.roomState.timers.pausedAt = undefined;
       this.roomState.timers.remainingBeforePause = undefined;
+      this.nightIntroSeq += 1;
+      this.nightIntroAudioDone = false;
       this.nightIntroRemainingMs = null;
+      this.clearNightIntroTimer();
       this.playWinOutcomeAudio(winOutcome);
       this.emitState();
       return;
@@ -1996,8 +2014,19 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       this.roomState.gameState.dayState.isPaused = true;
     }
 
-    if (plan.remainingNightIntroMs !== undefined && plan.remainingNightIntroMs > 0) {
-      this.nightIntroRemainingMs = plan.remainingNightIntroMs;
+    audioController.setPlaybackContext({
+      phase: this.roomState.gameState?.phase ?? null,
+      isPaused: true,
+    });
+
+    if (
+      (plan.remainingNightIntroMs !== undefined && plan.remainingNightIntroMs > 0) ||
+      (!this.nightIntroAudioDone && this.nightIntroUntil !== null)
+    ) {
+      this.nightIntroRemainingMs = Math.max(
+        this.nightIntroAudioDone ? 500 : 3500,
+        plan.remainingNightIntroMs ?? 0
+      );
       this.clearNightIntroTimer();
     }
 
@@ -2046,20 +2075,21 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       if (this.nightIntroRemainingMs !== null && this.nightIntroRemainingMs > 0) {
         const remainingIntro = this.nightIntroRemainingMs;
         this.nightIntroRemainingMs = null;
+        const seq = this.nightIntroSeq;
         this.nightIntroUntil = now + remainingIntro;
-        const expectedGen = this.roomState.gameGeneration;
-        this.nightIntroTimer = setTimeout(() => {
-          this.clearNightIntroTimer();
-          if (
-            this.roomState.gameGeneration === expectedGen &&
-            this.roomState.gameState?.phase === 'NIGHT' &&
-            this.roomState.currentNightTurnIndex === 0 &&
-            !this.roomState.timers.isPaused
-          ) {
-            this.emitState(false);
-            this.announceCurrentNightTurn();
+        if (!this.nightIntroAudioDone) {
+          if (typeof window !== 'undefined') {
+            this.nightIntroTimer = setTimeout(
+              () => this.finishNightIntroAndAnnounceFirstTurn(seq),
+              remainingIntro + 3000
+            );
           }
-        }, remainingIntro);
+        } else {
+          this.nightIntroTimer = setTimeout(
+            () => this.finishNightIntroAndAnnounceFirstTurn(seq),
+            remainingIntro
+          );
+        }
       }
     } else if (phase === 'LUNAR_SEANCE') {
       const remainingMs =
@@ -2070,6 +2100,11 @@ export class LocalEngineAdapter implements GameSessionAdapter {
         plan.deadlineAt !== null ? Math.max(250, plan.deadlineAt - Date.now()) : 10 * 1000;
       this.startLastEchoTimer(remainingMs);
     }
+
+    audioController.setPlaybackContext({
+      phase: this.roomState.gameState?.phase ?? null,
+      isPaused: false,
+    });
 
     this.emitState();
   }
@@ -2136,6 +2171,8 @@ export class LocalEngineAdapter implements GameSessionAdapter {
         this.roomState.timers.isPaused = false;
         this.roomState.timers.pausedAt = undefined;
         this.roomState.timers.remainingBeforePause = undefined;
+        this.nightIntroSeq += 1;
+        this.nightIntroAudioDone = false;
         this.nightIntroRemainingMs = null;
         this.pendingDayVerdict = null;
         this.dayVoteRevealCards = [];
@@ -2201,6 +2238,8 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   }
 
   private resetRoomToLobby(): void {
+    this.nightIntroSeq += 1;
+    this.nightIntroAudioDone = false;
     this.clearNightIntroTimer();
     this.clearDayTimer();
     this.clearSeanceTimer();
@@ -2256,6 +2295,8 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   }
 
   public async endGameToSummary(): Promise<void> {
+    this.nightIntroSeq += 1;
+    this.nightIntroAudioDone = false;
     this.clearNightIntroTimer();
     this.clearDayTimer();
     this.clearSeanceTimer();

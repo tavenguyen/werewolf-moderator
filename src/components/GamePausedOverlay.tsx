@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { audioController } from '../audio/audioController';
 import { formatTime } from '../utils/formatTime';
 import { GameIcon } from './GameIcons';
 import './gamePausedOverlay.css';
@@ -24,6 +25,7 @@ export default function GamePausedOverlay({
 
   const handleResume = async () => {
     if (!isHost || isResuming) return;
+    void audioController.unlockAudio();
     setIsResuming(true);
     try {
       await onResume();

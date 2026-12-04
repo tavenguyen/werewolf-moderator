@@ -62,12 +62,14 @@ describe('releaseService', () => {
         version: 'v1.0.0',
         date: '2026-01-01',
         title: 'Old',
+        releaseType: 'major',
         items: [{ id: 'a1', tag: 'fix', summary: 'Old fix' }],
       },
       {
         version: 'v2.0.0',
         date: '2026-02-01',
         title: 'New',
+        releaseType: 'major',
         items: [{ id: 'b1', tag: 'update', summary: 'New feature' }],
       },
     ];
@@ -83,6 +85,7 @@ describe('releaseService', () => {
             version: 'v2.0.0',
             date: '2026-02-02',
             title: 'Duplicate',
+            releaseType: 'patch',
             items: [{ id: 'c1', tag: 'ux', summary: 'Dup' }],
           },
         ])
@@ -100,6 +103,7 @@ describe('releaseService', () => {
             version: 'v1.2.0',
             date: '2026-02-02',
             title: 'Dup items',
+            releaseType: 'minor',
             items: [
               { id: 'same-id', tag: 'ux', summary: 'One' },
               { id: 'same-id', tag: 'fix', summary: 'Two' },
@@ -117,6 +121,7 @@ describe('releaseService', () => {
             version: '3.1.1',
             date: '2026-02-02',
             title: 'Missing v prefix',
+            releaseType: 'patch',
             items: [{ id: 'x1', tag: 'ux', summary: 'One' }],
           },
         ])
@@ -132,29 +137,29 @@ describe('releaseService', () => {
     // Never seen before
     const initial = getReleaseNotificationState(catalog, storage);
     expect(initial).toEqual({
-      latestVersion: 'v3.1.1',
+      latestVersion: 'v3.2.0',
       seenVersion: null,
       hasUnread: true,
       unreadReleaseCount: catalog.length,
     });
 
-    // Seen older version v3.0.0 -> 2 unread releases (v3.1.1, v3.1.0)
+    // Seen older version v3.0.0 -> 3 unread releases (v3.2.0, v3.1.1, v3.1.0)
     const oldSave = markReleaseSeenSafe('v3.0.0', storage, () => 1700000000000);
     expect(oldSave).toEqual({ ok: true });
     const afterOld = getReleaseNotificationState(catalog, storage);
     expect(afterOld).toEqual({
-      latestVersion: 'v3.1.1',
+      latestVersion: 'v3.2.0',
       seenVersion: 'v3.0.0',
       hasUnread: true,
-      unreadReleaseCount: 2,
+      unreadReleaseCount: 3,
     });
 
     // Mark latest seen -> no unread
-    const latestSave = markReleaseSeenSafe('v3.1.1', storage, () => 1700000001000);
+    const latestSave = markReleaseSeenSafe('v3.2.0', storage, () => 1700000001000);
     expect(latestSave).toEqual({ ok: true });
     expect(getReleaseNotificationState(catalog, storage)).toEqual({
-      latestVersion: 'v3.1.1',
-      seenVersion: 'v3.1.1',
+      latestVersion: 'v3.2.0',
+      seenVersion: 'v3.2.0',
       hasUnread: false,
       unreadReleaseCount: 0,
     });
@@ -178,16 +183,16 @@ describe('releaseService', () => {
       },
     };
     const writeErr = Effect.runSync(
-      Effect.result(markReleaseSeenEffect('v3.1.1', throwingStorage, () => 123))
+      Effect.result(markReleaseSeenEffect('v3.2.0', throwingStorage, () => 123))
     );
     expect(Result.isFailure(writeErr)).toBe(true);
     if (Result.isFailure(writeErr)) {
       expect(writeErr.failure).toBeInstanceOf(ReleaseStorageError);
       expect(writeErr.failure._tag).toBe('ReleaseStorageError');
     }
-    // Even if storage write threw, memory fallback recorded v3.1.1
+    // Even if storage write threw, memory fallback recorded v3.2.0
     const fallbackState = getReleaseNotificationState(catalog, throwingStorage);
-    expect(fallbackState.seenVersion).toBe('v3.1.1');
+    expect(fallbackState.seenVersion).toBe('v3.2.0');
     expect(fallbackState.hasUnread).toBe(false);
 
     // Explicit empty storage should still report null (not leak memorySeenVersion)
@@ -203,10 +208,10 @@ describe('releaseService', () => {
       },
     };
     try {
-      const omittedErr = markReleaseSeenSafe('v3.1.1');
+      const omittedErr = markReleaseSeenSafe('v3.2.0');
       expect(omittedErr.ok).toBe(false);
       const omittedState = getReleaseNotificationState(catalog);
-      expect(omittedState.seenVersion).toBe('v3.1.1');
+      expect(omittedState.seenVersion).toBe('v3.2.0');
       expect(omittedState.hasUnread).toBe(false);
     } finally {
       if (originalLocalStorage === undefined) {
@@ -240,7 +245,7 @@ describe('releaseService', () => {
 
     const securityOnly = filterReleasesByTag(catalog, 'security');
     expect(securityOnly.length).toBe(1);
-    expect(securityOnly[0]?.version).toBe('v3.1.1');
+    expect(securityOnly[0]?.version).toBe('v3.2.0');
     expect(securityOnly[0]?.items.every((item) => item.tag === 'security')).toBe(true);
 
     const balanceOnly = filterReleasesByTag(catalog, 'balance');

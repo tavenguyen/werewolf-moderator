@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   RELEASE_TAG_META,
+  RELEASE_TYPE_META,
   type ReleaseFilterTag,
   type ReleaseNote,
 } from '../changelog/releaseSchema';
@@ -33,6 +34,8 @@ export default function ReleaseNotesModal({
 }: ReleaseNotesModalProps) {
   const [activeFilter, setActiveFilter] = useState<ReleaseFilterTag>('all');
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -43,7 +46,7 @@ export default function ReleaseNotesModal({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.stopPropagation();
-        onClose();
+        onCloseRef.current();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -51,7 +54,7 @@ export default function ReleaseNotesModal({
       window.cancelAnimationFrame(frame);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   const filteredReleases = useMemo(
     () => filterReleasesByTag(releases, activeFilter),
@@ -61,7 +64,10 @@ export default function ReleaseNotesModal({
   if (!isOpen) return null;
 
   return (
-    <div className="release-modal-backdrop">
+    <div
+      className="release-modal-backdrop"
+      onPointerMove={(e) => e.stopPropagation()}
+    >
       <button
         type="button"
         className="release-modal-backdrop-btn"
@@ -119,6 +125,7 @@ export default function ReleaseNotesModal({
               const isLatest = release.version === latestVersion;
               const isUnread =
                 seenVersion === null || compareSemver(release.version, seenVersion) > 0;
+              const typeMeta = RELEASE_TYPE_META[release.releaseType];
               return (
                 <article
                   key={release.version}
@@ -127,6 +134,9 @@ export default function ReleaseNotesModal({
                   <header className="release-card-head">
                     <div className="release-card-badges">
                       <span className="release-version-pill">{release.version}</span>
+                      <span className={`release-type-pill tone-${typeMeta.tone}`}>
+                        {typeMeta.labelVi}
+                      </span>
                       {isLatest && <span className="release-latest-badge">MỚI NHẤT</span>}
                     </div>
                     <time className="release-date" dateTime={release.date}>

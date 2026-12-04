@@ -1,58 +1,78 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.1.1' as const;
+export const APP_VERSION = 'v3.2.0' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
   {
-    version: 'v3.1.1',
+    version: 'v3.2.0',
+    releaseType: 'minor',
     date: '2026-12-04',
-    title: 'Khuếch đại loa Quản trò, Tạm dừng toàn pha & Bảo mật đêm 1 máy',
-    isMajor: false,
+    title: 'Khuếch đại loa Quản trò, Tạm dừng toàn pha & Cập nhật chuẩn SemVer',
     items: [
       {
-        id: 'v311-audio-amp',
+        id: 'v320-audio-amp',
         tag: 'audio',
         summary: 'Bộ khuếch đại giọng Quản trò (0%–350%) kèm bộ chống rè tự động cho loa điện thoại',
       },
       {
-        id: 'v311-pause-all-phases',
+        id: 'v320-pause-all-phases',
         tag: 'update',
-        summary: 'Nút Tạm dừng / Tiếp tục khả dụng ở mọi pha trong ván (kể cả Đêm, Bầu cử, Thợ săn và chế độ 1 máy)',
+        summary: 'Nút Tạm dừng / Tiếp tục ở mọi pha (kể cả màn đợi ngủ), dừng và nối tiếp âm thanh đúng đoạn đang phát dở',
       },
       {
-        id: 'v311-single-device-night-privacy',
+        id: 'v320-single-device-night-privacy',
         tag: 'security',
-        summary: 'Tự động tắt nhạc nền ban đêm ở chế độ 1 máy để tránh lộ thông tin lượt chơi',
+        summary: 'Tự động tắt nhạc nền ban đêm ở chế độ 1 máy để chống lộ thông tin lượt chơi',
       },
       {
-        id: 'v311-changelog-bell',
+        id: 'v320-changelog-semver',
         tag: 'ux',
-        summary: 'Hệ thống thông báo cập nhật & sửa lỗi theo tag phiên bản ngay tại màn hình chính',
+        summary: 'Bảng Nhật ký cập nhật chuẩn SemVer kèm bộ lọc theo nhóm thay đổi ngay tại màn hình chính',
+      },
+    ],
+  },
+  {
+    version: 'v3.1.1',
+    releaseType: 'patch',
+    date: '2026-12-04',
+    title: 'Tự bật lại giọng đêm & Tối giản thẻ phán quyết ngày',
+    items: [
+      {
+        id: 'v311-night-auto-unmute',
+        tag: 'fix',
+        summary: 'Tự động bật lại giọng đọc Quản trò khi bước vào pha Đêm để không bỏ sót lời gọi vai',
+      },
+      {
+        id: 'v311-day-verdict-simplify',
+        tag: 'ux',
+        summary: 'Rút gọn thẻ công bố phán quyết cuối ngày cho dễ nhìn trên điện thoại',
       },
     ],
   },
   {
     version: 'v3.1.0',
+    releaseType: 'minor',
     date: '2026-12-03',
-    title: 'Tắt riêng giọng Quản trò & Tối giản phán quyết ngày',
+    title: 'Tắt riêng giọng Quản trò & Tối ưu bố cục ban đêm',
     items: [
       {
-        id: 'v310-narrator-mute',
-        tag: 'audio',
-        summary: 'Cho phép tắt riêng giọng đọc Quản trò (giữ BGM & chuông) và tự bật lại khi sang Đêm mới',
+        id: 'v310-selective-voice-mute',
+        tag: 'update',
+        summary: 'Cho phép tắt/bật riêng giọng đọc Quản trò mà vẫn giữ nhạc nền & chuông chuyển lượt',
       },
       {
-        id: 'v310-verdict-ux',
-        tag: 'ux',
-        summary: 'Rút gọn thẻ công bố phán quyết cuối ngày và sắp xếp lại bố cục hành động ban đêm',
+        id: 'v310-night-action-layout',
+        tag: 'fix',
+        summary: 'Sửa bố cục màn hình hành động ban đêm gọn gàng hơn trên màn hình nhỏ',
       },
     ],
   },
   {
     version: 'v3.0.0',
+    releaseType: 'major',
     date: '2026-11-28',
     title: 'Sự kiện Tuần Trăng & Gia cố độ ổn định di động',
-    isMajor: true,
+    breaking: true,
     items: [
       {
         id: 'v300-lunar-events',

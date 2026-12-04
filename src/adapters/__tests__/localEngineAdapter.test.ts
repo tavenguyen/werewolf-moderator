@@ -2355,4 +2355,122 @@ describe('LocalEngineAdapter - 100% Offline Single Device Mode', () => {
       }
     }
   });
+
+  it('Night Intro Pause/Resume: đóng băng âm thanh đồng bộ khi night_start đang phát, chống gọi lượt sớm qua 2 chu kỳ pause/resume và khôi phục buffer sau khi audio xong', async () => {
+    let nightStartOnComplete: (() => void) | undefined;
+    const announcedTurns: string[] = [];
+    const playbackContextCalls: Array<{ phase: string | null; isPaused: boolean }> = [];
+
+    const playTurnSpy = spyOn(audioController, 'playTurnNarration').mockImplementation(
+      (turnKey: string, onComplete?: () => void) => {
+        if (turnKey === 'night_start') {
+          nightStartOnComplete = onComplete;
+        } else {
+          announcedTurns.push(turnKey);
+          onComplete?.();
+        }
+      }
+    );
+    const setPlaybackSpy = spyOn(audioController, 'setPlaybackContext').mockImplementation(
+      (ctx) => {
+        playbackContextCalls.push({
+          phase: ctx.phase ?? null,
+          isPaused: Boolean(ctx.isPaused),
+        });
+      }
+    );
+
+    try {
+      const adapter = createPopulatedAdapter(6);
+      await adapter.startGame(['werewolf', 'seer', 'bodyguard', 'witch', 'villager', 'villager']);
+      announcedTurns.length = 0;
+      await adapter.startFirstNight();
+
+      const internal = adapter as unknown as {
+        nightIntroAudioDone: boolean;
+        nightIntroRemainingMs: number | null;
+        nightIntroUntil: number | null;
+        nightIntroSeq: number;
+      };
+
+      expect(typeof nightStartOnComplete).toBe('function');
+      expect(internal.nightIntroAudioDone).toBe(false);
+      expect(announcedTurns).toEqual([]);
+
+      // Chu kỳ Pause #1 trong khi night_start đang phát
+      await adapter.hostPause();
+      expect(playbackContextCalls[playbackContextCalls.length - 1]).toEqual({
+        phase: 'NIGHT',
+        isPaused: true,
+      });
+      expect(internal.nightIntroRemainingMs).toBeGreaterThanOrEqual(3500);
+      expect(announcedTurns).toEqual([]);
+
+      // Resume #1 -> đồng bộ isPaused: false, chưa gọi lượt 1 vì night_start chưa xong
+      await adapter.hostResume();
+      expect(playbackContextCalls[playbackContextCalls.length - 1]).toEqual({
+        phase: 'NIGHT',
+        isPaused: false,
+      });
+      expect(announcedTurns).toEqual([]);
+
+      // Chu kỳ Pause #2 trước khi night_start kết thúc
+      await adapter.hostPause();
+      expect(playbackContextCalls[playbackContextCalls.length - 1]).toEqual({
+        phase: 'NIGHT',
+        isPaused: true,
+      });
+
+      await adapter.hostResume();
+      expect(playbackContextCalls[playbackContextCalls.length - 1]).toEqual({
+        phase: 'NIGHT',
+        isPaused: false,
+      });
+      expect(announcedTurns).toEqual([]);
+
+      // Khi night_start kết thúc (headless không có window.Audio) -> gọi lượt đầu tiên đúng 1 lần
+      nightStartOnComplete?.();
+      expect(internal.nightIntroAudioDone).toBe(true);
+      expect(announcedTurns.length).toBe(1);
+
+      // Gọi lại callback thừa không được gọi đúp
+      nightStartOnComplete?.();
+      expect(announcedTurns.length).toBe(1);
+
+      // Trường hợp 2: night_start đã phát xong, đang đếm buffer 600ms -> pause -> resume nốt phần buffer còn lại
+      const adapter2 = createPopulatedAdapter(6);
+      await adapter2.startGame(['werewolf', 'seer', 'bodyguard', 'witch', 'villager', 'villager']);
+      const internal2 = adapter2 as unknown as {
+        roomState: any;
+        nightIntroAudioDone: boolean;
+        nightIntroRemainingMs: number | null;
+        nightIntroUntil: number | null;
+        nightIntroSeq: number;
+        finishNightIntroAndAnnounceFirstTurn: (seq: number) => void;
+      };
+      announcedTurns.length = 0;
+      internal2.roomState.gameState.phase = 'NIGHT';
+      internal2.roomState.timers.phase = 'NIGHT';
+      internal2.roomState.nightTurnPlan = generateNightTurnPlan(internal2.roomState.gameState);
+      internal2.roomState.currentNightTurnIndex = 0;
+      internal2.nightIntroAudioDone = true;
+      internal2.nightIntroSeq = 7;
+      internal2.nightIntroUntil = Date.now() + 80;
+
+      await adapter2.hostPause();
+      expect(internal2.nightIntroRemainingMs).toBeGreaterThanOrEqual(500);
+      await adapter2.hostResume();
+      expect(announcedTurns).toEqual([]);
+
+      // Hoàn tất timer buffer sau resume
+      internal2.finishNightIntroAndAnnounceFirstTurn(7);
+      expect(announcedTurns.length).toBe(1);
+
+      await adapter.leaveRoom();
+      await adapter2.leaveRoom();
+    } finally {
+      playTurnSpy.mockRestore();
+      setPlaybackSpy.mockRestore();
+    }
+  });
 });
