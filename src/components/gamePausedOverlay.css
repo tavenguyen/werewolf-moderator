@@ -1,7 +1,7 @@
 .game-paused-overlay {
   position: fixed;
   inset: 0;
-  z-index: 240;
+  z-index: 950;
   display: flex;
   align-items: center;
   justify-content: center;

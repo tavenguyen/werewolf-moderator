@@ -33,6 +33,8 @@ export default function ReleaseNotesModal({
 }: ReleaseNotesModalProps) {
   const [activeFilter, setActiveFilter] = useState<ReleaseFilterTag>('all');
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -43,7 +45,7 @@ export default function ReleaseNotesModal({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.stopPropagation();
-        onClose();
+        onCloseRef.current();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -51,7 +53,7 @@ export default function ReleaseNotesModal({
       window.cancelAnimationFrame(frame);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   const filteredReleases = useMemo(
     () => filterReleasesByTag(releases, activeFilter),
@@ -61,7 +63,10 @@ export default function ReleaseNotesModal({
   if (!isOpen) return null;
 
   return (
-    <div className="release-modal-backdrop">
+    <div
+      className="release-modal-backdrop"
+      onPointerMove={(e) => e.stopPropagation()}
+    >
       <button
         type="button"
         className="release-modal-backdrop-btn"

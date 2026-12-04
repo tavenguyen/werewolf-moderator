@@ -1210,9 +1210,211 @@ describe('AudioController & Fallbacks', () => {
     }
   });
 
-  it('tự động giảm nhẹ BGM khi Pause (pause ducking) ở MULTI_DEVICE và khôi phục khi Resume', async () => {
+  it('tạm dừng giữa câu voice dừng source ngay không gọi onComplete và resume chạy tiếp từ đúng offset', async () => {
     const originalWindow = (globalThis as Record<string, unknown>).window;
-    const rampCalls: number[] = [];
+    const startCalls: Array<number[]> = [];
+    const stopCalls: number[] = [];
+    const createdSources: Array<{
+      onended: (() => void) | null;
+      start: (...args: number[]) => void;
+      stop: () => void;
+      connect: () => void;
+      disconnect: () => void;
+      buffer: AudioBuffer | null;
+    }> = [];
+
+    class MockGainNode {
+      public gain = {
+        value: 1,
+        setValueAtTime: (val: number) => {
+          this.gain.value = val;
+        },
+        setTargetAtTime: (val: number) => {
+          this.gain.value = val;
+        },
+        linearRampToValueAtTime: (val: number) => {
+          this.gain.value = val;
+        },
+        cancelScheduledValues: () => {},
+      };
+      public connect() {}
+      public disconnect() {}
+    }
+
+    const fakeCtx = {
+      state: 'running' as AudioContextState,
+      currentTime: 10.0,
+      destination: {},
+      onstatechange: null as (() => void) | null,
+      createGain: () => new MockGainNode(),
+      createBufferSource: () => {
+        const src = {
+          buffer: null as AudioBuffer | null,
+          onended: null as (() => void) | null,
+          connect: () => {},
+          disconnect: () => {},
+          start: (...args: number[]) => {
+            startCalls.push(args);
+          },
+          stop: () => {
+            stopCalls.push(fakeCtx.currentTime);
+          },
+        };
+        createdSources.push(src);
+        return src;
+      },
+    };
+
+    (globalThis as Record<string, unknown>).window = {
+      AudioContext: function () {
+        return fakeCtx;
+      },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+
+    try {
+      const controller = new AudioController();
+      const internal = controller as unknown as {
+        loadAudioBuffer: () => Promise<AudioBuffer>;
+      };
+      internal.loadAudioBuffer = async () => ({ duration: 8.0 } as AudioBuffer);
+
+      let completedCount = 0;
+      controller.playTurnNarration('wolf_pack', () => {
+        completedCount += 1;
+      });
+      await new Promise((r) => setTimeout(r, 10));
+
+      expect(startCalls.length).toBe(1);
+      expect(startCalls[0]).toEqual([0]);
+
+      // Advance 1.5s then Pause -> stops source immediately, does NOT fire onComplete
+      fakeCtx.currentTime = 11.5;
+      controller.setPlaybackContext({ phase: 'NIGHT', isPaused: true });
+      expect(stopCalls.length).toBe(1);
+      expect(completedCount).toBe(0);
+
+      // Resume at ctx time 25.0 -> starts second source at offset 1.5s
+      fakeCtx.currentTime = 25.0;
+      controller.setPlaybackContext({ phase: 'NIGHT', isPaused: false });
+      expect(startCalls.length).toBe(2);
+      expect(startCalls[1][0]).toBe(0);
+      expect(startCalls[1][1]).toBeCloseTo(1.5, 5);
+      expect(completedCount).toBe(0);
+
+      // Second consecutive pause after another 1.7s -> accumulated offset = 3.2s
+      fakeCtx.currentTime = 26.7;
+      controller.setPlaybackContext({ phase: 'NIGHT', isPaused: true });
+      expect(stopCalls.length).toBe(2);
+      expect(completedCount).toBe(0);
+
+      fakeCtx.currentTime = 40.0;
+      controller.setPlaybackContext({ phase: 'NIGHT', isPaused: false });
+      expect(startCalls.length).toBe(3);
+      expect(startCalls[2][0]).toBe(0);
+      expect(startCalls[2][1]).toBeCloseTo(3.2, 5);
+
+      // Resumed source ends -> onComplete fires once
+      createdSources[2].onended?.();
+      expect(completedCount).toBe(1);
+
+      controller.stopAll();
+    } finally {
+      if (originalWindow === undefined) {
+        delete (globalThis as Record<string, unknown>).window;
+      } else {
+        (globalThis as Record<string, unknown>).window = originalWindow;
+      }
+    }
+  });
+
+  it('pause khi loadAudioBuffer chưa resolve không phát ngay; resume sau đó phát sạch từ offset 0', async () => {
+    const originalWindow = (globalThis as Record<string, unknown>).window;
+    const startCalls: Array<number[]> = [];
+
+    class MockGainNode {
+      public gain = {
+        value: 1,
+        setValueAtTime: () => {},
+        setTargetAtTime: () => {},
+        linearRampToValueAtTime: () => {},
+        cancelScheduledValues: () => {},
+      };
+      public connect() {}
+      public disconnect() {}
+    }
+
+    const fakeCtx = {
+      state: 'running' as AudioContextState,
+      currentTime: 0,
+      destination: {},
+      onstatechange: null as (() => void) | null,
+      createGain: () => new MockGainNode(),
+      createBufferSource: () => ({
+        buffer: null as AudioBuffer | null,
+        onended: null as (() => void) | null,
+        connect: () => {},
+        disconnect: () => {},
+        start: (...args: number[]) => {
+          startCalls.push(args);
+        },
+        stop: () => {},
+      }),
+    };
+
+    (globalThis as Record<string, unknown>).window = {
+      AudioContext: function () {
+        return fakeCtx;
+      },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+
+    try {
+      const controller = new AudioController();
+      let resolveBuffer!: (buf: AudioBuffer) => void;
+      const internal = controller as unknown as {
+        loadAudioBuffer: () => Promise<AudioBuffer>;
+      };
+      internal.loadAudioBuffer = () =>
+        new Promise<AudioBuffer>((resolve) => {
+          resolveBuffer = resolve;
+        });
+
+      let completed = false;
+      controller.playTurnNarration('seer', () => {
+        completed = true;
+      });
+
+      // Pause BEFORE buffer resolves
+      controller.setPlaybackContext({ phase: 'NIGHT', isPaused: true });
+      resolveBuffer({ duration: 7.0 } as AudioBuffer);
+      await new Promise((r) => setTimeout(r, 15));
+
+      expect(startCalls.length).toBe(0);
+      expect(completed).toBe(false);
+
+      // Resume -> starts cleanly from offset 0
+      controller.setPlaybackContext({ phase: 'NIGHT', isPaused: false });
+      await new Promise((r) => setTimeout(r, 15));
+      expect(startCalls.length).toBe(1);
+      expect(startCalls[0]).toEqual([0]);
+
+      controller.stopAll();
+    } finally {
+      if (originalWindow === undefined) {
+        delete (globalThis as Record<string, unknown>).window;
+      } else {
+        (globalThis as Record<string, unknown>).window = originalWindow;
+      }
+    }
+  });
+
+  it('pause dừng hoàn toàn BGM decks ở MULTI_DEVICE và resume tiếp tại offset cũ; đổi sang SINGLE_DEVICE khi paused không phát lại bgm_night', async () => {
+    const originalWindow = (globalThis as Record<string, unknown>).window;
+    const bgmStartCalls: Array<number[]> = [];
+    let bgmStopCount = 0;
 
     class MockGainNode {
       public gain = {
@@ -1222,7 +1424,6 @@ describe('AudioController & Fallbacks', () => {
         },
         linearRampToValueAtTime: (val: number) => {
           this.gain.value = val;
-          rampCalls.push(val);
         },
         cancelScheduledValues: () => {},
       };
@@ -1230,29 +1431,31 @@ describe('AudioController & Fallbacks', () => {
       public disconnect() {}
     }
 
-    class MockPauseDuckContext {
-      public state: AudioContextState = 'running';
-      public currentTime = 0;
-      public destination = {};
-      public onstatechange: (() => void) | null = null;
-      public createGain() {
-        return new MockGainNode();
-      }
-      public createBufferSource() {
-        return {
-          buffer: null as AudioBuffer | null,
-          loop: false,
-          onended: null as (() => void) | null,
-          connect: () => {},
-          disconnect: () => {},
-          start: () => {},
-          stop: () => {},
-        };
-      }
-    }
+    const fakeCtx = {
+      state: 'running' as AudioContextState,
+      currentTime: 100.0,
+      destination: {},
+      onstatechange: null as (() => void) | null,
+      createGain: () => new MockGainNode(),
+      createBufferSource: () => ({
+        buffer: null as AudioBuffer | null,
+        loop: false,
+        onended: null as (() => void) | null,
+        connect: () => {},
+        disconnect: () => {},
+        start: (...args: number[]) => {
+          bgmStartCalls.push(args);
+        },
+        stop: () => {
+          bgmStopCount += 1;
+        },
+      }),
+    };
 
     (globalThis as Record<string, unknown>).window = {
-      AudioContext: MockPauseDuckContext,
+      AudioContext: function () {
+        return fakeCtx;
+      },
       addEventListener: () => {},
       removeEventListener: () => {},
     };
@@ -1261,31 +1464,128 @@ describe('AudioController & Fallbacks', () => {
       const controller = new AudioController();
       controller.setDeviceMode('MULTI_DEVICE');
       const internal = controller as unknown as {
-        bgmGain: MockGainNode | null;
+        bgmActive: boolean;
         loadAudioBuffer: () => Promise<AudioBuffer>;
       };
       internal.loadAudioBuffer = async () =>
         ({
-          duration: 4,
-          length: 400,
+          duration: 10,
+          length: 1000,
           sampleRate: 100,
           numberOfChannels: 1,
-          getChannelData: () => new Float32Array(400).fill(0.1),
+          getChannelData: () => new Float32Array(1000).fill(0.1),
         }) as unknown as AudioBuffer;
 
       controller.playNightBGM();
-      await new Promise((r) => setTimeout(r, 10));
-      expect(internal.bgmGain?.gain.value).toBeCloseTo(0.2, 5);
+      await new Promise((r) => setTimeout(r, 15));
+      expect(internal.bgmActive).toBe(true);
+      expect(bgmStartCalls.length).toBe(1);
+      expect(bgmStartCalls[0][1]).toBe(0);
 
+      // Advance 2.5s then Pause -> BGM stops completely
+      fakeCtx.currentTime = 102.5;
       controller.setPlaybackContext({ phase: 'NIGHT', isPaused: true });
-      expect(rampCalls[rampCalls.length - 1]).toBeCloseTo(0.05, 5);
-      expect(internal.bgmGain?.gain.value).toBeCloseTo(0.05, 5);
+      expect(internal.bgmActive).toBe(false);
+      expect(bgmStopCount).toBe(1);
 
+      // Resume -> restarts from saved offset 2.5s
+      fakeCtx.currentTime = 120.0;
       controller.setPlaybackContext({ phase: 'NIGHT', isPaused: false });
-      expect(rampCalls[rampCalls.length - 1]).toBeCloseTo(0.2, 5);
-      expect(internal.bgmGain?.gain.value).toBeCloseTo(0.2, 5);
+      expect(internal.bgmActive).toBe(true);
+      expect(bgmStartCalls.length).toBe(2);
+      expect(bgmStartCalls[1][1]).toBeCloseTo(2.5, 5);
+      expect(bgmStartCalls[1][2]).toBeCloseTo(7.5, 5);
+
+      // Pause again and switch to SINGLE_DEVICE while paused -> bgm_night must NOT resume
+      fakeCtx.currentTime = 121.0;
+      controller.setPlaybackContext({ phase: 'NIGHT', isPaused: true });
+      controller.setDeviceMode('SINGLE_DEVICE');
+      controller.setPlaybackContext({ phase: 'NIGHT', isPaused: false });
+      expect(internal.bgmActive).toBe(false);
+      expect(bgmStartCalls.length).toBe(2);
 
       controller.stopAll();
+    } finally {
+      if (originalWindow === undefined) {
+        delete (globalThis as Record<string, unknown>).window;
+      } else {
+        (globalThis as Record<string, unknown>).window = originalWindow;
+      }
+    }
+  });
+
+  it('stopAll() trong lúc pause xóa sạch snapshot để resume sau đó không phát lại âm thanh cũ', async () => {
+    const originalWindow = (globalThis as Record<string, unknown>).window;
+    const startCalls: Array<number[]> = [];
+
+    class MockGainNode {
+      public gain = {
+        value: 1,
+        setValueAtTime: () => {},
+        setTargetAtTime: () => {},
+        linearRampToValueAtTime: () => {},
+        cancelScheduledValues: () => {},
+      };
+      public connect() {}
+      public disconnect() {}
+    }
+
+    const fakeCtx = {
+      state: 'running' as AudioContextState,
+      currentTime: 5.0,
+      destination: {},
+      onstatechange: null as (() => void) | null,
+      createGain: () => new MockGainNode(),
+      createBufferSource: () => ({
+        buffer: null as AudioBuffer | null,
+        loop: false,
+        onended: null as (() => void) | null,
+        connect: () => {},
+        disconnect: () => {},
+        start: (...args: number[]) => {
+          startCalls.push(args);
+        },
+        stop: () => {},
+      }),
+    };
+
+    (globalThis as Record<string, unknown>).window = {
+      AudioContext: function () {
+        return fakeCtx;
+      },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+
+    try {
+      const controller = new AudioController();
+      controller.setDeviceMode('MULTI_DEVICE');
+      const internal = controller as unknown as {
+        loadAudioBuffer: () => Promise<AudioBuffer>;
+      };
+      internal.loadAudioBuffer = async () =>
+        ({
+          duration: 6,
+          length: 600,
+          sampleRate: 100,
+          numberOfChannels: 1,
+          getChannelData: () => new Float32Array(600).fill(0.1),
+        }) as unknown as AudioBuffer;
+
+      controller.playLobbyBGM();
+      controller.playTurnNarration('wolf_pack');
+      await new Promise((r) => setTimeout(r, 15));
+      const initialStarts = startCalls.length;
+      expect(initialStarts).toBeGreaterThanOrEqual(2);
+
+      fakeCtx.currentTime = 6.2;
+      controller.setPlaybackContext({ phase: 'NIGHT', isPaused: true });
+      controller.stopAll();
+
+      // Resume after stopAll() must NOT start any stale BGM or voice
+      controller.setPlaybackContext({ phase: 'NIGHT', isPaused: false });
+      await new Promise((r) => setTimeout(r, 15));
+      expect(startCalls.length).toBe(initialStarts);
     } finally {
       if (originalWindow === undefined) {
         delete (globalThis as Record<string, unknown>).window;

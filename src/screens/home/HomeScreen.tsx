@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ScreenName } from '../../navigation';
 import RulesAndRolesDrawer from '../../components/RulesAndRolesDrawer';
 import ReleaseNotesModal from '../../components/ReleaseNotesModal';
@@ -166,6 +166,7 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
 
   // Desktop Pointer Parallax & Torch Tracking
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isModalOpen) return;
     const x = e.clientX;
     const y = e.clientY;
     const w = window.innerWidth;
@@ -326,12 +327,12 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
     setNotificationState(getReleaseNotificationState(releaseCatalog));
   };
 
-  const handleCloseReleaseNotes = () => {
+  const handleCloseReleaseNotes = useCallback(() => {
     setReleaseNotesOpen(false);
     window.requestAnimationFrame(() => {
       releaseTriggerRef.current?.focus();
     });
-  };
+  }, []);
 
   const isModalOpen =
     activeModal !== null || fallbackDrawerOpen || Boolean(isRulesOpen) || releaseNotesOpen;
@@ -458,14 +459,36 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
               </button>
             </div>
 
-            <button
-              type="button"
-              className="hero-action-sub-btn"
-              onClick={handleOpenRules}
-              title="Tra cứu luật và vai trò thực chiến"
-            >
-              <span>Luật và vai trò</span>
-            </button>
+            <div className="home-hero-sub-actions">
+              <button
+                type="button"
+                className="hero-action-sub-btn"
+                onClick={handleOpenRules}
+                title="Tra cứu luật và vai trò thực chiến"
+              >
+                <GameIcon name="scroll" size={14} />
+                <span>Luật và vai trò</span>
+              </button>
+
+              <button
+                ref={releaseTriggerRef}
+                type="button"
+                className={`hero-action-sub-btn hero-updates-btn ${
+                  notificationState.hasUnread ? 'has-unread' : ''
+                }`}
+                onClick={handleOpenReleaseNotes}
+                aria-label={`Nhật ký cập nhật phiên bản ${notificationState.latestVersion}${
+                  notificationState.hasUnread ? ' (có cập nhật mới)' : ''
+                }`}
+                title="Xem nhật ký cập nhật & sửa lỗi"
+              >
+                {notificationState.hasUnread && (
+                  <span className="home-version-unread-dot" aria-hidden="true" />
+                )}
+                <span>Cập nhật</span>
+                <span className="hero-version-tag">{notificationState.latestVersion}</span>
+              </button>
+            </div>
           </div>
         </div>
       </main>
@@ -484,22 +507,6 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
         </div>
 
         <div className="home-ambient-controls">
-          <button
-            ref={releaseTriggerRef}
-            type="button"
-            className="home-ambient-pill home-version-pill"
-            onClick={handleOpenReleaseNotes}
-            aria-label={`Nhật ký cập nhật phiên bản ${notificationState.latestVersion}${
-              notificationState.hasUnread ? ' (có cập nhật mới)' : ''
-            }`}
-            title="Xem nhật ký cập nhật"
-          >
-            {notificationState.hasUnread && (
-              <span className="home-version-unread-dot" aria-hidden="true" />
-            )}
-            <span>{notificationState.latestVersion}</span>
-          </button>
-
           <button
             type="button"
             className="home-ambient-pill"
