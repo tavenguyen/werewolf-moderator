@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
 import type { Server, Socket } from 'socket.io';
+import { Effect, Result } from 'effect';
+import { assertGameNotPausedEffect, isPausablePhase } from '../effects/pauseMachine';
 import { executeDayVote, executeHunterShot, executeMayorSuccession, executeNightPhase } from '../engine/gameEngine';
 import { applyAndValidateNightAction } from '../engine/nightActionValidator';
 import { generateNightTurnPlan } from '../engine/turnPlan';
@@ -318,6 +320,8 @@ export class SocketGateway {
             throw { code: 'INVALID_PHASE', message: 'Không phải pha ban đêm.' };
           }
 
+          this.assertNotPaused(room, 'night:action');
+
           const gsPlayer = room.gameState.players.find((p) => p.id === player.id);
           if (!gsPlayer?.isAlive) {
             throw { code: 'NOT_YOUR_TURN', message: 'Người chơi đã chết không thể hành động.' };
@@ -384,6 +388,8 @@ export class SocketGateway {
           throw { code: 'GAME_NOT_STARTED', message: 'Ván chơi chưa bắt đầu.' };
         }
 
+        this.assertNotPaused(room, 'day:vote');
+
         // Bù trễ mạng ngầm (+1s)
         if (!this.timerManager.isWithinGracePeriod(room)) {
           throw { code: 'VOTE_LOCKED', message: 'Thời gian bỏ phiếu đã kết thúc.' };
@@ -431,6 +437,8 @@ export class SocketGateway {
             throw { code: 'NOT_HOST', message: 'Chỉ Host mới có quyền chốt biểu quyết.' };
           }
 
+          this.assertNotPaused(room, 'day:finalizePublicVote');
+
           const phase = room.gameState?.phase;
           if (
             !room.gameState ||
@@ -477,6 +485,8 @@ export class SocketGateway {
             throw { code: 'INVALID_PHASE', message: 'Không phải pha bầu cử Trưởng làng.' };
           }
 
+          this.assertNotPaused(room, 'mayor:elect');
+
           if (!this.timerManager.isWithinGracePeriod(room)) {
             throw { code: 'VOTE_LOCKED', message: 'Hết thời gian bầu cử.' };
           }
@@ -510,6 +520,8 @@ export class SocketGateway {
           if (room.gameState?.phase !== 'HUNTER_SHOT') {
             throw { code: 'INVALID_PHASE', message: 'Không phải pha Thợ săn nổ súng.' };
           }
+
+          this.assertNotPaused(room, 'hunter:shot');
 
           if (room.gameState.pendingHunterShotPlayerId !== player.id) {
             throw { code: 'NOT_YOUR_TURN', message: 'Bạn không phải Thợ săn được nổ súng.' };
@@ -546,6 +558,8 @@ export class SocketGateway {
             throw { code: 'INVALID_PHASE', message: 'Không phải pha truyền huy hiệu.' };
           }
 
+          this.assertNotPaused(room, 'mayor:transfer');
+
           if (room.gameState.pendingMayorSuccessionPlayerId !== player.id) {
             throw { code: 'NOT_YOUR_TURN', message: 'Bạn không phải Trưởng làng qua đời.' };
           }
@@ -579,6 +593,7 @@ export class SocketGateway {
           if (room.gameState?.phase !== 'LUNAR_SEANCE') {
             throw { code: 'INVALID_PHASE', message: 'Hiện không ở pha Cầu Hồn.' };
           }
+          this.assertNotPaused(room, 'seance:pickQuestion');
           const seance = room.gameState.lunarState?.seanceState;
           if (!seance || seance.stage !== 'PICK_QUESTION' || seance.mediumPlayerId !== player.id) {
             throw { code: 'NOT_YOUR_TURN', message: 'Bạn không có quyền chọn câu hỏi lúc này.' };
@@ -609,6 +624,7 @@ export class SocketGateway {
           if (room.gameState?.phase !== 'LUNAR_SEANCE') {
             throw { code: 'INVALID_PHASE', message: 'Hiện không ở pha Cầu Hồn.' };
           }
+          this.assertNotPaused(room, 'seance:answer');
           if (payload.answer !== 'YES' && payload.answer !== 'NO') {
             throw { code: 'INVALID_TARGET', message: 'Câu trả lời Cầu Hồn chỉ chấp nhận YES hoặc NO.' };
           }
@@ -637,6 +653,7 @@ export class SocketGateway {
           if (room.gameState?.phase !== 'LAST_ECHO_MARK') {
             throw { code: 'INVALID_PHASE', message: 'Hiện không ở pha Dư Âm Cuối Cùng.' };
           }
+          this.assertNotPaused(room, 'lunar:submitLastEcho');
           const lastEcho = room.gameState.lunarState?.lastEchoState;
           if (!lastEcho || lastEcho.activeExecutorId !== player.id) {
             throw { code: 'NOT_YOUR_TURN', message: 'Không phải lượt Dư Âm Cuối Cùng của bạn.' };
@@ -667,6 +684,7 @@ export class SocketGateway {
           if (!room.gameState || !ret || ret.stage !== 'PICK_TARGET') {
             throw { code: 'INVALID_PHASE', message: 'Hiện không ở pha Oan Hồn Chỉ Mặt.' };
           }
+          this.assertNotPaused(room, 'lunar:retributionPickTarget');
           if (ret.accuserId !== player.id) {
             throw { code: 'NOT_YOUR_TURN', message: 'Chỉ người vừa chết mới được chỉ định.' };
           }
@@ -689,6 +707,7 @@ export class SocketGateway {
           if (!room.gameState || !ret || ret.stage !== 'GUARANTEE') {
             throw { code: 'INVALID_PHASE', message: 'Hiện không ở pha bảo lãnh.' };
           }
+          this.assertNotPaused(room, 'lunar:retributionGuarantee');
           room.gameState = submitRetributionGuarantee(room.gameState, player.id);
           if (room.gameState.phase !== 'DAY_VOTE') {
             this.routePostLastEchoPhase(room);
@@ -715,6 +734,7 @@ export class SocketGateway {
           if (!room.gameState || !nm || nm.activeVoterId !== player.id) {
             throw { code: 'NOT_YOUR_TURN', message: 'Chưa tới lượt chỉ điểm của bạn.' };
           }
+          this.assertNotPaused(room, 'lunar:nightmarePoint');
           room.gameState = submitNightmarePoint(
             room.gameState,
             player.id,
@@ -741,8 +761,8 @@ export class SocketGateway {
             throw { code: 'NOT_HOST', message: 'Chỉ Host mới có quyền tạm dừng.' };
           }
           const phase = room.gameState?.phase;
-          if (phase !== 'DAY_DISCUSS' && phase !== 'DAY_MAYOR_ELECTION') {
-            throw { code: 'PAUSE_NOT_ALLOWED', message: 'Chỉ có thể tạm dừng ở pha thảo luận ban ngày.' };
+          if (!room.gameState || !isPausablePhase(phase)) {
+            throw { code: 'PAUSE_NOT_ALLOWED', message: 'Không thể tạm dừng ở pha hiện tại.' };
           }
           const ok = this.timerManager.pauseTimer(room);
           if (!ok) {
@@ -762,9 +782,10 @@ export class SocketGateway {
             throw { code: 'NOT_HOST', message: 'Chỉ Host mới có quyền tiếp tục.' };
           }
           const expectedGeneration = room.gameGeneration;
+          const expectedNightTurnIndex = room.currentNightTurnIndex;
           const ok = this.timerManager.resumeTimer(
             room,
-            () => this.handleTimerExpiry(room, expectedGeneration),
+            () => this.handleTimerExpiry(room, expectedGeneration, expectedNightTurnIndex),
             () => this.broadcastRoom(room)
           );
           if (!ok) {
@@ -815,6 +836,7 @@ export class SocketGateway {
           if (!room.gameState || room.gameState.phase !== 'DAY_DISCUSS') {
             throw { code: 'INVALID_PHASE', message: 'Chỉ có thể mở khóa phiếu trong pha thảo luận ngày.' };
           }
+          this.assertNotPaused(room, 'host:unlockVote');
           const ok = this.timerManager.unlockVoteEarly(room);
           if (ok) {
             const unlockNotice = 'Quản trò đã mở hòm phiếu sớm!';
@@ -1611,13 +1633,26 @@ export class SocketGateway {
     this.broadcastRoom(room);
   }
 
-  private handleTimerExpiry(room: RoomState, expectedGeneration?: number): void {
+  private assertNotPaused(room: RoomState, action: string): void {
+    const result = Effect.runSync(
+      Effect.result(assertGameNotPausedEffect(room.timers.isPaused, action))
+    );
+    if (Result.isFailure(result)) {
+      throw { code: 'GAME_PAUSED' as const, message: result.failure.message };
+    }
+  }
+
+  private handleTimerExpiry(
+    room: RoomState,
+    expectedGeneration?: number,
+    expectedNightTurnIndex?: number
+  ): void {
     if (!room.gameState) return;
     if (expectedGeneration !== undefined && room.gameGeneration !== expectedGeneration) return;
     const phase = room.gameState.phase;
 
     if (phase === 'NIGHT') {
-      this.advanceNightTurn(room, expectedGeneration);
+      this.advanceNightTurn(room, expectedGeneration, expectedNightTurnIndex);
     } else if (phase === 'DAY_DISCUSS') {
       this.finalizeDayVote(room, expectedGeneration);
     } else if (phase === 'DAY_RUNOFF') {

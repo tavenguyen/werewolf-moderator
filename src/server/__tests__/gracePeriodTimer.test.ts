@@ -251,7 +251,7 @@ describe('Realtime Backend - Grace Period (+1s) & Timer Management', () => {
     expect(room.timers.deadlineAt).toBe(fakeNow + 190_000);
   });
 
-  it('F-08: từ chối host:pause ở pha không hợp lệ (NIGHT)', async () => {
+  it('F-08: từ chối host:pause ở pha không hợp lệ (LOBBY / GAME_OVER)', async () => {
     const hostClient = createClient();
     const createRes: any = await new Promise((resolve) => {
       hostClient.emit('room:create', { isPlayer: false }, resolve);
@@ -259,11 +259,18 @@ describe('Realtime Backend - Grace Period (+1s) & Timer Management', () => {
     const { roomCode, hostToken } = createRes.data;
     const room = roomService.getRoom(roomCode)!;
 
-    // Giả lập pha NIGHT
+    // 1. Từ chối khi đang ở LOBBY
+    const lobbyPauseRes: any = await new Promise((resolve) => {
+      hostClient.emit('host:pause', { roomCode, token: hostToken }, resolve);
+    });
+    expect(lobbyPauseRes.ok).toBe(false);
+    expect(lobbyPauseRes.error.code).toBe('PAUSE_NOT_ALLOWED');
+
+    // 2. Giả lập pha GAME_OVER -> Từ chối
     room.gameState = {
       generation: 1,
       roundNumber: 1,
-      phase: 'NIGHT',
+      phase: 'GAME_OVER',
       players: [],
       settings: room.settings,
       deaths: [],

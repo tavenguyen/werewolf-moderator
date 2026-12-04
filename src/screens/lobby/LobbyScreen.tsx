@@ -6,6 +6,7 @@ import { searchRoles } from '../../engine/roleSearch';
 import { generateQrSvgString } from '../../utils/qrCodeSvg';
 import { getRoleImage } from '../../assets/roles';
 import { GameIcon } from '../../components/GameIcons';
+import SpeakerAmplifierControl from '../../components/SpeakerAmplifierControl';
 import type { ScreenName } from '../../navigation';
 import {
   computeDeckMetrics,
@@ -446,6 +447,7 @@ export default function LobbyScreen({ onNavigate, onOpenRules }: Props) {
           </h1>
         </div>
         <div className="header-right">
+          {isHost && <SpeakerAmplifierControl variant="header" allowTestSample={true} />}
           <button
             className="header-link-btn"
             onClick={() => onOpenRules?.('roles')}

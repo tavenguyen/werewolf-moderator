@@ -1412,7 +1412,8 @@
   transition: border-color 0.16s ease, color 0.16s ease;
 }
 
-.day-voice-mute-btn {
+.day-voice-mute-btn,
+.day-pause-btn {
   min-height: 38px;
   padding: 0 12px;
   gap: 6px;
@@ -1429,6 +1430,18 @@
   justify-content: center;
   cursor: pointer;
   transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
+}
+
+.day-pause-btn.is-paused {
+  border-color: rgba(201, 134, 56, 0.78);
+  background: rgba(201, 134, 56, 0.28);
+  color: #fde68a;
+}
+
+.day-pause-btn:hover {
+  border-color: var(--lantern);
+  background: rgba(201, 134, 56, 0.22);
+  color: #fff;
 }
 
 .day-voice-mute-btn.is-muted {

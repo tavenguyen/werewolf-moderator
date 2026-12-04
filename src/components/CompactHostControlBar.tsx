@@ -6,13 +6,14 @@ import {
   type VoicePlaybackState,
 } from '../audio/audioController';
 import { generateQrSvgString } from '../utils/qrCodeSvg';
+import { isPausablePhase } from '../effects/pauseMachine';
 import { GameIcon } from './GameIcons';
+import SpeakerAmplifierControl from './SpeakerAmplifierControl';
 import type { PlayerId } from '../engine/types';
 import './compactHostControlBar.css';
 
 export default function CompactHostControlBar() {
   const { state, actions } = useGameSession();
-  const [isMuted, setIsMuted] = useState(() => audioController.getIsMuted());
   const [voiceState, setVoiceState] = useState<VoicePlaybackState>(() =>
     audioController.getVoicePlaybackState()
   );
@@ -39,11 +40,6 @@ export default function CompactHostControlBar() {
     };
   }, []);
 
-  const handleToggleMute = () => {
-    const muted = audioController.toggleMute();
-    setIsMuted(muted);
-  };
-
   const handleToggleVoiceMute = () => {
     audioController.toggleVoiceMute();
   };
@@ -51,6 +47,7 @@ export default function CompactHostControlBar() {
   const isPaused = state.publicView?.isPaused ?? false;
   const phase = state.publicView?.phase;
   const isNightPhase = phase === 'NIGHT';
+  const canPausePhase = isPausablePhase(phase);
   const isTimedDayPhase =
     phase === 'DAY_DISCUSS' || phase === 'DAY_RUNOFF' || phase === 'DAY_MAYOR_ELECTION';
   const extensionsUsed = state.publicView?.extensionsUsed ?? 0;
@@ -144,25 +141,16 @@ export default function CompactHostControlBar() {
             <span>{voiceState.isVoiceMuted ? 'Giọng: TẮT' : 'Giọng: BẬT'}</span>
           </button>
 
-          {/* Loa âm thanh tổng */}
-          <button
-            type="button"
-            className={`compact-btn ${isMuted ? 'is-muted' : ''}`}
-            onClick={handleToggleMute}
-            aria-pressed={isMuted}
-            title={isMuted ? 'Bật toàn bộ âm thanh' : 'Tắt toàn bộ âm thanh (Mute)'}
-            aria-label={isMuted ? 'Bật toàn bộ âm thanh' : 'Tắt toàn bộ âm thanh'}
-          >
-            <span aria-hidden="true"><GameIcon name={isMuted ? 'volumeOff' : 'volumeOn'} size={14} /></span>
-          </button>
+          {/* Loa & khuếch đại giọng Quản trò */}
+          <SpeakerAmplifierControl variant="compact" allowTestSample={!isNightPhase} />
 
-          {/* Pause / Resume (khả dụng các pha ngày có đồng hồ) */}
-          {isTimedDayPhase && (
+          {/* Pause / Resume (khả dụng ở mọi pha đang chơi) */}
+          {canPausePhase && (
             <button
               type="button"
               className={`compact-btn ${isPaused ? 'is-paused' : ''}`}
               onClick={handleTogglePause}
-              title={isPaused ? 'Tiếp tục đồng hồ' : 'Tạm dừng đồng hồ'}
+              title={isPaused ? 'Tiếp tục ván đấu' : 'Tạm dừng ván đấu'}
               aria-label={isPaused ? 'Tiếp tục' : 'Tạm dừng'}
             >
               <span aria-hidden="true"><GameIcon name={isPaused ? 'play' : 'pause'} size={14} /></span>

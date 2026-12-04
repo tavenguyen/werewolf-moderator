@@ -332,6 +332,7 @@ export function GameSessionProvider({
   // MULTI_DEVICE Host: nhắc nhở night_hurry_up nếu lượt đêm kéo dài quá lâu (18s sau khi đọc xong lời gọi vai)
   useEffect(() => {
     if (deviceMode !== 'MULTI_DEVICE' || !state.isHost) return;
+    if (state.publicView?.isPaused === true) return;
     const phase = state.publicView?.phase;
     const turnKey = state.publicView?.currentTurnInfo?.turnKey;
     if (phase !== 'NIGHT' || !turnKey) return;
@@ -348,6 +349,7 @@ export function GameSessionProvider({
     deviceMode,
     state.isHost,
     state.publicView?.phase,
+    state.publicView?.isPaused,
     state.publicView?.currentTurnInfo?.turnKey,
     state.publicView?.currentTurnInfo?.turnIndex,
   ]);

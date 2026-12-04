@@ -1756,7 +1756,8 @@ body.night-sleep-active {
   cursor: pointer;
 }
 
-.night-voice-mute-btn {
+.night-voice-mute-btn,
+.night-pause-btn {
   min-height: 40px;
   padding: 0 12px;
   gap: 6px;
@@ -1773,6 +1774,18 @@ body.night-sleep-active {
   justify-content: center;
   cursor: pointer;
   transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.night-pause-btn.is-paused {
+  border-color: rgba(201, 134, 56, 0.78);
+  background: rgba(201, 134, 56, 0.28);
+  color: #fde68a;
+}
+
+.night-pause-btn:hover {
+  border-color: rgba(245, 158, 11, 0.75);
+  background: rgba(201, 134, 56, 0.22);
+  color: #fff;
 }
 
 .night-voice-mute-btn.is-muted {

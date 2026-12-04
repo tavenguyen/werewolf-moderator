@@ -2226,4 +2226,133 @@ describe('LocalEngineAdapter - 100% Offline Single Device Mode', () => {
       playNarrationSpy.mockRestore();
     }
   });
+
+  it('Single-Device Pause/Resume toàn pha (NIGHT + nightIntro, DAY_DISCUSS + F5 recovery, LUNAR_SEANCE) và không phát bgm_night ban đêm', async () => {
+    const playNightBgmSpy = spyOn(audioController, 'playNightBGM');
+    const stopNightBgmSpy = spyOn(audioController, 'stopNightBGM');
+    const originalStorage = (globalThis as Record<string, unknown>).localStorage;
+    const storageMap = new Map<string, string>();
+    (globalThis as Record<string, unknown>).localStorage = {
+      getItem: (k: string) => storageMap.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        storageMap.set(k, v);
+      },
+      removeItem: (k: string) => {
+        storageMap.delete(k);
+      },
+    };
+
+    try {
+      const adapter = createPopulatedAdapter(6);
+      await adapter.startGame(['werewolf', 'seer', 'bodyguard', 'witch', 'villager', 'villager']);
+      await adapter.startFirstNight();
+
+      // 1. startFirstNight không gọi playNightBGM (chỉ stopNightBGM để giữ bí mật 1 máy)
+      expect(playNightBgmSpy).not.toHaveBeenCalled();
+      expect(stopNightBgmSpy).toHaveBeenCalled();
+
+      // 2. Pause trong NIGHT (kể cả nightIntro buffer)
+      const internal = adapter as unknown as {
+        roomState: any;
+        nightIntroUntil: number | null;
+        nightIntroRemainingMs: number | null;
+        dayTimerInterval: number | null;
+        seanceTimer: ReturnType<typeof setTimeout> | null;
+      };
+      internal.nightIntroUntil = Date.now() + 4_000;
+      await adapter.hostPause();
+      let st = adapter.getState();
+      expect(st.publicView?.isPaused).toBe(true);
+      expect(st.hostView?.canPause).toBe(false);
+      expect(st.hostView?.canResume).toBe(true);
+      expect(st.publicView?.nightIntroUntil).toBeNull();
+      expect(st.publicView?.nightIntroPausedRemainingMs).toBeGreaterThan(0);
+
+      // Các thao tác bị chặn khi đang pause
+      const turnBefore = internal.roomState.currentNightTurnIndex;
+      adapter.advanceLocalTurn();
+      expect(internal.roomState.currentNightTurnIndex).toBe(turnBefore);
+
+      await adapter.hostResume();
+      st = adapter.getState();
+      expect(st.publicView?.isPaused).toBe(false);
+      expect(st.publicView?.nightIntroPausedRemainingMs).toBeNull();
+      expect(internal.nightIntroUntil).toBeGreaterThan(Date.now());
+
+      // 3. DAY_DISCUSS + F5 resumeSession() trong lúc paused -> hostResume() khởi động lại dayTimerInterval
+      internal.roomState.gameState.phase = 'DAY_DISCUSS';
+      internal.roomState.gameState.dayState = createInitialDayState();
+      internal.roomState.timers.phase = 'DAY_DISCUSS';
+      internal.roomState.timers.deadlineAt = Date.now() + 60_000;
+      await adapter.hostPause();
+      expect(adapter.getState().publicView?.isPaused).toBe(true);
+
+      const recovered = new LocalEngineAdapter();
+      const didResume = await recovered.resumeSession();
+      expect(didResume).toBe(true);
+      expect(recovered.getState().publicView?.isPaused).toBe(true);
+      const recInternal = recovered as unknown as { dayTimerInterval: number | null };
+      expect(recInternal.dayTimerInterval).toBeNull();
+
+      await recovered.hostResume();
+      expect(recovered.getState().publicView?.isPaused).toBe(false);
+      expect(recInternal.dayTimerInterval).not.toBeNull();
+      await recovered.leaveRoom();
+
+      // 4. LUNAR_SEANCE pause/resume bảo toàn remainingBeforePause và chặn action khi pause
+      const seanceAdapter = createPopulatedAdapter(6);
+      await seanceAdapter.startGame(['werewolf', 'seer', 'bodyguard', 'witch', 'villager', 'villager']);
+      await seanceAdapter.startFirstNight();
+      const sInternal = seanceAdapter as unknown as {
+        roomState: any;
+        seanceTimer: ReturnType<typeof setTimeout> | null;
+        startSeanceTimer: (ms?: number) => void;
+      };
+      sInternal.roomState.gameState.phase = 'LUNAR_SEANCE';
+      sInternal.roomState.gameState.lunarState = {
+        currentDayEvent: null,
+        lastEchoPermanentActive: false,
+        neighborsFuryPlayerIds: [],
+        flashTrialActiveToday: false,
+        openBallotActiveToday: false,
+        todayPenaltyVotes: {},
+        seanceState: {
+          stage: 'PICK_QUESTION',
+          mediumPlayerId: 'player_2',
+          targetDeadPlayerId: 'player_6',
+          selectedQuestionId: null,
+          selectedQuestionText: null,
+          answer: null,
+        },
+        lastEchoState: null,
+        dayVoteVariant: 'NORMAL',
+        retributionState: null,
+        nightmareState: null,
+      };
+      sInternal.startSeanceTimer(15_000);
+      expect(sInternal.seanceTimer).not.toBeNull();
+
+      await seanceAdapter.hostPause();
+      expect(sInternal.seanceTimer).toBeNull();
+      expect(sInternal.roomState.timers.remainingBeforePause).toBeGreaterThan(10_000);
+
+      // Chặn sendSeancePickQuestion khi đang pause
+      await seanceAdapter.sendSeancePickQuestion('HAS_WEREWOLF_NEIGHBOR');
+      expect(sInternal.roomState.gameState.lunarState.seanceState.stage).toBe('PICK_QUESTION');
+
+      await seanceAdapter.hostResume();
+      expect(sInternal.seanceTimer).not.toBeNull();
+      expect(seanceAdapter.getState().publicView?.isPaused).toBe(false);
+      await seanceAdapter.leaveRoom();
+      await adapter.leaveRoom();
+    } finally {
+      playNightBgmSpy.mockRestore();
+      stopNightBgmSpy.mockRestore();
+      if (originalStorage === undefined) {
+        delete (globalThis as Record<string, unknown>).localStorage;
+      } else {
+        (globalThis as Record<string, unknown>).localStorage = originalStorage;
+      }
+    }
+  });
 });

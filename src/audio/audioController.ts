@@ -1,5 +1,15 @@
+import { Effect, Result } from 'effect';
 import { AUDIO_MANIFEST } from './audioManifest';
 import { decodePackedAudio } from './audioCipher';
+import { evaluateBgmPolicyEffect, resolveBgmOnDeviceModeChange } from './audioPolicyEffect';
+import {
+  computeAmplifierDspParams,
+  DEFAULT_AMPLIFIER_PERCENT,
+  loadAmplifierPrefsEffect,
+  normalizeAmplifierLevelEffect,
+  saveAmplifierPrefsEffect,
+  type AmplifierZone,
+} from './audioAmplifierEffect';
 
 export type AudioStatus = 'unlocked' | 'blocked' | 'interrupted';
 export type AudioDeviceMode = 'SINGLE_DEVICE' | 'MULTI_DEVICE';
@@ -21,6 +31,15 @@ export type VoiceMuteReason = 'MANUAL' | 'MASTER_MUTED' | 'DAY_MUTED' | 'PAUSED'
 export interface VoicePlaybackState extends VoiceMuteSettings {
   isEffectiveVoiceMuted: boolean;
   muteReason: VoiceMuteReason | null;
+}
+
+export interface AudioAmplifierState {
+  readonly levelPercent: number;
+  readonly boostGain: number;
+  readonly zone: AmplifierZone;
+  readonly isMuted: boolean;
+  readonly isVoiceMuted: boolean;
+  readonly isLimiterActive: boolean;
 }
 
 const VOICE_PREFS_STORAGE_KEY = 'werewolf_voice_prefs_v1';
@@ -578,6 +597,9 @@ export class AudioController {
   private masterGain: GainNode | null = null;
   private bgmGain: GainNode | null = null;
   private voiceGain: GainNode | null = null;
+  private voiceBoostGain: GainNode | null = null;
+  private voicePresenceFilter: BiquadFilterNode | null = null;
+  private voiceLimiter: DynamicsCompressorNode | null = null;
   private activeDecks: Set<BgmDeck> = new Set();
   private fadingDecks: Set<BgmDeck> = new Set();
   private currentVoiceSource: AudioBufferSourceNode | null = null;
@@ -598,7 +620,9 @@ export class AudioController {
   private playbackContext: AudioPlaybackContext = { phase: null, isPaused: false };
   private bgmVolume: number = 0.2;
   private voiceVolume: number = 0.9;
+  private voiceAmplifierPercent: number = DEFAULT_AMPLIFIER_PERCENT;
   private isDucked: boolean = false;
+  private isPausedDuck = false;
   private currentSubtitle: string = '';
   private lastPlayedTurnKey: string | null = null;
   private lastVariationIndexByKey: Map<string, number> = new Map();
@@ -610,9 +634,12 @@ export class AudioController {
   private subtitleListeners: Set<(sub: string) => void> = new Set();
   private statusListeners: Set<(status: AudioStatus) => void> = new Set();
   private voiceStateListeners: Set<(state: VoicePlaybackState) => void> = new Set();
+  private amplifierListeners: Set<(state: AudioAmplifierState) => void> = new Set();
 
   constructor() {
     this.loadVoicePrefs();
+    this.voiceAmplifierPercent = Effect.runSync(loadAmplifierPrefsEffect());
+    this.voiceVolume = computeAmplifierDspParams(this.voiceAmplifierPercent).voiceGain;
     this.setupAutoplayUnlock();
   }
 
@@ -651,6 +678,30 @@ export class AudioController {
     return ctor ?? null;
   }
 
+  private setAudioParam(
+    param: AudioParam | undefined,
+    value: number,
+    now: number,
+    smooth = false,
+  ): void {
+    if (!param) return;
+    try {
+      if (smooth && typeof param.setTargetAtTime === 'function') {
+        param.setTargetAtTime(value, now, 0.04);
+      } else if (typeof param.setValueAtTime === 'function') {
+        param.setValueAtTime(value, now);
+      } else {
+        param.value = value;
+      }
+    } catch {
+      try {
+        param.value = value;
+      } catch {
+        // ignore partial mock param errors
+      }
+    }
+  }
+
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
     if (this.ctx) return this.ctx;
@@ -660,25 +711,68 @@ export class AudioController {
 
     try {
       const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const dsp = computeAmplifierDspParams(this.voiceAmplifierPercent);
+
       const masterGain = ctx.createGain();
-      masterGain.gain.setValueAtTime(this.isMuted ? 0 : 1, ctx.currentTime);
+      this.setAudioParam(masterGain.gain, this.isMuted ? 0 : 1, now);
       masterGain.connect(ctx.destination);
 
       const bgmGain = ctx.createGain();
-      bgmGain.gain.setValueAtTime(this.isDucked ? this.bgmVolume * 0.25 : this.bgmVolume, ctx.currentTime);
+      this.setAudioParam(bgmGain.gain, this.getEffectiveBgmTargetVolume(), now);
       bgmGain.connect(masterGain);
 
+      const voiceMuted = this.isEffectivelyVoiceMuted(this.activeTurnKey);
       const voiceGain = ctx.createGain();
-      voiceGain.gain.setValueAtTime(
-        this.isEffectivelyVoiceMuted() ? 0 : this.voiceVolume,
-        ctx.currentTime
-      );
-      voiceGain.connect(masterGain);
+      this.setAudioParam(voiceGain.gain, voiceMuted ? 0 : this.voiceVolume, now);
+
+      const voiceBoostGain = ctx.createGain();
+      this.setAudioParam(voiceBoostGain.gain, voiceMuted ? 0 : dsp.boostGain, now);
+      voiceGain.connect(voiceBoostGain);
+
+      let tailNode: AudioNode = voiceBoostGain;
+      let voicePresenceFilter: BiquadFilterNode | null = null;
+      if (typeof ctx.createBiquadFilter === 'function') {
+        try {
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'peaking';
+          this.setAudioParam(filter.frequency, dsp.presenceFrequencyHz, now);
+          this.setAudioParam(filter.Q, dsp.presenceQ, now);
+          this.setAudioParam(filter.gain, voiceMuted ? 0 : dsp.presenceDb, now);
+          tailNode.connect(filter);
+          tailNode = filter;
+          voicePresenceFilter = filter;
+        } catch {
+          voicePresenceFilter = null;
+        }
+      }
+
+      let voiceLimiter: DynamicsCompressorNode | null = null;
+      if (typeof ctx.createDynamicsCompressor === 'function') {
+        try {
+          const limiter = ctx.createDynamicsCompressor();
+          this.setAudioParam(limiter.threshold, dsp.limiter.threshold, now);
+          this.setAudioParam(limiter.knee, dsp.limiter.knee, now);
+          this.setAudioParam(limiter.ratio, dsp.limiter.ratio, now);
+          this.setAudioParam(limiter.attack, dsp.limiter.attack, now);
+          this.setAudioParam(limiter.release, dsp.limiter.release, now);
+          tailNode.connect(limiter);
+          tailNode = limiter;
+          voiceLimiter = limiter;
+        } catch {
+          voiceLimiter = null;
+        }
+      }
+
+      tailNode.connect(masterGain);
 
       this.ctx = ctx;
       this.masterGain = masterGain;
       this.bgmGain = bgmGain;
       this.voiceGain = voiceGain;
+      this.voiceBoostGain = voiceBoostGain;
+      this.voicePresenceFilter = voicePresenceFilter;
+      this.voiceLimiter = voiceLimiter;
       this.attachContextListener();
       return ctx;
     } catch {
@@ -754,11 +848,7 @@ export class AudioController {
 
       if (ctx.state === 'running') {
         this.setAudioStatus('unlocked');
-        if (this.pendingBgmKey && !this.bgmActive && !this.isMuted) {
-          const pendingKey = this.pendingBgmKey;
-          this.pendingBgmKey = null;
-          this.playBGM(pendingKey);
-        }
+        this.replayPendingBgmIfAllowed();
         if (this.pendingTurnKey) {
           const pendingTurn = this.pendingTurnKey;
           this.pendingTurnKey = null;
@@ -804,15 +894,34 @@ export class AudioController {
     this.setSubtitle('');
   }
 
+  private replayPendingBgmIfAllowed(): void {
+    if (!this.pendingBgmKey || this.bgmActive || this.isMuted) return;
+    if (this.ctx && this.ctx.state !== 'running') return;
+    const pendingKey = this.pendingBgmKey;
+    const policyResult = Effect.runSync(
+      Effect.result(
+        evaluateBgmPolicyEffect({
+          key: pendingKey,
+          deviceMode: this.deviceMode,
+          isMuted: this.isMuted,
+        })
+      )
+    );
+    if (Result.isFailure(policyResult)) {
+      if (policyResult.failure.reason === 'SINGLE_DEVICE_NIGHT_PRIVACY') {
+        this.pendingBgmKey = null;
+      }
+      return;
+    }
+    this.pendingBgmKey = null;
+    this.playBGM(pendingKey);
+  }
+
   public toggleMute(): boolean {
     this.isMuted = !this.isMuted;
     if (this.masterGain && this.ctx) {
       const target = this.isMuted ? 0 : 1;
-      try {
-        this.masterGain.gain.setValueAtTime(target, this.ctx.currentTime);
-      } catch {
-        this.masterGain.gain.value = target;
-      }
+      this.setAudioParam(this.masterGain.gain, target, this.ctx.currentTime);
     }
     if (this.isMuted && typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
@@ -821,13 +930,12 @@ export class AudioController {
         // ignore
       }
     }
-    if (!this.isMuted && this.pendingBgmKey && !this.bgmActive && this.ctx?.state === 'running') {
-      const pendingKey = this.pendingBgmKey;
-      this.pendingBgmKey = null;
-      this.playBGM(pendingKey);
+    if (!this.isMuted && this.ctx?.state === 'running') {
+      this.replayPendingBgmIfAllowed();
     }
     this.syncVoiceGain();
     this.notifyVoiceStateListeners();
+    this.notifyAmplifierListeners();
     return this.isMuted;
   }
 
@@ -914,13 +1022,85 @@ export class AudioController {
   }
 
   private syncVoiceGain(): void {
-    if (!this.voiceGain || !this.ctx) return;
-    const target = this.isEffectivelyVoiceMuted(this.activeTurnKey) ? 0 : this.voiceVolume;
-    try {
-      this.voiceGain.gain.setValueAtTime(target, this.ctx.currentTime);
-    } catch {
-      this.voiceGain.gain.value = target;
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const muted = this.isEffectivelyVoiceMuted(this.activeTurnKey);
+    const dsp = computeAmplifierDspParams(this.voiceAmplifierPercent);
+
+    if (this.voiceGain) {
+      this.setAudioParam(this.voiceGain.gain, muted ? 0 : this.voiceVolume, now, true);
     }
+    if (this.voiceBoostGain) {
+      this.setAudioParam(this.voiceBoostGain.gain, muted ? 0 : dsp.boostGain, now, true);
+    }
+    if (this.voicePresenceFilter) {
+      this.setAudioParam(this.voicePresenceFilter.gain, muted ? 0 : dsp.presenceDb, now, true);
+    }
+    if (this.voiceLimiter) {
+      this.setAudioParam(this.voiceLimiter.threshold, dsp.limiter.threshold, now);
+    }
+  }
+
+  public getVoiceAmplifierLevel(): number {
+    return this.voiceAmplifierPercent;
+  }
+
+  public getAmplifierState(): AudioAmplifierState {
+    const dsp = computeAmplifierDspParams(this.voiceAmplifierPercent);
+    return {
+      levelPercent: this.voiceAmplifierPercent,
+      boostGain: dsp.boostGain,
+      zone: dsp.zone,
+      isMuted: this.isMuted,
+      isVoiceMuted: this.isVoiceMuted,
+      isLimiterActive: dsp.isLimiterActive,
+    };
+  }
+
+  public subscribeAmplifierState(listener: (state: AudioAmplifierState) => void): () => void {
+    this.amplifierListeners.add(listener);
+    listener(this.getAmplifierState());
+    return () => {
+      this.amplifierListeners.delete(listener);
+    };
+  }
+
+  private notifyAmplifierListeners(): void {
+    const snapshot = this.getAmplifierState();
+    for (const listener of this.amplifierListeners) {
+      try {
+        listener(snapshot);
+      } catch {
+        // ignore listener errors
+      }
+    }
+  }
+
+  public setVoiceAmplifierLevel(rawPercent: number): number {
+    const normalizedResult = Effect.runSync(Effect.result(normalizeAmplifierLevelEffect(rawPercent)));
+    if (Result.isFailure(normalizedResult)) {
+      return this.voiceAmplifierPercent;
+    }
+
+    const normalized = normalizedResult.success;
+    this.voiceAmplifierPercent = normalized;
+    this.voiceVolume = computeAmplifierDspParams(normalized).voiceGain;
+
+    if (normalized > 0 && this.isMuted) {
+      this.isMuted = false;
+      if (this.masterGain && this.ctx) {
+        this.setAudioParam(this.masterGain.gain, 1, this.ctx.currentTime);
+      }
+      if (this.ctx?.state === 'running') {
+        this.replayPendingBgmIfAllowed();
+      }
+    }
+
+    Effect.runSync(Effect.result(saveAmplifierPrefsEffect(normalized)));
+    this.syncVoiceGain();
+    this.notifyAmplifierListeners();
+    this.notifyVoiceStateListeners();
+    return normalized;
   }
 
   private handleVoicePolicyChanged(): void {
@@ -934,6 +1114,7 @@ export class AudioController {
       }
     }
     this.notifyVoiceStateListeners();
+    this.notifyAmplifierListeners();
   }
 
   public setVoiceMuted(muted: boolean): boolean {
@@ -970,9 +1151,10 @@ export class AudioController {
 
   public setPlaybackContext(context: Partial<AudioPlaybackContext>): void {
     const prevPhase = this.playbackContext.phase;
+    const prevPaused = this.playbackContext.isPaused;
     const nextPhase = context.phase !== undefined ? context.phase : prevPhase;
-    const nextPaused = context.isPaused !== undefined ? context.isPaused : this.playbackContext.isPaused;
-    if (prevPhase === nextPhase && this.playbackContext.isPaused === nextPaused) {
+    const nextPaused = context.isPaused !== undefined ? context.isPaused : prevPaused;
+    if (prevPhase === nextPhase && prevPaused === nextPaused) {
       return;
     }
     this.playbackContext = { phase: nextPhase, isPaused: nextPaused };
@@ -988,11 +1170,25 @@ export class AudioController {
       this.persistVoicePrefs();
     }
 
+    if (prevPaused !== nextPaused) {
+      this.isPausedDuck = nextPaused;
+      if (this.bgmActive || this.activeDecks.size > 0) {
+        this.applyBgmDuckRamp();
+      }
+    }
+
     this.handleVoicePolicyChanged();
   }
 
   public setDeviceMode(mode: AudioDeviceMode): void {
     this.deviceMode = mode;
+    const resolution = resolveBgmOnDeviceModeChange(this.bgmKey, this.pendingBgmKey, mode);
+    if (resolution.stopActiveBgm) {
+      this.stopBGM(300);
+    }
+    if (resolution.clearPendingBgm) {
+      this.pendingBgmKey = null;
+    }
   }
 
   public getDeviceMode(): AudioDeviceMode {
@@ -1007,12 +1203,7 @@ export class AudioController {
     const clamped = Math.max(0, Math.min(1, volume));
     this.bgmVolume = clamped;
     if (this.bgmGain && this.ctx) {
-      const target = this.isDucked ? clamped * 0.25 : clamped;
-      try {
-        this.bgmGain.gain.setValueAtTime(target, this.ctx.currentTime);
-      } catch {
-        this.bgmGain.gain.value = target;
-      }
+      this.setAudioParam(this.bgmGain.gain, this.getEffectiveBgmTargetVolume(), this.ctx.currentTime);
     }
   }
 
@@ -1023,7 +1214,9 @@ export class AudioController {
   public setVoiceVolume(volume: number): void {
     const clamped = Math.max(0, Math.min(1, volume));
     this.voiceVolume = clamped;
+    this.voiceAmplifierPercent = Math.round(clamped * 100);
     this.syncVoiceGain();
+    this.notifyAmplifierListeners();
   }
 
   private playSynthChime(startFreq: number, endFreq: number, rampSec: number, durationSec: number): void {
@@ -1489,15 +1682,34 @@ export class AudioController {
    */
   public playBGM(key: BgmKey): void {
     if (typeof window === 'undefined') return;
-    if (this.bgmActive && this.bgmKey === key) return;
 
-    if (this.isMuted) {
+    const policyResult = Effect.runSync(
+      Effect.result(
+        evaluateBgmPolicyEffect({
+          key,
+          deviceMode: this.deviceMode,
+          isMuted: this.isMuted,
+        })
+      )
+    );
+    if (Result.isFailure(policyResult)) {
+      if (policyResult.failure.reason === 'SINGLE_DEVICE_NIGHT_PRIVACY') {
+        if (this.bgmActive && this.bgmKey === 'bgm_night') {
+          this.stopBGM(0);
+        }
+        if (this.pendingBgmKey === 'bgm_night') {
+          this.pendingBgmKey = null;
+        }
+        return;
+      }
       if (this.bgmActive) {
         this.stopBGM(0);
       }
       this.pendingBgmKey = key;
       return;
     }
+
+    if (this.bgmActive && this.bgmKey === key) return;
 
     const ctx = this.ensureContext();
     if (!ctx || !this.bgmGain) {
@@ -1522,12 +1734,7 @@ export class AudioController {
     this.bgmKey = key;
     const seq = ++this.bgmSeq;
 
-    const targetVol = this.isDucked ? this.bgmVolume * 0.25 : this.bgmVolume;
-    try {
-      this.bgmGain.gain.setValueAtTime(targetVol, ctx.currentTime);
-    } catch {
-      this.bgmGain.gain.value = targetVol;
-    }
+    this.setAudioParam(this.bgmGain.gain, this.getEffectiveBgmTargetVolume(), ctx.currentTime);
 
     void this.loadAudioBuffer(key, ctx).then((buffer) => {
       if (!buffer || !this.bgmActive || seq !== this.bgmSeq || this.bgmKey !== key || this.isMuted || !this.bgmGain) {
@@ -1608,7 +1815,7 @@ export class AudioController {
     if (this.bgmGain && this.ctx) {
       try {
         this.bgmGain.gain.cancelScheduledValues?.(this.ctx.currentTime);
-        this.bgmGain.gain.setValueAtTime(this.bgmVolume, this.ctx.currentTime);
+        this.bgmGain.gain.setValueAtTime(this.getEffectiveBgmTargetVolume(), this.ctx.currentTime);
       } catch {
         // ignore
       }
@@ -1619,16 +1826,14 @@ export class AudioController {
     this.stopBGM(500);
   }
 
-  /**
-   * Giảm âm lượng BGM (audio ducking) khi có voice đọc và khôi phục an toàn.
-   */
-  public duckBGM(duck: boolean): void {
-    if (!this.bgmActive && this.activeDecks.size === 0) return;
-    if (this.isDucked === duck) return;
-    this.isDucked = duck;
+  private getEffectiveBgmTargetVolume(): number {
+    return this.isDucked || this.isPausedDuck ? this.bgmVolume * 0.25 : this.bgmVolume;
+  }
+
+  private applyBgmDuckRamp(): void {
     if (!this.bgmGain || !this.ctx) return;
 
-    const targetVol = duck ? this.bgmVolume * 0.25 : this.bgmVolume;
+    const targetVol = this.getEffectiveBgmTargetVolume();
     const now = this.ctx.currentTime;
     try {
       const currentVal =
@@ -1643,6 +1848,16 @@ export class AudioController {
         // ignore fade error
       }
     }
+  }
+
+  /**
+   * Giảm âm lượng BGM (audio ducking) khi có voice đọc và khôi phục an toàn.
+   */
+  public duckBGM(duck: boolean): void {
+    if (!this.bgmActive && this.activeDecks.size === 0) return;
+    if (this.isDucked === duck) return;
+    this.isDucked = duck;
+    this.applyBgmDuckRamp();
   }
 
   public resetLastPlayedTurn(): void {
@@ -1885,6 +2100,7 @@ export class AudioController {
     this.pendingBgmKey = null;
     this.pendingTurnKey = null;
     this.playbackContext = { phase: null, isPaused: false };
+    this.isPausedDuck = false;
     this.resetVoicePlayback();
     this.duckBGM(false);
     this.stopBGM(0);
@@ -1893,6 +2109,7 @@ export class AudioController {
     this.resetLastPlayedTurn();
     this.syncVoiceGain();
     this.notifyVoiceStateListeners();
+    this.notifyAmplifierListeners();
   }
 }
 
