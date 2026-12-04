@@ -1887,9 +1887,19 @@
 
   .hero-action-sub-btn {
     flex: 1 1 auto;
-    min-height: 42px;
+    min-height: 44px;
     padding: 7px 14px;
     font-size: 11px;
+  }
+
+  .modal-close-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .home-ambient-pill {
+    min-height: 40px;
+    padding: 6px 12px;
   }
 
   .home-modal-card {
@@ -1975,8 +1985,8 @@
   }
 
   .home-text-input {
-    min-height: 40px;
-    font-size: 13px;
+    min-height: 44px;
+    font-size: 16px;
   }
 
   .home-button-primary {

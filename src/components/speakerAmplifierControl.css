@@ -311,9 +311,29 @@
     min-height: 44px;
   }
 
+  .speaker-amp-popover,
+  .speaker-amp-popover.align-right,
+  .speaker-amp-popover.align-left {
+    position: fixed;
+    left: 50%;
+    right: auto;
+    top: auto;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    width: min(360px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    z-index: 1050;
+  }
+
+  .speaker-amp-range {
+    min-height: 36px;
+  }
+
   .speaker-amp-step-btn,
   .speaker-amp-preset-btn,
   .speaker-amp-action-btn {
-    min-height: 40px;
+    min-height: 44px;
   }
 }
