@@ -15,6 +15,7 @@
 - Khi thiết kế, audit hoặc polish UI/UX trên `src/screens/` và `src/components/`, đọc thêm `ai-config/skills/unslop-anything/SKILL.md` và `.unslop-anything/chart.md`; có thể chạy static detector qua `node ai-config/skills/unslop-anything/scripts/detect.js src --platform web --json`.
 - Khi thiết kế chuyển pha hoặc luồng game trong `src/engine/`, đọc thêm `ai-config/skills/state-machine-guards/SKILL.md`. Khi xử lý lệnh đồng thời, idempotency hoặc reconnect trong `src/server/`, đọc thêm `ai-config/skills/concurrency-idempotency/SKILL.md`.
 - Trước khi commit/push hoặc yêu cầu review, đọc `ai-config/skills/quality-gate/SKILL.md` để chạy đủ các cổng kiểm tra phù hợp.
+- Khi nâng phiên bản, chỉnh sửa `src/changelog/releases.ts` hoặc chuẩn bị phát hành/gắn Git tag, đọc `ai-config/skills/release-versioning/SKILL.md` để tuân thủ chuẩn SemVer 2.0.0 và đồng bộ `package.json`.
 - Agent profile dự án nằm trong `ai-config/agents/` làm bản nguồn. Nếu `.codex/agents/` khả dụng trong môi trường khác, các file TOML này có thể được chép vào đó để Codex đăng ký custom agents.
 
 ## Chất lượng triển khai
