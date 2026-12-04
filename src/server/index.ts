@@ -1,7 +1,14 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import { Effect, Result } from 'effect';
 import { Server as SocketIOServer } from 'socket.io';
+import { MAX_FEEDBACK_BODY_BYTES } from '../feedback/feedbackSchema';
+import {
+  FeedbackRateLimiter,
+  submitFeedbackToGithubEffect,
+  type FeedbackServiceEnv,
+} from './feedbackServiceEffect';
 import { RoomService } from './roomService';
 import { TimerManager } from './timerManager';
 import { SocketGateway } from './socketGateway';
@@ -14,6 +21,8 @@ export interface ServerAppOptions {
   minNightDelaySec?: number;
   maxNightDelaySec?: number;
   nowFn?: () => number;
+  feedbackEnv?: FeedbackServiceEnv;
+  feedbackFetchFn?: typeof fetch;
 }
 
 export interface ServerAppInstance {
@@ -43,13 +52,101 @@ const MIME_TYPES: Readonly<Record<string, string>> = {
   '.dat': 'application/octet-stream',
 };
 
-function sendJson(res: http.ServerResponse, statusCode: number, payload: unknown): void {
+function sendJson(
+  res: http.ServerResponse,
+  statusCode: number,
+  payload: unknown,
+  extraHeaders?: Record<string, string>
+): void {
   const body = JSON.stringify(payload);
   res.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
+    ...extraHeaders,
   });
   res.end(body);
+}
+
+function getFeedbackCorsHeaders(corsOrigin: string): Record<string, string> {
+  return {
+    'Access-Control-Allow-Origin': corsOrigin,
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+  };
+}
+
+function extractClientIp(req: http.IncomingMessage): string {
+  const xff = req.headers['x-forwarded-for'];
+  const forwarded =
+    typeof xff === 'string'
+      ? xff.split(',')[0]?.trim()
+      : Array.isArray(xff)
+        ? xff[0]?.split(',')[0]?.trim()
+        : undefined;
+  return forwarded || req.socket.remoteAddress || 'unknown';
+}
+
+function readBoundedJsonBody(
+  req: http.IncomingMessage,
+  maxBytes: number
+): Promise<
+  | { readonly ok: true; readonly payload: unknown }
+  | { readonly ok: false; readonly statusCode: 400 | 413; readonly message: string }
+> {
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    let totalBytes = 0;
+    let settled = false;
+
+    const finish = (
+      result:
+        | { readonly ok: true; readonly payload: unknown }
+        | { readonly ok: false; readonly statusCode: 400 | 413; readonly message: string }
+    ): void => {
+      if (settled) return;
+      settled = true;
+      resolve(result);
+    };
+
+    req.on('data', (chunk: Buffer | string) => {
+      if (settled) return;
+      const buf = typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk;
+      totalBytes += buf.byteLength;
+      if (totalBytes > maxBytes) {
+        req.destroy();
+        finish({
+          ok: false,
+          statusCode: 413,
+          message: 'Dung lượng góp ý vượt quá giới hạn tối đa cho phép.',
+        });
+        return;
+      }
+      chunks.push(buf);
+    });
+
+    req.on('end', () => {
+      if (settled) return;
+      try {
+        const rawText = Buffer.concat(chunks).toString('utf8');
+        const payload = JSON.parse(rawText) as unknown;
+        finish({ ok: true, payload });
+      } catch {
+        finish({
+          ok: false,
+          statusCode: 400,
+          message: 'Nội dung JSON không hợp lệ.',
+        });
+      }
+    });
+
+    req.on('error', () => {
+      finish({
+        ok: false,
+        statusCode: 400,
+        message: 'Không thể đọc dữ liệu yêu cầu gửi góp ý.',
+      });
+    });
+  });
 }
 
 function sendFileResponse(
@@ -121,6 +218,7 @@ function parsePort(rawPort: string | undefined, fallback: number): number {
 export function createServerApp(options: ServerAppOptions = {}): ServerAppInstance {
   const corsOrigin = options.corsOrigin ?? process.env.CORS_ORIGIN ?? '*';
   const staticDistDir = resolveStaticDistDir(options.distDir);
+  const feedbackRateLimiter = new FeedbackRateLimiter();
 
   const httpServer = http.createServer((req, res) => {
     const rawUrl = req.url ?? '/';
@@ -152,12 +250,115 @@ export function createServerApp(options: ServerAppOptions = {}): ServerAppInstan
       return;
     }
 
+    const method = req.method ?? 'GET';
+
+    if (pathname === '/api/feedback') {
+      const corsHeaders = getFeedbackCorsHeaders(corsOrigin);
+      if (method === 'OPTIONS') {
+        res.writeHead(204, {
+          ...corsHeaders,
+          'Cache-Control': 'no-store',
+        });
+        res.end();
+        return;
+      }
+
+      if (method !== 'POST') {
+        sendJson(
+          res,
+          405,
+          { ok: false, error: 'MethodNotAllowed', message: 'Method Not Allowed' },
+          corsHeaders
+        );
+        return;
+      }
+
+      void (async () => {
+        const bodyResult = await readBoundedJsonBody(req, MAX_FEEDBACK_BODY_BYTES);
+        if (!bodyResult.ok) {
+          sendJson(
+            res,
+            bodyResult.statusCode,
+            {
+              ok: false,
+              error:
+                bodyResult.statusCode === 413 ? 'PayloadTooLarge' : 'FeedbackValidationError',
+              message: bodyResult.message,
+            },
+            corsHeaders
+          );
+          return;
+        }
+
+        const feedbackEnv: FeedbackServiceEnv = options.feedbackEnv ?? {
+          token: process.env.GITHUB_FEEDBACK_TOKEN,
+          repo: process.env.GITHUB_FEEDBACK_REPO,
+          assetBranch: process.env.GITHUB_FEEDBACK_ASSET_BRANCH,
+        };
+
+        const submissionResult = await Effect.runPromise(
+          Effect.result(
+            submitFeedbackToGithubEffect({
+              rawPayload: bodyResult.payload,
+              clientIp: extractClientIp(req),
+              env: feedbackEnv,
+              fetchFn: options.feedbackFetchFn,
+              rateLimiter: feedbackRateLimiter,
+              nowFn: options.nowFn,
+            })
+          )
+        );
+
+        if (Result.isSuccess(submissionResult)) {
+          sendJson(
+            res,
+            201,
+            { ok: true, ...submissionResult.success },
+            corsHeaders
+          );
+          return;
+        }
+
+        const err = submissionResult.failure;
+        switch (err._tag) {
+          case 'FeedbackValidationError':
+            sendJson(res, 400, { ok: false, error: err._tag, message: err.message }, corsHeaders);
+            return;
+          case 'FeedbackDuplicateError':
+            sendJson(res, 409, { ok: false, error: err._tag, message: err.message }, corsHeaders);
+            return;
+          case 'FeedbackRateLimitedError':
+            sendJson(
+              res,
+              429,
+              {
+                ok: false,
+                error: err._tag,
+                retryAfterSec: err.retryAfterSec,
+                message: err.message,
+              },
+              {
+                ...corsHeaders,
+                'Retry-After': String(err.retryAfterSec),
+              }
+            );
+            return;
+          case 'FeedbackNotConfiguredError':
+            sendJson(res, 503, { ok: false, error: err._tag, message: err.message }, corsHeaders);
+            return;
+          case 'GithubUpstreamError':
+            sendJson(res, 502, { ok: false, error: err._tag, message: err.message }, corsHeaders);
+            return;
+        }
+      })();
+      return;
+    }
+
     if (!staticDistDir) {
       sendJson(res, 200, { status: 'ok', service: 'werewolf-moderator-backend' });
       return;
     }
 
-    const method = req.method ?? 'GET';
     if (method !== 'GET' && method !== 'HEAD') {
       sendJson(res, 405, { error: 'Method Not Allowed' });
       return;

@@ -1,8 +1,21 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.2.0' as const;
+export const APP_VERSION = 'v3.3.0' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.3.0',
+    releaseType: 'minor',
+    date: '2026-12-04',
+    title: 'Hệ thống Góp ý tự tạo GitHub Issues kèm dán ảnh chụp',
+    items: [
+      {
+        id: 'v330-change-1',
+        tag: 'update',
+        summary: 'Nút Góp ý nổi bật trên Trang chủ tự động tạo GitHub Issues, hỗ trợ dán ảnh Ctrl+V (tự gỡ EXIF/GPS), đính kèm chẩn đoán an toàn và chống spam nhiều lớp',
+      },
+    ],
+  },
   {
     version: 'v3.2.0',
     releaseType: 'minor',

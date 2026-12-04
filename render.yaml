@@ -11,3 +11,9 @@ services:
         value: 0.0.0.0
       - key: CORS_ORIGIN
         value: "*"
+      - key: GITHUB_FEEDBACK_REPO
+        value: "tavenguyen/werewolf-moderator"
+      - key: GITHUB_FEEDBACK_ASSET_BRANCH
+        value: "feedback-assets"
+      - key: GITHUB_FEEDBACK_TOKEN
+        sync: false
