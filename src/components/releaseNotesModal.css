@@ -181,6 +181,32 @@
   border: 1px solid rgba(237, 231, 220, 0.16);
 }
 
+.release-type-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.release-type-pill.tone-neutral {
+  background: rgba(237, 231, 220, 0.07);
+  border-color: rgba(237, 231, 220, 0.16);
+  color: var(--parchment-muted, #a39b8e);
+}
+
+.release-type-pill.tone-lantern {
+  background: rgba(201, 134, 56, 0.15);
+  border-color: rgba(201, 134, 56, 0.42);
+  color: #f0be7a;
+}
+
+.release-type-pill.tone-blood {
+  background: rgba(142, 30, 36, 0.2);
+  border-color: rgba(142, 30, 36, 0.52);
+  color: #f2a3a7;
+}
+
 .release-latest-badge {
   font-size: 10px;
   font-weight: 800;

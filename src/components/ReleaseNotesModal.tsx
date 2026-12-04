@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   RELEASE_TAG_META,
+  RELEASE_TYPE_META,
   type ReleaseFilterTag,
   type ReleaseNote,
 } from '../changelog/releaseSchema';
@@ -124,6 +125,7 @@ export default function ReleaseNotesModal({
               const isLatest = release.version === latestVersion;
               const isUnread =
                 seenVersion === null || compareSemver(release.version, seenVersion) > 0;
+              const typeMeta = RELEASE_TYPE_META[release.releaseType];
               return (
                 <article
                   key={release.version}
@@ -132,6 +134,9 @@ export default function ReleaseNotesModal({
                   <header className="release-card-head">
                     <div className="release-card-badges">
                       <span className="release-version-pill">{release.version}</span>
+                      <span className={`release-type-pill tone-${typeMeta.tone}`}>
+                        {typeMeta.labelVi}
+                      </span>
                       {isLatest && <span className="release-latest-badge">MỚI NHẤT</span>}
                     </div>
                     <time className="release-date" dateTime={release.date}>

@@ -4,10 +4,21 @@ export const RELEASE_TAGS = ['update', 'fix', 'audio', 'ux', 'balance', 'securit
 
 export const ReleaseTagSchema = Schema.Literals(RELEASE_TAGS);
 
-export const SEMVER_TAG_PATTERN = /^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+export const RELEASE_TYPES = ['patch', 'minor', 'major'] as const;
+
+export const ReleaseTypeSchema = Schema.Literals(RELEASE_TYPES);
+
+export const SEMVER_TAG_PATTERN =
+  /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/;
 
 export const SemverTagSchema = Schema.String.pipe(
   Schema.check(Schema.isPattern(SEMVER_TAG_PATTERN))
+);
+
+export const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+export const IsoDateSchema = Schema.String.pipe(
+  Schema.check(Schema.isPattern(ISO_DATE_PATTERN))
 );
 
 export const ReleaseEntrySchema = Schema.Struct({
@@ -19,9 +30,10 @@ export const ReleaseEntrySchema = Schema.Struct({
 
 export const ReleaseNoteSchema = Schema.Struct({
   version: SemverTagSchema,
-  date: Schema.NonEmptyString,
+  date: IsoDateSchema,
   title: Schema.NonEmptyString,
-  isMajor: Schema.optionalKey(Schema.Boolean),
+  releaseType: ReleaseTypeSchema,
+  breaking: Schema.optionalKey(Schema.Boolean),
   items: Schema.NonEmptyArray(ReleaseEntrySchema),
 });
 
@@ -34,6 +46,7 @@ export const SeenReleaseStorageSchema = Schema.Struct({
 
 export type ReleaseTag = (typeof RELEASE_TAGS)[number];
 export type ReleaseFilterTag = 'all' | ReleaseTag;
+export type ReleaseType = (typeof RELEASE_TYPES)[number];
 export type ReleaseEntry = typeof ReleaseEntrySchema.Type;
 export type ReleaseNote = typeof ReleaseNoteSchema.Type;
 export type SeenReleaseStorage = typeof SeenReleaseStorageSchema.Type;
@@ -65,4 +78,18 @@ export const RELEASE_TAG_META: Readonly<
   ux: { labelVi: 'Trải nghiệm', shortLabel: 'UX', tone: 'forest' },
   balance: { labelVi: 'Cân bằng', shortLabel: 'BALANCE', tone: 'lantern' },
   security: { labelVi: 'Bảo mật', shortLabel: 'PRIVACY', tone: 'blood' },
+};
+
+export const RELEASE_TYPE_META: Readonly<
+  Record<
+    ReleaseType,
+    {
+      readonly labelVi: string;
+      readonly tone: 'neutral' | 'lantern' | 'blood';
+    }
+  >
+> = {
+  patch: { labelVi: 'Bản vá', tone: 'neutral' },
+  minor: { labelVi: 'Cập nhật lớn', tone: 'lantern' },
+  major: { labelVi: 'Phiên bản chính', tone: 'blood' },
 };
