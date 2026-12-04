@@ -1,8 +1,21 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.3.0' as const;
+export const APP_VERSION = 'v3.3.1' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.3.1',
+    releaseType: 'patch',
+    date: '2026-12-05',
+    title: 'Sửa lỗi thử loa trên điện thoại & tối ưu hiển thị di động',
+    items: [
+      {
+        id: 'v331-change-1',
+        tag: 'fix',
+        summary: 'Khắc phục triệt để lỗi không test được loa trên iOS/Android/WebView (nút gạt im lặng iPhone, touchend unlock, fallback HTML5 & chuông) và sửa lỗi hiển thị giao diện điện thoại',
+      },
+    ],
+  },
   {
     version: 'v3.3.0',
     releaseType: 'minor',
