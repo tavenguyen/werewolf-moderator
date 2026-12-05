@@ -3,6 +3,12 @@
   "private": true,
   "version": "3.3.0",
   "type": "module",
+  "author": "Nguyen Nam (tavenguyen), nguyenvohoangnam2006",
+  "homepage": "https://github.com/tavenguyen/werewolf-moderator/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tavenguyen/werewolf-moderator.git"
+  },
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "prebuild": "bun scripts/pack-audio.mjs",
