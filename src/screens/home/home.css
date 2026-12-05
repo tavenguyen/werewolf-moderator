@@ -1,17 +1,21 @@
 .home-page {
   position: relative;
-  height: 100vh;
-  height: 100dvh;
-  max-height: 100dvh;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 58px clamp(16px, 4vw, 44px) 14px;
+  padding: max(16px, env(safe-area-inset-top)) clamp(16px, 4vw, 44px) max(14px, env(safe-area-inset-bottom));
   color: var(--parchment);
   background: transparent;
   overflow: hidden;
   box-sizing: border-box;
   transition: color 0.3s ease;
+}
+
+.has-dev-nav .home-page {
+  padding-top: 56px;
 }
 
 /* Dark Forest Background with Dynamic Parallax & Atmosphere */
@@ -1850,11 +1854,15 @@
 /* Mobile Ergonomics (Strict Above-the-fold layout) */
 @media (max-width: 600px) {
   .home-page {
-    padding: 50px 14px 10px;
-    height: 100dvh;
-    max-height: 100dvh;
+    padding: max(12px, env(safe-area-inset-top)) 14px max(10px, env(safe-area-inset-bottom));
+    height: 100%;
+    max-height: 100%;
     overflow: hidden;
     justify-content: space-between;
+  }
+
+  .has-dev-nav .home-page {
+    padding-top: 48px;
   }
 
   .home-header {

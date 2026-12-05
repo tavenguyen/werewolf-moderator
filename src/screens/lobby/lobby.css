@@ -3,15 +3,16 @@
    ========================================================================= */
 
 .lobby-page-compact {
-  height: 100vh;
-  height: 100dvh;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
   overflow: hidden;
   display: flex;
   flex-direction: column;
   background: var(--bg, #0B0E14);
   color: var(--parchment, #ede7dc);
   font-family: var(--font-body, "Be Vietnam Pro", sans-serif);
-  padding-bottom: 68px; /* Clearance for sticky footer */
+  padding-bottom: 0;
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
@@ -167,9 +168,10 @@
   min-height: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
   display: flex;
   flex-direction: column;
-  padding: 12px clamp(12px, 3vw, 24px);
+  padding: 12px clamp(12px, 3vw, 24px) 20px;
   gap: 12px;
 }
 
@@ -1006,17 +1008,15 @@
    ========================================================================= */
 
 .lobby-sticky-footer {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 60px;
+  flex: none;
+  width: 100%;
+  min-height: 60px;
   background: #0e121a;
   border-top: 1px solid rgba(255, 255, 255, 0.12);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 clamp(12px, 3vw, 24px);
+  padding: 8px clamp(12px, 3vw, 24px) calc(8px + env(safe-area-inset-bottom, 0px));
   z-index: 55;
   box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.65);
 }

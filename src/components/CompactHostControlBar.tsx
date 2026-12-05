@@ -40,6 +40,20 @@ export default function CompactHostControlBar() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!emergencyOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setConfirmEliminateId(null);
+        setEmergencyOpen(false);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [emergencyOpen]);
+
   const handleToggleVoiceMute = () => {
     audioController.toggleVoiceMute();
   };
@@ -212,42 +226,53 @@ export default function CompactHostControlBar() {
             </button>
 
             {emergencyOpen && (
-              <div className="compact-emergency-menu" role="dialog" aria-label="Chọn người trục xuất">
-                <div className="emergency-menu-head">
-                  <span>Trục xuất khẩn cấp</span>
-                  <button
-                    type="button"
-                    className="emergency-close"
-                    onClick={() => {
-                      setConfirmEliminateId(null);
-                      setEmergencyOpen(false);
-                    }}
-                  >
-                    ×
-                  </button>
+              <>
+                <button
+                  type="button"
+                  className="compact-emergency-backdrop"
+                  aria-label="Đóng bảng loại khẩn cấp"
+                  onClick={() => {
+                    setConfirmEliminateId(null);
+                    setEmergencyOpen(false);
+                  }}
+                />
+                <div className="compact-emergency-menu" role="dialog" aria-label="Chọn người trục xuất">
+                  <div className="emergency-menu-head">
+                    <span>Trục xuất khẩn cấp</span>
+                    <button
+                      type="button"
+                      className="emergency-close"
+                      onClick={() => {
+                        setConfirmEliminateId(null);
+                        setEmergencyOpen(false);
+                      }}
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <div className="emergency-player-list">
+                    {eliminatablePlayers.map((p) => {
+                      const isConfirming = confirmEliminateId === p.id;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          className={`emergency-player-item ${isConfirming ? 'is-confirming' : ''}`}
+                          onClick={() => void handleEmergencyEliminate(p.id)}
+                        >
+                          <span>#{p.seatIndex} {p.name}</span>
+                          <span className="danger-text">
+                            {isConfirming ? 'Xác nhận loại?' : 'Loại'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                    {eliminatablePlayers.length === 0 && (
+                      <span className="emergency-empty">Không có người chơi khác để loại</span>
+                    )}
+                  </div>
                 </div>
-                <div className="emergency-player-list">
-                  {eliminatablePlayers.map((p) => {
-                    const isConfirming = confirmEliminateId === p.id;
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        className={`emergency-player-item ${isConfirming ? 'is-confirming' : ''}`}
-                        onClick={() => void handleEmergencyEliminate(p.id)}
-                      >
-                        <span>#{p.seatIndex} {p.name}</span>
-                        <span className="danger-text">
-                          {isConfirming ? 'Xác nhận loại?' : 'Loại'}
-                        </span>
-                      </button>
-                    );
-                  })}
-                  {eliminatablePlayers.length === 0 && (
-                    <span className="emergency-empty">Không có người chơi khác để loại</span>
-                  )}
-                </div>
-              </div>
+              </>
             )}
           </div>
         </div>

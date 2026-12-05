@@ -1378,37 +1378,56 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                   ⋮
                 </button>
                 {showHeaderMenu && (
-                  <div className="night-more-dropdown" role="menu">
+                  <>
                     <button
                       type="button"
-                      role="menuitemcheckbox"
-                      aria-checked={voiceState.muteDayVoice}
-                      className="night-more-dropdown-item"
-                      onClick={() => audioController.setMuteDayVoice(!voiceState.muteDayVoice)}
-                    >
-                      <span>{voiceState.muteDayVoice ? '✓ ' : ''}Tắt đọc ban ngày</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitemcheckbox"
-                      aria-checked={voiceState.muteWhenPaused}
-                      className="night-more-dropdown-item"
-                      onClick={() => audioController.setMuteWhenPaused(!voiceState.muteWhenPaused)}
-                    >
-                      <span>{voiceState.muteWhenPaused ? '✓ ' : ''}Tự im khi Pause</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="night-more-dropdown-item is-danger"
-                      onClick={() => {
-                        setShowHeaderMenu(false);
-                        setShowQuickEndModal(true);
-                      }}
-                    >
-                      Kết thúc ván...
-                    </button>
-                  </div>
+                      className="night-more-backdrop"
+                      aria-label="Đóng tùy chọn quản trò"
+                      onClick={() => setShowHeaderMenu(false)}
+                    />
+                    <div className="night-more-dropdown" role="menu">
+                      <div className="night-more-sheet-head">
+                        <span>Tùy chọn quản trò</span>
+                        <button
+                          type="button"
+                          className="night-more-sheet-close"
+                          onClick={() => setShowHeaderMenu(false)}
+                          aria-label="Đóng"
+                        >
+                          ×
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        role="menuitemcheckbox"
+                        aria-checked={voiceState.muteDayVoice}
+                        className="night-more-dropdown-item"
+                        onClick={() => audioController.setMuteDayVoice(!voiceState.muteDayVoice)}
+                      >
+                        <span>{voiceState.muteDayVoice ? '✓ ' : ''}Tắt đọc ban ngày</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitemcheckbox"
+                        aria-checked={voiceState.muteWhenPaused}
+                        className="night-more-dropdown-item"
+                        onClick={() => audioController.setMuteWhenPaused(!voiceState.muteWhenPaused)}
+                      >
+                        <span>{voiceState.muteWhenPaused ? '✓ ' : ''}Tự im khi Pause</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="night-more-dropdown-item is-danger"
+                        onClick={() => {
+                          setShowHeaderMenu(false);
+                          setShowQuickEndModal(true);
+                        }}
+                      >
+                        Kết thúc ván...
+                      </button>
+                    </div>
+                  </>
                 )}
               </div>
             </>
