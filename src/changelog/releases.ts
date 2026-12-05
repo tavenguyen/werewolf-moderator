@@ -1,8 +1,26 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.3.0' as const;
+export const APP_VERSION = 'v3.3.1' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.3.1',
+    releaseType: 'patch',
+    date: '2026-12-05',
+    title: 'Hiển thị số người online & Credit mã nguồn',
+    items: [
+      {
+        id: 'v331-online-presence',
+        tag: 'ux',
+        summary: 'Hiển thị số người đang online theo thời gian thực ở góc dưới bên phải Trang chủ (thay cho nút Ban Đêm/Ban Ngày)',
+      },
+      {
+        id: 'v331-repo-credits',
+        tag: 'ux',
+        summary: 'Bổ sung liên kết Credit tới repository gốc tavenguyen/werewolf-moderator tại Trang chủ, Nhật ký cập nhật, Luật chơi, Góp ý và Tổng kết',
+      },
+    ],
+  },
   {
     version: 'v3.3.0',
     releaseType: 'minor',
