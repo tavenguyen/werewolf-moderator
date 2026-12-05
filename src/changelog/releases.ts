@@ -1,8 +1,26 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.3.3' as const;
+export const APP_VERSION = 'v3.3.4' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.3.4',
+    releaseType: 'patch',
+    date: '2026-12-05',
+    title: 'Chờ vai trò ban đêm không giới hạn thời gian',
+    items: [
+      {
+        id: 'v334-unlimited-night-wait',
+        tag: 'fix',
+        summary: 'Ban đêm ở cả chế độ 1 máy và nhiều máy sẽ chờ người chơi thao tác xong mới qua lượt, không còn tự động bỏ qua khi suy nghĩ lâu',
+      },
+      {
+        id: 'v334-fake-turn-pacing',
+        tag: 'ux',
+        summary: 'Các vai trò đã bị loại vẫn giữ nhịp chuyển lượt giả tự động để tránh lộ thông tin và giữ mạch ván đấu',
+      },
+    ],
+  },
   {
     version: 'v3.3.3',
     releaseType: 'patch',
