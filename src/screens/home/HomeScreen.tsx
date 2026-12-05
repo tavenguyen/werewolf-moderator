@@ -14,6 +14,7 @@ import forestBg from '../../assets/dark-forest.jpg';
 import { useGameSession } from '../../adapters/useGameSession';
 import { audioController } from '../../audio/audioController';
 import { GameIcon } from '../../components/GameIcons';
+import { PROJECT_CREDIT } from '../../config/projectMeta';
 import './home.css';
 
 type Props = {
@@ -32,7 +33,7 @@ function sanitizeNickname(raw: string): string {
 }
 
 export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, isRulesOpen }: Props) {
-  const { state, actions, setDeviceMode } = useGameSession();
+  const { presence, actions, setDeviceMode } = useGameSession();
 
   const [activeModal, setActiveModal] = useState<'join' | 'create' | null>(null);
   const [fallbackDrawerOpen, setFallbackDrawerOpen] = useState(false);
@@ -87,19 +88,10 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
   const [hostRoleSelection, setHostRoleSelection] = useState<'player' | 'board'>('player');
   const hasRecoverable = actions.hasRecoverableSession();
 
-  // Background Wake-Up Ping: Đánh thức server miễn phí (Render cold-start) ngay khi mở HomeScreen
+  // Realtime Presence: Kết nối sớm để hiển thị số người đang online trên màn hình chính
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try {
-      const envUrl = (import.meta as unknown as { env?: { VITE_SERVER_URL?: string } }).env?.VITE_SERVER_URL;
-      const targetOrigin = envUrl || window.location.origin;
-      void fetch(`${targetOrigin}/`, { mode: 'no-cors' }).catch(() => {
-        // silent wake-up error
-      });
-    } catch {
-      // ignore
-    }
-  }, []);
+    actions.connectPresence();
+  }, [actions]);
 
   // Auto-fill mã phòng từ URL Query (?room=xxxx) & Dọn sạch URL query param
   useEffect(() => {
@@ -527,30 +519,44 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
 
       {/* Footer */}
       <footer className="home-footer">
-        <div className="home-status-live">
-          <span className="live-pulse-dot" aria-hidden="true" />
-          <span>
-            {state.isConnected
-              ? 'Sẵn sàng kết nối'
-              : !state.publicView
-              ? 'Sẵn sàng'
-              : 'Đang đồng bộ'}
-          </span>
-        </div>
+        <a
+          href={PROJECT_CREDIT.repoUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="home-credit-link"
+          title={`Mã nguồn mở: ${PROJECT_CREDIT.repoSlug} — ${PROJECT_CREDIT.authorName}`}
+        >
+          <GameIcon name="github" size={13} />
+          <span className="home-credit-prefix">Credit ·</span>
+          <span className="home-credit-repo">{PROJECT_CREDIT.repoSlug}</span>
+        </a>
 
-        <div className="home-ambient-controls">
-          <button
-            type="button"
-            className="home-ambient-pill"
-            onClick={() => {
-              triggerHaptic();
-              setDayNightFactor((prev) => (prev > 0.5 ? 0.08 : 0.92));
-            }}
-            title={dayNightFactor > 0.5 ? 'Chuyển sang Ban Ngày' : 'Chuyển sang Ban Đêm'}
-          >
-            <span className="ambient-icon" aria-hidden="true"><GameIcon name={dayNightFactor > 0.5 ? 'moon' : 'sun'} size={15} /></span>
-            <span>{dayNightFactor > 0.5 ? 'Ban Đêm' : 'Ban Ngày'}</span>
-          </button>
+        <div
+          className={`home-online-badge ${
+            presence.isConnected && presence.onlineCount !== null
+              ? 'is-online'
+              : presence.isConnecting
+              ? 'is-connecting'
+              : 'is-offline'
+          }`}
+          role="status"
+          aria-live="polite"
+          title={
+            presence.isConnected && presence.onlineCount !== null
+              ? `${presence.onlineCount} người đang truy cập máy chủ`
+              : presence.isConnecting
+              ? 'Đang kết nối máy chủ...'
+              : 'Chưa kết nối máy chủ'
+          }
+        >
+          <span className="home-online-dot" aria-hidden="true" />
+          <span className="home-online-text">
+            {presence.isConnected && presence.onlineCount !== null
+              ? `${presence.onlineCount} đang online`
+              : presence.isConnecting
+              ? 'Đang kết nối...'
+              : 'Ngoại tuyến'}
+          </span>
         </div>
       </footer>
 
