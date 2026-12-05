@@ -104,6 +104,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       hostView: null,
       postGameView: null,
       timerSnapshot: null,
+      onlineCount: null,
       isConnected: true,
       isConnecting: false,
       error: null,
