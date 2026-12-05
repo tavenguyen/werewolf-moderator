@@ -553,6 +553,42 @@
   color: #717885;
 }
 
+.masa-rules-credit {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: #11141c;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--parchment-muted, #a39b8e);
+}
+
+.masa-rules-credit svg {
+  flex-shrink: 0;
+  color: var(--parchment-muted, #a39b8e);
+}
+
+.masa-rules-credit a {
+  color: var(--parchment, #ede7dc);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  border-radius: 3px;
+  transition: color 0.15s ease;
+}
+
+.masa-rules-credit a:hover {
+  color: var(--lantern, #c98638);
+}
+
+.masa-rules-credit a:focus-visible {
+  outline: 2px solid var(--lantern, #c98638);
+  outline-offset: 2px;
+}
+
 /* ==========================================================================
    LIGHTBOX MODAL (40% LEFT / 60% RIGHT)
    ========================================================================== */

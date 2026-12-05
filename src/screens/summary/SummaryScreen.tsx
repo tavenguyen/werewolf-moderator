@@ -4,6 +4,7 @@ import { useGameSession } from '../../adapters/useGameSession';
 import { formatPostGameRoleLabel } from '../../engine/matchLog';
 import { ROLES_BY_ID } from '../../engine/roles';
 import { getRoleImage } from '../../assets/roles';
+import { PROJECT_CREDIT } from '../../config/projectMeta';
 import { GameIcon, type GameIconName } from '../../components/GameIcons';
 import { getRoleSymbol } from '../home/rolesData';
 import type { WinOutcome } from '../../engine/types';
@@ -371,6 +372,16 @@ export default function SummaryScreen({ onNavigate, onOpenRules }: SummaryScreen
             gameKey={gameKey}
           />
         )}
+
+        <p className="summary-credit">
+          <GameIcon name="github" size={12} />
+          <span>
+            Ma Sói Host · Mã nguồn mở bởi{' '}
+            <a href={PROJECT_CREDIT.repoUrl} target="_blank" rel="noopener noreferrer">
+              {PROJECT_CREDIT.repoSlug}
+            </a>
+          </span>
+        </p>
       </div>
 
       <footer className="summary-footer">

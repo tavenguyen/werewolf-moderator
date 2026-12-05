@@ -311,6 +311,24 @@
   color: var(--parchment-muted, #a39b8e);
 }
 
+.feedback-credit-link {
+  color: var(--parchment-muted, #a39b8e);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  border-radius: 3px;
+  transition: color 0.15s ease;
+}
+
+.feedback-credit-link:hover {
+  color: var(--lantern, #c98638);
+}
+
+.feedback-credit-link:focus-visible {
+  outline: 2px solid var(--lantern, #c98638);
+  outline-offset: 2px;
+  color: var(--parchment, #ede7dc);
+}
+
 .feedback-attach-notice {
   margin: 0;
   font-size: 12px;

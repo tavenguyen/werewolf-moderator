@@ -6,6 +6,8 @@ import {
   type ReleaseNote,
 } from '../changelog/releaseSchema';
 import { compareSemver, filterReleasesByTag } from '../changelog/releaseService';
+import { PROJECT_CREDIT } from '../config/projectMeta';
+import { GameIcon } from './GameIcons';
 import './releaseNotesModal.css';
 
 interface ReleaseNotesModalProps {
@@ -170,21 +172,36 @@ export default function ReleaseNotesModal({
           )}
         </div>
 
-        {onOpenFeedback && (
-          <div className="release-modal-footer">
-            <span className="release-footer-prompt">Phát hiện lỗi hoặc có ý tưởng mới?</span>
-            <button
-              type="button"
-              className="release-footer-feedback-btn"
-              onClick={() => {
-                onClose();
-                onOpenFeedback();
-              }}
+        <div className="release-modal-footer">
+          {onOpenFeedback && (
+            <div className="release-footer-feedback">
+              <span className="release-footer-prompt">Phát hiện lỗi hoặc có ý tưởng mới?</span>
+              <button
+                type="button"
+                className="release-footer-feedback-btn"
+                onClick={() => {
+                  onClose();
+                  onOpenFeedback();
+                }}
+              >
+                Gửi góp ý
+              </button>
+            </div>
+          )}
+          <div className="release-footer-credit">
+            <a
+              href={PROJECT_CREDIT.repoUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="release-credit-link"
             >
-              Gửi góp ý
-            </button>
+              <GameIcon name="github" size={13} />
+              <span>
+                {PROJECT_CREDIT.repoSlug} · {PROJECT_CREDIT.authorName} &amp; {PROJECT_CREDIT.coAuthorName}
+              </span>
+            </a>
           </div>
-        )}
+        </div>
       </div>
     </div>
   );

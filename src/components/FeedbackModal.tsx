@@ -10,6 +10,7 @@ import {
 import { useGameSession } from '../adapters/useGameSession';
 import { audioController } from '../audio/audioController';
 import { APP_VERSION } from '../changelog/releases';
+import { PROJECT_CREDIT } from '../config/projectMeta';
 import { collectSafeDiagnostics } from '../feedback/diagnosticsBuffer';
 import {
   buildGithubPrefilledIssueUrl,
@@ -507,7 +508,16 @@ export default function FeedbackModal({
               )}
 
               <p className="feedback-privacy-note">
-                Tối đa 3 ảnh · Đã tự gỡ EXIF/GPS · Hiển thị công khai trên GitHub
+                Tối đa 3 ảnh · Đã tự gỡ EXIF/GPS · Lưu trên GitHub (
+                <a
+                  href={PROJECT_CREDIT.repoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="feedback-credit-link"
+                >
+                  {PROJECT_CREDIT.repoSlug}
+                </a>
+                )
               </p>
 
               {attachmentNotice && (
