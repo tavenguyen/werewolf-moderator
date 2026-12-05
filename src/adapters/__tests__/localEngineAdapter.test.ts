@@ -2473,4 +2473,61 @@ describe('LocalEngineAdapter - 100% Offline Single Device Mode', () => {
       setPlaybackSpy.mockRestore();
     }
   });
+
+  it('resumeSession không gia hạn expiresAt, GAME_OVER xóa phiên và getRecoverableSessionSummary nhận diện stale > 15 phút', async () => {
+    const store = new Map<string, string>();
+    const originalStorage = (globalThis as Record<string, unknown>).localStorage;
+    (globalThis as Record<string, unknown>).localStorage = {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, val: string) => store.set(key, val),
+      removeItem: (key: string) => store.delete(key),
+    };
+
+    try {
+      const adapter = new LocalEngineAdapter();
+      await adapter.createRoom({ isPlayer: false });
+      for (let i = 1; i <= 6; i++) {
+        adapter.addOfflinePlayer(`Player ${i}`);
+      }
+      await adapter.startGame(['werewolf', 'seer', 'witch', 'villager', 'villager', 'villager']);
+      await adapter.startFirstNight();
+
+      const savedRaw = store.get('werewolf_local_game_session');
+      expect(savedRaw).toBeDefined();
+      const parsed = JSON.parse(savedRaw!);
+      const fixedSavedAt = Date.now() - 20 * 60 * 1000; // 20 phút trước -> stale
+      const fixedExpiresAt = Date.now() + 40 * 60 * 1000;
+      parsed.savedAt = fixedSavedAt;
+      parsed.expiresAt = fixedExpiresAt;
+      store.set('werewolf_local_game_session', JSON.stringify(parsed));
+
+      const adapter2 = new LocalEngineAdapter();
+      const summary = adapter2.getRecoverableSessionSummary();
+      expect(summary).not.toBeNull();
+      expect(summary?.isStale).toBe(true);
+
+      const resumed = await adapter2.resumeSession();
+      expect(resumed).toBe(true);
+
+      // resumeSession không được gia hạn expiresAt hay savedAt
+      const afterResumeRaw = store.get('werewolf_local_game_session');
+      const afterResume = JSON.parse(afterResumeRaw!);
+      expect(afterResume.expiresAt).toBe(fixedExpiresAt);
+      expect(afterResume.savedAt).toBe(fixedSavedAt);
+
+      // Kết thúc ván -> GAME_OVER phải xóa session khỏi localStorage
+      await adapter2.endGameToSummary();
+      expect(adapter2.hasRecoverableSession()).toBe(false);
+      expect(store.has('werewolf_local_game_session')).toBe(false);
+
+      await adapter.leaveRoom();
+      await adapter2.leaveRoom();
+    } finally {
+      if (originalStorage === undefined) {
+        delete (globalThis as Record<string, unknown>).localStorage;
+      } else {
+        (globalThis as Record<string, unknown>).localStorage = originalStorage;
+      }
+    }
+  });
 });

@@ -344,4 +344,58 @@ describe('SocketAdapter - Multi Device Mode', () => {
     expect(emitted).not.toContain('room:resume');
     expect(adapter.getState().onlineCount).toBe(9);
   });
+
+  it('getRecoverableSessionSummary bỏ qua GAME_OVER và đánh dấu stale khi phiên lưu > 15 phút', () => {
+    const store = new Map<string, string>();
+    const originalStorage = (globalThis as Record<string, unknown>).localStorage;
+    (globalThis as Record<string, unknown>).localStorage = {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, val: string) => store.set(key, val),
+      removeItem: (key: string) => store.delete(key),
+    };
+
+    try {
+      const adapter = new SocketAdapter('http://localhost:3001');
+
+      // 1. Phiên đang chơi dở > 15 phút -> isStale = true
+      store.set(
+        'werewolf_socket_session',
+        JSON.stringify({
+          roomCode: '1234',
+          token: 'tok-1',
+          isHost: true,
+          hostMode: 'PLAYER_HOST',
+          lastPhase: 'NIGHT',
+          savedAt: Date.now() - 20 * 60 * 1000,
+          expiresAt: Date.now() + 40 * 60 * 1000,
+        })
+      );
+      const summary = adapter.getRecoverableSessionSummary();
+      expect(summary).not.toBeNull();
+      expect(summary?.roomCode).toBe('1234');
+      expect(summary?.isStale).toBe(true);
+
+      // 2. Phiên GAME_OVER -> tự xóa và trả về null
+      store.set(
+        'werewolf_socket_session',
+        JSON.stringify({
+          roomCode: '1234',
+          token: 'tok-1',
+          isHost: true,
+          hostMode: 'PLAYER_HOST',
+          lastPhase: 'GAME_OVER',
+          savedAt: Date.now(),
+          expiresAt: Date.now() + 60 * 60 * 1000,
+        })
+      );
+      expect(adapter.getRecoverableSessionSummary()).toBeNull();
+      expect(store.has('werewolf_socket_session')).toBe(false);
+    } finally {
+      if (originalStorage === undefined) {
+        delete (globalThis as Record<string, unknown>).localStorage;
+      } else {
+        (globalThis as Record<string, unknown>).localStorage = originalStorage;
+      }
+    }
+  });
 });

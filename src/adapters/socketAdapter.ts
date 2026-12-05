@@ -30,9 +30,13 @@ import type {
   ServerResponse,
   TimerSnapshotPayload,
 } from '../server/types';
-import type { PlayerId, RoomSettings, SeanceQuestionId } from '../engine/types';
+import type { GamePhase, PlayerId, RoomSettings, SeanceQuestionId } from '../engine/types';
+import type { RecoverableSessionSummary } from './localEngineAdapter';
 
 const STORAGE_KEY = 'werewolf_socket_session';
+const ONLINE_SESSION_TTL_MS = 60 * 60 * 1000; // 1 giờ cho ván đang chơi dở
+const ONLINE_LOBBY_TTL_MS = 5 * 60 * 1000; // 5 phút cho sảnh chờ chưa bắt đầu
+const AUTO_RESUME_IMMEDIATE_MS = 15 * 60 * 1000; // >15 phút sẽ hỏi trên Trang chủ thay vì tự kéo vào phòng
 
 interface StoredSession {
   roomCode: string;
@@ -41,6 +45,7 @@ interface StoredSession {
   hostMode: HostMode;
   playerId?: PlayerId;
   mySeatIndex?: number;
+  lastPhase?: GamePhase;
   savedAt?: number;
   expiresAt?: number;
 }
@@ -173,6 +178,7 @@ export class SocketAdapter implements GameSessionAdapter {
 
     // Projections
     this.socket.on('room:publicSnapshot', (view: PublicRoomView) => {
+      this.syncStoredSessionPhase(view.phase);
       if (view.phase === 'LOBBY') {
         this.updateState({
           publicView: view,
@@ -363,14 +369,29 @@ export class SocketAdapter implements GameSessionAdapter {
     if (typeof localStorage === 'undefined') return;
     try {
       const now = Date.now();
+      const phase = session.lastPhase ?? 'LOBBY';
+      const ttlMs = phase === 'LOBBY' ? ONLINE_LOBBY_TTL_MS : ONLINE_SESSION_TTL_MS;
       const withExpiry: StoredSession = {
         ...session,
+        lastPhase: phase,
         savedAt: now,
-        expiresAt: now + 3 * 60 * 60 * 1000, // Hạn 3 giờ khớp với vòng đời phòng server
+        expiresAt: now + ttlMs,
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(withExpiry));
     } catch {
       // ignore storage error
+    }
+  }
+
+  private syncStoredSessionPhase(phase: GamePhase): void {
+    if (phase === 'GAME_OVER') {
+      this.clearStoredSession();
+      return;
+    }
+    const existing = this.getStoredSession();
+    if (!existing) return;
+    if (existing.lastPhase !== phase) {
+      this.saveSession({ ...existing, lastPhase: phase });
     }
   }
 
@@ -389,7 +410,10 @@ export class SocketAdapter implements GameSessionAdapter {
       const data = localStorage.getItem(STORAGE_KEY);
       if (!data) return null;
       const session = JSON.parse(data) as StoredSession;
-      if (session.expiresAt && Date.now() > session.expiresAt) {
+      if (
+        session.lastPhase === 'GAME_OVER' ||
+        (session.expiresAt && Date.now() > session.expiresAt)
+      ) {
         this.clearStoredSession();
         return null;
       }
@@ -397,6 +421,18 @@ export class SocketAdapter implements GameSessionAdapter {
     } catch {
       return null;
     }
+  }
+
+  public getRecoverableSessionSummary(): RecoverableSessionSummary | null {
+    const session = this.getStoredSession();
+    if (!session || !session.roomCode || !session.token) return null;
+    const savedAt = typeof session.savedAt === 'number' ? session.savedAt : Date.now();
+    return {
+      roomCode: session.roomCode,
+      phase: session.lastPhase ?? 'LOBBY',
+      savedAt,
+      isStale: Date.now() - savedAt > AUTO_RESUME_IMMEDIATE_MS,
+    };
   }
 
   public hasRecoverableSession(): boolean {

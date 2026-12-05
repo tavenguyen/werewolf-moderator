@@ -70,6 +70,17 @@ const LUNAR_CATEGORY_LABELS_VI: Record<LunarEventCategory, string> = {
   SPIRITISM: 'Chiêu Hồn',
 };
 
+const OFFLINE_SESSION_TTL_MS = 60 * 60 * 1000; // 1 giờ cho ván đang chơi dở
+const OFFLINE_LOBBY_TTL_MS = 5 * 60 * 1000; // 5 phút cho sảnh chờ chưa bắt đầu
+const AUTO_RESUME_IMMEDIATE_MS = 15 * 60 * 1000; // >15 phút sẽ hỏi trên Trang chủ thay vì tự kéo vào phòng
+
+export interface RecoverableSessionSummary {
+  roomCode: string;
+  phase: GamePhase;
+  savedAt: number;
+  isStale: boolean;
+}
+
 export class LocalEngineAdapter implements GameSessionAdapter {
   private roomState: RoomState;
   private state: GameSessionState;
@@ -255,6 +266,14 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   private persistState(): void {
     if (typeof localStorage === 'undefined') return;
     try {
+      const currentPhase: GamePhase = this.roomState.gameState?.phase ?? 'LOBBY';
+      // Ván đã kết thúc (GAME_OVER) không tự động khôi phục khi mở lại trình duyệt
+      if (currentPhase === 'GAME_OVER') {
+        localStorage.removeItem(LOCAL_STORAGE_KEY);
+        return;
+      }
+      const now = Date.now();
+      const ttlMs = currentPhase === 'LOBBY' ? OFFLINE_LOBBY_TTL_MS : OFFLINE_SESSION_TTL_MS;
       const serializable = {
         roomCode: this.roomState.roomCode,
         gameGeneration: this.roomState.gameGeneration,
@@ -293,8 +312,8 @@ export class LocalEngineAdapter implements GameSessionAdapter {
         publicHistoryLogs: this.roomState.publicHistoryLogs,
         pendingDayVerdict: this.pendingDayVerdict,
         dayVoteRevealCards: this.dayVoteRevealCards,
-        savedAt: Date.now(),
-        expiresAt: Date.now() + 3 * 60 * 60 * 1000, // Hạn 3 giờ
+        savedAt: now,
+        expiresAt: now + ttlMs,
       };
       localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(serializable));
     } catch {
@@ -302,21 +321,32 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     }
   }
 
-  public hasRecoverableSession(): boolean {
-    if (typeof localStorage === 'undefined') return false;
+  public getRecoverableSessionSummary(): RecoverableSessionSummary | null {
+    if (typeof localStorage === 'undefined') return null;
     try {
       const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
-      if (!raw) return false;
+      if (!raw) return null;
       const data = JSON.parse(raw);
-      if (!data || !data.roomCode || !data.players) return false;
-      if (data.expiresAt && Date.now() > data.expiresAt) {
+      if (!data || !data.roomCode || !data.players) return null;
+      const phase: GamePhase = data.gameState?.phase ?? 'LOBBY';
+      if (phase === 'GAME_OVER' || (data.expiresAt && Date.now() > data.expiresAt)) {
         localStorage.removeItem(LOCAL_STORAGE_KEY);
-        return false;
+        return null;
       }
-      return true;
+      const savedAt = typeof data.savedAt === 'number' ? data.savedAt : Date.now();
+      return {
+        roomCode: String(data.roomCode),
+        phase,
+        savedAt,
+        isStale: Date.now() - savedAt > AUTO_RESUME_IMMEDIATE_MS,
+      };
     } catch {
-      return false;
+      return null;
     }
+  }
+
+  public hasRecoverableSession(): boolean {
+    return this.getRecoverableSessionSummary() !== null;
   }
 
   public async resumeSession(): Promise<boolean> {
@@ -425,7 +455,8 @@ export class LocalEngineAdapter implements GameSessionAdapter {
         this.startLastEchoTimer();
       }
 
-      this.emitState();
+      // Không tự gia hạn expiresAt khi chỉ vừa khôi phục phiên
+      this.emitState(false);
       return true;
     } catch {
       return false;

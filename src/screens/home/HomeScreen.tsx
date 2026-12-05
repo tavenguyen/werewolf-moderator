@@ -33,7 +33,7 @@ function sanitizeNickname(raw: string): string {
 }
 
 export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, isRulesOpen }: Props) {
-  const { presence, actions, setDeviceMode } = useGameSession();
+  const { presence, actions, setDeviceMode, pendingResumePrompt } = useGameSession();
 
   const [activeModal, setActiveModal] = useState<'join' | 'create' | null>(null);
   const [fallbackDrawerOpen, setFallbackDrawerOpen] = useState(false);
@@ -446,23 +446,40 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
 
           {/* Central Hero Actions */}
           <div className="home-hero-actions-container">
-            {hasRecoverable && (
+            {(pendingResumePrompt || hasRecoverable) && (
               <div className="home-resume-banner" role="region" aria-label="Tiếp tục ván đang chơi">
                 <div className="home-resume-info">
                   <span className="home-resume-dot" aria-hidden="true" />
                   <div className="home-resume-text">
                     <strong>Tiếp tục ván đang chơi</strong>
-                    <span>Quay lại bàn đấu trước khi rời đi</span>
+                    <span>
+                      {pendingResumePrompt
+                        ? `Phòng #${pendingResumePrompt.roomCode} · Bạn đã rời web một lúc`
+                        : 'Quay lại bàn đấu trước khi rời đi'}
+                    </span>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  className="home-resume-btn"
-                  disabled={isLoading}
-                  onClick={handleReconnect}
-                >
-                  {isLoading ? 'Đang khôi phục...' : 'Khôi phục ván đấu'}
-                </button>
+                <div className="home-resume-actions">
+                  <button
+                    type="button"
+                    className="home-resume-btn"
+                    disabled={isLoading}
+                    onClick={handleReconnect}
+                  >
+                    {isLoading ? 'Đang khôi phục...' : 'Khôi phục ván đấu'}
+                  </button>
+                  <button
+                    type="button"
+                    className="home-resume-dismiss-btn"
+                    disabled={isLoading}
+                    onClick={() => {
+                      void actions.dismissPendingResume();
+                      setNotice('');
+                    }}
+                  >
+                    Bỏ qua
+                  </button>
+                </div>
               </div>
             )}
 
