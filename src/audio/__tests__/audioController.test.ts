@@ -1093,7 +1093,12 @@ describe('AudioController & Fallbacks', () => {
     });
 
     let gainCount = 0;
+    let biquadCount = 0;
+    let compCount = 0;
     const gainLabels = ['masterGain', 'bgmGain', 'voiceGain', 'voiceBoostGain'];
+    const biquadLabels = ['voiceHighPassFilter', 'voicePresenceFilter', 'voiceClarityFilter'];
+    const compLabels = ['voiceCompressor', 'voiceLimiter'];
+
     class MockDspAudioContext {
       public state: AudioContextState = 'running';
       public currentTime = 0;
@@ -1107,8 +1112,9 @@ describe('AudioController & Fallbacks', () => {
         };
       }
       public createBiquadFilter() {
+        const label = biquadLabels[biquadCount++] ?? `biquad_${biquadCount}`;
         return {
-          ...createNamedNode('voicePresenceFilter'),
+          ...createNamedNode(label),
           type: 'lowpass',
           frequency: makeParam(350),
           Q: makeParam(1),
@@ -1116,13 +1122,21 @@ describe('AudioController & Fallbacks', () => {
         };
       }
       public createDynamicsCompressor() {
+        const label = compLabels[compCount++] ?? `comp_${compCount}`;
         return {
-          ...createNamedNode('voiceLimiter'),
+          ...createNamedNode(label),
           threshold: makeParam(-24),
           knee: makeParam(30),
           ratio: makeParam(12),
           attack: makeParam(0.003),
           release: makeParam(0.25),
+        };
+      }
+      public createWaveShaper() {
+        return {
+          ...createNamedNode('voiceSoftClipper'),
+          oversample: 'none' as OverSampleType,
+          curve: null as Float32Array | null,
         };
       }
     }
@@ -1139,31 +1153,61 @@ describe('AudioController & Fallbacks', () => {
 
       const internal = controller as unknown as {
         ensureContext: () => unknown;
+        voiceHighPassFilter: { type: string; frequency: { value: number }; Q: { value: number } } | null;
+        voicePresenceFilter: { type: string; frequency: { value: number }; Q: { value: number }; gain: { value: number } } | null;
+        voiceClarityFilter: { type: string; frequency: { value: number }; gain: { value: number } } | null;
+        voiceCompressor: { threshold: { value: number }; knee: { value: number }; ratio: { value: number } } | null;
         voiceBoostGain: { gain: { value: number } } | null;
-        voicePresenceFilter: { type: string; frequency: { value: number }; gain: { value: number } } | null;
-        voiceLimiter: { threshold: { value: number }; ratio: { value: number } } | null;
+        voiceSoftClipper: { oversample: string; curve: Float32Array | null } | null;
+        voiceLimiter: { threshold: { value: number }; knee: { value: number }; ratio: { value: number } } | null;
       };
       internal.ensureContext();
 
-      // Verify full DSP chain wiring: voiceGain -> voiceBoostGain -> voicePresenceFilter -> voiceLimiter -> masterGain -> destination
-      expect(connections).toContainEqual({ from: 'voiceGain', to: 'voiceBoostGain' });
-      expect(connections).toContainEqual({ from: 'voiceBoostGain', to: 'voicePresenceFilter' });
-      expect(connections).toContainEqual({ from: 'voicePresenceFilter', to: 'voiceLimiter' });
+      // Verify full 7-stage NELE/SSDRC DSP chain wiring:
+      // voiceGain -> voiceHighPassFilter -> voicePresenceFilter -> voiceClarityFilter -> voiceCompressor -> voiceBoostGain -> voiceSoftClipper -> voiceLimiter -> masterGain -> destination
+      expect(connections).toContainEqual({ from: 'voiceGain', to: 'voiceHighPassFilter' });
+      expect(connections).toContainEqual({ from: 'voiceHighPassFilter', to: 'voicePresenceFilter' });
+      expect(connections).toContainEqual({ from: 'voicePresenceFilter', to: 'voiceClarityFilter' });
+      expect(connections).toContainEqual({ from: 'voiceClarityFilter', to: 'voiceCompressor' });
+      expect(connections).toContainEqual({ from: 'voiceCompressor', to: 'voiceBoostGain' });
+      expect(connections).toContainEqual({ from: 'voiceBoostGain', to: 'voiceSoftClipper' });
+      expect(connections).toContainEqual({ from: 'voiceSoftClipper', to: 'voiceLimiter' });
       expect(connections).toContainEqual({ from: 'voiceLimiter', to: 'masterGain' });
       expect(connections).toContainEqual({ from: 'bgmGain', to: 'masterGain' });
       expect(connections).toContainEqual({ from: 'masterGain', to: 'destination' });
-      expect(internal.voicePresenceFilter?.type).toBe('peaking');
-      expect(internal.voicePresenceFilter?.frequency.value).toBe(2600);
-      expect(internal.voiceLimiter?.threshold.value).toBe(-4);
-      expect(internal.voiceLimiter?.ratio.value).toBe(12);
 
-      // Clamping & ignoring NaN
+      expect(internal.voiceHighPassFilter?.type).toBe('highpass');
+      expect(internal.voiceHighPassFilter?.frequency.value).toBe(89);
+      expect(internal.voicePresenceFilter?.type).toBe('peaking');
+      expect(internal.voicePresenceFilter?.frequency.value).toBe(2800);
+      expect(internal.voiceClarityFilter?.type).toBe('highshelf');
+      expect(internal.voiceClarityFilter?.frequency.value).toBe(4800);
+      expect(internal.voiceSoftClipper?.oversample).toBe('2x');
+      expect(internal.voiceLimiter?.threshold.value).toBe(-1.0);
+      expect(internal.voiceLimiter?.ratio.value).toBe(20);
+
+      // Clamping & ignoring NaN + real-time updates across all 7 stages at 350%
       expect(controller.setVoiceAmplifierLevel(500)).toBe(350);
       expect(controller.setVoiceAmplifierLevel(Number.NaN)).toBe(350);
-      expect(internal.voiceBoostGain?.gain.value).toBeCloseTo(3.5, 5);
+      expect(internal.voiceHighPassFilter?.frequency.value).toBe(190);
+      expect(internal.voicePresenceFilter?.gain.value).toBe(5.5);
+      expect(internal.voiceClarityFilter?.gain.value).toBe(2.5);
+      expect(internal.voiceCompressor?.threshold.value).toBe(-26);
+      expect(internal.voiceCompressor?.ratio.value).toBe(5.5);
+      expect(internal.voiceBoostGain?.gain.value).toBe(2.85);
+      expect(internal.voiceSoftClipper?.curve?.[0]).toBeCloseTo(-0.96, 4);
       expect(JSON.parse(storageMap.get(AMPLIFIER_STORAGE_KEY) ?? '{}')).toEqual({ levelPercent: 350 });
 
-      // Reloading a new AudioController picks up persisted 350%
+      // Real-time update back down to 100% resets boost/clipper/EQ cleanly
+      expect(controller.setVoiceAmplifierLevel(100)).toBe(100);
+      expect(internal.voiceHighPassFilter?.frequency.value).toBe(60);
+      expect(internal.voicePresenceFilter?.gain.value).toBe(0);
+      expect(internal.voiceClarityFilter?.gain.value).toBe(0);
+      expect(internal.voiceBoostGain?.gain.value).toBe(1);
+      expect(internal.voiceSoftClipper?.curve?.[0]).toBeCloseTo(-1, 5);
+
+      // Reloading a new AudioController picks up persisted 100% (or restore 350 first)
+      controller.setVoiceAmplifierLevel(350);
       const reloaded = new AudioController();
       expect(reloaded.getVoiceAmplifierLevel()).toBe(350);
 
@@ -1175,10 +1219,12 @@ describe('AudioController & Fallbacks', () => {
       expect(controller.getAmplifierState().zone).toBe('boost');
       expect(controller.getAmplifierState().isLimiterActive).toBe(true);
 
-      // Graceful fallback when createBiquadFilter / createDynamicsCompressor are absent
+      // Graceful fallback when createBiquadFilter / createDynamicsCompressor / createWaveShaper throw or are absent
       gainCount = 0;
+      biquadCount = 0;
+      compCount = 0;
       connections.length = 0;
-      class MockMinimalAudioContext {
+      class MockThrowingOptionalNodesAudioContext {
         public state: AudioContextState = 'running';
         public currentTime = 0;
         public destination = { nodeName: 'destination' };
@@ -1187,9 +1233,18 @@ describe('AudioController & Fallbacks', () => {
           const label = gainLabels[gainCount++] ?? `gain_${gainCount}`;
           return { ...createNamedNode(label), gain: makeParam(1) };
         }
+        public createBiquadFilter() {
+          throw new Error('Biquad unsupported');
+        }
+        public createDynamicsCompressor() {
+          throw new Error('Compressor unsupported');
+        }
+        public createWaveShaper() {
+          throw new Error('WaveShaper unsupported');
+        }
       }
       (globalThis as Record<string, unknown>).window = {
-        AudioContext: MockMinimalAudioContext,
+        AudioContext: MockThrowingOptionalNodesAudioContext,
         addEventListener: () => {},
         removeEventListener: () => {},
       };
@@ -2183,6 +2238,135 @@ describe('AudioController & Fallbacks', () => {
       controller.setDeviceMode('MULTI_DEVICE');
       controller.playTransitionChime();
       expect(oscCount).toBe(0);
+    } finally {
+      if (originalWindow === undefined) {
+        delete (globalThis as Record<string, unknown>).window;
+      } else {
+        (globalThis as Record<string, unknown>).window = originalWindow;
+      }
+    }
+  });
+
+  it('tự động chuẩn hóa độ to theo từng clip (per-clip gated RMS) và ngắt kết nối clipGain khi stopVoice', async () => {
+    const originalWindow = (globalThis as Record<string, unknown>).window;
+    const createdClipGains: Array<{ gainValue: number; disconnected: boolean }> = [];
+    let sourceTarget: string | null = null;
+
+    const makeParam = (initial = 0) => ({
+      value: initial,
+      setValueAtTime(val: number) {
+        this.value = val;
+      },
+      setTargetAtTime(val: number) {
+        this.value = val;
+      },
+    });
+
+    let gainIdx = 0;
+    class MockClipNormCtx {
+      public state: AudioContextState = 'running';
+      public currentTime = 0;
+      public destination = { label: 'destination' };
+      public onstatechange: (() => void) | null = null;
+      public createGain() {
+        gainIdx += 1;
+        // First 4 gains belong to ensureContext (master, bgm, voice, boost); subsequent gains are clipGains
+        if (gainIdx <= 4) {
+          const label = ['masterGain', 'bgmGain', 'voiceGain', 'voiceBoostGain'][gainIdx - 1] ?? 'gain';
+          return {
+            label,
+            gain: makeParam(1),
+            connect: () => {},
+            disconnect: () => {},
+          };
+        }
+        const entry = { gainValue: 1, disconnected: false };
+        createdClipGains.push(entry);
+        return {
+          label: 'clipGain',
+          gain: {
+            value: 1,
+            setValueAtTime: (val: number) => {
+              entry.gainValue = val;
+            },
+            setTargetAtTime: (val: number) => {
+              entry.gainValue = val;
+            },
+          },
+          connect: () => {},
+          disconnect: () => {
+            entry.disconnected = true;
+          },
+        };
+      }
+      public createBufferSource() {
+        return {
+          buffer: null as AudioBuffer | null,
+          onended: null as (() => void) | null,
+          connect: (dest: { label?: string }) => {
+            sourceTarget = dest?.label ?? 'unknown';
+          },
+          disconnect: () => {},
+          start: () => {},
+          stop: () => {},
+        };
+      }
+      public resume() {
+        return Promise.resolve();
+      }
+    }
+
+    (globalThis as Record<string, unknown>).window = {
+      AudioContext: MockClipNormCtx,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+
+    try {
+      const controller = new AudioController();
+      const targetRms = Math.pow(10, -26 / 20);
+      const peak = targetRms * Math.SQRT2;
+      const quietData = new Float32Array(4096);
+      for (let i = 0; i < quietData.length; i += 1) {
+        quietData[i] = peak * Math.sin((2 * Math.PI * i) / 32);
+      }
+      const quietBuf = {
+        duration: 1.0,
+        length: 4096,
+        sampleRate: 4096,
+        numberOfChannels: 1,
+        getChannelData: () => quietData,
+      } as unknown as AudioBuffer;
+
+      const silentBuf = {
+        duration: 1.0,
+        length: 4096,
+        sampleRate: 4096,
+        numberOfChannels: 1,
+        getChannelData: () => new Float32Array(4096),
+      } as unknown as AudioBuffer;
+
+      const cache = (controller as unknown as { bufferCache: Map<string, AudioBuffer> }).bufferCache;
+      cache.set('quiet_sample', quietBuf);
+      cache.set('silent_sample', silentBuf);
+
+      controller.playAudioSample('quiet_sample', 1500);
+      await new Promise((r) => setTimeout(r, 15));
+
+      expect(sourceTarget).toBe('clipGain');
+      expect(createdClipGains.length).toBe(1);
+      expect(createdClipGains[0]!.gainValue).toBeGreaterThan(1.5);
+
+      controller.stopVoice();
+      expect(createdClipGains[0]!.disconnected).toBe(true);
+
+      // Silent buffer should normalize at 1.0 and connect directly to voiceGain without extra clipGain
+      sourceTarget = null;
+      controller.playAudioSample('silent_sample', 1500);
+      await new Promise((r) => setTimeout(r, 15));
+      expect(sourceTarget).toBe('voiceGain');
+      expect(createdClipGains.length).toBe(1);
+      controller.stopVoice();
     } finally {
       if (originalWindow === undefined) {
         delete (globalThis as Record<string, unknown>).window;

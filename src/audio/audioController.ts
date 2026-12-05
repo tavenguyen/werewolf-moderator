@@ -13,7 +13,9 @@ import {
 } from './audioPlaybackPauseEffect';
 import {
   computeAmplifierDspParams,
+  computeBufferLoudnessGainEffect,
   DEFAULT_AMPLIFIER_PERCENT,
+  generateSoftClipCurve,
   loadAmplifierPrefsEffect,
   normalizeAmplifierLevelEffect,
   saveAmplifierPrefsEffect,
@@ -638,13 +640,19 @@ export class AudioController {
   private masterGain: GainNode | null = null;
   private bgmGain: GainNode | null = null;
   private voiceGain: GainNode | null = null;
-  private voiceBoostGain: GainNode | null = null;
+  private voiceHighPassFilter: BiquadFilterNode | null = null;
   private voicePresenceFilter: BiquadFilterNode | null = null;
+  private voiceClarityFilter: BiquadFilterNode | null = null;
+  private voiceCompressor: DynamicsCompressorNode | null = null;
+  private voiceBoostGain: GainNode | null = null;
+  private voiceSoftClipper: WaveShaperNode | null = null;
   private voiceLimiter: DynamicsCompressorNode | null = null;
+  private currentVoiceClipGain: GainNode | null = null;
   private activeDecks: Set<BgmDeck> = new Set();
   private fadingDecks: Set<BgmDeck> = new Set();
   private currentVoiceSource: AudioBufferSourceNode | null = null;
   private bufferCache: Map<string, AudioBuffer> = new Map();
+  private bufferNormalizationGainCache: Map<string, number> = new Map();
   private bgmActive = false;
   private bgmSeq = 0;
   private bgmKey: BgmKey | null = null;
@@ -781,10 +789,16 @@ export class AudioController {
     this.masterGain = null;
     this.bgmGain = null;
     this.voiceGain = null;
-    this.voiceBoostGain = null;
+    this.voiceHighPassFilter = null;
     this.voicePresenceFilter = null;
+    this.voiceClarityFilter = null;
+    this.voiceCompressor = null;
+    this.voiceBoostGain = null;
+    this.voiceSoftClipper = null;
     this.voiceLimiter = null;
+    this.currentVoiceClipGain = null;
     this.bufferCache.clear();
+    this.bufferNormalizationGainCache.clear();
   }
 
   private ensureContext(): AudioContext | null {
@@ -818,11 +832,25 @@ export class AudioController {
       const voiceGain = ctx.createGain();
       this.setAudioParam(voiceGain.gain, voiceMuted ? 0 : this.voiceVolume, now);
 
-      const voiceBoostGain = ctx.createGain();
-      this.setAudioParam(voiceBoostGain.gain, voiceMuted ? 0 : dsp.boostGain, now);
-      voiceGain.connect(voiceBoostGain);
+      let tailNode: AudioNode = voiceGain;
 
-      let tailNode: AudioNode = voiceBoostGain;
+      // Stage 0: Excursion protection high-pass filter
+      let voiceHighPassFilter: BiquadFilterNode | null = null;
+      if (typeof ctx.createBiquadFilter === 'function') {
+        try {
+          const hp = ctx.createBiquadFilter();
+          hp.type = 'highpass';
+          this.setAudioParam(hp.frequency, dsp.highPass.frequencyHz, now);
+          this.setAudioParam(hp.Q, dsp.highPass.Q, now);
+          tailNode.connect(hp);
+          tailNode = hp;
+          voiceHighPassFilter = hp;
+        } catch {
+          voiceHighPassFilter = null;
+        }
+      }
+
+      // Stage 3a: NELE/SSDRC speech presence peaking EQ (2.8 kHz)
       let voicePresenceFilter: BiquadFilterNode | null = null;
       if (typeof ctx.createBiquadFilter === 'function') {
         try {
@@ -839,6 +867,64 @@ export class AudioController {
         }
       }
 
+      // Stage 3b: Consonant clarity high-shelf EQ (4.8 kHz)
+      let voiceClarityFilter: BiquadFilterNode | null = null;
+      if (typeof ctx.createBiquadFilter === 'function') {
+        try {
+          const shelf = ctx.createBiquadFilter();
+          shelf.type = 'highshelf';
+          this.setAudioParam(shelf.frequency, dsp.clarityShelf.frequencyHz, now);
+          this.setAudioParam(shelf.gain, voiceMuted ? 0 : dsp.clarityShelf.gainDb, now);
+          tailNode.connect(shelf);
+          tailNode = shelf;
+          voiceClarityFilter = shelf;
+        } catch {
+          voiceClarityFilter = null;
+        }
+      }
+
+      // Stage 1: Speech RMS dynamic leveler
+      let voiceCompressor: DynamicsCompressorNode | null = null;
+      if (typeof ctx.createDynamicsCompressor === 'function') {
+        try {
+          const comp = ctx.createDynamicsCompressor();
+          this.setAudioParam(comp.threshold, dsp.compressor.threshold, now);
+          this.setAudioParam(comp.knee, dsp.compressor.knee, now);
+          this.setAudioParam(comp.ratio, dsp.compressor.ratio, now);
+          this.setAudioParam(comp.attack, dsp.compressor.attack, now);
+          this.setAudioParam(comp.release, dsp.compressor.release, now);
+          tailNode.connect(comp);
+          tailNode = comp;
+          voiceCompressor = comp;
+        } catch {
+          voiceCompressor = null;
+        }
+      }
+
+      // Stage 2: Compensated makeup gain
+      const voiceBoostGain = ctx.createGain();
+      this.setAudioParam(voiceBoostGain.gain, voiceMuted ? 0 : dsp.makeupGain, now);
+      tailNode.connect(voiceBoostGain);
+      tailNode = voiceBoostGain;
+
+      // Stage 3c: Odd-symmetric tanh soft-clipper
+      let voiceSoftClipper: WaveShaperNode | null = null;
+      if (typeof ctx.createWaveShaper === 'function') {
+        try {
+          const shaper = ctx.createWaveShaper();
+          shaper.oversample = '2x';
+          shaper.curve = generateSoftClipCurve(
+            voiceMuted ? 0 : dsp.softClipDrive
+          ) as unknown as Float32Array<ArrayBuffer>;
+          tailNode.connect(shaper);
+          tailNode = shaper;
+          voiceSoftClipper = shaper;
+        } catch {
+          voiceSoftClipper = null;
+        }
+      }
+
+      // Stage 4: Ceiling safety limiter (-1.0 dBFS)
       let voiceLimiter: DynamicsCompressorNode | null = null;
       if (typeof ctx.createDynamicsCompressor === 'function') {
         try {
@@ -862,8 +948,12 @@ export class AudioController {
       this.masterGain = masterGain;
       this.bgmGain = bgmGain;
       this.voiceGain = voiceGain;
-      this.voiceBoostGain = voiceBoostGain;
+      this.voiceHighPassFilter = voiceHighPassFilter;
       this.voicePresenceFilter = voicePresenceFilter;
+      this.voiceClarityFilter = voiceClarityFilter;
+      this.voiceCompressor = voiceCompressor;
+      this.voiceBoostGain = voiceBoostGain;
+      this.voiceSoftClipper = voiceSoftClipper;
       this.voiceLimiter = voiceLimiter;
       this.attachContextListener();
       return ctx;
@@ -1308,14 +1398,44 @@ export class AudioController {
     if (this.voiceGain) {
       this.setAudioParam(this.voiceGain.gain, muted ? 0 : this.voiceVolume, now, true);
     }
-    if (this.voiceBoostGain) {
-      this.setAudioParam(this.voiceBoostGain.gain, muted ? 0 : dsp.boostGain, now, true);
+    if (this.voiceHighPassFilter) {
+      this.setAudioParam(this.voiceHighPassFilter.frequency, dsp.highPass.frequencyHz, now, true);
+      this.setAudioParam(this.voiceHighPassFilter.Q, dsp.highPass.Q, now);
     }
     if (this.voicePresenceFilter) {
+      this.setAudioParam(this.voicePresenceFilter.frequency, dsp.presenceFrequencyHz, now);
+      this.setAudioParam(this.voicePresenceFilter.Q, dsp.presenceQ, now);
       this.setAudioParam(this.voicePresenceFilter.gain, muted ? 0 : dsp.presenceDb, now, true);
+    }
+    if (this.voiceClarityFilter) {
+      this.setAudioParam(this.voiceClarityFilter.frequency, dsp.clarityShelf.frequencyHz, now);
+      this.setAudioParam(this.voiceClarityFilter.gain, muted ? 0 : dsp.clarityShelf.gainDb, now, true);
+    }
+    if (this.voiceCompressor) {
+      this.setAudioParam(this.voiceCompressor.threshold, dsp.compressor.threshold, now);
+      this.setAudioParam(this.voiceCompressor.knee, dsp.compressor.knee, now);
+      this.setAudioParam(this.voiceCompressor.ratio, dsp.compressor.ratio, now);
+      this.setAudioParam(this.voiceCompressor.attack, dsp.compressor.attack, now);
+      this.setAudioParam(this.voiceCompressor.release, dsp.compressor.release, now);
+    }
+    if (this.voiceBoostGain) {
+      this.setAudioParam(this.voiceBoostGain.gain, muted ? 0 : dsp.makeupGain, now, true);
+    }
+    if (this.voiceSoftClipper) {
+      try {
+        this.voiceSoftClipper.curve = generateSoftClipCurve(
+          muted ? 0 : dsp.softClipDrive
+        ) as unknown as Float32Array<ArrayBuffer>;
+      } catch {
+        // ignore wave shaper assignment errors on partial mocks
+      }
     }
     if (this.voiceLimiter) {
       this.setAudioParam(this.voiceLimiter.threshold, dsp.limiter.threshold, now);
+      this.setAudioParam(this.voiceLimiter.knee, dsp.limiter.knee, now);
+      this.setAudioParam(this.voiceLimiter.ratio, dsp.limiter.ratio, now);
+      this.setAudioParam(this.voiceLimiter.attack, dsp.limiter.attack, now);
+      this.setAudioParam(this.voiceLimiter.release, dsp.limiter.release, now);
     }
   }
 
@@ -2124,6 +2244,40 @@ export class AudioController {
     }
   }
 
+  private getClipNormalizationGain(audioKey: string, buffer: AudioBuffer): number {
+    const cached = this.bufferNormalizationGainCache.get(audioKey);
+    if (cached !== undefined) {
+      return cached;
+    }
+
+    if (typeof buffer.getChannelData !== 'function' || !buffer.numberOfChannels) {
+      this.bufferNormalizationGainCache.set(audioKey, 1);
+      return 1;
+    }
+
+    try {
+      const channels: Float32Array[] = [];
+      const chCount = Math.min(2, buffer.numberOfChannels);
+      for (let ch = 0; ch < chCount; ch += 1) {
+        const data = buffer.getChannelData(ch);
+        if (data && data.length > 0) {
+          channels.push(data);
+        }
+      }
+      if (channels.length === 0) {
+        this.bufferNormalizationGainCache.set(audioKey, 1);
+        return 1;
+      }
+
+      const analysis = Effect.runSync(computeBufferLoudnessGainEffect({ channels }));
+      this.bufferNormalizationGainCache.set(audioKey, analysis.normalizationGain);
+      return analysis.normalizationGain;
+    } catch {
+      this.bufferNormalizationGainCache.set(audioKey, 1);
+      return 1;
+    }
+  }
+
   private stopCurrentVoice(): void {
     if (this.currentVoiceSource) {
       try {
@@ -2134,6 +2288,14 @@ export class AudioController {
         // ignore
       }
       this.currentVoiceSource = null;
+    }
+    if (this.currentVoiceClipGain) {
+      try {
+        this.currentVoiceClipGain.disconnect();
+      } catch {
+        // ignore
+      }
+      this.currentVoiceClipGain = null;
     }
   }
 
@@ -2153,13 +2315,30 @@ export class AudioController {
       return false;
     }
 
+    let clipGain: GainNode | null = null;
     try {
+      this.stopCurrentVoice();
+
       const source = ctx.createBufferSource();
       source.buffer = buffer;
-      source.connect(this.voiceGain);
 
-      this.stopCurrentVoice();
+      const clipNormGain = this.getClipNormalizationGain(audioKey, buffer);
+      if (clipNormGain !== 1 && typeof ctx.createGain === 'function') {
+        try {
+          clipGain = ctx.createGain();
+          this.setAudioParam(clipGain.gain, clipNormGain, ctx.currentTime);
+          source.connect(clipGain);
+          clipGain.connect(this.voiceGain);
+        } catch {
+          clipGain = null;
+          source.connect(this.voiceGain);
+        }
+      } else {
+        source.connect(this.voiceGain);
+      }
+
       this.currentVoiceSource = source;
+      this.currentVoiceClipGain = clipGain;
       this.loadingVoicePlayback = null;
       this.activeFinishVoice = finishVoice;
       this.activeVoicePlayback = {
@@ -2179,6 +2358,9 @@ export class AudioController {
         if (this.currentVoiceSource === source) {
           this.currentVoiceSource = null;
         }
+        if (this.currentVoiceClipGain === clipGain) {
+          this.currentVoiceClipGain = null;
+        }
         if (this.activeVoicePlayback?.seq === seq) {
           this.activeVoicePlayback = null;
         }
@@ -2186,6 +2368,13 @@ export class AudioController {
           source.disconnect();
         } catch {
           // ignore
+        }
+        if (clipGain) {
+          try {
+            clipGain.disconnect();
+          } catch {
+            // ignore
+          }
         }
         finishVoice();
       };
@@ -2203,6 +2392,16 @@ export class AudioController {
       return true;
     } catch {
       this.currentVoiceSource = null;
+      if (this.currentVoiceClipGain === clipGain) {
+        this.currentVoiceClipGain = null;
+      }
+      if (clipGain) {
+        try {
+          clipGain.disconnect();
+        } catch {
+          // ignore
+        }
+      }
       if (this.activeVoicePlayback?.seq === seq) {
         this.activeVoicePlayback = null;
       }
@@ -3360,6 +3559,7 @@ export class AudioController {
     this.duckBGM(false);
     this.stopBGM(0);
     this.bufferCache.clear();
+    this.bufferNormalizationGainCache.clear();
     this.clearSubtitle();
     this.resetLastPlayedTurn();
     this.syncVoiceGain();
