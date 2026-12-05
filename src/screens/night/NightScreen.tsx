@@ -653,6 +653,11 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
       return;
     }
 
+    // Lượt thật đang chờ người chơi thao tác: đợi vô thời hạn, không tự động skip
+    if (privateView?.canActCurrentTurn && !hasSubmitted) {
+      return;
+    }
+
     const turnKey = currentTurnInfo?.turnKey ?? '';
     const isInvestigationTurn = INVESTIGATION_TURN_KEYS.has(turnKey);
     const audioDurationMs = NARRATION_PROMPTS[turnKey]?.durationMs ?? 5000;
@@ -713,6 +718,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
     isNightIntroActive,
     currentTurnInfo?.turnIndex,
     currentTurnInfo?.turnKey,
+    privateView?.canActCurrentTurn,
     hasSubmitted,
     actions,
   ]);
