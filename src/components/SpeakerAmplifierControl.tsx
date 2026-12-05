@@ -25,8 +25,8 @@ const AMPLIFIER_STEP_PERCENT = 25;
 const ZONE_LABELS: Readonly<Record<AmplifierZone, string>> = {
   muted: 'Tắt',
   normal: 'Chuẩn',
-  boost: 'Khuếch đại',
-  max: 'Tối đa · Chống rè',
+  boost: 'Rõ giọng',
+  max: 'Phòng ồn · Chống rè',
 };
 
 export default function SpeakerAmplifierControl({
@@ -281,7 +281,7 @@ export default function SpeakerAmplifierControl({
           )}
 
           <p className="speaker-amp-caption">
-            Khuếch đại giọng đọc kèm chống rè tự động cho loa điện thoại.
+            Tối ưu rõ lời NELE/SSDRC cho loa điện thoại: cắt ù trầm, nâng dải giọng nói &amp; chống rè tự động.
           </p>
         </div>
       )}
