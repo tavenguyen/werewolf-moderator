@@ -387,6 +387,11 @@ export class SocketGateway {
           // Cập nhật lại snapshot cho riêng player để khóa nút ngay lập tức
           this.sendPrivateView(room, player);
 
+          // Chỉ chuyển lượt sau khi tất cả người chơi hợp lệ của lượt hiện tại đã hoàn thành
+          if (this.areAllActiveNightActorsDone(room)) {
+            this.schedulePostActionNightAdvance(room);
+          }
+
           return { ack: true };
         });
       }
@@ -923,6 +928,10 @@ export class SocketGateway {
                   this.handleLastEchoTimeout(room, expectedGeneration);
                 });
               }
+            } else if (room.gameState.phase === 'NIGHT') {
+              if (this.areAllActiveNightActorsDone(room)) {
+                this.schedulePostActionNightAdvance(room);
+              }
             }
           }
 
@@ -965,12 +974,69 @@ export class SocketGateway {
   // Điều phối Pha & Timer Callbacks
   // -------------------------------------------------------------
 
+  private static readonly POST_ACTION_ADVANCE_DEFAULT_SEC = 2;
+  private static readonly POST_ACTION_ADVANCE_INVESTIGATION_SEC = 6;
+  private static readonly INVESTIGATION_NIGHT_TURN_KEYS = new Set([
+    'seer',
+    'night_seer',
+    'apprentice_seer',
+    'night_apprentice_seer',
+    'aura_seer',
+    'night_aura_seer',
+    'sorcerer',
+    'night_sorcerer',
+    'fox',
+    'night_fox',
+    'pi',
+    'night_pi',
+  ]);
+
+  private isRealNightTurn(turn: { canAct: boolean; activePlayerIds: string[] } | undefined): boolean {
+    return Boolean(turn && turn.canAct && turn.activePlayerIds.length > 0);
+  }
+
+  private areAllActiveNightActorsDone(room: RoomState): boolean {
+    const currentTurn = room.nightTurnPlan[room.currentNightTurnIndex];
+    if (!currentTurn || !this.isRealNightTurn(currentTurn) || !room.gameState) {
+      return false;
+    }
+    return currentTurn.activePlayerIds.every((id) => {
+      const gsPlayer = room.gameState?.players.find((p) => p.id === id);
+      return !gsPlayer?.isAlive || room.nightActionAcks.has(id);
+    });
+  }
+
+  private schedulePostActionNightAdvance(room: RoomState): void {
+    const currentTurn = room.nightTurnPlan[room.currentNightTurnIndex];
+    if (!currentTurn) return;
+    const expectedGeneration = room.gameGeneration;
+    const expectedTurnIndex = room.currentNightTurnIndex;
+    const delaySec = SocketGateway.INVESTIGATION_NIGHT_TURN_KEYS.has(currentTurn.turnKey)
+      ? SocketGateway.POST_ACTION_ADVANCE_INVESTIGATION_SEC
+      : SocketGateway.POST_ACTION_ADVANCE_DEFAULT_SEC;
+    this.timerManager.startNightTurnTimer(
+      room,
+      () => {
+        this.advanceNightTurn(room, expectedGeneration, expectedTurnIndex);
+      },
+      delaySec
+    );
+  }
+
   /**
-   * Bắt đầu timer cho lượt đêm hiện tại (Fake delay 7–14s).
+   * Điều phối timer lượt đêm:
+   * - Lượt thật (có người sống cần hành động): chờ vô thời hạn, không tự động skip.
+   * - Lượt giả (vai đã chết): giữ fake delay 7–14s để tránh lộ thông tin và không treo ván.
    */
   private startCurrentNightTurnTimer(room: RoomState): void {
     const currentTurn = room.nightTurnPlan[room.currentNightTurnIndex];
     if (!currentTurn) return;
+
+    if (this.isRealNightTurn(currentTurn)) {
+      this.timerManager.clearRoomTimer(room);
+      room.timers.phase = 'NIGHT';
+      return;
+    }
 
     const expectedGeneration = room.gameGeneration;
     const expectedTurnIndex = room.currentNightTurnIndex;
