@@ -599,6 +599,36 @@
   min-width: 0;
 }
 
+/* Credit */
+.summary-credit {
+  margin: 14px 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--subtle, #7f786d);
+  text-align: center;
+}
+
+.summary-credit a {
+  color: var(--parchment-muted, #a39b8e);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  border-radius: 3px;
+  transition: color 0.15s ease;
+}
+
+.summary-credit a:hover {
+  color: var(--lantern, #c98638);
+}
+
+.summary-credit a:focus-visible {
+  outline: 2px solid var(--lantern, #c98638);
+  outline-offset: 2px;
+}
+
 /* Footer */
 .summary-footer {
   position: fixed;

@@ -52,6 +52,7 @@ import type {
   ClientSeancePickQuestionPayload,
   ClientStartGamePayload,
   ClientUpdateSettingsPayload,
+  PresenceUpdatePayload,
   RoomPlayer,
   RoomState,
   ServerErrorCode,
@@ -67,6 +68,7 @@ export class SocketGateway {
   private io: Server;
   private roomService: RoomService;
   private timerManager: TimerManager;
+  private connectedSocketIds: Set<string> = new Set();
 
   constructor(io: Server, roomService: RoomService, timerManager: TimerManager) {
     this.io = io;
@@ -77,6 +79,17 @@ export class SocketGateway {
     });
   }
 
+  public getOnlineCount(): number {
+    return this.connectedSocketIds.size;
+  }
+
+  private broadcastPresence(): void {
+    const payload: PresenceUpdatePayload = {
+      onlineCount: this.connectedSocketIds.size,
+    };
+    this.io.emit('presence:update', payload);
+  }
+
   public registerEvents(): void {
     this.io.on('connection', (socket: Socket) => {
       this.handleConnection(socket);
@@ -84,6 +97,16 @@ export class SocketGateway {
   }
 
   private handleConnection(socket: Socket): void {
+    this.connectedSocketIds.add(socket.id);
+    this.broadcastPresence();
+
+    socket.on(
+      'presence:get',
+      (cb?: (res: ServerResponse<PresenceUpdatePayload>) => void) => {
+        this.sendOk(cb, { onlineCount: this.getOnlineCount() });
+      }
+    );
+
     // 1. Tạo phòng
     socket.on(
       'room:create',
@@ -931,6 +954,9 @@ export class SocketGateway {
         if (room) {
           this.broadcastRoom(room);
         }
+      }
+      if (this.connectedSocketIds.delete(socket.id)) {
+        this.broadcastPresence();
       }
     });
   }

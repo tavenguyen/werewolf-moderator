@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useGameSession } from '../adapters/useGameSession';
+import { PROJECT_CREDIT } from '../config/projectMeta';
 import { gameRoles, type GameRole, type RoleSide } from '../screens/home/rolesData';
 import { GameIcon } from './GameIcons';
 import './rulesRolesDrawer.css';
@@ -476,6 +477,17 @@ export default function RulesAndRolesDrawer({ isOpen, onClose, initialTab = 'rol
                     </p>
                   </div>
                 )}
+
+                <div className="masa-rules-credit">
+                  <GameIcon name="github" size={14} />
+                  <span>
+                    Mã nguồn mở:{' '}
+                    <a href={PROJECT_CREDIT.repoUrl} target="_blank" rel="noopener noreferrer">
+                      {PROJECT_CREDIT.repoSlug}
+                    </a>{' '}
+                    · {PROJECT_CREDIT.authorName} &amp; {PROJECT_CREDIT.coAuthorName}
+                  </span>
+                </div>
               </div>
             ) : (
               <>

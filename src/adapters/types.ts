@@ -22,6 +22,7 @@ export interface GameSessionState {
   hostView: HostBoardView | null;
   postGameView: PostGameView | null;
   timerSnapshot: TimerSnapshotPayload | null;
+  onlineCount: number | null;
   isConnected: boolean;
   isConnecting: boolean;
   error?: { code: string; message: string } | null;
@@ -56,6 +57,7 @@ export interface GameSessionAdapter {
   joinRoom(roomCode: string, username: string): Promise<{ playerId: PlayerId; seatIndex: number }>;
   resumeSession(): Promise<boolean>;
   hasRecoverableSession?(): boolean;
+  connectPresence?(): void;
   leaveRoom(): Promise<void>;
 
   updateSettings(settings: Partial<RoomSettings>): Promise<void>;

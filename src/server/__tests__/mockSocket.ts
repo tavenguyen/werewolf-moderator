@@ -21,11 +21,17 @@ export class MockClientSocket extends EventEmitter {
     return true;
   }
 
+  public emitFromServer(event: string, ...args: unknown[]): void {
+    if (!this.connected) return;
+    super.emit(event, ...args);
+  }
+
   public disconnect(): this {
     if (this.connected) {
       this.connected = false;
+      this.serverSocket.disconnectFromServer();
       this.serverSocket.trigger('disconnect');
-      this.emit('disconnect');
+      super.emit('disconnect');
     }
     return this;
   }
@@ -57,9 +63,16 @@ export class MockServerSocket extends EventEmitter {
     this.server.removeSocketFromRoom(room, this);
   }
 
+  public disconnectFromServer(): void {
+    this.server.sockets.delete(this.id);
+  }
+
   public emit(event: string, ...args: unknown[]): boolean {
+    if (!this.clientSocket.connected) return false;
     setImmediate(() => {
-      this.clientSocket.emit(event, ...args);
+      if (this.clientSocket.connected) {
+        this.clientSocket.emitFromServer(event, ...args);
+      }
     });
     return true;
   }
@@ -113,6 +126,19 @@ export class MockSocketIOServer extends EventEmitter {
         this.rooms.delete(room);
       }
     }
+  }
+
+  public override emit(event: string | symbol, ...args: unknown[]): boolean {
+    if (event === 'connection') {
+      return super.emit(event, ...args);
+    }
+    if (typeof event === 'string') {
+      for (const sock of this.sockets.values()) {
+        sock.emit(event, ...args);
+      }
+      return true;
+    }
+    return super.emit(event, ...args);
   }
 
   public to(room: string) {

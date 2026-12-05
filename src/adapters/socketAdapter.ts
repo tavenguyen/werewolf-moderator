@@ -25,6 +25,7 @@ import type {
   HostBoardView,
   PlayerPrivateView,
   PostGameView,
+  PresenceUpdatePayload,
   PublicRoomView,
   ServerResponse,
   TimerSnapshotPayload,
@@ -42,6 +43,14 @@ interface StoredSession {
   mySeatIndex?: number;
   savedAt?: number;
   expiresAt?: number;
+}
+
+function parseOnlineCount(payload: unknown): number | null {
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
+    return null;
+  }
+  const val = (payload as Record<string, unknown>).onlineCount;
+  return typeof val === 'number' && Number.isInteger(val) && val >= 0 ? val : null;
 }
 
 export class SocketAdapter implements GameSessionAdapter {
@@ -84,6 +93,7 @@ export class SocketAdapter implements GameSessionAdapter {
       hostView: null,
       postGameView: null,
       timerSnapshot: null,
+      onlineCount: null,
       isConnected: false,
       isConnecting: false,
       error: null,
@@ -142,15 +152,23 @@ export class SocketAdapter implements GameSessionAdapter {
     });
 
     this.socket.on('disconnect', () => {
-      this.updateState({ isConnected: false, isConnecting: false });
+      this.updateState({ isConnected: false, isConnecting: false, onlineCount: null });
     });
 
     this.socket.on('connect_error', (err) => {
       this.updateState({
         isConnected: false,
         isConnecting: false,
+        onlineCount: null,
         error: { code: 'CONNECT_ERROR', message: `Không thể kết nối máy chủ: ${err.message}` },
       });
+    });
+
+    this.socket.on('presence:update', (payload: unknown) => {
+      const count = parseOnlineCount(payload);
+      if (count !== null) {
+        this.updateState({ onlineCount: count });
+      }
     });
 
     // Projections
@@ -208,6 +226,23 @@ export class SocketAdapter implements GameSessionAdapter {
     });
 
     return this.socket;
+  }
+
+  public connectPresence(): void {
+    const socket = this.ensureSocket();
+    if (socket.disconnected) {
+      socket.connect();
+    }
+    if (socket.connected && this.state.onlineCount === null) {
+      socket.emit('presence:get', (res: ServerResponse<PresenceUpdatePayload>) => {
+        if (res?.ok) {
+          const count = parseOnlineCount(res.data);
+          if (count !== null) {
+            this.updateState({ onlineCount: count });
+          }
+        }
+      });
+    }
   }
 
   private isEpochActive(expectedEpoch?: number): boolean {

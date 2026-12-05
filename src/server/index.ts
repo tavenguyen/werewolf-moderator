@@ -67,10 +67,10 @@ function sendJson(
   res.end(body);
 }
 
-function getFeedbackCorsHeaders(corsOrigin: string): Record<string, string> {
+function getCorsHeaders(corsOrigin: string, methods: string): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': corsOrigin,
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Methods': methods,
     'Access-Control-Allow-Headers': 'Content-Type',
   };
 }
@@ -219,6 +219,7 @@ export function createServerApp(options: ServerAppOptions = {}): ServerAppInstan
   const corsOrigin = options.corsOrigin ?? process.env.CORS_ORIGIN ?? '*';
   const staticDistDir = resolveStaticDistDir(options.distDir);
   const feedbackRateLimiter = new FeedbackRateLimiter();
+  let socketGateway: SocketGateway | null = null;
 
   const httpServer = http.createServer((req, res) => {
     const rawUrl = req.url ?? '/';
@@ -242,18 +243,46 @@ export function createServerApp(options: ServerAppOptions = {}): ServerAppInstan
     }
 
     if (pathname === '/health' || pathname === '/healthz') {
+      const onlineCount = socketGateway?.getOnlineCount() ?? 0;
       sendJson(res, 200, {
         status: 'ok',
         service: 'werewolf-moderator-backend',
         uptimeSec: Math.floor(process.uptime()),
+        onlineCount,
       });
       return;
     }
 
     const method = req.method ?? 'GET';
 
+    if (pathname === '/api/presence') {
+      const corsHeaders = getCorsHeaders(corsOrigin, 'GET, OPTIONS');
+      if (method === 'OPTIONS') {
+        res.writeHead(204, {
+          ...corsHeaders,
+          'Cache-Control': 'no-store',
+        });
+        res.end();
+        return;
+      }
+
+      if (method !== 'GET') {
+        sendJson(
+          res,
+          405,
+          { ok: false, error: 'MethodNotAllowed', message: 'Method Not Allowed' },
+          corsHeaders
+        );
+        return;
+      }
+
+      const onlineCount = socketGateway?.getOnlineCount() ?? 0;
+      sendJson(res, 200, { ok: true, onlineCount }, corsHeaders);
+      return;
+    }
+
     if (pathname === '/api/feedback') {
-      const corsHeaders = getFeedbackCorsHeaders(corsOrigin);
+      const corsHeaders = getCorsHeaders(corsOrigin, 'POST, OPTIONS');
       if (method === 'OPTIONS') {
         res.writeHead(204, {
           ...corsHeaders,
@@ -412,7 +441,7 @@ export function createServerApp(options: ServerAppOptions = {}): ServerAppInstan
     nowFn: options.nowFn,
   });
 
-  const socketGateway = new SocketGateway(io, roomService, timerManager);
+  socketGateway = new SocketGateway(io, roomService, timerManager);
   socketGateway.registerEvents();
 
   const start = async (customPort?: number): Promise<number> => {
@@ -429,11 +458,16 @@ export function createServerApp(options: ServerAppOptions = {}): ServerAppInstan
 
   const stop = async (): Promise<void> => {
     roomService.destroy();
+    io.disconnectSockets(true);
     return new Promise<void>((resolve, reject) => {
       io.close((err) => {
-        if (err) reject(err);
-        else resolve();
+        if (err && (err as NodeJS.ErrnoException).code !== 'ERR_SERVER_NOT_RUNNING') {
+          reject(err);
+        } else {
+          resolve();
+        }
       });
+      httpServer.closeAllConnections?.();
     });
   };
 

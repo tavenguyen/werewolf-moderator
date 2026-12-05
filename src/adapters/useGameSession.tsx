@@ -49,7 +49,9 @@ export interface GameSessionContextValue {
   setDeviceMode: (mode: DeviceMode) => void;
   isAutoResumed: boolean;
   wakeLockBlocked: boolean;
+  presence: { onlineCount: number | null; isConnected: boolean; isConnecting: boolean };
   actions: {
+    connectPresence: () => void;
     createRoom: (options: CreateRoomOptions) => Promise<{ roomCode: string }>;
     joinRoom: (roomCode: string, username: string) => Promise<{ playerId: PlayerId; seatIndex: number }>;
     resumeSession: () => Promise<boolean>;
@@ -120,6 +122,18 @@ export function GameSessionProvider({
   }, [deviceMode, localEngineAdapter, socketAdapter]);
 
   const [state, setState] = useState<GameSessionState>(() => activeAdapter.getState());
+  const [presence, setPresence] = useState<{
+    onlineCount: number | null;
+    isConnected: boolean;
+    isConnecting: boolean;
+  }>(() => {
+    const initial = socketAdapter.getState();
+    return {
+      onlineCount: initial.onlineCount,
+      isConnected: initial.isConnected,
+      isConnecting: initial.isConnecting,
+    };
+  });
 
   useEffect(() => {
     setState(activeAdapter.getState());
@@ -128,6 +142,26 @@ export function GameSessionProvider({
     });
     return unsubscribe;
   }, [activeAdapter]);
+
+  useEffect(() => {
+    const unsubscribe = socketAdapter.subscribe((next) => {
+      setPresence((prev) => {
+        if (
+          prev.onlineCount === next.onlineCount &&
+          prev.isConnected === next.isConnected &&
+          prev.isConnecting === next.isConnecting
+        ) {
+          return prev;
+        }
+        return {
+          onlineCount: next.onlineCount,
+          isConnected: next.isConnected,
+          isConnecting: next.isConnecting,
+        };
+      });
+    });
+    return unsubscribe;
+  }, [socketAdapter]);
 
   // Tự động khôi phục phiên chơi đang diễn ra khi tải lại trang (F5)
   useEffect(() => {
@@ -365,6 +399,9 @@ export function GameSessionProvider({
 
   const actions = useMemo(() => {
     return {
+      connectPresence: () => {
+        socketAdapter.connectPresence();
+      },
       createRoom: async (options: CreateRoomOptions) => {
         userActionStartedRef.current += 1;
         setIsAutoResumed(false);
@@ -549,6 +586,7 @@ export function GameSessionProvider({
     setDeviceMode,
     isAutoResumed,
     wakeLockBlocked,
+    presence,
     actions,
   };
 

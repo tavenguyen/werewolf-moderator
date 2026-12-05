@@ -308,12 +308,48 @@
 
 .release-modal-footer {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
   padding: 12px 18px;
   border-top: 1px solid rgba(201, 134, 56, 0.16);
   background: rgba(13, 15, 19, 0.72);
+}
+
+.release-footer-feedback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.release-footer-credit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.release-credit-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--parchment-muted, #a39b8e);
+  text-decoration: none;
+  border-radius: 4px;
+  padding: 2px 4px;
+  transition: color 0.15s ease;
+}
+
+.release-credit-link:hover {
+  color: var(--lantern, #c98638);
+}
+
+.release-credit-link:focus-visible {
+  outline: 2px solid var(--lantern, #c98638);
+  outline-offset: 2px;
+  color: var(--parchment, #ede7dc);
 }
 
 .release-footer-prompt {
@@ -344,9 +380,13 @@
 
 @media (max-width: 520px) {
   .release-modal-footer {
+    padding: 12px 14px;
+  }
+
+  .release-footer-feedback {
     flex-direction: column;
     align-items: stretch;
-    padding: 12px 14px;
+    gap: 8px;
   }
 
   .release-footer-feedback-btn {

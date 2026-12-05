@@ -205,4 +205,143 @@ describe('SocketAdapter - Multi Device Mode', () => {
       }
     }
   });
+
+  it('theo dõi presence realtime qua presence:update, lọc payload không hợp lệ và reset khi disconnect', () => {
+    const listeners = new Map<string, Array<(...args: unknown[]) => void>>();
+    const emitted: string[] = [];
+
+    const createFakeSocket = () => ({
+      connected: false,
+      disconnected: false,
+      on(event: string, fn: (...args: unknown[]) => void) {
+        const list = listeners.get(event) ?? [];
+        list.push(fn);
+        listeners.set(event, list);
+        return this;
+      },
+      once(event: string, fn: (...args: unknown[]) => void) {
+        const wrapper = (...args: unknown[]) => {
+          this.off(event, wrapper);
+          fn(...args);
+        };
+        return this.on(event, wrapper);
+      },
+      off(event: string, fn: (...args: unknown[]) => void) {
+        const list = listeners.get(event) ?? [];
+        listeners.set(
+          event,
+          list.filter((item) => item !== fn)
+        );
+        return this;
+      },
+      connect() {
+        this.connected = true;
+        this.disconnected = false;
+        for (const fn of [...(listeners.get('connect') ?? [])]) {
+          fn();
+        }
+        return this;
+      },
+      emit(event: string, ...args: unknown[]) {
+        emitted.push(event);
+        const ack = typeof args[0] === 'function' ? args[0] : args[1];
+        if (event === 'presence:get' && typeof ack === 'function') {
+          (ack as (res: unknown) => void)({ ok: true, data: { onlineCount: 12 } });
+        }
+        return this;
+      },
+    });
+
+    const fakeSocket = createFakeSocket();
+    const adapter = new SocketAdapter('http://localhost:3001', {
+      socketFactory: () => fakeSocket as unknown as ReturnType<typeof import('socket.io-client').io>,
+    });
+
+    // Khởi tạo ban đầu
+    expect(adapter.getState().onlineCount).toBeNull();
+
+    // Kích hoạt socket qua connectPresence khi chưa có session -> không bắn room:resume
+    adapter.connectPresence();
+    expect(emitted).not.toContain('room:resume');
+
+    // Cập nhật hợp lệ qua presence:update
+    for (const fn of listeners.get('presence:update') ?? []) {
+      fn({ onlineCount: 7 });
+    }
+    expect(adapter.getState().onlineCount).toBe(7);
+
+    // Payload không hợp lệ không được ghi đè onlineCount
+    for (const invalidPayload of [
+      null,
+      { onlineCount: -2 },
+      { onlineCount: 1.5 },
+      { onlineCount: '5' },
+      { onlineCount: Number.NaN },
+    ]) {
+      for (const fn of listeners.get('presence:update') ?? []) {
+        fn(invalidPayload);
+      }
+      expect(adapter.getState().onlineCount).toBe(7);
+    }
+
+    // Disconnect reset onlineCount về null
+    fakeSocket.connected = false;
+    fakeSocket.disconnected = true;
+    for (const fn of listeners.get('disconnect') ?? []) {
+      fn();
+    }
+    expect(adapter.getState().onlineCount).toBeNull();
+  });
+
+  it('connectPresence() không bắn room:resume khi không có recoverable session và gọi presence:get khi đã kết nối với onlineCount === null', () => {
+    const listeners = new Map<string, Array<(...args: unknown[]) => void>>();
+    const emitted: string[] = [];
+
+    const fakeSocket = {
+      connected: true,
+      disconnected: false,
+      on(event: string, fn: (...args: unknown[]) => void) {
+        const list = listeners.get(event) ?? [];
+        list.push(fn);
+        listeners.set(event, list);
+        return this;
+      },
+      once(event: string, fn: (...args: unknown[]) => void) {
+        const wrapper = (...args: unknown[]) => {
+          this.off(event, wrapper);
+          fn(...args);
+        };
+        return this.on(event, wrapper);
+      },
+      off(event: string, fn: (...args: unknown[]) => void) {
+        const list = listeners.get(event) ?? [];
+        listeners.set(
+          event,
+          list.filter((item) => item !== fn)
+        );
+        return this;
+      },
+      connect() {
+        return this;
+      },
+      emit(event: string, ...args: unknown[]) {
+        emitted.push(event);
+        const ack = typeof args[0] === 'function' ? args[0] : args[1];
+        if (event === 'presence:get' && typeof ack === 'function') {
+          (ack as (res: unknown) => void)({ ok: true, data: { onlineCount: 9 } });
+        }
+        return this;
+      },
+    };
+
+    const adapter = new SocketAdapter('http://localhost:3001', {
+      socketFactory: () => fakeSocket as unknown as ReturnType<typeof import('socket.io-client').io>,
+    });
+
+    adapter.connectPresence();
+
+    expect(emitted).toEqual(['presence:get']);
+    expect(emitted).not.toContain('room:resume');
+    expect(adapter.getState().onlineCount).toBe(9);
+  });
 });
