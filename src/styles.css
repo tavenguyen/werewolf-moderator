@@ -78,8 +78,15 @@ body {
   background: var(--bg);
   color: var(--parchment);
   overflow: hidden;
+  overscroll-behavior-y: none;
   selection-background-color: var(--lantern);
   selection-color: #0d0f13;
+}
+
+#root {
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
 }
 
 button, input, select {
@@ -102,13 +109,17 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 
 /* Screen transition */
 .screen-container {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   animation: screenFadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   will-change: opacity;
 }
 
 .screen-container.screen-home {
-  height: 100vh;
-  height: 100dvh;
+  height: 100%;
   overflow: hidden;
 }
 
@@ -123,7 +134,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   height: 0;
 }
 
-.screen-container:not(.screen-home) {
+.screen-container.has-dev-nav:not(.screen-home) {
   padding-top: 52px;
 }
 

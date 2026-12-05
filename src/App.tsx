@@ -171,7 +171,7 @@ function AppContent() {
         </div>
       )}
 
-      <div key={screen} className={`screen-container screen-${screen}`}>
+      <div key={screen} className={`screen-container screen-${screen}${isDevMode ? ' has-dev-nav' : ''}`}>
         {screen === 'home' && (
           <HomeScreen
             onNavigate={navigate}
