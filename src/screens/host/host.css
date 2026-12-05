@@ -15,9 +15,10 @@
 
 .host-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
+  gap: 12px 20px;
   border-bottom: 1px solid var(--border);
   padding-bottom: 18px;
   margin-bottom: 22px;
@@ -27,6 +28,8 @@
   display: flex;
   align-items: center;
   gap: 14px;
+  min-width: 0;
+  flex: 1 1 240px;
 }
 
 .host-candle-flame {
@@ -56,13 +59,15 @@
 
 .host-header-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px 10px;
+  max-width: 100%;
 }
 
 .host-button {
-  min-height: 42px;
-  padding: 0 16px;
+  min-height: 44px;
+  padding: 0 14px;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--surface);

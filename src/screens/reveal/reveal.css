@@ -77,7 +77,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 36px;
+  min-height: 44px;
   padding: 5px 12px;
   border-radius: 999px;
   border: 1px solid rgba(201, 134, 56, 0.35);
@@ -109,6 +109,7 @@
 .ritual-abort-btn {
   grid-column: 3;
   justify-self: end;
+  min-height: 44px;
   background: transparent;
   border: 1px solid rgba(255, 255, 255, 0.16);
   color: var(--parchment-muted, #a39b8e);

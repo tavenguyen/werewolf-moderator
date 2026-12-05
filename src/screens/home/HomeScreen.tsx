@@ -12,7 +12,7 @@ import {
 import DayNightAtmosphereCanvas from './DayNightAtmosphereCanvas';
 import forestBg from '../../assets/dark-forest.jpg';
 import { useGameSession } from '../../adapters/useGameSession';
-import { audioController } from '../../audio/audioController';
+import { audioController, type SpeakerTestFeedback } from '../../audio/audioController';
 import { GameIcon } from '../../components/GameIcons';
 import './home.css';
 
@@ -39,6 +39,7 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [isTestingSpeaker, setIsTestingSpeaker] = useState(false);
+  const [speakerFeedback, setSpeakerFeedback] = useState<SpeakerTestFeedback | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
   const releaseCatalog = useMemo(() => getValidatedReleaseCatalog(), []);
@@ -250,22 +251,50 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
     };
   }, []);
 
+  useEffect(() => {
+    if (activeModal === 'create') return;
+    if (isTestingSpeakerRef.current) {
+      audioController.stopVoice();
+      isTestingSpeakerRef.current = false;
+      setIsTestingSpeaker(false);
+    }
+    setSpeakerFeedback(null);
+  }, [activeModal]);
+
   // Test Speaker button logic (phát audio mẫu day_prince_reveal_v2 qua audioController)
   const handleTestSpeaker = () => {
-    void audioController.unlockAudio();
     triggerHaptic();
     if (isTestingSpeaker) {
       audioController.stopVoice();
       isTestingSpeakerRef.current = false;
       setIsTestingSpeaker(false);
+      setSpeakerFeedback(null);
       return;
     }
 
     isTestingSpeakerRef.current = true;
     setIsTestingSpeaker(true);
-    audioController.playAudioSample('day_prince_reveal_v2', 4500, () => {
-      isTestingSpeakerRef.current = false;
-      setIsTestingSpeaker(false);
+    setSpeakerFeedback({
+      tone: 'playing',
+      message: 'Đang kích hoạt loa và tải giọng mẫu...',
+      hint: null,
+      canRetry: false,
+    });
+    audioController.playSpeakerTestSample('day_prince_reveal_v2', {
+      durationMs: 4500,
+      autoRecoverVolume: true,
+      onOutcome: (outcome) => {
+        setSpeakerFeedback(outcome.feedback);
+        if (!outcome.ok) {
+          isTestingSpeakerRef.current = false;
+          setIsTestingSpeaker(false);
+        }
+      },
+      onComplete: () => {
+        isTestingSpeakerRef.current = false;
+        setIsTestingSpeaker(false);
+        setSpeakerFeedback((prev) => (prev?.tone === 'playing' ? null : prev));
+      },
     });
   };
 
@@ -771,6 +800,19 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
                   </button>
                   <SpeakerAmplifierControl variant="inline" allowTestSample={false} />
                 </div>
+
+                {speakerFeedback && (
+                  <div
+                    className={`create-speaker-feedback tone-${speakerFeedback.tone}`}
+                    role={speakerFeedback.tone === 'error' ? 'alert' : 'status'}
+                    aria-live="polite"
+                  >
+                    <p className="create-speaker-feedback-msg">{speakerFeedback.message}</p>
+                    {speakerFeedback.hint && (
+                      <p className="create-speaker-feedback-hint">{speakerFeedback.hint}</p>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Khu vực Tên hiển thị (cần khi Host kiêm người chơi) */}

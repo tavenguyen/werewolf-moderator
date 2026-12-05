@@ -363,10 +363,12 @@
 
   .release-filter-row {
     padding: 10px 14px;
+    flex-wrap: wrap;
+    overflow-x: visible;
   }
 
   .release-filter-chip {
-    min-height: 40px;
+    min-height: 44px;
   }
 
   .release-modal-body {

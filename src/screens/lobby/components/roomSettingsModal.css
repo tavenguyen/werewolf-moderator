@@ -384,7 +384,7 @@
 
   .room-settings-container {
     max-width: 100%;
-    max-height: 90vh;
+    max-height: 90dvh;
     border-radius: 14px 14px 0 0;
     border-bottom: 0;
     animation: settingsSlideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
@@ -400,13 +400,30 @@
   }
 
   .settings-row-item {
-    padding: 8px 8px;
+    padding: 10px 8px;
     gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .settings-segmented-control {
+    flex-wrap: wrap;
   }
 
   .settings-segmented-button {
-    padding: 3px 6px;
-    font-size: 10.5px;
+    min-height: 38px;
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+
+  .room-settings-footer {
+    min-height: 56px;
+    height: auto;
+    padding: 8px 14px calc(8px + env(safe-area-inset-bottom));
+  }
+
+  .settings-footer-reset-btn,
+  .settings-footer-close-btn {
+    min-height: 44px;
   }
 }
 

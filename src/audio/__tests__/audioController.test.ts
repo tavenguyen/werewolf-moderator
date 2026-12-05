@@ -4,6 +4,7 @@ import {
   audioController,
   NARRATION_PROMPTS,
   NARRATION_VARIATIONS,
+  type SpeakerTestOutcome,
 } from '../audioController';
 import { AMPLIFIER_STORAGE_KEY, DEFAULT_AMPLIFIER_PERCENT } from '../audioAmplifierEffect';
 import { AUDIO_MANIFEST } from '../audioManifest';
@@ -1586,6 +1587,602 @@ describe('AudioController & Fallbacks', () => {
       controller.setPlaybackContext({ phase: 'NIGHT', isPaused: false });
       await new Promise((r) => setTimeout(r, 15));
       expect(startCalls.length).toBe(initialStarts);
+    } finally {
+      if (originalWindow === undefined) {
+        delete (globalThis as Record<string, unknown>).window;
+      } else {
+        (globalThis as Record<string, unknown>).window = originalWindow;
+      }
+    }
+  });
+
+  it('setupAutoplayUnlock bỏ touchstart, đăng ký touchend/click/pointerup/keydown không trùng lặp và chỉ gỡ khi running', async () => {
+    const originalWindow = (globalThis as Record<string, unknown>).window;
+    const addedEvents: string[] = [];
+    const removedEvents: string[] = [];
+    const listenersByType = new Map<string, Set<() => void>>();
+    let allowRunning = false;
+
+    class MockGain {
+      public gain = { value: 1, setValueAtTime: () => {}, setTargetAtTime: () => {} };
+      public connect() {}
+    }
+
+    class MockCtx {
+      public state: AudioContextState = 'suspended';
+      public currentTime = 0;
+      public destination = {};
+      public onstatechange: (() => void) | null = null;
+      public createGain() {
+        return new MockGain();
+      }
+      public resume() {
+        if (allowRunning) {
+          this.state = 'running';
+        }
+        return Promise.resolve();
+      }
+    }
+
+    (globalThis as Record<string, unknown>).window = {
+      AudioContext: MockCtx,
+      addEventListener: (type: string, fn: () => void) => {
+        addedEvents.push(type);
+        const set = listenersByType.get(type) ?? new Set();
+        set.add(fn);
+        listenersByType.set(type, set);
+      },
+      removeEventListener: (type: string, fn: () => void) => {
+        removedEvents.push(type);
+        listenersByType.get(type)?.delete(fn);
+      },
+    };
+
+    try {
+      const controller = new AudioController();
+      expect(addedEvents).not.toContain('touchstart');
+      expect(addedEvents).toEqual(expect.arrayContaining(['touchend', 'click', 'pointerup', 'keydown']));
+
+      // Repeated setupAutoplayUnlock / onstatechange transitions must NOT duplicate listeners
+      controller.setupAutoplayUnlock();
+      controller.setupAutoplayUnlock();
+      expect(listenersByType.get('touchend')?.size).toBe(1);
+      expect(listenersByType.get('click')?.size).toBe(1);
+
+      // First touch fails to reach running -> listeners stay attached
+      const handler = [...(listenersByType.get('touchend') ?? [])][0];
+      expect(handler).toBeDefined();
+      handler?.();
+      await new Promise((r) => setTimeout(r, 10));
+      expect(listenersByType.get('touchend')?.size).toBe(1);
+
+      // Second touch reaches running -> listeners are detached cleanly
+      allowRunning = true;
+      handler?.();
+      await new Promise((r) => setTimeout(r, 10));
+      expect(listenersByType.get('touchend')?.size).toBe(0);
+      expect(removedEvents).toEqual(expect.arrayContaining(['touchend', 'click', 'pointerup', 'keydown']));
+    } finally {
+      if (originalWindow === undefined) {
+        delete (globalThis as Record<string, unknown>).window;
+      } else {
+        (globalThis as Record<string, unknown>).window = originalWindow;
+      }
+    }
+  });
+
+  it('unlockAudio khử trùng lặp lời gọi đồng thời, đặt audioSession=playback, prime silent buffer và timeout an toàn', async () => {
+    const originalWindow = (globalThis as Record<string, unknown>).window;
+    const originalNavigator = (globalThis as Record<string, unknown>).navigator;
+
+    let resumeCalls = 0;
+    let silentBufferStarted = 0;
+    let resolveResume: (() => void) | null = null;
+    const audioSessionObj: { type: string } = { type: 'auto' };
+
+    class MockGain {
+      public gain = { value: 1, setValueAtTime: () => {}, setTargetAtTime: () => {} };
+      public connect() {}
+    }
+
+    class MockCtx {
+      public state: AudioContextState = 'suspended';
+      public currentTime = 0;
+      public destination = {};
+      public onstatechange: (() => void) | null = null;
+      public createGain() {
+        return new MockGain();
+      }
+      public createBuffer(channels: number, length: number, sampleRate: number) {
+        return { numberOfChannels: channels, length, sampleRate };
+      }
+      public createBufferSource() {
+        return {
+          buffer: null as unknown,
+          connect: () => {},
+          start: () => {
+            silentBufferStarted += 1;
+          },
+        };
+      }
+      public resume() {
+        resumeCalls += 1;
+        return new Promise<void>((resolve) => {
+          resolveResume = () => {
+            this.state = 'running';
+            resolve();
+          };
+        });
+      }
+    }
+
+    (globalThis as Record<string, unknown>).navigator = { audioSession: audioSessionObj };
+    (globalThis as Record<string, unknown>).window = {
+      AudioContext: MockCtx,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+
+    try {
+      const controller = new AudioController();
+      const p1 = controller.unlockAudio();
+      const p2 = controller.unlockAudio();
+
+      expect(audioSessionObj.type).toBe('playback');
+      expect(silentBufferStarted).toBeGreaterThanOrEqual(1);
+      expect(resumeCalls).toBe(1);
+
+      resolveResume?.();
+      const [r1, r2] = await Promise.all([p1, p2]);
+      expect(r1).toBe(true);
+      expect(r2).toBe(true);
+
+      // Hanging ctx.resume() times out cleanly without hanging caller
+      const hangingController = new AudioController();
+      (globalThis as Record<string, unknown>).window = {
+        AudioContext: class HangingCtx extends MockCtx {
+          public override resume() {
+            return new Promise<void>(() => {});
+          }
+        },
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      };
+      const timedOut = await hangingController.unlockAudio(25);
+      expect(timedOut).toBe(false);
+      expect(hangingController.getAudioStatus()).toBe('blocked');
+    } finally {
+      if (originalWindow === undefined) {
+        delete (globalThis as Record<string, unknown>).window;
+      } else {
+        (globalThis as Record<string, unknown>).window = originalWindow;
+      }
+      if (originalNavigator === undefined) {
+        delete (globalThis as Record<string, unknown>).navigator;
+      } else {
+        (globalThis as Record<string, unknown>).navigator = originalNavigator;
+      }
+    }
+  });
+
+  it('ensureContext tái tạo AudioContext khi state === closed và visibilitychange phục hồi context interrupted', async () => {
+    const originalWindow = (globalThis as Record<string, unknown>).window;
+    const originalDocument = (globalThis as Record<string, unknown>).document;
+    let ctxCreatedCount = 0;
+    const createdCtxs: Array<{ state: string; resumeCalls: number }> = [];
+    const docListeners = new Map<string, Array<() => void>>();
+
+    class MockGain {
+      public gain = { value: 1, setValueAtTime: () => {}, setTargetAtTime: () => {} };
+      public connect() {}
+    }
+
+    class MockCtx {
+      public state: AudioContextState = 'running';
+      public currentTime = 0;
+      public destination = {};
+      public onstatechange: (() => void) | null = null;
+      public resumeCalls = 0;
+      constructor() {
+        ctxCreatedCount += 1;
+        createdCtxs.push(this as unknown as { state: string; resumeCalls: number });
+      }
+      public createGain() {
+        return new MockGain();
+      }
+      public resume() {
+        this.resumeCalls += 1;
+        this.state = 'running';
+        return Promise.resolve();
+      }
+    }
+
+    const fakeDoc = {
+      visibilityState: 'hidden',
+      addEventListener: (type: string, fn: () => void) => {
+        const arr = docListeners.get(type) ?? [];
+        arr.push(fn);
+        docListeners.set(type, arr);
+      },
+    };
+
+    (globalThis as Record<string, unknown>).document = fakeDoc;
+    (globalThis as Record<string, unknown>).window = {
+      AudioContext: MockCtx,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+
+    try {
+      const controller = new AudioController();
+      const firstCtx = (controller as unknown as { ensureContext: () => MockCtx | null }).ensureContext();
+      expect(ctxCreatedCount).toBe(1);
+      expect(firstCtx).not.toBeNull();
+
+      // Mark closed -> ensureContext recreates graph
+      if (firstCtx) {
+        firstCtx.state = 'closed';
+      }
+      const secondCtx = (controller as unknown as { ensureContext: () => MockCtx | null }).ensureContext();
+      expect(ctxCreatedCount).toBe(2);
+      expect(secondCtx).not.toBe(firstCtx);
+
+      // Simulate OS interruption and return to foreground
+      if (secondCtx) {
+        (secondCtx as unknown as { state: string }).state = 'interrupted';
+      }
+      fakeDoc.visibilityState = 'visible';
+      for (const fn of docListeners.get('visibilitychange') ?? []) {
+        fn();
+      }
+      await new Promise((r) => setTimeout(r, 15));
+      expect(secondCtx?.resumeCalls).toBe(1);
+      expect(secondCtx?.state).toBe('running');
+      expect(controller.getAudioStatus()).toBe('unlocked');
+    } finally {
+      if (originalWindow === undefined) {
+        delete (globalThis as Record<string, unknown>).window;
+      } else {
+        (globalThis as Record<string, unknown>).window = originalWindow;
+      }
+      if (originalDocument === undefined) {
+        delete (globalThis as Record<string, unknown>).document;
+      } else {
+        (globalThis as Record<string, unknown>).document = originalDocument;
+      }
+    }
+  });
+
+  it('syncVoiceGain không làm câm voiceGain khi isVoiceMuted = true trong lúc thử loa (ignoreVoicePolicy = true)', async () => {
+    const originalWindow = (globalThis as Record<string, unknown>).window;
+    let voiceGainValue = -1;
+
+    class MockGain {
+      public gain = {
+        value: 1,
+        setValueAtTime: (v: number) => {
+          this.gain.value = v;
+        },
+        setTargetAtTime: (v: number) => {
+          this.gain.value = v;
+        },
+      };
+      public connect() {}
+    }
+
+    class MockVoiceCtx {
+      public state: AudioContextState = 'running';
+      public currentTime = 0;
+      public destination = {};
+      public onstatechange: (() => void) | null = null;
+      private gainCount = 0;
+      public createGain() {
+        this.gainCount += 1;
+        const g = new MockGain();
+        // 3rd gain node in ensureContext is voiceGain
+        if (this.gainCount === 3) {
+          const origSetTarget = g.gain.setTargetAtTime.bind(g.gain);
+          const origSetVal = g.gain.setValueAtTime.bind(g.gain);
+          g.gain.setTargetAtTime = (v: number) => {
+            origSetTarget(v);
+            voiceGainValue = v;
+          };
+          g.gain.setValueAtTime = (v: number) => {
+            origSetVal(v);
+            voiceGainValue = v;
+          };
+        }
+        return g;
+      }
+      public createBufferSource() {
+        return {
+          buffer: null as AudioBuffer | null,
+          onended: null as (() => void) | null,
+          connect: () => {},
+          disconnect: () => {},
+          start: () => {},
+          stop: () => {},
+        };
+      }
+      public resume() {
+        return Promise.resolve();
+      }
+    }
+
+    (globalThis as Record<string, unknown>).window = {
+      AudioContext: MockVoiceCtx,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+
+    try {
+      const controller = new AudioController();
+      controller.setVoiceMuted(true);
+
+      const mockBuf = { duration: 1.0, length: 100, sampleRate: 100, numberOfChannels: 1 } as unknown as AudioBuffer;
+      (controller as unknown as { bufferCache: Map<string, AudioBuffer> }).bufferCache.set('day_prince_reveal_v2', mockBuf);
+
+      controller.playAudioSample('day_prince_reveal_v2', 1000);
+      await new Promise((r) => setTimeout(r, 15));
+      expect(voiceGainValue).toBeGreaterThan(0);
+      controller.stopVoice();
+    } finally {
+      if (originalWindow === undefined) {
+        delete (globalThis as Record<string, unknown>).window;
+      } else {
+        (globalThis as Record<string, unknown>).window = originalWindow;
+      }
+    }
+  });
+
+  it('playSpeakerTestSample tự phục hồi mute/0%, đợi unlockAudio, fallback HTML5 <audio> và synth chime, phân loại lỗi', async () => {
+    const originalWindow = (globalThis as Record<string, unknown>).window;
+    const originalFetch = globalThis.fetch;
+    const originalAudio = (globalThis as Record<string, unknown>).Audio;
+    const originalBlob = (globalThis as Record<string, unknown>).Blob;
+    const originalURL = (globalThis as Record<string, unknown>).URL;
+
+    const audioKey = 'day_prince_reveal_v2';
+    const seed = AUDIO_MANIFEST[audioKey]?.seed ?? 332388870;
+    const header = new Uint8Array([0x57, 0x4d, 0x45, 0x44, 0x49, 0x41, 0x30, 0x31]);
+    const rawMp3 = new Uint8Array([0x49, 0x44, 0x33, 0x04, 0xaa, 0xbb]);
+    const zeroPacked = new Uint8Array(header.length + rawMp3.length);
+    zeroPacked.set(header, 0);
+    const keystream = new Uint8Array(decodePackedAudio(zeroPacked.buffer, seed));
+    const packedBytes = new Uint8Array(header.length + rawMp3.length);
+    packedBytes.set(header, 0);
+    for (let i = 0; i < rawMp3.length; i += 1) {
+      packedBytes[header.length + i] = rawMp3[i]! ^ keystream[i]!;
+    }
+
+    const startEvents: string[] = [];
+    let shouldRejectDecode = false;
+    let shouldFailResume = false;
+    let fetchMode: 'ok' | '503' = 'ok';
+    let htmlPlayShouldFail = false;
+    const revokedUrls: string[] = [];
+    let oscStarts = 0;
+
+    class MockGain {
+      public gain = {
+        value: 1,
+        setValueAtTime: () => {},
+        linearRampToValueAtTime: () => {},
+        exponentialRampToValueAtTime: () => {},
+        setTargetAtTime: () => {},
+      };
+      public connect() {}
+    }
+
+    class MockSpeakerCtx {
+      public state: AudioContextState = 'suspended';
+      public currentTime = 0;
+      public destination = {};
+      public onstatechange: (() => void) | null = null;
+      public createGain() {
+        return new MockGain();
+      }
+      public createOscillator() {
+        return {
+          type: 'sine',
+          frequency: { setValueAtTime: () => {}, exponentialRampToValueAtTime: () => {} },
+          connect: () => {},
+          start: () => {
+            oscStarts += 1;
+          },
+          stop: () => {},
+        };
+      }
+      public createBufferSource() {
+        return {
+          buffer: null as AudioBuffer | null,
+          onended: null as (() => void) | null,
+          connect: () => {},
+          disconnect: () => {},
+          start: () => {
+            startEvents.push(`start:${this.state}`);
+          },
+          stop: () => {},
+        };
+      }
+      public resume() {
+        return new Promise<void>((resolve) => {
+          setTimeout(() => {
+            if (!shouldFailResume) {
+              this.state = 'running';
+            }
+            resolve();
+          }, 10);
+        });
+      }
+      public decodeAudioData() {
+        if (shouldRejectDecode) {
+          return Promise.reject(new Error('EncodingError'));
+        }
+        return Promise.resolve({ duration: 1.2, length: 120, sampleRate: 100, numberOfChannels: 1 } as unknown as AudioBuffer);
+      }
+    }
+
+    class MockHtmlAudio {
+      public preload = '';
+      public muted = false;
+      public volume = 1;
+      public onended: (() => void) | null = null;
+      public onerror: (() => void) | null = null;
+      public src: string;
+      constructor(src: string) {
+        this.src = src;
+      }
+      public setAttribute() {}
+      public removeAttribute() {}
+      public load() {}
+      public pause() {}
+      public play() {
+        if (htmlPlayShouldFail) {
+          return Promise.reject(new Error('NotAllowedError'));
+        }
+        return Promise.resolve();
+      }
+    }
+
+    (globalThis as Record<string, unknown>).window = {
+      AudioContext: MockSpeakerCtx,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+    (globalThis as Record<string, unknown>).Audio = MockHtmlAudio;
+    (globalThis as Record<string, unknown>).Blob = class MockBlob {
+      constructor(public parts: unknown[], public opts?: unknown) {}
+    };
+    (globalThis as Record<string, unknown>).URL = {
+      createObjectURL: () => 'blob:mock-speaker-test',
+      revokeObjectURL: (u: string) => {
+        revokedUrls.push(u);
+      },
+    };
+    globalThis.fetch = (async () => {
+      if (fetchMode === '503') {
+        return new Response('unavailable', { status: 503 });
+      }
+      return new Response(packedBytes, { status: 200 });
+    }) as unknown as typeof fetch;
+
+    try {
+      // 1. Auto-unmute + 0% -> 100% + awaits unlockAudio() before source.start()
+      const c1 = new AudioController();
+      c1.toggleMute();
+      c1.setVoiceAmplifierLevel(0);
+      expect(c1.getIsMuted()).toBe(true);
+
+      let outcome1: SpeakerTestOutcome | null = null;
+      c1.playSpeakerTestSample(audioKey, {
+        onOutcome: (o) => {
+          outcome1 = o;
+        },
+      });
+      await new Promise((r) => setTimeout(r, 35));
+
+      expect(c1.getIsMuted()).toBe(false);
+      expect(c1.getVoiceAmplifierLevel()).toBe(100);
+      expect(outcome1?.ok).toBe(true);
+      expect(outcome1?.channel).toBe('webaudio');
+      expect(outcome1?.autoRecovered).toBe(true);
+      expect(startEvents.length).toBeGreaterThanOrEqual(1);
+      c1.stopVoice();
+
+      // 2. WebAudio decodeAudioData fails -> falls back to html-audio Blob URL and revokes on stopVoice()
+      shouldRejectDecode = true;
+      const c2 = new AudioController();
+      let outcome2: SpeakerTestOutcome | null = null;
+      c2.playSpeakerTestSample(audioKey, {
+        onOutcome: (o) => {
+          outcome2 = o;
+        },
+      });
+      await new Promise((r) => setTimeout(r, 35));
+      expect(outcome2?.ok).toBe(true);
+      expect(outcome2?.channel).toBe('html-audio');
+      c2.stopVoice();
+      expect(revokedUrls).toContain('blob:mock-speaker-test');
+
+      // 3. Fetch 503 while WebAudio running -> synth-fallback 2-note chime
+      shouldRejectDecode = false;
+      fetchMode = '503';
+      const c3 = new AudioController();
+      let outcome3: SpeakerTestOutcome | null = null;
+      c3.playSpeakerTestSample(audioKey, {
+        onOutcome: (o) => {
+          outcome3 = o;
+        },
+      });
+      await new Promise((r) => setTimeout(r, 35));
+      expect(outcome3?.ok).toBe(true);
+      expect(outcome3?.channel).toBe('synth-fallback');
+      expect(oscStarts).toBe(2);
+      c3.stopVoice();
+
+      // 4. Both WebAudio unlock and HTML5 audio fail -> AudioContextBlockedError
+      fetchMode = 'ok';
+      shouldFailResume = true;
+      htmlPlayShouldFail = true;
+      const c4 = new AudioController();
+      let outcome4: SpeakerTestOutcome | null = null;
+      c4.playSpeakerTestSample(audioKey, {
+        onOutcome: (o) => {
+          outcome4 = o;
+        },
+      });
+      await new Promise((r) => setTimeout(r, 35));
+      expect(outcome4?.ok).toBe(false);
+      expect(outcome4?.channel).toBe('none');
+      expect(outcome4?.failure?._tag).toBe('AudioContextBlockedError');
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (originalWindow === undefined) delete (globalThis as Record<string, unknown>).window;
+      else (globalThis as Record<string, unknown>).window = originalWindow;
+      if (originalAudio === undefined) delete (globalThis as Record<string, unknown>).Audio;
+      else (globalThis as Record<string, unknown>).Audio = originalAudio;
+      if (originalBlob === undefined) delete (globalThis as Record<string, unknown>).Blob;
+      else (globalThis as Record<string, unknown>).Blob = originalBlob;
+      if (originalURL === undefined) delete (globalThis as Record<string, unknown>).URL;
+      else (globalThis as Record<string, unknown>).URL = originalURL;
+    }
+  });
+
+  it('playTransitionChime không tạo oscillator khi AudioContext đang suspended', () => {
+    const originalWindow = (globalThis as Record<string, unknown>).window;
+    let oscCount = 0;
+
+    class SuspendedCtx {
+      public state: AudioContextState = 'suspended';
+      public currentTime = 0;
+      public destination = {};
+      public createGain() {
+        return { gain: { value: 1, setValueAtTime: () => {} }, connect: () => {} };
+      }
+      public createOscillator() {
+        oscCount += 1;
+        return {
+          type: 'sine',
+          frequency: { setValueAtTime: () => {}, exponentialRampToValueAtTime: () => {} },
+          connect: () => {},
+          start: () => {},
+          stop: () => {},
+        };
+      }
+    }
+
+    (globalThis as Record<string, unknown>).window = {
+      AudioContext: SuspendedCtx,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+
+    try {
+      const controller = new AudioController();
+      controller.setDeviceMode('MULTI_DEVICE');
+      controller.playTransitionChime();
+      expect(oscCount).toBe(0);
     } finally {
       if (originalWindow === undefined) {
         delete (globalThis as Record<string, unknown>).window;
