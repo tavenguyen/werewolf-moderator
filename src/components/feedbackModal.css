@@ -516,7 +516,24 @@
   }
 
   .feedback-category-chip {
-    min-height: 40px;
+    min-height: 44px;
     flex: 1 1 auto;
+  }
+
+  .feedback-textarea,
+  .feedback-text-input {
+    font-size: 16px;
+  }
+
+  .feedback-modal-close {
+    width: 44px;
+    height: 44px;
+  }
+
+  .feedback-add-image-btn,
+  .feedback-diag-toggle-btn,
+  .feedback-btn-secondary,
+  .feedback-btn-primary {
+    min-height: 44px;
   }
 }

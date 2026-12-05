@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { audioController, type AudioAmplifierState } from '../audio/audioController';
+import {
+  audioController,
+  type AudioAmplifierState,
+  type SpeakerTestFeedback,
+} from '../audio/audioController';
 import {
   AMPLIFIER_PRESETS,
   MAX_AMPLIFIER_PERCENT,
@@ -21,8 +25,8 @@ const AMPLIFIER_STEP_PERCENT = 25;
 const ZONE_LABELS: Readonly<Record<AmplifierZone, string>> = {
   muted: 'Tắt',
   normal: 'Chuẩn',
-  boost: 'Khuếch đại',
-  max: 'Tối đa · Chống rè',
+  boost: 'Rõ giọng',
+  max: 'Phòng ồn · Chống rè',
 };
 
 export default function SpeakerAmplifierControl({
@@ -36,6 +40,7 @@ export default function SpeakerAmplifierControl({
   );
   const [isOpen, setIsOpen] = useState(false);
   const [isTestingSample, setIsTestingSample] = useState(false);
+  const [sampleFeedback, setSampleFeedback] = useState<SpeakerTestFeedback | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -55,6 +60,16 @@ export default function SpeakerAmplifierControl({
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (isOpen) return;
+    if (isTestingRef.current) {
+      audioController.stopVoice();
+      isTestingRef.current = false;
+      setIsTestingSample(false);
+    }
+    setSampleFeedback(null);
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -106,18 +121,36 @@ export default function SpeakerAmplifierControl({
   };
 
   const handleToggleSample = () => {
-    void audioController.unlockAudio();
     if (isTestingSample) {
       audioController.stopVoice();
       isTestingRef.current = false;
       setIsTestingSample(false);
+      setSampleFeedback(null);
       return;
     }
     isTestingRef.current = true;
     setIsTestingSample(true);
-    audioController.playAudioSample('day_prince_reveal_v2', 4500, () => {
-      isTestingRef.current = false;
-      setIsTestingSample(false);
+    setSampleFeedback({
+      tone: 'playing',
+      message: 'Đang kích hoạt loa và tải giọng mẫu...',
+      hint: null,
+      canRetry: false,
+    });
+    audioController.playSpeakerTestSample('day_prince_reveal_v2', {
+      durationMs: 4500,
+      autoRecoverVolume: true,
+      onOutcome: (outcome) => {
+        setSampleFeedback(outcome.feedback);
+        if (!outcome.ok) {
+          isTestingRef.current = false;
+          setIsTestingSample(false);
+        }
+      },
+      onComplete: () => {
+        isTestingRef.current = false;
+        setIsTestingSample(false);
+        setSampleFeedback((prev) => (prev?.tone === 'playing' ? null : prev));
+      },
     });
   };
 
@@ -234,8 +267,21 @@ export default function SpeakerAmplifierControl({
             )}
           </div>
 
+          {sampleFeedback && (
+            <div
+              className={`speaker-amp-feedback tone-${sampleFeedback.tone}`}
+              role={sampleFeedback.tone === 'error' ? 'alert' : 'status'}
+              aria-live="polite"
+            >
+              <p className="speaker-amp-feedback-msg">{sampleFeedback.message}</p>
+              {sampleFeedback.hint && (
+                <p className="speaker-amp-feedback-hint">{sampleFeedback.hint}</p>
+              )}
+            </div>
+          )}
+
           <p className="speaker-amp-caption">
-            Khuếch đại giọng đọc kèm chống rè tự động cho loa điện thoại.
+            Tối ưu rõ lời NELE/SSDRC cho loa điện thoại: cắt ù trầm, nâng dải giọng nói &amp; chống rè tự động.
           </p>
         </div>
       )}

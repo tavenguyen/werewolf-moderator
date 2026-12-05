@@ -47,8 +47,8 @@
 }
 
 .lobby-back-btn {
-  width: 32px;
-  height: 32px;
+  width: 40px;
+  height: 40px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.04);
@@ -122,8 +122,9 @@
     font-size: 13px;
   }
   .header-link-btn {
-    padding: 3px 6px;
-    font-size: 10.5px;
+    min-height: 40px;
+    padding: 4px 8px;
+    font-size: 11px;
   }
   .header-right {
     gap: 4px;
@@ -142,7 +143,7 @@
 
 .mobile-tab-btn {
   flex: 1;
-  min-height: 36px;
+  min-height: 44px;
   border-radius: 6px;
   border: 1px solid transparent;
   background: transparent;
@@ -301,12 +302,12 @@
 
 .compact-input-name {
   flex: 1;
-  min-height: 36px;
+  min-height: 44px;
   border-radius: 6px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: #090c12;
   color: #ede7dc;
-  font-size: 12.5px;
+  font-size: 16px;
   padding: 0 10px;
 }
 
@@ -316,7 +317,7 @@
 }
 
 .compact-btn-add {
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 12px;
   border-radius: 6px;
   border: 1px solid rgba(201, 134, 56, 0.4);
@@ -447,8 +448,8 @@
 }
 
 .player-action-btn {
-  width: 24px;
-  height: 24px;
+  width: 34px;
+  height: 34px;
   border: 0;
   background: transparent;
   color: #94a3b8;

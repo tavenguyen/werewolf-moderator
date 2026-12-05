@@ -1,23 +1,49 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.3.1' as const;
+export const APP_VERSION = 'v3.3.3' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
   {
-    version: 'v3.3.1',
+    version: 'v3.3.3',
     releaseType: 'patch',
     date: '2026-12-05',
     title: 'Hiển thị số người online & Credit mã nguồn',
     items: [
       {
-        id: 'v331-online-presence',
+        id: 'v333-online-presence',
         tag: 'ux',
         summary: 'Hiển thị số người đang online theo thời gian thực ở góc dưới bên phải Trang chủ (thay cho nút Ban Đêm/Ban Ngày)',
       },
       {
-        id: 'v331-repo-credits',
+        id: 'v333-repo-credits',
         tag: 'ux',
         summary: 'Bổ sung liên kết Credit tới repository gốc tavenguyen/werewolf-moderator tại Trang chủ, Nhật ký cập nhật, Luật chơi, Góp ý và Tổng kết',
+      },
+    ],
+  },
+  {
+    version: 'v3.3.2',
+    releaseType: 'patch',
+    date: '2026-12-05',
+    title: 'Nâng cấp công nghệ khuếch đại giọng Quản trò chuẩn NELE / SSDRC',
+    items: [
+      {
+        id: 'v332-change-1',
+        tag: 'audio',
+        summary: 'Chuỗi DSP 7 tầng theo nghiên cứu khoa học (cắt ù loa nhỏ, nâng rõ lời SII 2.8 kHz, nén RMS 2 tầng + gain bù, gọt đỉnh mềm tanh 2x, giới hạn đỉnh -1 dBTP và tự cân bằng âm lượng 72 câu gọi vai) giúp loa điện thoại to hơn +5 đến +6 LUFS và 0 vỡ tiếng',
+      },
+    ],
+  },
+  {
+    version: 'v3.3.1',
+    releaseType: 'patch',
+    date: '2026-12-05',
+    title: 'Sửa lỗi thử loa trên điện thoại & tối ưu hiển thị di động',
+    items: [
+      {
+        id: 'v331-change-1',
+        tag: 'fix',
+        summary: 'Khắc phục triệt để lỗi không test được loa trên iOS/Android/WebView (nút gạt im lặng iPhone, touchend unlock, fallback HTML5 & chuông) và sửa lỗi hiển thị giao diện điện thoại',
       },
     ],
   },

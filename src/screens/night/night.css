@@ -17,9 +17,10 @@
 
 .night-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px 12px;
   border-bottom: 1px solid var(--night-line);
   padding-bottom: 14px;
 }
@@ -28,6 +29,7 @@
   display: flex;
   align-items: center;
   gap: 9px;
+  min-width: 0;
   color: var(--night-muted);
   font: 700 12px var(--headline);
   letter-spacing: 0.12em;
@@ -1759,9 +1761,10 @@ body.night-sleep-active {
 /* Header Actions & Discreet Early Abort Menu */
 .night-header-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  flex-shrink: 0;
+  max-width: 100%;
 }
 
 .night-more-menu-wrap {
@@ -1786,7 +1789,7 @@ body.night-sleep-active {
 
 .night-voice-mute-btn,
 .night-pause-btn {
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 12px;
   gap: 6px;
   border: 1px solid rgba(201, 134, 56, 0.45);
