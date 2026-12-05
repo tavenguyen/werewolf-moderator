@@ -587,37 +587,56 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
                   ⋮
                 </button>
                 {showHeaderMenu && (
-                  <div className="day-more-dropdown" role="menu">
+                  <>
                     <button
                       type="button"
-                      role="menuitemcheckbox"
-                      aria-checked={voiceState.muteDayVoice}
-                      className="day-more-dropdown-item"
-                      onClick={() => audioController.setMuteDayVoice(!voiceState.muteDayVoice)}
-                    >
-                      <span>{voiceState.muteDayVoice ? '✓ ' : ''}Tắt đọc ban ngày</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitemcheckbox"
-                      aria-checked={voiceState.muteWhenPaused}
-                      className="day-more-dropdown-item"
-                      onClick={() => audioController.setMuteWhenPaused(!voiceState.muteWhenPaused)}
-                    >
-                      <span>{voiceState.muteWhenPaused ? '✓ ' : ''}Tự im khi Pause</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="day-more-dropdown-item is-danger"
-                      onClick={() => {
-                        setShowHeaderMenu(false);
-                        setShowQuickEndModal(true);
-                      }}
-                    >
-                      Kết thúc ván...
-                    </button>
-                  </div>
+                      className="day-more-backdrop"
+                      aria-label="Đóng tùy chọn quản trò"
+                      onClick={() => setShowHeaderMenu(false)}
+                    />
+                    <div className="day-more-dropdown" role="menu">
+                      <div className="day-more-sheet-head">
+                        <span>Tùy chọn quản trò</span>
+                        <button
+                          type="button"
+                          className="day-more-sheet-close"
+                          onClick={() => setShowHeaderMenu(false)}
+                          aria-label="Đóng"
+                        >
+                          ×
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        role="menuitemcheckbox"
+                        aria-checked={voiceState.muteDayVoice}
+                        className="day-more-dropdown-item"
+                        onClick={() => audioController.setMuteDayVoice(!voiceState.muteDayVoice)}
+                      >
+                        <span>{voiceState.muteDayVoice ? '✓ ' : ''}Tắt đọc ban ngày</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitemcheckbox"
+                        aria-checked={voiceState.muteWhenPaused}
+                        className="day-more-dropdown-item"
+                        onClick={() => audioController.setMuteWhenPaused(!voiceState.muteWhenPaused)}
+                      >
+                        <span>{voiceState.muteWhenPaused ? '✓ ' : ''}Tự im khi Pause</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="day-more-dropdown-item is-danger"
+                        onClick={() => {
+                          setShowHeaderMenu(false);
+                          setShowQuickEndModal(true);
+                        }}
+                      >
+                        Kết thúc ván...
+                      </button>
+                    </div>
+                  </>
                 )}
               </div>
             </>

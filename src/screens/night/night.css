@@ -1896,17 +1896,41 @@ body.night-sleep-active {
   color: var(--parchment, #ede7dc);
 }
 
+.night-more-backdrop {
+  display: none;
+}
+
 .night-more-dropdown {
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
   z-index: 120;
   min-width: 170px;
+  max-width: calc(100vw - 24px);
   padding: 6px;
   border-radius: 10px;
   background: #131720;
   border: 1px solid rgba(201, 134, 56, 0.35);
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.75);
+}
+
+.night-more-sheet-head {
+  display: none;
+}
+
+.night-more-sheet-close {
+  min-width: 36px;
+  min-height: 36px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--parchment, #ede7dc);
+  font-size: 18px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
 }
 
 .night-more-dropdown-item {
@@ -1925,6 +1949,73 @@ body.night-sleep-active {
 
 .night-more-dropdown-item:hover {
   background: rgba(220, 38, 38, 0.16);
+}
+
+@media (max-width: 600px) {
+  .night-more-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 1040;
+    border: 0;
+    padding: 0;
+    background: rgba(5, 7, 12, 0.68);
+    backdrop-filter: blur(4px);
+  }
+
+  .night-more-dropdown {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: auto;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    z-index: 1050;
+    min-width: 0;
+    width: auto;
+    max-width: none;
+    max-height: min(65dvh, 420px);
+    overflow-y: auto;
+    padding: 10px;
+    border-radius: 14px;
+  }
+
+  .night-more-sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 6px 10px;
+    margin-bottom: 6px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--parchment, #ede7dc);
+  }
+
+  .night-more-dropdown-item {
+    min-height: 46px;
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 520px) {
+  .night-header-actions {
+    gap: 6px;
+  }
+
+  .night-voice-mute-btn,
+  .night-pause-btn {
+    padding: 0 9px;
+    font-size: 11.5px;
+    gap: 5px;
+    min-height: 44px;
+  }
+
+  .night-more-menu-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 6px;
+  }
 }
 
 /* Post-action Eye-close Cooldown Confirmation */

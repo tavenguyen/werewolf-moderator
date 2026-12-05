@@ -158,6 +158,10 @@
   position: relative;
 }
 
+.compact-emergency-backdrop {
+  display: none;
+}
+
 .compact-emergency-menu {
   position: absolute;
   top: 100%;
@@ -170,6 +174,34 @@
   width: 220px;
   padding: 8px;
   z-index: 150;
+}
+
+@media (max-width: 600px) {
+  .compact-emergency-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 1040;
+    border: 0;
+    padding: 0;
+    background: rgba(5, 7, 12, 0.68);
+    backdrop-filter: blur(4px);
+  }
+
+  .compact-emergency-menu {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: auto;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    margin-top: 0;
+    width: auto;
+    max-height: min(65dvh, 420px);
+    overflow-y: auto;
+    z-index: 1050;
+    padding: 12px;
+    border-radius: 14px;
+  }
 }
 
 .emergency-menu-head {
