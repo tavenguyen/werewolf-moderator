@@ -1,6 +1,7 @@
 .summary-screen {
-  height: 100vh;
-  height: 100dvh;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -9,14 +10,15 @@
     radial-gradient(ellipse 50% 50% at 50% 80%, rgba(201, 134, 56, 0.06), transparent 70%),
     var(--bg, #0d0f13);
   color: var(--parchment, #ede7dc);
-  padding: 18px 16px 84px;
+  padding: 0;
   font-family: var(--font-body, "Be Vietnam Pro", sans-serif);
 }
 
 .summary-header {
-  max-width: 880px;
-  margin: 0 auto 20px;
-  padding-bottom: 16px;
+  flex: none;
+  width: min(100%, 880px);
+  margin: 0 auto 14px;
+  padding: max(14px, env(safe-area-inset-top)) 16px 12px;
   border-bottom: 1px solid var(--border);
   display: flex;
   justify-content: space-between;
@@ -62,6 +64,9 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  padding: 0 16px 20px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -601,11 +606,9 @@
 
 /* Footer */
 .summary-footer {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  padding: 14px 16px;
+  flex: none;
+  width: 100%;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
   background: rgba(13, 15, 19, 0.94);
   backdrop-filter: blur(12px);
   border-top: 1px solid var(--border);
