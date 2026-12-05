@@ -42,12 +42,19 @@ function getGameOverAudioKey(winner: WinOutcome['winner'] | undefined): string |
   }
 }
 
+export interface PendingResumePrompt {
+  roomCode: string;
+  deviceMode: DeviceMode;
+  phase: GamePhase;
+}
+
 export interface GameSessionContextValue {
   state: GameSessionState;
   adapter: GameSessionAdapter;
   deviceMode: DeviceMode;
   setDeviceMode: (mode: DeviceMode) => void;
   isAutoResumed: boolean;
+  pendingResumePrompt: PendingResumePrompt | null;
   wakeLockBlocked: boolean;
   presence: { onlineCount: number | null; isConnected: boolean; isConnecting: boolean };
   actions: {
@@ -55,6 +62,8 @@ export interface GameSessionContextValue {
     createRoom: (options: CreateRoomOptions) => Promise<{ roomCode: string }>;
     joinRoom: (roomCode: string, username: string) => Promise<{ playerId: PlayerId; seatIndex: number }>;
     resumeSession: () => Promise<boolean>;
+    acceptPendingResume: () => Promise<boolean>;
+    dismissPendingResume: () => Promise<void>;
     hasRecoverableSession: () => boolean;
     leaveRoom: () => Promise<void>;
     updateSettings: (settings: Partial<RoomSettings>) => Promise<void>;
@@ -101,6 +110,7 @@ export function GameSessionProvider({
 }: GameSessionProviderProps) {
   const [deviceMode, setDeviceModeState] = useState<DeviceMode>(initialDeviceMode);
   const [isAutoResumed, setIsAutoResumed] = useState(false);
+  const [pendingResumePrompt, setPendingResumePrompt] = useState<PendingResumePrompt | null>(null);
   const [wakeLockBlocked, setWakeLockBlocked] = useState(false);
   const userActionStartedRef = useRef(0);
   const prevHostAudioRef = useRef<{
@@ -163,30 +173,57 @@ export function GameSessionProvider({
     return unsubscribe;
   }, [socketAdapter]);
 
-  // Tự động khôi phục phiên chơi đang diễn ra khi tải lại trang (F5)
+  // Tự động khôi phục phiên chơi đang diễn ra khi tải lại trang (F5 ngắn hạn)
+  // Nếu rời web lâu (>15 phút) thì hiển thị gợi ý trên Trang chủ thay vì tự kéo vào phòng
   useEffect(() => {
     let cancelled = false;
     const startActionEpoch = userActionStartedRef.current;
     const isAborted = () => cancelled || userActionStartedRef.current !== startActionEpoch;
 
-    if (localEngineAdapter.hasRecoverableSession() || socketAdapter.hasRecoverableSession()) {
+    const localSummary = localEngineAdapter.getRecoverableSessionSummary();
+    const socketSummary = socketAdapter.getRecoverableSessionSummary();
+
+    if (localSummary || socketSummary) {
       void (async () => {
         try {
           if (isAborted()) return;
-          const localOk = await localEngineAdapter.resumeSession();
-          if (isAborted()) return;
-          if (localOk) {
-            audioController.setDeviceMode('SINGLE_DEVICE');
-            setDeviceModeState('SINGLE_DEVICE');
-            setIsAutoResumed(true);
-            return;
+          if (localSummary) {
+            if (!localSummary.isStale && localSummary.phase !== 'LOBBY') {
+              const localOk = await localEngineAdapter.resumeSession();
+              if (isAborted()) return;
+              if (localOk) {
+                audioController.setDeviceMode('SINGLE_DEVICE');
+                setDeviceModeState('SINGLE_DEVICE');
+                setIsAutoResumed(true);
+                return;
+              }
+            } else if (localSummary.phase !== 'LOBBY') {
+              setPendingResumePrompt({
+                roomCode: localSummary.roomCode,
+                deviceMode: 'SINGLE_DEVICE',
+                phase: localSummary.phase,
+              });
+              return;
+            }
           }
-          const socketOk = await socketAdapter.resumeSession();
-          if (isAborted()) return;
-          if (socketOk) {
-            audioController.setDeviceMode('MULTI_DEVICE');
-            setDeviceModeState('MULTI_DEVICE');
-            setIsAutoResumed(true);
+
+          if (socketSummary) {
+            if (!socketSummary.isStale && socketSummary.phase !== 'LOBBY') {
+              const socketOk = await socketAdapter.resumeSession();
+              if (isAborted()) return;
+              if (socketOk) {
+                audioController.setDeviceMode('MULTI_DEVICE');
+                setDeviceModeState('MULTI_DEVICE');
+                setIsAutoResumed(true);
+                return;
+              }
+            } else if (socketSummary.phase !== 'LOBBY') {
+              setPendingResumePrompt({
+                roomCode: socketSummary.roomCode,
+                deviceMode: 'MULTI_DEVICE',
+                phase: socketSummary.phase,
+              });
+            }
           }
         } catch {
           // Bỏ qua lỗi khôi phục phiên để không làm gián đoạn khởi động ứng dụng
@@ -440,14 +477,51 @@ export function GameSessionProvider({
         const localOk = await localEngineAdapter.resumeSession();
         if (localOk) {
           setDeviceMode('SINGLE_DEVICE');
+          setPendingResumePrompt(null);
           return true;
         }
         const socketOk = await socketAdapter.resumeSession();
         if (socketOk) {
           setDeviceMode('MULTI_DEVICE');
+          setPendingResumePrompt(null);
           return true;
         }
         return false;
+      },
+      acceptPendingResume: async () => {
+        const target = pendingResumePrompt;
+        setPendingResumePrompt(null);
+        if (!target) return false;
+        if (target.deviceMode === 'SINGLE_DEVICE') {
+          const ok = await localEngineAdapter.resumeSession();
+          if (ok) {
+            audioController.setDeviceMode('SINGLE_DEVICE');
+            setDeviceModeState('SINGLE_DEVICE');
+            setIsAutoResumed(true);
+          }
+          return ok;
+        }
+        const ok = await socketAdapter.resumeSession();
+        if (ok) {
+          audioController.setDeviceMode('MULTI_DEVICE');
+          setDeviceModeState('MULTI_DEVICE');
+          setIsAutoResumed(true);
+        }
+        return ok;
+      },
+      dismissPendingResume: async () => {
+        const target = pendingResumePrompt;
+        setPendingResumePrompt(null);
+        if (!target) {
+          await localEngineAdapter.leaveRoom();
+          socketAdapter.clearStoredSession();
+          return;
+        }
+        if (target.deviceMode === 'SINGLE_DEVICE') {
+          await localEngineAdapter.leaveRoom();
+        } else {
+          socketAdapter.clearStoredSession();
+        }
       },
       hasRecoverableSession: () => {
         return localEngineAdapter.hasRecoverableSession() || socketAdapter.hasRecoverableSession();
@@ -577,7 +651,7 @@ export function GameSessionProvider({
         }
       },
     };
-  }, [activeAdapter, deviceMode, localEngineAdapter, socketAdapter]);
+  }, [activeAdapter, deviceMode, localEngineAdapter, pendingResumePrompt, socketAdapter]);
 
   const value: GameSessionContextValue = {
     state,
@@ -585,6 +659,7 @@ export function GameSessionProvider({
     deviceMode,
     setDeviceMode,
     isAutoResumed,
+    pendingResumePrompt,
     wakeLockBlocked,
     presence,
     actions,
