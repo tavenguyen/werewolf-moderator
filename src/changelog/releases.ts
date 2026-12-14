@@ -1,8 +1,41 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.3.4' as const;
+export const APP_VERSION = 'v3.4.0' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.4.0',
+    releaseType: 'minor',
+    date: '2026-12-14',
+    title: 'Đồng bộ Nhiều máy, hoàn thiện dừng/rời phòng & thêm Bỏ qua vai trò',
+    items: [
+      {
+        id: 'v340-multi-reveal-sync',
+        tag: 'update',
+        summary: 'Chế độ Nhiều máy thêm bước xem vai và xác nhận sẵn sàng trước khi cả làng đi ngủ, kèm nút dự phòng cho Quản trò',
+      },
+      {
+        id: 'v340-multi-lifecycle',
+        tag: 'update',
+        summary: 'Quản trò chế độ Nhiều máy có thể lật bài kết thúc sớm, đưa cả bàn về Phòng chờ hoặc đóng phòng từ menu ⋮; người chơi có nút Rời phòng an toàn giữ nguyên ghế',
+      },
+      {
+        id: 'v340-multi-device-voice',
+        tag: 'audio',
+        summary: 'Mọi máy đều có nút bật/tắt giọng Quản trò (mặc định mở ở máy Quản trò, người chơi khác tự bật khi cần nghe)',
+      },
+      {
+        id: 'v340-role-skip-white-wolf',
+        tag: 'ux',
+        summary: 'Thêm nút Bỏ qua đêm nay cho Thám tử, Sói Trắng và các vai ban đêm; gộp gọn nút Con cáo, hiện danh sách Sói cho Kẻ phản bội và giữ nhịp chống lộ khi Sói Trắng hết đồng đội',
+      },
+      {
+        id: 'v340-single-confirm-delay',
+        tag: 'fix',
+        summary: 'Chế độ 1 máy chờ 6–8 giây sau khi xác nhận rồi mới gọi vai tiếp theo, tránh lộ khi chưa kịp đặt máy xuống',
+      },
+    ],
+  },
   {
     version: 'v3.3.4',
     releaseType: 'patch',
