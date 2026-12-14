@@ -1,8 +1,31 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.4.1' as const;
+export const APP_VERSION = 'v3.4.2' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.4.2',
+    releaseType: 'patch',
+    date: '2026-12-14',
+    title: 'Cân bằng lại điểm vai trò, điểm thông tin & 44 mẫu bộ bài sâu hơn',
+    items: [
+      {
+        id: 'v342-role-weights',
+        tag: 'balance',
+        summary: 'Chỉnh lại điểm sức mạnh cho 14 vai trò (Phù thủy, Sói tuyết, Kẻ phản bội, Sói trắng, Sói nguyền, Cáo...) cho sát thực tế chơi',
+      },
+      {
+        id: 'v342-dynamic-info-score',
+        tag: 'balance',
+        summary: 'Điểm thông tin tự điều chỉnh theo số người (6–16 người) và không cho chọn trùng Trưởng giáo phái với Người thổi sáo',
+      },
+      {
+        id: 'v342-presets-branching',
+        tag: 'ux',
+        summary: 'Làm mới 44 mẫu bộ bài và tạo bài ngẫu nhiên: nhiều hướng suy luận hơn (có thêm bàn không Tiên tri), luôn giữ Dân thường và hiện rõ điểm thông tin',
+      },
+    ],
+  },
   {
     version: 'v3.4.1',
     releaseType: 'patch',
