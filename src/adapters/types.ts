@@ -26,6 +26,7 @@ export interface GameSessionState {
   isConnected: boolean;
   isConnecting: boolean;
   error?: { code: string; message: string } | null;
+  roomClosedNotice?: string | null;
 }
 
 export interface CreateRoomOptions {
@@ -62,6 +63,7 @@ export interface GameSessionAdapter {
 
   updateSettings(settings: Partial<RoomSettings>): Promise<void>;
   startGame(customRoleIds?: string[]): Promise<void>;
+  confirmRoleReveal?(): Promise<void>;
   startFirstNight?(): Promise<void>;
 
   sendNightAction(roleId: string, action: NightActionInput): Promise<void>;
@@ -83,8 +85,10 @@ export interface GameSessionAdapter {
   hostUnlockVote?(): Promise<void>;
   hostEmergencyEliminate(targetPlayerId: PlayerId): Promise<void>;
   hostRematch(): Promise<void>;
-  abortGameToLobby?(): Promise<void>;
-  endGameToSummary?(): Promise<void>;
+  abortGameToLobby(): Promise<void>;
+  endGameToSummary(): Promise<void>;
+  hostCloseRoom(): Promise<void>;
+  clearRoomClosedNotice?(): void;
 
   // Dành riêng cho chế độ Single-device 1 máy chung
   setLocalActivePlayer?(playerId: PlayerId): void;

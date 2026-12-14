@@ -2229,6 +2229,68 @@
   }
 }
 
+/* ==========================================================================
+   ROOM CLOSED BANNER (Thông báo phòng đã đóng)
+   ========================================================================== */
+.home-room-closed-banner {
+  width: min(100%, 460px);
+  margin: 0 auto 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 14px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(46, 20, 22, 0.92), rgba(18, 16, 22, 0.95));
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 18px rgba(248, 113, 113, 0.14);
+  color: #fee2e2;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.home-room-closed-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fca5a5;
+}
+
+.home-room-closed-text {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+}
+
+.home-room-closed-close {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(254, 226, 226, 0.85);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.home-room-closed-close:hover {
+  background: rgba(248, 113, 113, 0.22);
+  border-color: rgba(248, 113, 113, 0.5);
+  color: #fff;
+}
+
+.home-room-closed-close:focus-visible {
+  outline: 2px solid #fca5a5;
+  outline-offset: 2px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .home-root *,
   .home-root *::before,

@@ -119,6 +119,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       isConnected: true,
       isConnecting: false,
       error: null,
+      roomClosedNotice: null,
     };
     this.emitState(false);
   }
@@ -167,6 +168,11 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       nightTurnPlan: [],
       nightActionsAccumulator: {},
       nightActionAcks: new Set(),
+      roleRevealAcks: new Set(),
+      nightIntroUntil: null,
+      nightIntroRemainingMs: null,
+      currentNightTurnStartedAt: null,
+      forcedEndReason: null,
       timers: {
         timerId: null,
         deadlineAt: null,
@@ -531,6 +537,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       postGameView: null,
       timerSnapshot: null,
       error: null,
+      roomClosedNotice: null,
     };
     for (const listener of this.listeners) {
       try {
@@ -2362,5 +2369,20 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       }
     }
     this.emitState(true);
+  }
+
+  public async hostCloseRoom(): Promise<void> {
+    await this.leaveRoom();
+  }
+
+  public clearRoomClosedNotice(): void {
+    this.state = { ...this.state, roomClosedNotice: null };
+    for (const listener of this.listeners) {
+      try {
+        listener(this.state);
+      } catch {
+        // ignore listener errors
+      }
+    }
   }
 }

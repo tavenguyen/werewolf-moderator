@@ -52,6 +52,9 @@ function AppContent() {
       prevPhaseRef.current = null;
       prevRoomCodeRef.current = null;
       prevAutoResumedRef.current = isAutoResumed;
+      if (state.roomClosedNotice) {
+        setScreen('home');
+      }
       return;
     }
 
@@ -112,6 +115,7 @@ function AppContent() {
     state.deviceMode,
     state.isHost,
     state.hostMode,
+    state.roomClosedNotice,
     isAutoResumed,
   ]);
 

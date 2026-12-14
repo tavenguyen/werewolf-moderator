@@ -67,6 +67,7 @@ export interface VoiceMuteSettings {
 export interface AudioPlaybackContext {
   phase: string | null;
   isPaused: boolean;
+  autoUnmuteOnNight?: boolean;
 }
 
 export type VoiceMuteReason = 'MANUAL' | 'MASTER_MUTED' | 'DAY_MUTED' | 'PAUSED';
@@ -664,9 +665,14 @@ export class AudioController {
   private deviceMode: AudioDeviceMode = 'MULTI_DEVICE';
   private isMuted: boolean = false;
   private isVoiceMuted: boolean = false;
+  private isMultiDeviceNonHost: boolean = false;
   private muteDayVoice: boolean = false;
   private muteWhenPaused: boolean = false;
-  private playbackContext: AudioPlaybackContext = { phase: null, isPaused: false };
+  private playbackContext: AudioPlaybackContext = {
+    phase: null,
+    isPaused: false,
+    autoUnmuteOnNight: true,
+  };
   private bgmVolume: number = 0.2;
   private voiceVolume: number = 0.9;
   private voiceAmplifierPercent: number = DEFAULT_AMPLIFIER_PERCENT;
@@ -1529,11 +1535,46 @@ export class AudioController {
     this.notifyAmplifierListeners();
   }
 
+  public applyMultiDevicePlayerDefaultMute(isNonHostPlayer: boolean): void {
+    if (this.isMultiDeviceNonHost === isNonHostPlayer) {
+      return;
+    }
+    this.isMultiDeviceNonHost = isNonHostPlayer;
+    if (isNonHostPlayer) {
+      this.isVoiceMuted = true;
+      this.handleVoicePolicyChanged();
+      if (this.bgmActive && this.bgmKey === 'bgm_night') {
+        this.stopBGM(300);
+      }
+      if (this.pendingBgmKey === 'bgm_night') {
+        this.pendingBgmKey = null;
+      }
+    } else {
+      this.isVoiceMuted = false;
+      this.loadVoicePrefs();
+      this.handleVoicePolicyChanged();
+    }
+  }
+
   public setVoiceMuted(muted: boolean): boolean {
     if (this.isVoiceMuted === muted) return this.isVoiceMuted;
     this.isVoiceMuted = muted;
-    this.persistVoicePrefs();
+    if (!this.isMultiDeviceNonHost) {
+      this.persistVoicePrefs();
+    }
     this.handleVoicePolicyChanged();
+    if (this.isMultiDeviceNonHost) {
+      if (muted) {
+        if (this.bgmActive && this.bgmKey === 'bgm_night') {
+          this.stopBGM(300);
+        }
+        if (this.pendingBgmKey === 'bgm_night') {
+          this.pendingBgmKey = null;
+        }
+      } else if (this.playbackContext.phase === 'NIGHT' && this.deviceMode === 'MULTI_DEVICE') {
+        this.playNightBGM();
+      }
+    }
     return this.isVoiceMuted;
   }
 
@@ -1821,22 +1862,35 @@ export class AudioController {
   public setPlaybackContext(context: Partial<AudioPlaybackContext>): void {
     const prevPhase = this.playbackContext.phase;
     const prevPaused = this.playbackContext.isPaused;
+    const prevAutoUnmute = this.playbackContext.autoUnmuteOnNight;
     const nextPhase = context.phase !== undefined ? context.phase : prevPhase;
     const nextPaused = context.isPaused !== undefined ? context.isPaused : prevPaused;
-    if (prevPhase === nextPhase && prevPaused === nextPaused) {
+    const nextAutoUnmute =
+      context.autoUnmuteOnNight !== undefined ? context.autoUnmuteOnNight : prevAutoUnmute;
+    if (prevPhase === nextPhase && prevPaused === nextPaused && prevAutoUnmute === nextAutoUnmute) {
       return;
     }
-    this.playbackContext = { phase: nextPhase, isPaused: nextPaused };
+    this.playbackContext = {
+      phase: nextPhase,
+      isPaused: nextPaused,
+      autoUnmuteOnNight: nextAutoUnmute,
+    };
 
     // Khi bước vào pha Đêm (từ sảnh, ban ngày hoặc khởi tạo lại), tự động bật lại giọng đọc
-    // để quản trò luôn nghe thấy lời gọi từng vai trò.
+    // để quản trò luôn nghe thấy lời gọi từng vai trò (trừ người chơi không phải Host ở chế độ nhiều máy).
     const isEnteringNight =
       (nextPhase === 'NIGHT' || nextPhase === 'FIRST_NIGHT_SETUP') &&
       prevPhase !== 'NIGHT' &&
       prevPhase !== 'FIRST_NIGHT_SETUP';
-    if (isEnteringNight && this.isVoiceMuted) {
+    if (
+      isEnteringNight &&
+      this.isVoiceMuted &&
+      this.playbackContext.autoUnmuteOnNight !== false
+    ) {
       this.isVoiceMuted = false;
-      this.persistVoicePrefs();
+      if (!this.isMultiDeviceNonHost) {
+        this.persistVoicePrefs();
+      }
     }
 
     if (prevPaused !== nextPaused) {
@@ -2896,6 +2950,15 @@ export class AudioController {
    * Bắt đầu phát BGM ban đêm với âm lượng 20%, lặp lại.
    */
   public playNightBGM(): void {
+    if (this.isMultiDeviceNonHost && this.isVoiceMuted) {
+      if (this.bgmActive && this.bgmKey === 'bgm_night') {
+        this.stopBGM(0);
+      }
+      if (this.pendingBgmKey === 'bgm_night') {
+        this.pendingBgmKey = null;
+      }
+      return;
+    }
     this.playBGM('bgm_night');
   }
 
@@ -3552,7 +3615,7 @@ export class AudioController {
   public stopAll(): void {
     this.pendingBgmKey = null;
     this.pendingTurnKey = null;
-    this.playbackContext = { phase: null, isPaused: false };
+    this.playbackContext = { phase: null, isPaused: false, autoUnmuteOnNight: true };
     this.activeBgmPlayback = null;
     this.pausedBgmSnapshot = null;
     this.resetVoicePlayback();
