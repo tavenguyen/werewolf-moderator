@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ScreenName } from '../../navigation';
 import { useGameSession } from '../../adapters/useGameSession';
-import { audioController, type VoicePlaybackState } from '../../audio/audioController';
+import {
+  audioController,
+  type AudioStatus,
+  type VoicePlaybackState,
+} from '../../audio/audioController';
 import { ROLES_BY_ID } from '../../engine/roles';
 import { SEANCE_QUESTIONS } from '../../engine/lunarEvents';
 import { getRoleImage } from '../../assets/roles';
@@ -9,6 +13,7 @@ import { formatTime } from '../../utils/formatTime';
 import CompactHostControlBar from '../../components/CompactHostControlBar';
 import { GameIcon } from '../../components/GameIcons';
 import GamePausedOverlay from '../../components/GamePausedOverlay';
+import LeaveOrCloseRoomModal from '../../components/LeaveOrCloseRoomModal';
 import QuickEndGameModal from '../../components/QuickEndGameModal';
 import SpeakerAmplifierControl from '../../components/SpeakerAmplifierControl';
 import VoteRevealFlipCard from '../../components/VoteRevealFlipCard';
@@ -29,7 +34,7 @@ type DayScreenProps = {
   onOpenRules?: (tab?: 'rules' | 'roles') => void;
 };
 
-export default function DayScreen({ onOpenRules }: DayScreenProps) {
+export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
   const { state, adapter, actions, deviceMode } = useGameSession();
 
   const publicView = state.publicView;
@@ -45,14 +50,22 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
   const [showConfirmFinalize, setShowConfirmFinalize] = useState(false);
   const [isSubmittingFinalize, setIsSubmittingFinalize] = useState(false);
   const [notice, setNotice] = useState('');
+  const [audioStatus, setAudioStatus] = useState<AudioStatus>(() => audioController.getAudioStatus());
   const [voiceState, setVoiceState] = useState<VoicePlaybackState>(() =>
     audioController.getVoicePlaybackState()
   );
 
   useEffect(() => {
-    return audioController.subscribeVoiceState((nextVoiceState) => {
+    const unsubStatus = audioController.subscribeAudioStatus((status) => {
+      setAudioStatus(status);
+    });
+    const unsubVoice = audioController.subscribeVoiceState((nextVoiceState) => {
       setVoiceState(nextVoiceState);
     });
+    return () => {
+      unsubStatus();
+      unsubVoice();
+    };
   }, []);
   const [remainingTime, setRemainingTime] = useState(180);
   const [isPeekingRole, setIsPeekingRole] = useState(false);
@@ -60,6 +73,8 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
   const [showHeaderMenu, setShowHeaderMenu] = useState(false);
   const [showQuickEndModal, setShowQuickEndModal] = useState(false);
   const [isQuickEnding, setIsQuickEnding] = useState(false);
+  const [showLeaveModal, setShowLeaveModal] = useState(false);
+  const [isLeavingRoom, setIsLeavingRoom] = useState(false);
   const [isProceedingNextNight, setIsProceedingNextNight] = useState(false);
   const [dismissedRevealKeys, setDismissedRevealKeys] = useState<Record<string, boolean>>({});
   const headerMenuRef = useRef<HTMLDivElement>(null);
@@ -489,7 +504,7 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
   return (
     <main className="day-screen app-page">
       {/* Compact Host Bar cho Host kiêm Người chơi */}
-      {isPlayerHost && <CompactHostControlBar />}
+      {isPlayerHost && <CompactHostControlBar onNavigate={onNavigate} />}
 
       <header className="screen-header day-header">
         <div className="phase-label">
@@ -540,6 +555,88 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
           >
             <span>Luật &amp; Vai trò</span>
           </button>
+          {!isSingleDevice && !state.isHost && (
+            <>
+              <button
+                type="button"
+                className={`day-voice-mute-btn is-stealth ${voiceState.isVoiceMuted ? 'is-muted' : ''}`}
+                aria-pressed={voiceState.isVoiceMuted}
+                aria-label={voiceState.isVoiceMuted ? 'Bật giọng đọc Quản trò' : 'Tắt giọng đọc Quản trò'}
+                title={
+                  voiceState.isVoiceMuted
+                    ? 'Đang tắt giọng đọc Quản trò · Bấm để bật lại'
+                    : 'Tắt riêng giọng đọc Quản trò'
+                }
+                onClick={() => {
+                  void audioController.unlockAudio();
+                  audioController.toggleVoiceMute();
+                }}
+              >
+                <GameIcon name={voiceState.isVoiceMuted ? 'micOff' : 'mic'} size={14} />
+                <span>{voiceState.isVoiceMuted ? 'Giọng: TẮT' : 'Giọng: BẬT'}</span>
+              </button>
+              {!voiceState.isVoiceMuted && audioStatus !== 'unlocked' && (
+                <button
+                  type="button"
+                  className="day-voice-mute-btn is-stealth"
+                  onClick={() => {
+                    void audioController.unlockAudio();
+                  }}
+                  aria-label="Kích hoạt loa Quản trò"
+                  title="Trình duyệt đang chặn âm thanh · Bấm để kích hoạt loa"
+                >
+                  <GameIcon name="volumeOn" size={14} />
+                  <span>Bật loa</span>
+                </button>
+              )}
+              <div className="day-more-menu-wrap" ref={headerMenuRef}>
+                <button
+                  type="button"
+                  className="day-more-menu-btn is-stealth"
+                  aria-haspopup="menu"
+                  aria-expanded={showHeaderMenu}
+                  aria-label="Tùy chọn người chơi"
+                  onClick={() => setShowHeaderMenu((prev) => !prev)}
+                >
+                  ⋮
+                </button>
+                {showHeaderMenu && (
+                  <>
+                    <button
+                      type="button"
+                      className="day-more-backdrop"
+                      aria-label="Đóng tùy chọn"
+                      onClick={() => setShowHeaderMenu(false)}
+                    />
+                    <div className="day-more-dropdown" role="menu">
+                      <div className="day-more-sheet-head">
+                        <span>Tùy chọn</span>
+                        <button
+                          type="button"
+                          className="day-more-sheet-close"
+                          onClick={() => setShowHeaderMenu(false)}
+                          aria-label="Đóng"
+                        >
+                          ×
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="day-more-dropdown-item is-danger"
+                        onClick={() => {
+                          setShowHeaderMenu(false);
+                          setShowLeaveModal(true);
+                        }}
+                      >
+                        Rời phòng...
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </>
+          )}
           {isSingleDevice && state.isHost && (
             <>
               <SpeakerAmplifierControl variant="header" allowTestSample={true} />
@@ -2073,6 +2170,30 @@ export default function DayScreen({ onOpenRules }: DayScreenProps) {
         onRevealAndEnd={handleRevealAndEnd}
         onAbortToLobby={handleAbortToLobby}
         isBusy={isQuickEnding}
+      />
+
+      <LeaveOrCloseRoomModal
+        isOpen={showLeaveModal}
+        variant="player"
+        isInActiveMatch={true}
+        isBusy={isLeavingRoom}
+        onClose={() => {
+          if (!isLeavingRoom) setShowLeaveModal(false);
+        }}
+        onConfirm={async () => {
+          setIsLeavingRoom(true);
+          try {
+            await actions.leaveRoom();
+            setShowLeaveModal(false);
+            onNavigate?.('home');
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : 'Không thể rời phòng lúc này';
+            setNotice(msg);
+            setShowLeaveModal(false);
+          } finally {
+            setIsLeavingRoom(false);
+          }
+        }}
       />
 
       <GamePausedOverlay

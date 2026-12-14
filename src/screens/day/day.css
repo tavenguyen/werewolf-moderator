@@ -1453,6 +1453,25 @@
   background: rgba(201, 134, 56, 0.28);
 }
 
+.day-voice-mute-btn.is-stealth {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--parchment);
+  font-weight: 600;
+}
+
+.day-voice-mute-btn.is-stealth.is-muted {
+  border-color: rgba(201, 134, 56, 0.55);
+  background: rgba(201, 134, 56, 0.16);
+  color: #f6d59c;
+}
+
+.day-more-menu-btn.is-stealth {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--muted, #a39b8e);
+}
+
 .day-voice-mute-btn:hover {
   border-color: var(--lantern);
   background: rgba(201, 134, 56, 0.22);

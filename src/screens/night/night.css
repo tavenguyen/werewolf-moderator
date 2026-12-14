@@ -1084,6 +1084,146 @@ body.night-sleep-active {
   background: linear-gradient(135deg, #16a34a, #22c55e) !important;
 }
 
+/* Minion UI Styles */
+.minion-turn-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.minion-header-badge {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  background: rgba(220, 38, 38, 0.08);
+  border: 1px solid rgba(220, 38, 38, 0.35);
+  border-radius: 8px;
+  padding: 14px;
+}
+
+.minion-symbol {
+  font-size: 24px;
+  line-height: 1;
+  color: #fca5a5;
+}
+
+.minion-header-badge strong {
+  display: block;
+  font: 700 13px var(--headline);
+  color: #f87171;
+  letter-spacing: 0.06em;
+}
+
+.minion-header-badge p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #e2c7c7;
+  line-height: 1.45;
+}
+
+.minion-partners-container {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.minion-list-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 700 11px var(--headline);
+  color: #f87171;
+  letter-spacing: 0.08em;
+}
+
+.minion-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ef4444;
+}
+
+.minion-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.minion-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  background: #1a1114;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  border-radius: 8px;
+  box-shadow: 0 2px 10px rgba(239, 68, 68, 0.1);
+}
+
+.minion-card-avatar {
+  flex: none;
+  color: #fca5a5;
+  display: inline-flex;
+  align-items: center;
+}
+
+.minion-card-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.minion-seat-badge {
+  font-size: 10px;
+  color: #fca5a5;
+  font-weight: 600;
+}
+
+.minion-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #ede7dc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.minion-wolf-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: rgba(239, 68, 68, 0.2);
+  border: 1px solid #ef4444;
+  color: #fca5a5;
+  font: 700 10px var(--headline);
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.minion-empty-note {
+  padding: 14px;
+  background: #101319;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  text-align: center;
+  color: var(--night-muted);
+  font-size: 12px;
+  font-style: italic;
+}
+
+.minion-confirm-btn {
+  background: linear-gradient(135deg, #991b1b, #dc2626) !important;
+  color: #ffffff !important;
+  border: 1px solid #ef4444 !important;
+  box-shadow: 0 2px 12px rgba(239, 68, 68, 0.25);
+}
+
+.minion-confirm-btn:hover {
+  background: linear-gradient(135deg, #b91c1c, #ef4444) !important;
+}
+
 /* Hoodlum Target Selection */
 .target-card.hoodlum-selected {
   border-color: #ef4444 !important;
@@ -1835,6 +1975,26 @@ body.night-sleep-active {
   box-shadow: 0 0 12px rgba(201, 134, 56, 0.22);
 }
 
+.night-voice-mute-btn.is-stealth {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(18, 21, 28, 0.72);
+  color: var(--night-muted, #a39b8e);
+  font-weight: 600;
+}
+
+.night-voice-mute-btn.is-stealth.is-muted {
+  border-color: rgba(201, 134, 56, 0.55);
+  background: rgba(201, 134, 56, 0.16);
+  color: #f6d59c;
+  box-shadow: none;
+}
+
+.night-more-menu-btn.is-stealth {
+  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(18, 21, 28, 0.65);
+  color: var(--night-muted, #a39b8e);
+}
+
 .night-voice-mute-btn:hover {
   border-color: rgba(245, 158, 11, 0.75);
   background: rgba(201, 134, 56, 0.22);
@@ -1940,7 +2100,7 @@ body.night-sleep-active {
   border: none;
   border-radius: 6px;
   background: transparent;
-  color: #fca5a5;
+  color: var(--parchment, #ede7dc);
   font-size: 13px;
   font-weight: 600;
   text-align: left;
@@ -1948,6 +2108,14 @@ body.night-sleep-active {
 }
 
 .night-more-dropdown-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.night-more-dropdown-item.is-danger {
+  color: #fca5a5;
+}
+
+.night-more-dropdown-item.is-danger:hover {
   background: rgba(220, 38, 38, 0.16);
 }
 
