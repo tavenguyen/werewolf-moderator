@@ -1,8 +1,31 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.4.2' as const;
+export const APP_VERSION = 'v3.5.0' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.5.0',
+    releaseType: 'minor',
+    date: '2026-12-15',
+    title: 'Ra mắt 6 vai trò mới: Phóng Hỏa, Sói Ẩn Mình, Thầy Đồng, Báo Thù, Mục Sư & Đổi Chỗ',
+    items: [
+      {
+        id: 'v350-new-roles-night',
+        tag: 'update',
+        summary: 'Thêm 5 vai ban đêm mới: Kẻ Phóng Hỏa, Sói Ẩn Mình, Thầy Đồng, Kẻ Báo Thù và Kẻ Đổi Chỗ',
+      },
+      {
+        id: 'v350-priest-day-skill',
+        tag: 'update',
+        summary: 'Thêm Mục Sư với kỹ năng tạt Nước Thánh giữa giờ thảo luận ban ngày, chơi được cả 1 máy lẫn Nhiều máy',
+      },
+      {
+        id: 'v350-role-icons-audio',
+        tag: 'ux',
+        summary: 'Bổ sung đầy đủ 6 ảnh chân dung tarot, lời gọi Quản trò và hướng dẫn từng vai trong Luật & Vai trò',
+      },
+    ],
+  },
   {
     version: 'v3.4.2',
     releaseType: 'patch',

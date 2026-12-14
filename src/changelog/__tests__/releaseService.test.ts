@@ -249,6 +249,19 @@ describe('releaseService', () => {
     expect(securityOnly[0]?.items.every((item) => item.tag === 'security')).toBe(true);
 
     const balanceOnly = filterReleasesByTag(catalog, 'balance');
-    expect(balanceOnly).toEqual([]);
+    expect(balanceOnly.length).toBeGreaterThanOrEqual(1);
+    expect(balanceOnly.some((release) => release.version === 'v3.4.2')).toBe(true);
+    expect(balanceOnly.every((release) => release.items.every((item) => item.tag === 'balance'))).toBe(true);
+
+    const noAudioCatalog: ReleaseNote[] = [
+      {
+        version: 'v1.0.0',
+        date: '2026-01-01',
+        title: 'Fixture without audio items',
+        releaseType: 'major',
+        items: [{ id: 'fix-1', tag: 'fix', summary: 'Fix only' }],
+      },
+    ];
+    expect(filterReleasesByTag(noAudioCatalog, 'audio')).toEqual([]);
   });
 });
