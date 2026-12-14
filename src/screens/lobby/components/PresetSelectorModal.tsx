@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { getInfoScoreBand } from '../../../engine/balanceModel';
 import { ROLES_BY_ID } from '../../../engine/roles';
 import {
   ROLE_PRESETS,
@@ -165,6 +166,17 @@ export default function PresetSelectorModal({
                   ? 'lean-village'
                   : 'lean-wolf';
 
+            const infoScore = preset.infoScore;
+            const formattedInfoScore = infoScore > 0 ? `+${infoScore}` : `${infoScore}`;
+            const infoBand = getInfoScoreBand(preset.playerCount);
+            const formatSigned = (n: number) => (n > 0 ? `+${n}` : `${n}`);
+            const infoStatusClass =
+              preset.infoStatus === 'LOW_INFO'
+                ? 'low-info'
+                : preset.infoStatus === 'HIGH_INFO'
+                  ? 'high-info'
+                  : 'balanced-info';
+
             return (
               <div
                 key={preset.id}
@@ -184,7 +196,7 @@ export default function PresetSelectorModal({
                   }
                 }}
               >
-                {/* Dòng 1: Tên phong cách · Cân bằng (điểm) — Nút Chọn */}
+                {/* Dòng 1: Tên phong cách · Cân bằng (điểm) · Thông tin (điểm) — Nút Chọn */}
                 <div className="preset-card-row1">
                   <div className="preset-card-info">
                     <strong className="preset-theme-name">
@@ -193,6 +205,13 @@ export default function PresetSelectorModal({
                     <span className="preset-sep">·</span>
                     <span className={`preset-balance-text ${balanceStatusClass}`}>
                       {balanceText}
+                    </span>
+                    <span className="preset-sep">·</span>
+                    <span
+                      className={`preset-info-badge ${infoStatusClass}`}
+                      title={`Chỉ số thông tin ${formattedInfoScore} (chuẩn ${formatSigned(infoBand.min)}..${formatSigned(infoBand.max)})`}
+                    >
+                      Thông tin ({formattedInfoScore})
                     </span>
                     {isMultiOnly && (
                       <>
@@ -231,10 +250,17 @@ export default function PresetSelectorModal({
                   </button>
                 </div>
 
-                {/* Dòng 2: Danh sách vai trò phẳng 1 dòng */}
+                {/* Dòng 2: Danh sách vai trò phẳng */}
                 <div className="preset-card-row2">
                   {formatRoleListString(preset.roles)}
                 </div>
+
+                {/* Ghi chú nhánh suy luận (nếu có) */}
+                {preset.branchingNotesVi && (
+                  <div className="preset-card-notes">
+                    {preset.branchingNotesVi}
+                  </div>
+                )}
               </div>
             );
           })}

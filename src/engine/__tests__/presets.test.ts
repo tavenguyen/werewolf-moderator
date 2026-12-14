@@ -1,17 +1,21 @@
 import { describe, expect, it } from 'bun:test';
 import {
+  classifyInfoScore,
+  computeBranchingMetrics,
+  validateAntiLinearConstraints,
+} from '../balanceModel';
+import {
   generateDynamicBalancedDeck,
   getPresetsForPlayerCount,
   getSmartPreset,
   isNightHuntingWolf,
   isPresetMultiDeviceOnly,
-  NIGHT_HUNTING_WOLF_IDS,
   ROLE_PRESETS,
   SMART_PRESETS,
   validateRoleList,
   type PresetTheme,
 } from '../presets';
-import { calculateBalanceScore, ROLES_BY_ID } from '../roles';
+import { calculateBalanceScore, calculateInfoScore, ROLES_BY_ID } from '../roles';
 
 describe('Engine - Catalog 44 Presets (6–16 Players)', () => {
   it('should define exactly 44 presets across 11 player counts and 4 themes', () => {
@@ -42,20 +46,37 @@ describe('Engine - Catalog 44 Presets (6–16 Players)', () => {
         expect(ROLES_BY_ID[roleId]?.implementedInEngine).toBe(true);
       }
 
-      // 3. Điểm cân bằng phải khớp với calculateBalanceScore và nằm trong [-2, +2]
+      // 3. Điểm cân bằng phải khớp với calculateBalanceScore và nằm trong [-2, +2] (CLASSIC trong [-1, +1])
       const calculatedScore = calculateBalanceScore(preset.roles);
       expect(preset.balanceScore).toBe(calculatedScore);
       expect(preset.balanceScore).toBeGreaterThanOrEqual(-2);
       expect(preset.balanceScore).toBeLessThanOrEqual(2);
+      if (preset.theme === 'CLASSIC') {
+        expect(preset.balanceScore).toBeGreaterThanOrEqual(-1);
+        expect(preset.balanceScore).toBeLessThanOrEqual(1);
+      }
+
+      // 3b. Villager >= 1 cho mọi bàn (và >= 2 cho CLASSIC/DEDUCTION khi N >= 9)
+      const villagerCount = preset.roles.filter((rId) => rId === 'villager').length;
+      expect(villagerCount).toBeGreaterThanOrEqual(1);
+      if (
+        preset.playerCount >= 9 &&
+        (preset.theme === 'CLASSIC' || preset.theme === 'DEDUCTION')
+      ) {
+        expect(villagerCount).toBeGreaterThanOrEqual(2);
+      }
 
       // 4. Luôn có ít nhất 1 Sói săn đêm
       const hasHuntingWolf = preset.roles.some((rId) => isNightHuntingWolf(rId));
       expect(hasHuntingWolf).toBe(true);
 
-      // 5. Cấm chọn đồng thời lone_wolf và white_wolf
+      // 5. Cấm chọn đồng thời lone_wolf & white_wolf, và cấm cult_leader & pied_piper
       const hasLoneWolf = preset.roles.includes('lone_wolf');
       const hasWhiteWolf = preset.roles.includes('white_wolf');
       expect(hasLoneWolf && hasWhiteWolf).toBe(false);
+      expect(
+        preset.roles.includes('cult_leader') && preset.roles.includes('pied_piper')
+      ).toBe(false);
 
       // 6. Ràng buộc Tiên tri: apprentice_seer hoặc sorcerer CHỈ ĐƯỢC CHỌN KHI CÓ seer
       const hasSeer = preset.roles.includes('seer');
@@ -73,10 +94,49 @@ describe('Engine - Catalog 44 Presets (6–16 Players)', () => {
       const expectedMultiDevice = isPresetMultiDeviceOnly(preset.roles);
       expect(preset.isMultiDeviceOnly).toBe(expectedMultiDevice);
 
+      // 9. Không vi phạm bất kỳ ràng buộc chống tuyến tính nào (0/44 violations)
+      const violations = validateAntiLinearConstraints(
+        preset.roles,
+        preset.playerCount,
+        preset.theme
+      );
+      expect(violations).toEqual([]);
+
+      // 10. InfoScore, InfoStatus và BranchingScore khớp engine
+      const expectedInfoScore = calculateInfoScore(preset.roles);
+      expect(preset.infoScore).toBe(expectedInfoScore);
+      expect(preset.infoStatus).toBe(classifyInfoScore(expectedInfoScore, preset.playerCount));
+
+      const branchingMetrics = computeBranchingMetrics(preset.roles, preset.theme);
+      expect(preset.branchingScore).toBe(branchingMetrics.branchingScore);
+
+      if (preset.theme !== 'CLASSIC') {
+        expect(preset.branchingScore).toBeGreaterThanOrEqual(1.5);
+        expect(preset.branchingNotesVi?.trim().length ?? 0).toBeGreaterThan(0);
+      }
+
       // Đảm bảo không có role nào bị undefine
       expect(preset.nameVi).toBeTruthy();
       expect(preset.theme).toBeTruthy();
     }
+  });
+
+  it('should include 30–40% (4/10) No-Seer presets in N = 7..11 DEDUCTION and WOLVES', () => {
+    const midTableDeductionWolves = ROLE_PRESETS.filter(
+      (p) =>
+        p.playerCount >= 7 &&
+        p.playerCount <= 11 &&
+        (p.theme === 'DEDUCTION' || p.theme === 'WOLVES')
+    );
+    expect(midTableDeductionWolves.length).toBe(10);
+
+    const noSeerCount = midTableDeductionWolves.filter(
+      (p) => !p.roles.includes('seer')
+    ).length;
+    expect(noSeerCount).toBe(4);
+    const ratio = noSeerCount / midTableDeductionWolves.length;
+    expect(ratio).toBeGreaterThanOrEqual(0.3);
+    expect(ratio).toBeLessThanOrEqual(0.4);
   });
 
   it('should filter presets correctly via getPresetsForPlayerCount', () => {
@@ -147,25 +207,25 @@ describe('Engine - Dynamic Balanced Deck Generator (generateDynamicBalancedDeck)
     expect(() => generateDynamicBalancedDeck({ playerCount: 17 })).toThrow();
   });
 
-  it('should generate valid, balanced decks across 100 consecutive randomized runs', () => {
+  it('should generate valid, balanced decks across 132 runs (6–16 × 4 themes × single/multi device)', () => {
     const themes: PresetTheme[] = ['CLASSIC', 'DEDUCTION', 'CHAOS', 'WOLVES'];
 
-    for (let i = 0; i < 100; i++) {
-      // Chọn ngẫu nhiên playerCount từ 6 đến 16
+    for (let i = 0; i < 132; i++) {
+      // Phủ toàn bộ playerCount từ 6 đến 16, 4 theme, cả single/multi device
       const playerCount = 6 + (i % 11);
-      // Luân phiên kiểm tra singleDevice (true/false)
+      const theme = themes[Math.floor(i / 11) % themes.length];
       const isSingleDevice = i % 2 === 0;
-      // Chọn theme ngẫu nhiên
-      const theme = themes[i % themes.length];
 
       // Đôi khi truyền preferredRoleIds
       let preferredRoleIds: string[] | undefined;
-      if (i % 4 === 0) {
+      if (i % 7 === 0) {
         preferredRoleIds = ['werewolf', 'seer'];
-      } else if (i % 4 === 1) {
+      } else if (i % 7 === 1) {
         preferredRoleIds = ['mason', 'mason'];
-      } else if (i % 4 === 2) {
+      } else if (i % 7 === 2) {
         preferredRoleIds = ['sorcerer']; // Phải tự động bổ sung seer
+      } else if (i % 7 === 3 && !isSingleDevice) {
+        preferredRoleIds = ['cult_leader', 'pied_piper']; // Không bao giờ đi cùng nhau
       }
 
       const generated = generateDynamicBalancedDeck({
@@ -185,14 +245,18 @@ describe('Engine - Dynamic Balanced Deck Generator (generateDynamicBalancedDeck)
       expect(score).toBeGreaterThanOrEqual(-2);
       expect(score).toBeLessThanOrEqual(2);
 
-      // 3. Luôn có ít nhất 1 Sói săn đêm
+      // 3. Luôn có ít nhất 1 Sói săn đêm và 1 Dân thường
       const hasHuntingWolf = generated.roles.some((rId) => isNightHuntingWolf(rId));
       expect(hasHuntingWolf).toBe(true);
+      expect(generated.roles.includes('villager')).toBe(true);
 
-      // 4. Không bao giờ chứa đồng thời lone_wolf và white_wolf
-      const hasLoneWolf = generated.roles.includes('lone_wolf');
-      const hasWhiteWolf = generated.roles.includes('white_wolf');
-      expect(hasLoneWolf && hasWhiteWolf).toBe(false);
+      // 4. Không bao giờ chứa đồng thời lone_wolf+white_wolf hoặc cult_leader+pied_piper
+      expect(
+        generated.roles.includes('lone_wolf') && generated.roles.includes('white_wolf')
+      ).toBe(false);
+      expect(
+        generated.roles.includes('cult_leader') && generated.roles.includes('pied_piper')
+      ).toBe(false);
 
       // 5. Ràng buộc Tiên tri: apprentice_seer hoặc sorcerer CHỈ ĐƯỢC CHỌN KHI CÓ seer
       const hasSeer = generated.roles.includes('seer');
@@ -214,8 +278,16 @@ describe('Engine - Dynamic Balanced Deck Generator (generateDynamicBalancedDeck)
         }
       }
 
-      // 8. Tự động suy ra isMultiDeviceOnly khớp với hàm kiểm tra
+      // 8. Tự động suy ra isMultiDeviceOnly, infoScore, infoStatus, branchingScore & không vi phạm anti-linear
       expect(generated.isMultiDeviceOnly).toBe(isPresetMultiDeviceOnly(generated.roles));
+      expect(generated.infoScore).toBe(calculateInfoScore(generated.roles));
+      expect(generated.infoStatus).toBe(classifyInfoScore(generated.infoScore, playerCount));
+      expect(generated.branchingScore).toBe(
+        computeBranchingMetrics(generated.roles, generated.theme).branchingScore
+      );
+      expect(
+        validateAntiLinearConstraints(generated.roles, playerCount, generated.theme)
+      ).toEqual([]);
     }
   });
 

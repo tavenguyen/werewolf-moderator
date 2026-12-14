@@ -755,6 +755,8 @@ export default function LobbyScreen({ onNavigate, onOpenRules }: Props) {
               {(() => {
                 const clampedBalance = Math.max(-20, Math.min(20, metrics.balanceScore));
                 const markerPct = 50 + (clampedBalance / 20) * 45;
+                const formatSigned = (n: number) => (n > 0 ? `+${n}` : `${n}`);
+                const bandRangeText = `${formatSigned(metrics.infoBand.min)}..${formatSigned(metrics.infoBand.max)}`;
                 return (
                   <div
                     className="lobby-balance-meter"
@@ -769,7 +771,7 @@ export default function LobbyScreen({ onNavigate, onOpenRules }: Props) {
                         </span>
                         <span aria-hidden="true" style={{ color: '#64748b' }}>·</span>
                         <span
-                          title="Độ minh bạch thông tin của bộ bài (tổng infoScore các vai)"
+                          title={`Độ minh bạch thông tin: ${metrics.infoLabel} (chuẩn ${bandRangeText})`}
                           style={{
                             padding: '1px 6px',
                             borderRadius: '999px',
@@ -789,7 +791,7 @@ export default function LobbyScreen({ onNavigate, onOpenRules }: Props) {
                                 : '#6ee7b7',
                           }}
                         >
-                          Thông tin: {metrics.infoLabel}
+                          Thông tin: {formatSigned(metrics.infoScore)} (chuẩn {bandRangeText})
                         </span>
                       </span>
                       <span><GameIcon name="sun" size={13} /> Phe Dân ({metrics.villagersCount})</span>

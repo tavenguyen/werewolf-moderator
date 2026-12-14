@@ -1,8 +1,17 @@
 import {
   calculateBalanceScore,
+  calculateInfoScore,
   isMvpRole,
   ROLES_BY_ID,
 } from './roles';
+import {
+  classifyInfoScore,
+  computeBranchingMetrics,
+  getInfoScoreBand,
+  getRoleMechanismTags,
+  validateAntiLinearConstraints,
+  type InfoScoreStatus,
+} from './balanceModel';
 
 export type PresetTheme = 'CLASSIC' | 'DEDUCTION' | 'CHAOS' | 'WOLVES';
 
@@ -13,8 +22,12 @@ export interface RolePreset {
   playerCount: number;
   roles: string[];
   balanceScore: number;
+  infoScore: number;
+  infoStatus: InfoScoreStatus;
+  branchingScore: number;
   isMultiDeviceOnly: boolean;
   descriptionVi?: string;
+  branchingNotesVi?: string;
 }
 
 export interface DeckGeneratorOptions {
@@ -52,6 +65,7 @@ interface RawPresetDef {
   playerCount: number;
   roles: string[];
   descriptionVi?: string;
+  branchingNotesVi?: string;
 }
 
 const RAW_PRESETS: RawPresetDef[] = [
@@ -69,24 +83,27 @@ const RAW_PRESETS: RawPresetDef[] = [
     nameVi: 'Trinh Thám Cơ Bản',
     theme: 'DEDUCTION',
     playerCount: 6,
-    roles: ['werewolf', 'dream_wolf', 'seer', 'hunter', 'villager', 'villager'],
-    descriptionVi: 'Sói chiêm bao âm thầm chờ đợi đối đầu cùng Thợ săn sắc bén.',
+    roles: ['werewolf', 'dream_wolf', 'seer', 'pi', 'lycan', 'villager'],
+    descriptionVi: 'Sói chiêm bao và Lai sói đối đầu cặp soi Tiên tri – Thám tử.',
+    branchingNotesVi: 'Check chéo Tiên tri và Thám tử; Lai sói cùng Sói chiêm bao nhiễu kết quả soi',
   },
   {
     id: '6_chaos',
-    nameVi: 'Thiên Sứ Lạc Lối',
+    nameVi: 'Đêm Đa Xác',
     theme: 'CHAOS',
     playerCount: 6,
-    roles: ['werewolf', 'wolf_cub', 'seer', 'witch', 'angel', 'tough_guy'],
-    descriptionVi: 'Thiên sứ tìm kiếm cơ hội thắng nhanh giữa bầy sói cuồng nộ.',
+    roles: ['werewolf', 'dire_wolf', 'fox', 'witch', 'troublemaker', 'villager'],
+    descriptionVi: 'Cáo soi cụm ba ghế giữa áp lực Phá rối và Sói tuyết liên kết.',
+    branchingNotesVi: 'Cáo soi cụm 3 ghế không cần Tiên tri; Phá rối và Sói tuyết tạo nhánh đa xác',
   },
   {
     id: '6_wolves',
     nameVi: 'Sói Tuyết Săn Mồi',
     theme: 'WOLVES',
     playerCount: 6,
-    roles: ['werewolf', 'dire_wolf', 'seer', 'witch', 'bodyguard', 'villager'],
-    descriptionVi: 'Sói tuyết kết bạn đồng hành cùng bầy sói săn lùng dân làng.',
+    roles: ['werewolf', 'dire_wolf', 'seer', 'bodyguard', 'lycan', 'villager'],
+    descriptionVi: 'Sói tuyết liên kết sinh tử cùng Lai sói nhiễu hướng soi Tiên tri.',
+    branchingNotesVi: 'Lai sói nhiễu kết quả Tiên tri; Sói tuyết tạo nhánh chết chùm bất ngờ',
   },
 
   // ------------------ 7 NGƯỜI ------------------
@@ -103,24 +120,27 @@ const RAW_PRESETS: RawPresetDef[] = [
     nameVi: 'Gấu & Manh Mối',
     theme: 'DEDUCTION',
     playerCount: 7,
-    roles: ['werewolf', 'werewolf', 'seer', 'bear_tamer', 'bodyguard', 'lycan', 'villager'],
-    descriptionVi: 'Tiếng gầm của Gấu cảnh báo nguy hiểm rình rập quanh bàn.',
+    roles: ['werewolf', 'werewolf', 'bear_tamer', 'fox', 'pi', 'villager', 'villager'],
+    descriptionVi: 'Không có Tiên tri, cả làng ghép mảnh từ Thuần gấu, Cáo và Thám tử.',
+    branchingNotesVi: 'Bỏ Tiên tri; Thuần gấu, Cáo và Thám tử ép ghép mảnh theo vòng ghế ngồi',
   },
   {
     id: '7_chaos',
     nameVi: 'Kẻ Chán Đời',
     theme: 'CHAOS',
     playerCount: 7,
-    roles: ['werewolf', 'werewolf', 'seer', 'witch', 'tanner', 'hunter', 'villager'],
-    descriptionVi: 'Kẻ chán đời khao khát được treo cổ, làm rối loạn suy luận.',
+    roles: ['werewolf', 'werewolf', 'fox', 'witch', 'hunter', 'tanner', 'villager'],
+    descriptionVi: 'Kẻ chán đời bẫy treo cổ giữa màn đấu Cáo, Phù thủy và Thợ săn.',
+    branchingNotesVi: 'Cáo soi cụm 3; Phù thủy và Thợ săn tạo nhiều nguyên nhân chết; Chán đời bẫy treo cổ',
   },
   {
     id: '7_wolves',
     nameVi: 'Sói Nguyền Trỗi Dậy',
     theme: 'WOLVES',
     playerCount: 7,
-    roles: ['wolf_accursed', 'werewolf', 'seer', 'witch', 'tough_guy', 'villager', 'villager'],
-    descriptionVi: 'Sói nguyền cha mang khả năng lôi kéo nạn nhân gia nhập đàn sói.',
+    roles: ['wolf_accursed', 'werewolf', 'seer', 'witch', 'hunter', 'lycan', 'villager'],
+    descriptionVi: 'Sói nguyền biến nạn nhân thành Sói khiến thông tin cũ hết hạn.',
+    branchingNotesVi: 'Đêm trắng có 2 nguyên nhân (Phù thủy hoặc Sói nguyền); Lai sói và hóa Sói làm thông tin cũ hết hạn',
   },
 
   // ------------------ 8 NGƯỜI ------------------
@@ -129,32 +149,35 @@ const RAW_PRESETS: RawPresetDef[] = [
     nameVi: 'Cổ Điển Cân Bằng',
     theme: 'CLASSIC',
     playerCount: 8,
-    roles: ['werewolf', 'werewolf', 'seer', 'bodyguard', 'witch', 'tanner', 'villager', 'villager'],
-    descriptionVi: 'Đội hình kinh điển với đầy đủ bộ ba Tiên tri, Phù thủy, Bảo vệ.',
+    roles: ['werewolf', 'werewolf', 'seer', 'witch', 'tanner', 'lycan', 'villager', 'villager'],
+    descriptionVi: 'Đội hình kinh điển với Tiên tri, Phù thủy, Kẻ chán đời và Lai sói.',
   },
   {
     id: '8_deduction',
     nameVi: 'Cáo & Thám Tử',
     theme: 'DEDUCTION',
     playerCount: 8,
-    roles: ['werewolf', 'werewolf', 'seer', 'fox', 'pi', 'cursed', 'villager', 'villager'],
-    descriptionVi: 'Cáo và Thám tử phối hợp điều tra nhóm người khả nghi.',
+    roles: ['werewolf', 'werewolf', 'fox', 'aura_seer', 'pi', 'cursed', 'bodyguard', 'villager'],
+    descriptionVi: 'Cáo, Hào quang và Thám tử đối chiếu chéo truy tìm bầy sói và Kẻ bị nguyền.',
+    branchingNotesVi: 'Đêm trắng có 2 nguyên nhân (Bảo vệ hoặc Bị nguyền); Cáo, Hào quang và Thám tử đối chiếu chéo',
   },
   {
     id: '8_chaos',
     nameVi: 'Giáo Phái Bí Ẩn',
     theme: 'CHAOS',
     playerCount: 8,
-    roles: ['werewolf', 'wolf_cub', 'cult_leader', 'seer', 'witch', 'bodyguard', 'hunter', 'prince'],
-    descriptionVi: 'Giáo chủ bí mật chiêu mộ tín đồ, Hoàng tử kháng án treo cổ.',
+    roles: ['werewolf', 'dire_wolf', 'cult_leader', 'fox', 'witch', 'bodyguard', 'pi', 'villager'],
+    descriptionVi: 'Giáo chủ bí mật chiêu mộ tín đồ giữa vòng truy vết của Cáo và Thám tử.',
+    branchingNotesVi: 'Đêm trắng có 2 lời giải (Phù thủy hoặc Bảo vệ); Cáo và Thám tử truy tìm Giáo phái và Sói tuyết',
   },
   {
     id: '8_wolves',
     nameVi: 'Sói Đại Ca Xuất Trận',
     theme: 'WOLVES',
     playerCount: 8,
-    roles: ['big_bad_wolf', 'werewolf', 'seer', 'witch', 'tough_guy', 'rusty_knight', 'lycan', 'villager'],
+    roles: ['big_bad_wolf', 'werewolf', 'seer', 'witch', 'hunter', 'lycan', 'villager', 'villager'],
     descriptionVi: 'Sói đại ca cắn hai nạn nhân mỗi đêm đe dọa sinh tồn dân làng.',
+    branchingNotesVi: 'Đêm 2 xác có 3 lời giải (Sói đại ca, Độc hoặc Thợ săn); Lai sói gây nhiễu kết quả soi',
   },
 
   // ------------------ 9 NGƯỜI ------------------
@@ -163,32 +186,35 @@ const RAW_PRESETS: RawPresetDef[] = [
     nameVi: 'Đêm Cổ Điển 9 Người',
     theme: 'CLASSIC',
     playerCount: 9,
-    roles: ['werewolf', 'werewolf', 'seer', 'bodyguard', 'witch', 'tanner', 'lycan', 'villager', 'villager'],
-    descriptionVi: 'Cân bằng kinh điển giữa Tiên tri, Bảo vệ, Phù thủy và Kẻ chán đời.',
+    roles: ['werewolf', 'wolf_cub', 'seer', 'witch', 'hunter', 'tanner', 'lycan', 'villager', 'villager'],
+    descriptionVi: 'Cân bằng kinh điển giữa Tiên tri, Phù thủy, Thợ săn và Kẻ chán đời.',
   },
   {
     id: '9_deduction',
     nameVi: 'Hào Quang & Tiếng Gầm',
     theme: 'DEDUCTION',
     playerCount: 9,
-    roles: ['werewolf', 'sorcerer', 'dream_wolf', 'seer', 'aura_seer', 'bear_tamer', 'bodyguard', 'lycan', 'villager'],
-    descriptionVi: 'Pháp sư sói truy tìm Tiên tri, Tiên tri hào quang phát hiện vai đặc biệt.',
+    roles: ['werewolf', 'werewolf', 'sorcerer', 'seer', 'aura_seer', 'bear_tamer', 'lycan', 'villager', 'villager'],
+    descriptionVi: 'Pháp sư sói truy tìm Tiên tri, Hào quang và Thuần gấu kiểm chứng chéo.',
+    branchingNotesVi: 'Hào quang và Thuần gấu kiểm chứng chéo; Pháp sư và Lai sói gây nhiễu hai chiều',
   },
   {
     id: '9_chaos',
     nameVi: 'Giáo Phái Huyền Bí',
     theme: 'CHAOS',
     playerCount: 9,
-    roles: ['werewolf', 'werewolf', 'cult_leader', 'seer', 'witch', 'bodyguard', 'prince', 'troublemaker', 'villager'],
-    descriptionVi: 'Trưởng giáo phái thu nạp tín đồ cạnh tranh cùng bầy sói hung bạo.',
+    roles: ['werewolf', 'werewolf', 'cult_leader', 'fox', 'witch', 'hunter', 'pi', 'troublemaker', 'villager'],
+    descriptionVi: 'Trưởng giáo phái thu nạp tín đồ dưới áp lực Phá rối và Thợ săn.',
+    branchingNotesVi: 'Cáo và Thám tử khoanh vùng không cần Tiên tri; Phá rối và Thợ săn ép nhịp không cho Giáo phái ngồi chờ',
   },
   {
     id: '9_wolves',
     nameVi: 'Bầy Sói Khát Máu',
     theme: 'WOLVES',
     playerCount: 9,
-    roles: ['dire_wolf', 'werewolf', 'wolf_cub', 'seer', 'witch', 'tough_guy', 'rusty_knight', 'prince', 'villager'],
-    descriptionVi: 'Sói tuyết và Sói con cùng hợp lực đẩy nhanh nhịp độ tàn sát.',
+    roles: ['dire_wolf', 'werewolf', 'wolf_cub', 'bear_tamer', 'witch', 'bodyguard', 'hunter', 'tough_guy', 'villager'],
+    descriptionVi: 'Sói tuyết và Sói con tạo đêm đa xác trước phòng tuyến Bảo vệ và Phù thủy.',
+    branchingNotesVi: 'Đêm trắng có 3 lời giải (Phù thủy, Bảo vệ hoặc Cứng cỏi); đêm đa xác từ Sói con, Sói tuyết và Thợ săn',
   },
 
   // ------------------ 10 NGƯỜI ------------------
@@ -197,8 +223,8 @@ const RAW_PRESETS: RawPresetDef[] = [
     nameVi: 'Cổ Điển Đại Ngàn',
     theme: 'CLASSIC',
     playerCount: 10,
-    roles: ['werewolf', 'werewolf', 'wolf_cub', 'seer', 'bodyguard', 'witch', 'hunter', 'elder', 'tanner', 'villager'],
-    descriptionVi: 'Già làng hai mạng cùng Kẻ chán đời tạo nên chiều sâu chiến thuật.',
+    roles: ['werewolf', 'werewolf', 'wolf_cub', 'seer', 'bodyguard', 'witch', 'elder', 'lycan', 'villager', 'villager'],
+    descriptionVi: 'Già làng hai mạng cùng bộ ba phòng thủ đối đầu bầy Sói và Lai sói.',
   },
   {
     id: '10_deduction',
@@ -207,22 +233,25 @@ const RAW_PRESETS: RawPresetDef[] = [
     playerCount: 10,
     roles: ['werewolf', 'werewolf', 'sorcerer', 'mason', 'mason', 'seer', 'apprentice_seer', 'lycan', 'villager', 'villager'],
     descriptionVi: 'Hội Tam Điểm nhận diện đồng minh, Tiên tri tập sự sẵn sàng kế nghiệp.',
+    branchingNotesVi: 'Hội Tam Điểm tạo trục sạch đối chiếu Pháp sư và Lai sói; Tiên tri tập sự tạo nhánh kế thừa',
   },
   {
     id: '10_chaos',
     nameVi: 'Giai Điệu & Bùa Chú',
     theme: 'CHAOS',
     playerCount: 10,
-    roles: ['werewolf', 'werewolf', 'pied_piper', 'seer', 'witch', 'bodyguard', 'spellcaster', 'angel', 'prince', 'villager'],
-    descriptionVi: 'Người phù phép cấm nói đối đầu tiếng sáo ma thuật mê đắm.',
+    roles: ['werewolf', 'werewolf', 'pied_piper', 'seer', 'witch', 'hunter', 'spellcaster', 'lycan', 'villager', 'villager'],
+    descriptionVi: 'Người phù phép khóa tiếng đối đầu tiếng sáo mê hoặc và phát súng Thợ săn.',
+    branchingNotesVi: 'Phù phép khóa tiếng cùng Lai sói nhiễu soi; Thợ săn và Phù thủy ép tốc độ trước Người thổi sáo',
   },
   {
     id: '10_wolves',
     nameVi: 'Đêm Trăng Máu',
     theme: 'WOLVES',
     playerCount: 10,
-    roles: ['big_bad_wolf', 'wolf_accursed', 'dream_wolf', 'seer', 'witch', 'bodyguard', 'tough_guy', 'rusty_knight', 'villager', 'villager'],
-    descriptionVi: 'Song sát Sói đại ca và Sói nguyền cùng Sói mơ ngủ ẩn mình trong làng.',
+    roles: ['big_bad_wolf', 'wolf_accursed', 'dream_wolf', 'seer', 'witch', 'hunter', 'tough_guy', 'rusty_knight', 'villager', 'villager'],
+    descriptionVi: 'Song sát Sói đại ca và Sói nguyền cùng Sói chiêm bao ẩn mình trong làng.',
+    branchingNotesVi: 'Đêm trắng có 3 lời giải (Phù thủy, Sói nguyền hoặc Cứng cỏi); hóa Sói khiến thông tin cũ hết hạn',
   },
 
   // ------------------ 11 NGƯỜI ------------------
@@ -231,32 +260,35 @@ const RAW_PRESETS: RawPresetDef[] = [
     nameVi: 'Làng Quê Sóng Gió',
     theme: 'CLASSIC',
     playerCount: 11,
-    roles: ['werewolf', 'werewolf', 'wolf_cub', 'seer', 'bodyguard', 'witch', 'hunter', 'elder', 'village_idiot', 'tanner', 'villager'],
-    descriptionVi: 'Thằng ngốc thoát án treo cổ, tăng thêm bất ngờ cho cuộc tranh luận.',
+    roles: ['werewolf', 'werewolf', 'wolf_cub', 'seer', 'bodyguard', 'witch', 'hunter', 'elder', 'tanner', 'villager', 'villager'],
+    descriptionVi: 'Già làng hai mạng và Kẻ chán đời tạo nên chiều sâu chiến thuật.',
   },
   {
     id: '11_deduction',
     nameVi: 'Mạng Lưới Thám Tử',
     theme: 'DEDUCTION',
     playerCount: 11,
-    roles: ['werewolf', 'werewolf', 'minion', 'mason', 'mason', 'seer', 'fox', 'pi', 'bodyguard', 'lycan', 'villager'],
-    descriptionVi: 'Mạng lưới thông tin dày đặc giữa Cáo, Thám tử và Hội Tam Điểm.',
+    roles: ['werewolf', 'werewolf', 'minion', 'mason', 'mason', 'seer', 'fox', 'lycan', 'tanner', 'villager', 'villager'],
+    descriptionVi: 'Hội Tam Điểm, Cáo và Tiên tri đối đầu Kẻ phản bội, Lai sói và Chán đời.',
+    branchingNotesVi: 'Tam Điểm đối trọng Kẻ phản bội; Cáo và Tiên tri ghép mảnh vượt bẫy Lai sói và Chán đời',
   },
   {
     id: '11_chaos',
     nameVi: 'Giáo Phái & Du Côn',
     theme: 'CHAOS',
     playerCount: 11,
-    roles: ['werewolf', 'werewolf', 'cult_leader', 'hoodlum', 'seer', 'witch', 'bodyguard', 'hunter', 'prince', 'troublemaker', 'villager'],
-    descriptionVi: 'Du côn chọn mục tiêu ám sát, Giáo phái bí mật kết nạp thành viên.',
+    roles: ['werewolf', 'werewolf', 'cult_leader', 'hoodlum', 'seer', 'witch', 'hunter', 'pi', 'troublemaker', 'villager', 'villager'],
+    descriptionVi: 'Du côn chọn mục tiêu ám sát, Giáo phái kết nạp tín đồ và Phá rối khuấy đảo.',
+    branchingNotesVi: 'Tiên tri và Thám tử kiểm chứng chéo; Du côn, Giáo phái và Phá rối tạo 3 nhịp thắng cạnh tranh',
   },
   {
     id: '11_wolves',
     nameVi: 'Song Sói Hung Hãn',
     theme: 'WOLVES',
     playerCount: 11,
-    roles: ['big_bad_wolf', 'dire_wolf', 'werewolf', 'seer', 'witch', 'bodyguard', 'tough_guy', 'rusty_knight', 'elder', 'lycan', 'villager'],
-    descriptionVi: 'Sói đại ca kết hợp Sói tuyết tạo nên thế gọng kìm chết người.',
+    roles: ['big_bad_wolf', 'dire_wolf', 'werewolf', 'fox', 'witch', 'bodyguard', 'hunter', 'tough_guy', 'lycan', 'villager', 'villager'],
+    descriptionVi: 'Không có Tiên tri; Cáo dò cụm ghế chống lại thế gọng kìm Sói đại ca và Sói tuyết.',
+    branchingNotesVi: 'Bỏ Tiên tri; đêm trắng có 3 lời giải (Phù thủy, Bảo vệ hoặc Cứng cỏi); Cáo đối chiếu vòng ghế',
   },
 
   // ------------------ 12 NGƯỜI ------------------
@@ -265,7 +297,7 @@ const RAW_PRESETS: RawPresetDef[] = [
     nameVi: 'Bóng Đêm Sói Trắng',
     theme: 'CLASSIC',
     playerCount: 12,
-    roles: ['werewolf', 'werewolf', 'white_wolf', 'seer', 'bodyguard', 'witch', 'hunter', 'elder', 'tanner', 'village_idiot', 'villager', 'villager'],
+    roles: ['werewolf', 'werewolf', 'white_wolf', 'seer', 'bodyguard', 'witch', 'elder', 'hunter', 'tanner', 'lycan', 'villager', 'villager'],
     descriptionVi: 'Sói trắng đơn độc săn lùng cả làng lẫn đồng loại bầy sói.',
   },
   {
@@ -273,24 +305,27 @@ const RAW_PRESETS: RawPresetDef[] = [
     nameVi: 'Liên Minh Điều Tra',
     theme: 'DEDUCTION',
     playerCount: 12,
-    roles: ['werewolf', 'werewolf', 'werewolf', 'sorcerer', 'mason', 'mason', 'seer', 'apprentice_seer', 'bear_tamer', 'bodyguard', 'lycan', 'villager'],
+    roles: ['werewolf', 'werewolf', 'werewolf', 'sorcerer', 'mason', 'mason', 'seer', 'apprentice_seer', 'bear_tamer', 'lycan', 'villager', 'villager'],
     descriptionVi: 'Liên minh điều tra gồm Người thuần gấu, Tiên tri và Hội Tam Điểm.',
+    branchingNotesVi: 'Tam Điểm, Thuần gấu và Tiên tri ghép mảnh theo ghế; Pháp sư và Lai sói nhiễu tuyến soi',
   },
   {
     id: '12_chaos',
     nameVi: 'Khúc Sáo Trầm Luân',
     theme: 'CHAOS',
     playerCount: 12,
-    roles: ['werewolf', 'werewolf', 'wolf_cub', 'pied_piper', 'seer', 'witch', 'bodyguard', 'hunter', 'prince', 'spellcaster', 'troublemaker', 'elder'],
-    descriptionVi: 'Kẻ phá rối kích hoạt bỏ phiếu kép, đẩy người chơi vào thế lưỡng nan.',
+    roles: ['werewolf', 'werewolf', 'wolf_cub', 'pied_piper', 'seer', 'witch', 'bodyguard', 'hunter', 'pi', 'troublemaker', 'spellcaster', 'villager'],
+    descriptionVi: 'Kẻ phá rối kích hoạt bỏ phiếu kép giữa tiếng sáo mê hoặc và Thám tử truy vết.',
+    branchingNotesVi: 'Đêm trắng có 2 nguyên nhân; Tiên tri và Thám tử kiểm chứng chéo; Phá rối và Thợ săn ép tiến độ trước Thổi sáo',
   },
   {
     id: '12_wolves',
     nameVi: 'Đế Chế Ma Sói',
     theme: 'WOLVES',
     playerCount: 12,
-    roles: ['wolf_accursed', 'big_bad_wolf', 'werewolf', 'seer', 'witch', 'bodyguard', 'tough_guy', 'rusty_knight', 'prince', 'lycan', 'villager', 'villager'],
-    descriptionVi: 'Đế chế sói với đầy đủ thủ lĩnh tối cao thử thách tinh thần dân làng.',
+    roles: ['wolf_accursed', 'big_bad_wolf', 'werewolf', 'seer', 'witch', 'bodyguard', 'hunter', 'tough_guy', 'spellcaster', 'lycan', 'villager', 'villager'],
+    descriptionVi: 'Đế chế sói với Sói nguyền và Sói đại ca thử thách toàn diện dân làng.',
+    branchingNotesVi: 'Đêm trắng có 4 lời giải; Sói nguyền làm thông tin Đêm 1 hết hạn; Phù phép khóa phản biện',
   },
 
   // ------------------ 13 NGƯỜI ------------------
@@ -299,32 +334,35 @@ const RAW_PRESETS: RawPresetDef[] = [
     nameVi: 'Cổ Điển Hoàng Gia',
     theme: 'CLASSIC',
     playerCount: 13,
-    roles: ['werewolf', 'werewolf', 'werewolf', 'wolf_cub', 'seer', 'bodyguard', 'witch', 'hunter', 'elder', 'tanner', 'prince', 'village_idiot', 'villager'],
-    descriptionVi: 'Hoàng tử và Thần tình yêu đối đầu bầy sói 4 con hung bạo.',
+    roles: ['werewolf', 'werewolf', 'werewolf', 'wolf_cub', 'seer', 'bodyguard', 'witch', 'hunter', 'elder', 'prince', 'lycan', 'villager', 'villager'],
+    descriptionVi: 'Hoàng tử và Già làng đối đầu bầy sói 4 con hung bạo.',
   },
   {
     id: '13_deduction',
     nameVi: 'Manh Mối Bủa Vây',
     theme: 'DEDUCTION',
     playerCount: 13,
-    roles: ['werewolf', 'werewolf', 'minion', 'sorcerer', 'mason', 'mason', 'seer', 'aura_seer', 'fox', 'bear_tamer', 'bodyguard', 'lycan', 'villager'],
-    descriptionVi: 'Manh mối bủa vây từ Cáo, Tiên tri hào quang và Người thuần gấu.',
+    roles: ['werewolf', 'werewolf', 'werewolf', 'minion', 'sorcerer', 'mason', 'mason', 'seer', 'aura_seer', 'fox', 'bodyguard', 'villager', 'villager'],
+    descriptionVi: 'Manh mối bủa vây từ Tiên tri, Hào quang và Cáo đối đầu Phản bội và Pháp sư.',
+    branchingNotesVi: 'Ba lớp soi khác nhau (Tiên tri, Hào quang, Cáo) đối chiếu chéo với Tam Điểm, Phản bội và Pháp sư',
   },
   {
     id: '13_chaos',
     nameVi: 'Hội Kín & Du Côn',
     theme: 'CHAOS',
     playerCount: 13,
-    roles: ['werewolf', 'werewolf', 'dire_wolf', 'cult_leader', 'hoodlum', 'seer', 'witch', 'elder', 'bodyguard', 'hunter', 'prince', 'tough_guy', 'village_idiot'],
-    descriptionVi: 'Trưởng giáo phái và Du côn biến bàn cờ thành cuộc đấu ba bề bốn bên.',
+    roles: ['werewolf', 'werewolf', 'dire_wolf', 'cult_leader', 'hoodlum', 'seer', 'witch', 'bodyguard', 'hunter', 'pi', 'troublemaker', 'prince', 'villager'],
+    descriptionVi: 'Trưởng giáo phái và Du côn biến bàn cờ thành cuộc đấu đa phe khốc liệt.',
+    branchingNotesVi: 'Tiên tri và Thám tử đối chiếu; đêm trắng và đa xác nhiều nguyên nhân; Giáo phái khác nhịp Du côn',
   },
   {
     id: '13_wolves',
     nameVi: 'Tứ Đại Ma Sói',
     theme: 'WOLVES',
     playerCount: 13,
-    roles: ['big_bad_wolf', 'wolf_accursed', 'dire_wolf', 'werewolf', 'seer', 'witch', 'bodyguard', 'tough_guy', 'rusty_knight', 'elder', 'prince', 'villager', 'villager'],
+    roles: ['big_bad_wolf', 'wolf_accursed', 'dire_wolf', 'werewolf', 'seer', 'witch', 'bodyguard', 'hunter', 'pi', 'tough_guy', 'rusty_knight', 'villager', 'villager'],
     descriptionVi: 'Tứ đại ma sói gồm Sói đại ca, Sói nguyền, Sói tuyết và Sói thường.',
+    branchingNotesVi: 'Tiên tri và Thám tử kiểm chứng chéo vượt Sói nguyền; đêm đa xác từ Sói đại ca, Sói tuyết, Độc và Kỵ sĩ',
   },
 
   // ------------------ 14 NGƯỜI ------------------
@@ -333,32 +371,35 @@ const RAW_PRESETS: RawPresetDef[] = [
     nameVi: 'Sói Trắng & Hoàng Tử',
     theme: 'CLASSIC',
     playerCount: 14,
-    roles: ['werewolf', 'werewolf', 'werewolf', 'white_wolf', 'seer', 'bodyguard', 'witch', 'hunter', 'elder', 'tanner', 'prince', 'tough_guy', 'village_idiot', 'villager'],
+    roles: ['werewolf', 'werewolf', 'werewolf', 'white_wolf', 'seer', 'bodyguard', 'witch', 'hunter', 'elder', 'prince', 'lycan', 'villager', 'villager', 'villager'],
     descriptionVi: 'Sói trắng đơn độc len lỏi giữa triều đình và bầy sói đói khát.',
   },
   {
     id: '14_deduction',
-    nameVi: 'Tam Điểm 3 Người',
+    nameVi: 'Cặp Chéo Trinh Thám',
     theme: 'DEDUCTION',
     playerCount: 14,
-    roles: ['werewolf', 'werewolf', 'werewolf', 'minion', 'sorcerer', 'mason', 'mason', 'mason', 'seer', 'apprentice_seer', 'fox', 'pi', 'bodyguard', 'lycan'],
-    descriptionVi: 'Bộ ba Tam Điểm liên minh cùng Tiên tri tập sự và Thám tử.',
+    roles: ['werewolf', 'werewolf', 'werewolf', 'minion', 'sorcerer', 'mason', 'mason', 'seer', 'apprentice_seer', 'fox', 'pi', 'bodyguard', 'villager', 'villager'],
+    descriptionVi: 'Hội Tam Điểm liên minh cùng Tiên tri tập sự, Cáo và Thám tử.',
+    branchingNotesVi: 'Cặp chéo Cáo, Thám tử, Tiên tri và Tam Điểm đối đầu Kẻ phản bội và Pháp sư',
   },
   {
     id: '14_chaos',
-    nameVi: 'Sáo Mê & Giáo Phái',
+    nameVi: 'Sáo Mê & Phá Rối',
     theme: 'CHAOS',
     playerCount: 14,
-    roles: ['werewolf', 'werewolf', 'werewolf', 'pied_piper', 'cult_leader', 'seer', 'witch', 'bodyguard', 'hunter', 'elder', 'prince', 'rusty_knight', 'troublemaker', 'tough_guy'],
-    descriptionVi: 'Cuộc chiến giành giật tâm trí giữa Người thổi sáo và Giáo phái.',
+    roles: ['werewolf', 'werewolf', 'wolf_cub', 'pied_piper', 'tanner', 'seer', 'witch', 'bodyguard', 'hunter', 'pi', 'troublemaker', 'spellcaster', 'prince', 'villager'],
+    descriptionVi: 'Người thổi sáo và Kẻ chán đời khuấy đảo nhịp ngày trước bộ đôi Phá rối – Phù phép.',
+    branchingNotesVi: 'Tách biệt Thổi sáo khỏi Giáo phái; Tiên tri và Thám tử kiểm chứng chéo; Phá rối và Chán đời đổi nhịp ngày',
   },
   {
     id: '14_wolves',
     nameVi: 'Vương Triều Sói Ma',
     theme: 'WOLVES',
     playerCount: 14,
-    roles: ['big_bad_wolf', 'wolf_accursed', 'dire_wolf', 'werewolf', 'seer', 'witch', 'bodyguard', 'tough_guy', 'rusty_knight', 'elder', 'prince', 'hunter', 'villager', 'villager'],
-    descriptionVi: 'Dân làng trang bị đầy đủ Thợ săn, Kỵ sĩ gỉ sắt và Người cứng cỏi chống sói.',
+    roles: ['big_bad_wolf', 'wolf_accursed', 'dire_wolf', 'werewolf', 'seer', 'witch', 'bodyguard', 'hunter', 'pi', 'tough_guy', 'rusty_knight', 'spellcaster', 'lycan', 'villager'],
+    descriptionVi: 'Tứ đại ma sói kết hợp Phù phép và Lai sói tạo thử thách cực đại.',
+    branchingNotesVi: 'Tiên tri và Thám tử bị nhiễu bởi Lai sói và Sói nguyền; đêm trắng và đêm đa xác đều có từ 3 lời giải',
   },
 
   // ------------------ 15 NGƯỜI ------------------
@@ -367,7 +408,7 @@ const RAW_PRESETS: RawPresetDef[] = [
     nameVi: 'Hào Khí Làng Quê',
     theme: 'CLASSIC',
     playerCount: 15,
-    roles: ['werewolf', 'werewolf', 'werewolf', 'wolf_cub', 'seer', 'bodyguard', 'witch', 'hunter', 'elder', 'tanner', 'prince', 'rusty_knight', 'village_idiot', 'lycan', 'villager'],
+    roles: ['werewolf', 'werewolf', 'werewolf', 'wolf_cub', 'seer', 'bodyguard', 'witch', 'hunter', 'elder', 'prince', 'rusty_knight', 'tanner', 'lycan', 'villager', 'villager'],
     descriptionVi: 'Bàn chơi đông đúc tái hiện trọn vẹn hào khí làng quê ma sói truyền thống.',
   },
   {
@@ -375,24 +416,27 @@ const RAW_PRESETS: RawPresetDef[] = [
     nameVi: 'Đại Trận Trinh Thám',
     theme: 'DEDUCTION',
     playerCount: 15,
-    roles: ['werewolf', 'werewolf', 'werewolf', 'minion', 'sorcerer', 'mason', 'mason', 'seer', 'apprentice_seer', 'bear_tamer', 'fox', 'pi', 'bodyguard', 'lycan', 'villager'],
+    roles: ['werewolf', 'werewolf', 'werewolf', 'minion', 'sorcerer', 'mason', 'mason', 'seer', 'apprentice_seer', 'bear_tamer', 'pi', 'bodyguard', 'lycan', 'villager', 'villager'],
     descriptionVi: 'Trận đồ suy luận quy mô lớn với đầy đủ các vai thu thập manh mối.',
+    branchingNotesVi: 'Đỉnh cao ghép mảnh: Thuần gấu, Thám tử, Tiên tri và Tam Điểm đối đầu Phản bội, Pháp sư và Lai sói',
   },
   {
     id: '15_chaos',
     nameVi: 'Loạn Thế Tranh Hùng',
     theme: 'CHAOS',
     playerCount: 15,
-    roles: ['werewolf', 'werewolf', 'werewolf', 'pied_piper', 'tanner', 'hoodlum', 'seer', 'witch', 'bodyguard', 'hunter', 'elder', 'prince', 'spellcaster', 'troublemaker', 'tough_guy'],
+    roles: ['werewolf', 'werewolf', 'werewolf', 'pied_piper', 'tanner', 'hoodlum', 'seer', 'witch', 'bodyguard', 'hunter', 'pi', 'troublemaker', 'spellcaster', 'prince', 'villager'],
     descriptionVi: 'Phe thứ ba đa dạng tạo nên kịch bản loạn thế tranh hùng khó đoán định.',
+    branchingNotesVi: 'Ba nhịp thắng riêng (Thổi sáo, Chán đời, Du côn); Phá rối và Thợ săn ép tiến độ; Tiên tri và Thám tử kiểm chứng chéo',
   },
   {
     id: '15_wolves',
     nameVi: 'Liên Quân Sói Hắc Ám',
     theme: 'WOLVES',
     playerCount: 15,
-    roles: ['big_bad_wolf', 'wolf_accursed', 'dire_wolf', 'wolf_cub', 'seer', 'witch', 'bodyguard', 'tough_guy', 'rusty_knight', 'elder', 'prince', 'hunter', 'village_idiot', 'villager', 'villager'],
+    roles: ['big_bad_wolf', 'wolf_accursed', 'dire_wolf', 'wolf_cub', 'seer', 'witch', 'bodyguard', 'hunter', 'pi', 'aura_seer', 'tough_guy', 'rusty_knight', 'lycan', 'villager', 'villager'],
     descriptionVi: 'Liên quân 4 dòng giống sói đặc biệt mang đến thử thách sinh tồn cực đại.',
+    branchingNotesVi: 'Hào quang, Lai sói, Tiên tri và Thám tử tạo 2 cặp chéo; 4 dòng Sói tạo đa nhánh đêm trắng và đa xác',
   },
 
   // ------------------ 16 NGƯỜI ------------------
@@ -401,7 +445,7 @@ const RAW_PRESETS: RawPresetDef[] = [
     nameVi: 'Đại Chiến 16 Người',
     theme: 'CLASSIC',
     playerCount: 16,
-    roles: ['werewolf', 'werewolf', 'werewolf', 'werewolf', 'white_wolf', 'seer', 'bodyguard', 'witch', 'hunter', 'elder', 'tanner', 'prince', 'rusty_knight', 'tough_guy', 'village_idiot', 'bear_tamer'],
+    roles: ['werewolf', 'werewolf', 'werewolf', 'werewolf', 'white_wolf', 'seer', 'bodyguard', 'witch', 'hunter', 'elder', 'prince', 'rusty_knight', 'spellcaster', 'villager', 'villager', 'villager'],
     descriptionVi: 'Đại chiến 16 người quy mô tối đa với Sói trắng và toàn bộ tướng tài dân làng.',
   },
   {
@@ -409,32 +453,43 @@ const RAW_PRESETS: RawPresetDef[] = [
     nameVi: 'Thần Thám & Tam Điểm',
     theme: 'DEDUCTION',
     playerCount: 16,
-    roles: ['werewolf', 'werewolf', 'werewolf', 'minion', 'sorcerer', 'mason', 'mason', 'mason', 'seer', 'apprentice_seer', 'aura_seer', 'bear_tamer', 'fox', 'bodyguard', 'lycan', 'tanner'],
+    roles: ['werewolf', 'werewolf', 'werewolf', 'dream_wolf', 'minion', 'sorcerer', 'mason', 'mason', 'seer', 'apprentice_seer', 'bear_tamer', 'witch', 'hunter', 'villager', 'villager', 'villager'],
     descriptionVi: 'Đỉnh cao của nghệ thuật suy luận logic và phối hợp thông tin tổ chức.',
+    branchingNotesVi: 'Tam Điểm, Thuần gấu và Tiên tri kiểm chứng chéo; Sói chiêm bao, Phản bội và Pháp sư giữ nhiễu sâu qua nhiều đêm',
   },
   {
     id: '16_chaos',
     nameVi: 'Hỗn Loạn Cực Đại',
     theme: 'CHAOS',
     playerCount: 16,
-    roles: ['werewolf', 'werewolf', 'werewolf', 'pied_piper', 'cult_leader', 'hoodlum', 'seer', 'witch', 'bodyguard', 'hunter', 'elder', 'prince', 'troublemaker', 'tough_guy', 'rusty_knight', 'bear_tamer'],
-    descriptionVi: 'Mọi thế lực phe thứ ba hội tụ tạo nên một ván chơi kịch tính và hỗn loạn.',
+    roles: ['werewolf', 'werewolf', 'wolf_cub', 'cult_leader', 'tanner', 'hoodlum', 'seer', 'witch', 'bodyguard', 'hunter', 'pi', 'troublemaker', 'spellcaster', 'prince', 'tough_guy', 'villager'],
+    descriptionVi: 'Giáo phái, Chán đời và Du côn tạo thành thế trận hỗn loạn đa cực.',
+    branchingNotesVi: 'Tách biệt Giáo phái khỏi Thổi sáo; đêm trắng có 3 lời giải; Phá rối, Thợ săn và Thám tử ép nhịp bàn lớn',
   },
   {
     id: '16_wolves',
     nameVi: 'Quân Đoàn Ma Sói',
     theme: 'WOLVES',
     playerCount: 16,
-    roles: ['big_bad_wolf', 'wolf_accursed', 'dire_wolf', 'werewolf', 'werewolf', 'seer', 'witch', 'bodyguard', 'tough_guy', 'rusty_knight', 'elder', 'prince', 'hunter', 'village_idiot', 'bear_tamer', 'villager'],
+    roles: ['big_bad_wolf', 'wolf_accursed', 'dire_wolf', 'werewolf', 'werewolf', 'seer', 'witch', 'bodyguard', 'hunter', 'pi', 'aura_seer', 'tough_guy', 'rusty_knight', 'spellcaster', 'villager', 'villager'],
     descriptionVi: 'Quân đoàn ma sói 5 con hùng mạnh càn quét ngôi làng đông đúc.',
+    branchingNotesVi: 'Quân đoàn 5 Sói đối đầu Tiên tri, Thám tử và Hào quang; Sói nguyền làm thông tin Đêm 1 hết hạn',
   },
 ];
 
-export const ROLE_PRESETS: RolePreset[] = RAW_PRESETS.map((preset) => ({
-  ...preset,
-  balanceScore: calculateBalanceScore(preset.roles),
-  isMultiDeviceOnly: isPresetMultiDeviceOnly(preset.roles),
-}));
+export const ROLE_PRESETS: RolePreset[] = RAW_PRESETS.map((preset) => {
+  const infoScore = calculateInfoScore(preset.roles);
+  const infoStatus = classifyInfoScore(infoScore, preset.playerCount);
+  const { branchingScore } = computeBranchingMetrics(preset.roles, preset.theme);
+  return {
+    ...preset,
+    balanceScore: calculateBalanceScore(preset.roles),
+    infoScore,
+    infoStatus,
+    branchingScore,
+    isMultiDeviceOnly: isPresetMultiDeviceOnly(preset.roles),
+  };
+});
 
 export const PRESETS = ROLE_PRESETS;
 
@@ -490,19 +545,98 @@ function shuffleArray<T>(array: T[]): T[] {
   return arr;
 }
 
+const MUTUALLY_EXCLUSIVE_PAIRS: ReadonlyArray<readonly [string, string]> = [
+  ['lone_wolf', 'white_wolf'],
+  ['cult_leader', 'pied_piper'],
+];
+
+function conflictsWithExistingRoles(roles: readonly string[], candidate: string): boolean {
+  return MUTUALLY_EXCLUSIVE_PAIRS.some(
+    ([a, b]) =>
+      (candidate === a && roles.includes(b)) ||
+      (candidate === b && roles.includes(a))
+  );
+}
+
+function isReactiveRevealRole(roleId: string): boolean {
+  return getRoleMechanismTags(roleId).includes('REACTIVE_REVEAL');
+}
+
+function getMaxReactiveCount(playerCount: number, theme: PresetTheme): number {
+  const baseMax = playerCount <= 9 ? 1 : playerCount <= 12 ? 2 : 3;
+  return theme === 'WOLVES' ? Math.min(baseMax, 2) : baseMax;
+}
+
+function wouldViolateDefenseCap(
+  roles: readonly string[],
+  candidate: string,
+  playerCount: number,
+  theme: PresetTheme
+): boolean {
+  if (candidate !== 'seer' && candidate !== 'witch' && candidate !== 'bodyguard') {
+    return false;
+  }
+  const restricted = playerCount <= 9 || (theme !== 'CLASSIC' && playerCount <= 11);
+  if (!restricted) return false;
+
+  const hasSeer = candidate === 'seer' || roles.includes('seer');
+  const hasWitch = candidate === 'witch' || roles.includes('witch');
+  const hasBodyguard = candidate === 'bodyguard' || roles.includes('bodyguard');
+  return hasSeer && hasWitch && hasBodyguard;
+}
+
+function canAddSingleRole(
+  roles: readonly string[],
+  candidate: string,
+  playerCount: number,
+  theme: PresetTheme,
+  isSingleDevice?: boolean
+): boolean {
+  if (!ROLES_BY_ID[candidate]) return false;
+  if (isSingleDevice && ROLES_BY_ID[candidate]?.multiDeviceOnly) return false;
+  if (conflictsWithExistingRoles(roles, candidate)) return false;
+  if (
+    candidate !== 'werewolf' &&
+    candidate !== 'villager' &&
+    candidate !== 'mason' &&
+    roles.includes(candidate)
+  ) {
+    return false;
+  }
+  if ((candidate === 'apprentice_seer' || candidate === 'sorcerer') && !roles.includes('seer')) {
+    return false;
+  }
+  if (candidate === 'mason' && roles.filter((r) => r === 'mason').length === 0) {
+    return false;
+  }
+  if (wouldViolateDefenseCap(roles, candidate, playerCount, theme)) {
+    return false;
+  }
+  if (isReactiveRevealRole(candidate)) {
+    const currentReactive = roles.filter(isReactiveRevealRole).length;
+    if (currentReactive + 1 > getMaxReactiveCount(playerCount, theme)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function validateDeckConstraints(
   roles: string[],
   playerCount: number,
-  isSingleDevice?: boolean
+  isSingleDevice?: boolean,
+  theme: PresetTheme = 'CLASSIC'
 ): boolean {
   if (roles.length !== playerCount) return false;
 
-  // 1. Luôn có >= 1 sói săn đêm
+  // 1. Luôn có >= 1 sói săn đêm và >= 1 dân thường
   const hasHuntingWolf = roles.some((id) => isNightHuntingWolf(id));
   if (!hasHuntingWolf) return false;
+  if (!roles.includes('villager')) return false;
 
-  // 2. Cấm chọn đồng thời lone_wolf và white_wolf
+  // 2. Cấm chọn đồng thời các cặp xung khắc (lone_wolf/white_wolf, cult_leader/pied_piper)
   if (roles.includes('lone_wolf') && roles.includes('white_wolf')) return false;
+  if (roles.includes('cult_leader') && roles.includes('pied_piper')) return false;
 
   // 3. Ràng buộc phụ thuộc Tiên tri: apprentice_seer hoặc sorcerer CHỈ ĐƯỢC CHỌN KHI CÓ seer
   const hasSeer = roles.includes('seer');
@@ -521,6 +655,9 @@ function validateDeckConstraints(
   const score = calculateBalanceScore(roles);
   if (score < -2 || score > 2) return false;
 
+  // 7. Tuân thủ 4 ràng buộc chống ván đấu tuyến tính
+  if (validateAntiLinearConstraints(roles, playerCount, theme).length > 0) return false;
+
   return true;
 }
 
@@ -536,8 +673,7 @@ export function generateDynamicBalancedDeck(options: DeckGeneratorOptions): Role
   for (const roleId of preferredRoleIds) {
     if (!ROLES_BY_ID[roleId]) continue;
     if (isSingleDevice && ROLES_BY_ID[roleId]?.multiDeviceOnly) continue;
-    if (roleId === 'lone_wolf' && sanitizedPreferred.includes('white_wolf')) continue;
-    if (roleId === 'white_wolf' && sanitizedPreferred.includes('lone_wolf')) continue;
+    if (conflictsWithExistingRoles(sanitizedPreferred, roleId)) continue;
     if (
       roleId !== 'werewolf' &&
       roleId !== 'villager' &&
@@ -617,12 +753,15 @@ export function generateDynamicBalancedDeck(options: DeckGeneratorOptions): Role
       'mason',
       'lycan',
       'bodyguard',
+      'witch',
       'rusty_knight',
+      'tanner',
       'villager',
     ],
     CHAOS: [
       'werewolf',
       'wolf_cub',
+      'dire_wolf',
       'white_wolf',
       'pied_piper',
       'cult_leader',
@@ -635,6 +774,12 @@ export function generateDynamicBalancedDeck(options: DeckGeneratorOptions): Role
       'cursed',
       'wild_child',
       'drunk',
+      'seer',
+      'witch',
+      'bodyguard',
+      'hunter',
+      'pi',
+      'fox',
       'prince',
       'elder',
       'tough_guy',
@@ -654,6 +799,10 @@ export function generateDynamicBalancedDeck(options: DeckGeneratorOptions): Role
       'hunter',
       'witch',
       'seer',
+      'pi',
+      'aura_seer',
+      'bear_tamer',
+      'spellcaster',
       'village_idiot',
       'bodyguard',
       'lycan',
@@ -668,10 +817,21 @@ export function generateDynamicBalancedDeck(options: DeckGeneratorOptions): Role
     return true;
   });
 
-  const positiveFillers = ['villager', 'tough_guy', 'hunter', 'bodyguard', 'prince', 'elder', 'witch'];
-  const negativeFillers = ['lycan', 'tanner', 'werewolf', 'cupid', 'angel'];
+  const positiveFillers = ['villager', 'tough_guy', 'hunter', 'bodyguard', 'prince', 'elder', 'witch', 'fox', 'pi', 'bear_tamer'];
+  const negativeFillers = ['lycan', 'tanner', 'werewolf', 'cupid', 'angel', 'minion', 'hoodlum'];
+  const infoBand = getInfoScoreBand(playerCount);
 
-  // Thử sinh ngẫu nhiên tối đa 400 lần
+  interface DeckCandidate {
+    roles: string[];
+    balanceScore: number;
+    infoScore: number;
+    branchingScore: number;
+  }
+
+  const strictCandidates: DeckCandidate[] = [];
+  const relaxedCandidates: DeckCandidate[] = [];
+
+  // Thử sinh ngẫu nhiên tối đa 400 lần và chọn ứng viên có BranchingScore cao nhất
   for (let attempt = 0; attempt < 400; attempt++) {
     const roles = [...sanitizedPreferred];
 
@@ -690,11 +850,11 @@ export function generateDynamicBalancedDeck(options: DeckGeneratorOptions): Role
             : 4;
 
     let currentHuntingWolfCount = roles.filter((id) => isNightHuntingWolf(id)).length;
+    const reserveVillagerSlot = roles.includes('villager') ? 0 : 1;
 
-    while (currentHuntingWolfCount < targetWolves && roles.length < playerCount) {
+    while (currentHuntingWolfCount < targetWolves && roles.length < playerCount - reserveVillagerSlot) {
       const candidates = availableHuntingWolves.filter((id) => {
-        if (id === 'lone_wolf' && roles.includes('white_wolf')) return false;
-        if (id === 'white_wolf' && roles.includes('lone_wolf')) return false;
+        if (conflictsWithExistingRoles(roles, id)) return false;
         if (id !== 'werewolf' && roles.includes(id)) return false;
         return true;
       });
@@ -713,8 +873,18 @@ export function generateDynamicBalancedDeck(options: DeckGeneratorOptions): Role
       }
     }
 
-    // Thêm Seer (xác suất cao nếu chưa có)
-    if (!roles.includes('seer') && roles.length < playerCount && Math.random() < 0.8) {
+    // Đảm bảo có ít nhất 1 Dân thường
+    if (!roles.includes('villager') && roles.length < playerCount) {
+      roles.push('villager');
+    }
+
+    // Thêm Seer (xác suất ~75% để vẫn cho phép kịch bản không Tiên tri ở các bàn phù hợp)
+    if (
+      !roles.includes('seer') &&
+      roles.length < playerCount &&
+      Math.random() < 0.75 &&
+      !wouldViolateDefenseCap(roles, 'seer', playerCount, selectedTheme)
+    ) {
       roles.push('seer');
     }
 
@@ -722,22 +892,17 @@ export function generateDynamicBalancedDeck(options: DeckGeneratorOptions): Role
     const shuffledThemePool = shuffleArray(filteredThemePool);
     for (const candidate of shuffledThemePool) {
       if (roles.length >= playerCount - 1) break;
-      if (candidate === 'lone_wolf' && roles.includes('white_wolf')) continue;
-      if (candidate === 'white_wolf' && roles.includes('lone_wolf')) continue;
-      if (
-        candidate !== 'werewolf' &&
-        candidate !== 'villager' &&
-        candidate !== 'mason' &&
-        roles.includes(candidate)
-      ) {
-        continue;
-      }
-      if ((candidate === 'apprentice_seer' || candidate === 'sorcerer') && !roles.includes('seer')) {
-        if (roles.length <= playerCount - 2) {
+      if (candidate === 'apprentice_seer' || candidate === 'sorcerer') {
+        if (
+          !roles.includes(candidate) &&
+          !roles.includes('seer') &&
+          roles.length <= playerCount - 2 &&
+          !wouldViolateDefenseCap(roles, 'seer', playerCount, selectedTheme)
+        ) {
           roles.push('seer');
           roles.push(candidate);
+          continue;
         }
-        continue;
       }
       if (candidate === 'mason') {
         if (roles.length <= playerCount - 2 && roles.filter((id) => id === 'mason').length === 0) {
@@ -746,12 +911,16 @@ export function generateDynamicBalancedDeck(options: DeckGeneratorOptions): Role
         }
         continue;
       }
+      if (!canAddSingleRole(roles, candidate, playerCount, selectedTheme, isSingleDevice)) {
+        continue;
+      }
       roles.push(candidate);
     }
 
-    // Điền nốt các slot còn lại để cân bằng
+    // Điền nốt các slot còn lại để cân bằng balanceScore và hướng tới infoBand
     while (roles.length < playerCount) {
       const currentScore = calculateBalanceScore(roles);
+      const currentInfo = calculateInfoScore(roles);
       const remainingSlots = playerCount - roles.length;
 
       if (remainingSlots === 1) {
@@ -760,36 +929,41 @@ export function generateDynamicBalancedDeck(options: DeckGeneratorOptions): Role
         const candidates = filteredThemePool.filter((id) => {
           const w = ROLES_BY_ID[id]?.balanceWeight ?? 0;
           if (w < minW || w > maxW) return false;
-          if (id === 'lone_wolf' && roles.includes('white_wolf')) return false;
-          if (id === 'white_wolf' && roles.includes('lone_wolf')) return false;
-          if ((id === 'apprentice_seer' || id === 'sorcerer') && !roles.includes('seer')) return false;
-          if (id === 'mason' && roles.filter((r) => r === 'mason').length === 0) return false;
-          if (id !== 'werewolf' && id !== 'villager' && id !== 'mason' && roles.includes(id)) return false;
-          return true;
+          return canAddSingleRole(roles, id, playerCount, selectedTheme, isSingleDevice);
         });
 
-        if (candidates.length > 0) {
-          roles.push(candidates[Math.floor(Math.random() * candidates.length)]);
+        const infoMatched = candidates.filter((id) => {
+          const nextInfo = currentInfo + (ROLES_BY_ID[id]?.infoScore ?? 0);
+          return nextInfo >= infoBand.min && nextInfo <= infoBand.max;
+        });
+
+        const pickPool = infoMatched.length > 0 ? infoMatched : candidates;
+        if (pickPool.length > 0) {
+          roles.push(pickPool[Math.floor(Math.random() * pickPool.length)]);
         } else {
           roles.push('villager');
         }
       } else {
         if (currentScore < -2) {
-          const cands = positiveFillers.filter((id) => {
-            if (isSingleDevice && ROLES_BY_ID[id]?.multiDeviceOnly) return false;
-            if (id !== 'villager' && roles.includes(id)) return false;
-            return true;
-          });
+          const cands = positiveFillers.filter((id) =>
+            canAddSingleRole(roles, id, playerCount, selectedTheme, isSingleDevice)
+          );
           roles.push(cands.length > 0 ? cands[Math.floor(Math.random() * cands.length)] : 'villager');
         } else if (currentScore > 2) {
-          const cands = negativeFillers.filter((id) => {
-            if (isSingleDevice && ROLES_BY_ID[id]?.multiDeviceOnly) return false;
-            if (id === 'lone_wolf' && roles.includes('white_wolf')) return false;
-            if (id === 'white_wolf' && roles.includes('lone_wolf')) return false;
-            if (id !== 'werewolf' && roles.includes(id)) return false;
-            return true;
-          });
+          const cands = negativeFillers.filter((id) =>
+            canAddSingleRole(roles, id, playerCount, selectedTheme, isSingleDevice)
+          );
           roles.push(cands.length > 0 ? cands[Math.floor(Math.random() * cands.length)] : 'werewolf');
+        } else if (currentInfo < infoBand.min) {
+          const infoCands = filteredThemePool.filter((id) => {
+            if ((ROLES_BY_ID[id]?.infoScore ?? 0) <= 0) return false;
+            return canAddSingleRole(roles, id, playerCount, selectedTheme, isSingleDevice);
+          });
+          roles.push(
+            infoCands.length > 0
+              ? infoCands[Math.floor(Math.random() * infoCands.length)]
+              : 'villager'
+          );
         } else {
           roles.push('villager');
         }
@@ -797,19 +971,46 @@ export function generateDynamicBalancedDeck(options: DeckGeneratorOptions): Role
     }
 
     // Kiểm tra tính hợp lệ toàn diện
-    if (validateDeckConstraints(roles, playerCount, isSingleDevice)) {
-      const finalRoles = shuffleArray(roles);
-      return {
-        id: `custom_${playerCount}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        nameVi: `Bộ bài Ngẫu nhiên ${playerCount} người`,
-        theme: selectedTheme,
-        playerCount,
-        roles: finalRoles,
-        balanceScore: calculateBalanceScore(finalRoles),
-        isMultiDeviceOnly: isPresetMultiDeviceOnly(finalRoles),
-        descriptionVi: 'Bộ bài ngẫu nhiên được tối ưu hóa cân bằng theo thuật toán.',
+    if (validateDeckConstraints(roles, playerCount, isSingleDevice, selectedTheme)) {
+      const balanceScore = calculateBalanceScore(roles);
+      const infoScore = calculateInfoScore(roles);
+      const { branchingScore } = computeBranchingMetrics(roles, selectedTheme);
+      const candidate: DeckCandidate = {
+        roles,
+        balanceScore,
+        infoScore,
+        branchingScore,
       };
+      if (infoScore >= infoBand.min && infoScore <= infoBand.max) {
+        strictCandidates.push(candidate);
+      } else {
+        relaxedCandidates.push(candidate);
+      }
     }
+  }
+
+  const candidatePool = strictCandidates.length > 0 ? strictCandidates : relaxedCandidates;
+  if (candidatePool.length > 0) {
+    const maxBranchingScore = Math.max(...candidatePool.map((c) => c.branchingScore));
+    const topCandidates = candidatePool.filter(
+      (c) => c.branchingScore >= maxBranchingScore - 0.001
+    );
+    const chosen = topCandidates[Math.floor(Math.random() * topCandidates.length)];
+    const finalRoles = shuffleArray(chosen.roles);
+
+    return {
+      id: `custom_${playerCount}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      nameVi: `Bộ bài Ngẫu nhiên ${playerCount} người`,
+      theme: selectedTheme,
+      playerCount,
+      roles: finalRoles,
+      balanceScore: chosen.balanceScore,
+      infoScore: chosen.infoScore,
+      infoStatus: classifyInfoScore(chosen.infoScore, playerCount),
+      branchingScore: chosen.branchingScore,
+      isMultiDeviceOnly: isPresetMultiDeviceOnly(finalRoles),
+      descriptionVi: 'Bộ bài ngẫu nhiên được tối ưu hóa cân bằng và độ phân nhánh suy luận.',
+    };
   }
 
   // Fallback an toàn 100%: chọn preset chuẩn từ catalog 44 presets
@@ -825,6 +1026,11 @@ export function generateDynamicBalancedDeck(options: DeckGeneratorOptions): Role
     fallbackCandidates[0];
 
   const fallbackRoles = shuffleArray(fallbackPreset.roles);
+  const fallbackInfoScore = calculateInfoScore(fallbackRoles);
+  const { branchingScore: fallbackBranchingScore } = computeBranchingMetrics(
+    fallbackRoles,
+    fallbackPreset.theme
+  );
 
   return {
     id: `custom_${playerCount}_${Date.now()}_fallback`,
@@ -833,7 +1039,11 @@ export function generateDynamicBalancedDeck(options: DeckGeneratorOptions): Role
     playerCount,
     roles: fallbackRoles,
     balanceScore: calculateBalanceScore(fallbackRoles),
+    infoScore: fallbackInfoScore,
+    infoStatus: classifyInfoScore(fallbackInfoScore, playerCount),
+    branchingScore: fallbackBranchingScore,
     isMultiDeviceOnly: isPresetMultiDeviceOnly(fallbackRoles),
     descriptionVi: 'Bộ bài ngẫu nhiên được sinh dựa trên mẫu chuẩn hóa.',
+    branchingNotesVi: fallbackPreset.branchingNotesVi,
   };
 }
