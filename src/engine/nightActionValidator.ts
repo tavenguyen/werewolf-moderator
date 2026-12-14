@@ -183,7 +183,8 @@ export function applyAndValidateNightAction(
     }
 
     case 'white_wolf':
-      if (action.targetId) {
+    case 'night_white_wolf':
+      if (!action.isSkip && action.targetId) {
         const target = assertAliveTarget(
           gameState,
           action.targetId,
@@ -193,8 +194,10 @@ export function applyAndValidateNightAction(
         if (target.faction !== 'WEREWOLF' && target.roleId !== 'werewolf') {
           throw new NightActionValidationError('Mục tiêu Sói Trắng không hợp lệ.');
         }
+        acc.whiteWolf = { targetId: action.targetId };
+      } else {
+        acc.whiteWolf = { targetId: null };
       }
-      acc.whiteWolf = { targetId: action.targetId ?? null };
       break;
 
     case 'seer':
@@ -319,6 +322,8 @@ export function applyAndValidateNightAction(
 
     case 'mason':
     case 'night_mason':
+    case 'minion':
+    case 'night_minion':
       break;
 
     case 'wolf_accursed':
@@ -360,7 +365,10 @@ export function applyAndValidateNightAction(
 
     case 'aura_seer':
     case 'night_aura_seer':
-      if (action.targetId) {
+      if (action.isSkip || !action.targetId) {
+        break;
+      }
+      {
         const target = assertAliveTarget(
           gameState,
           action.targetId,
@@ -377,7 +385,11 @@ export function applyAndValidateNightAction(
 
     case 'pi':
     case 'night_pi':
-      if (action.targetId) {
+      if (action.isSkip || !action.targetId) {
+        acc.pi = { targetId: null, isSkip: true };
+        break;
+      }
+      {
         assertAliveTarget(gameState, action.targetId, 'Mục tiêu Thám Tử không hợp lệ.');
         acc.pi = { targetId: action.targetId };
         const neighbors = getAliveNeighbors(gameState.players, action.targetId);
@@ -416,10 +428,12 @@ export function applyAndValidateNightAction(
 
     case 'spellcaster':
     case 'night_spellcaster':
-      if (action.targetId) {
-        assertAliveTarget(gameState, action.targetId, 'Mục tiêu Kẻ Phù Phép không hợp lệ.');
-        acc.spellcaster = { targetId: action.targetId };
+      if (action.isSkip || !action.targetId) {
+        acc.spellcaster = { targetId: null, isSkip: true };
+        break;
       }
+      assertAliveTarget(gameState, action.targetId, 'Mục tiêu Kẻ Phù Phép không hợp lệ.');
+      acc.spellcaster = { targetId: action.targetId };
       break;
 
     case 'troublemaker':
@@ -437,20 +451,32 @@ export function applyAndValidateNightAction(
 
     case 'pied_piper':
     case 'night_pied_piper':
-      if (action.targetIds) {
-        for (const tid of action.targetIds) {
+      if (
+        action.isSkip ||
+        (!action.targetIds?.length && !action.target1 && !action.target2)
+      ) {
+        acc.piedPiper = { targetIds: [] };
+        break;
+      }
+      {
+        const targetIds = action.targetIds?.length
+          ? action.targetIds
+          : [action.target1, action.target2].filter((id): id is PlayerId => Boolean(id));
+        for (const tid of targetIds) {
           assertAliveTarget(gameState, tid, 'Mục tiêu Thổi Sáo không hợp lệ.', playerId);
         }
-        acc.piedPiper = { targetIds: action.targetIds };
+        acc.piedPiper = { targetIds };
       }
       break;
 
     case 'cult_leader':
     case 'night_cult_leader':
-      if (action.targetId) {
-        assertAliveTarget(gameState, action.targetId, 'Mục tiêu Giáo Chủ không hợp lệ.', playerId);
-        acc.cultLeader = { targetId: action.targetId };
+      if (action.isSkip || !action.targetId) {
+        acc.cultLeader = { targetId: null, isSkip: true };
+        break;
       }
+      assertAliveTarget(gameState, action.targetId, 'Mục tiêu Giáo Chủ không hợp lệ.', playerId);
+      acc.cultLeader = { targetId: action.targetId };
       break;
   }
 

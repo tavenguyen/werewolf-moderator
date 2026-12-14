@@ -453,12 +453,12 @@ export interface NightActions {
   bigBadWolf?: { targetId: PlayerId | null };
   auraSeer?: { targetId: PlayerId };
   apprenticeSeer?: { targetId: PlayerId };
-  pi?: { targetId: PlayerId };
+  pi?: { targetId: PlayerId | null; isSkip?: boolean };
   fox?: { targetId: PlayerId; isSkip?: boolean };
-  spellcaster?: { targetId: PlayerId };
+  spellcaster?: { targetId: PlayerId | null; isSkip?: boolean };
   troublemaker?: { activate?: boolean };
   piedPiper?: { targetIds: PlayerId[] };
-  cultLeader?: { targetId: PlayerId };
+  cultLeader?: { targetId: PlayerId | null; isSkip?: boolean };
   doppelganger?: { targetId: PlayerId };
   wildChild?: { targetId: PlayerId };
   hoodlum?: { target1: PlayerId; target2: PlayerId };

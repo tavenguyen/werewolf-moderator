@@ -12,6 +12,8 @@ import {
   executeNightPhase,
   startDayPhase,
 } from '../gameEngine';
+import { applyAndValidateNightAction } from '../nightActionValidator';
+import type { NightActions } from '../types';
 import { checkWinCondition } from '../winConditions';
 import { createTestGame, createTestPlayers } from './testHelpers';
 
@@ -686,6 +688,185 @@ describe('Engine - Deduction & Intervention Roles (Phase 4)', () => {
       expect(nextState.players.find((p) => p.id === 'p3')?.isAlive).toBe(false);
       expect(nextState.doubleVoteDay).toBe(false);
       expect(nextState.phase).toBe('NIGHT');
+    });
+  });
+
+  // =========================================================================
+  // 8. SKIP POLICIES & VALIDATOR/RESOLUTION NO-OP / SKIP COVERAGE
+  // =========================================================================
+  describe('Skip & No-Op Handling (PI, Spellcaster, Cult Leader, Pied Piper, Aura Seer, Minion)', () => {
+    it('P.I. skip keeps piUsed === false, logs INSPECT SKIPPED, and can still inspect on Night 2', () => {
+      const state = createTestGame(['pi', 'villager', 'werewolf', 'villager', 'villager', 'villager']);
+      const acc1: NightActions = {};
+
+      const res1 = applyAndValidateNightAction({
+        gameState: state,
+        settings: state.settings,
+        accumulator: acc1,
+        playerId: 'p1',
+        turnKey: 'pi',
+        action: { isSkip: true, targetId: 'p2' },
+        mode: 'MULTI_DEVICE',
+      });
+      expect(res1.piInvestigationResult).toBeUndefined();
+      expect(acc1.pi).toEqual({ targetId: null, isSkip: true });
+
+      const night1 = resolveNight(state, acc1);
+      expect(night1.nextState.piUsed).toBe(false);
+      expect(night1.output.infoResults.piResult).toBeUndefined();
+
+      const skipEvt = night1.nextState.eventLog.find(
+        (e) => e.actionType === 'INSPECT' && e.actor?.roleId === 'pi' && e.outcome === 'SKIPPED'
+      );
+      expect(skipEvt).toBeDefined();
+      expect(skipEvt?.visibility).toBe('SECRET_NIGHT');
+      expect(skipEvt?.targets).toEqual([]);
+
+      // Night 2: P.I. can still act
+      night1.nextState.roundNumber = 2;
+      const plan2 = generateNightTurnPlan(night1.nextState);
+      expect(plan2.find((t) => t.turnKey === 'pi')?.canAct).toBe(true);
+
+      const acc2: NightActions = {};
+      const res2 = applyAndValidateNightAction({
+        gameState: night1.nextState,
+        settings: night1.nextState.settings,
+        accumulator: acc2,
+        playerId: 'p1',
+        turnKey: 'pi',
+        action: { targetId: 'p2' },
+        mode: 'MULTI_DEVICE',
+      });
+      expect(res2.piInvestigationResult?.hasWerewolf).toBe(true);
+
+      const night2 = resolveNight(night1.nextState, acc2);
+      expect(night2.nextState.piUsed).toBe(true);
+      expect(night2.output.infoResults.piResult?.hasWerewolf).toBe(true);
+    });
+
+    it('Spellcaster skip resets lastMutedPlayerId to null and logs SILENCE SKIPPED', () => {
+      const state = createTestGame(['spellcaster', 'werewolf', 'villager', 'villager', 'villager', 'villager']);
+      state.lastMutedPlayerId = 'p3';
+
+      const acc: NightActions = {};
+      applyAndValidateNightAction({
+        gameState: state,
+        settings: state.settings,
+        accumulator: acc,
+        playerId: 'p1',
+        turnKey: 'spellcaster',
+        action: { isSkip: true },
+        mode: 'SINGLE_DEVICE',
+      });
+      expect(acc.spellcaster).toEqual({ targetId: null, isSkip: true });
+
+      const { nextState } = resolveNight(state, acc);
+      expect(nextState.lastMutedPlayerId).toBeNull();
+      expect(nextState.mutedPlayerId).toBeNull();
+
+      const skipEvt = nextState.eventLog.find(
+        (e) => e.actionType === 'SILENCE' && e.actor?.roleId === 'spellcaster' && e.outcome === 'SKIPPED'
+      );
+      expect(skipEvt).toBeDefined();
+      expect(skipEvt?.visibility).toBe('SECRET_NIGHT');
+      expect(skipEvt?.targets).toEqual([]);
+    });
+
+    it('Cult Leader skip sets accumulator and logs CONVERT_CULT SKIPPED', () => {
+      const state = createTestGame(['cult_leader', 'werewolf', 'villager', 'villager', 'villager', 'villager']);
+
+      const acc: NightActions = {};
+      applyAndValidateNightAction({
+        gameState: state,
+        settings: state.settings,
+        accumulator: acc,
+        playerId: 'p1',
+        turnKey: 'cult_leader',
+        action: { isSkip: true },
+        mode: 'MULTI_DEVICE',
+      });
+      expect(acc.cultLeader).toEqual({ targetId: null, isSkip: true });
+
+      const { nextState } = resolveNight(state, acc);
+      expect(nextState.players.some((p) => p.isCultMember)).toBe(false);
+
+      const skipEvt = nextState.eventLog.find(
+        (e) => e.actionType === 'CONVERT_CULT' && e.actor?.roleId === 'cult_leader' && e.outcome === 'SKIPPED'
+      );
+      expect(skipEvt).toBeDefined();
+      expect(skipEvt?.visibility).toBe('SECRET_NIGHT');
+      expect(skipEvt?.targets).toEqual([]);
+    });
+
+    it('Pied Piper skip clears targetIds and logs ENCHANT SKIPPED', () => {
+      const state = createTestGame(['pied_piper', 'werewolf', 'villager', 'villager', 'villager', 'villager']);
+
+      const acc: NightActions = {};
+      applyAndValidateNightAction({
+        gameState: state,
+        settings: state.settings,
+        accumulator: acc,
+        playerId: 'p1',
+        turnKey: 'pied_piper',
+        action: { isSkip: true },
+        mode: 'MULTI_DEVICE',
+      });
+      expect(acc.piedPiper).toEqual({ targetIds: [] });
+
+      const { nextState } = resolveNight(state, acc);
+      expect(nextState.players.some((p) => p.isEnchanted)).toBe(false);
+
+      const skipEvt = nextState.eventLog.find(
+        (e) => e.actionType === 'ENCHANT' && e.actor?.roleId === 'pied_piper' && e.outcome === 'SKIPPED'
+      );
+      expect(skipEvt).toBeDefined();
+      expect(skipEvt?.visibility).toBe('SECRET_NIGHT');
+      expect(skipEvt?.targets).toEqual([]);
+    });
+
+    it('Aura Seer skip is accepted cleanly without investigation result', () => {
+      const state = createTestGame(['aura_seer', 'werewolf', 'villager', 'villager', 'villager', 'villager']);
+
+      const acc: NightActions = {};
+      const res = applyAndValidateNightAction({
+        gameState: state,
+        settings: state.settings,
+        accumulator: acc,
+        playerId: 'p1',
+        turnKey: 'aura_seer',
+        action: { isSkip: true, targetId: 'p2' },
+        mode: 'MULTI_DEVICE',
+      });
+      expect(res.auraInvestigationResult).toBeUndefined();
+      expect(acc.auraSeer).toBeUndefined();
+    });
+
+    it('Minion turn no-op is accepted without throwing for both minion and night_minion', () => {
+      const state = createTestGame(['minion', 'werewolf', 'villager', 'villager', 'villager', 'villager']);
+
+      const acc: NightActions = {};
+      expect(() =>
+        applyAndValidateNightAction({
+          gameState: state,
+          settings: state.settings,
+          accumulator: acc,
+          playerId: 'p1',
+          turnKey: 'minion',
+          action: {},
+          mode: 'MULTI_DEVICE',
+        })
+      ).not.toThrow();
+      expect(() =>
+        applyAndValidateNightAction({
+          gameState: state,
+          settings: state.settings,
+          accumulator: acc,
+          playerId: 'p1',
+          turnKey: 'night_minion',
+          action: {},
+          mode: 'SINGLE_DEVICE',
+        })
+      ).not.toThrow();
     });
   });
 });
