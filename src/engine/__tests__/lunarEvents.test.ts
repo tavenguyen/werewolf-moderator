@@ -12,6 +12,7 @@ import {
   generateNightTurnPlan,
   getEffectiveVoterWeight,
   getWitchVictimsPreview,
+  LUNAR_EVENT_CATALOG,
   pickRetributionTarget,
   resetDayLunarFlagsOnNightStart,
   resolveLastEchoTimeout,
@@ -745,5 +746,46 @@ describe('Engine - Lunar Events (Wave 1A)', () => {
     cur = submitNightmarePoint(cur, 'p1', 'p3');
     // Tie 2-2 (p1 vs p3) -> tieVoteMode='NONE' -> ESCAPE -> NIGHT
     expect(cur.phase).toBe('NIGHT');
+  });
+
+  it('LUNAR_EVENT_CATALOG exposes all 20 unique events with guides, badges, category counts, and multiDeviceOnly flags', () => {
+    expect(LUNAR_EVENT_CATALOG.length).toBe(20);
+
+    const ids = new Set(LUNAR_EVENT_CATALOG.map((ev) => ev.id));
+    expect(ids.size).toBe(20);
+
+    for (const ev of LUNAR_EVENT_CATALOG) {
+      expect(ev.titleVi.trim().length).toBeGreaterThan(0);
+      expect(ev.summaryVi.trim().length).toBeGreaterThan(0);
+      expect(ev.ruleGuideVi.trim().length).toBeGreaterThan(0);
+      expect(ev.conditionBadgeVi.trim().length).toBeGreaterThan(0);
+      expect(ev.durationBadgeVi.trim().length).toBeGreaterThan(0);
+      expect(ev.ruleGuideVi).not.toContain('—');
+      expect(ev.ruleGuideVi).not.toContain('–');
+    }
+
+    const byCategory = {
+      FULL_MOON: LUNAR_EVENT_CATALOG.filter((ev) => ev.category === 'FULL_MOON').length,
+      CRESCENT: LUNAR_EVENT_CATALOG.filter((ev) => ev.category === 'CRESCENT').length,
+      NEW_MOON: LUNAR_EVENT_CATALOG.filter((ev) => ev.category === 'NEW_MOON').length,
+      SPIRITISM: LUNAR_EVENT_CATALOG.filter((ev) => ev.category === 'SPIRITISM').length,
+    };
+    expect(byCategory).toEqual({
+      FULL_MOON: 8,
+      CRESCENT: 8,
+      NEW_MOON: 3,
+      SPIRITISM: 1,
+    });
+
+    const multiDeviceIds = LUNAR_EVENT_CATALOG.filter((ev) => ev.multiDeviceOnly === true)
+      .map((ev) => ev.id)
+      .sort();
+    expect(multiDeviceIds).toEqual(['executioner', 'open_ballot']);
+
+    const nonMultiDevice = LUNAR_EVENT_CATALOG.filter(
+      (ev) => ev.id !== 'open_ballot' && ev.id !== 'executioner'
+    );
+    expect(nonMultiDevice.length).toBe(18);
+    expect(nonMultiDevice.every((ev) => !ev.multiDeviceOnly)).toBe(true);
   });
 });

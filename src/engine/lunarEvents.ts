@@ -22,85 +22,138 @@ export const SEANCE_QUESTIONS: Record<SeanceQuestionId, string> = {
     'Cái chết của bạn đêm qua có liên quan đến việc bảo vệ một người quan trọng trong làng không?',
 };
 
-interface LunarEventDefinition {
+export interface LunarEventDefinition {
   id: LunarEventId;
   category: LunarEventCategory;
   titleVi: string;
   summaryVi: string;
+  readonly ruleGuideVi: string;
+  readonly conditionBadgeVi: string;
+  readonly durationBadgeVi: string;
+  readonly multiDeviceOnly?: boolean;
 }
 
-const LUNAR_EVENT_CATALOG: readonly LunarEventDefinition[] = [
+export const LUNAR_EVENT_CATALOG: ReadonlyArray<LunarEventDefinition> = [
   {
     id: 'dawns_guarantee',
     category: 'FULL_MOON',
     titleVi: 'Bình Minh Chỉ Điểm',
     summaryVi: 'Bình minh chỉ ra 2 người chơi trong làng, đảm bảo ít nhất 1 trong 2 người là Dân làng thật sự.',
+    ruleGuideVi:
+      'Sáng ra hệ thống nêu tên hai người còn sống, chắc chắn có ít nhất một người thuộc phe Dân làng thật sự (không tính Kẻ say rượu ẩn vai phe khác).',
+    conditionBadgeVi: 'Còn từ 2 người sống',
+    durationBadgeVi: 'Trong ngày hôm đó',
   },
   {
     id: 'midnight_echo',
     category: 'FULL_MOON',
     titleVi: 'Vọng Âm Đêm Khuya',
     summaryVi: 'Tiết lộ tổng số người còn sống đã dùng năng lực đặc biệt trong đêm qua (không nêu tên).',
+    ruleGuideVi:
+      'Hệ thống báo tổng số kỹ năng đặc biệt đã được kích hoạt trong đêm vừa qua. Chỉ có con số chung, không nêu tên ai đã dùng phép.',
+    conditionBadgeVi: 'Từ Ngày 2',
+    durationBadgeVi: 'Trong ngày hôm đó',
   },
   {
     id: 'neighbors_fury',
     category: 'FULL_MOON',
     titleVi: 'Hàng Xóm Phẫn Nộ',
     summaryVi: 'Những người ngồi ngay cạnh nạn nhân vừa chết đêm qua sẽ có lá phiếu tính gấp đôi trọng lượng trong hôm nay.',
+    ruleGuideVi:
+      'Hai người còn sống ngồi sát bên nạn nhân vừa chết đêm qua sẽ có phiếu bầu tính gấp đôi hôm nay. Thằng ngốc đã mất quyền bỏ phiếu sẽ không nhận hiệu ứng này.',
+    conditionBadgeVi: 'Có người chết trong đêm',
+    durationBadgeVi: 'Trong ngày hôm đó',
   },
   {
     id: 'flash_trial',
     category: 'FULL_MOON',
     titleVi: 'Phiên Xử Gấp',
     summaryVi: 'Thời gian thảo luận ban ngày hôm nay bị rút ngắn một nửa.',
+    ruleGuideVi:
+      'Thời gian thảo luận hôm nay giảm còn 90 giây và hòm phiếu mở sớm sau 15 giây, buộc cả làng chốt nghi phạm nhanh hơn bình thường.',
+    conditionBadgeVi: 'Từ Ngày 2',
+    durationBadgeVi: 'Trong ngày hôm đó',
   },
   {
     id: 'open_ballot',
     category: 'CRESCENT',
     titleVi: 'Bỏ Phiếu Công Khai',
     summaryVi: 'Mọi lá phiếu treo cổ hôm nay sẽ được công khai danh tính người bỏ phiếu.',
+    ruleGuideVi:
+      'Đến lúc chốt phiếu hôm nay, bảng kết quả hiện rõ ai đã bỏ phiếu cho ai thay vì chỉ hiện tổng số phiếu.',
+    conditionBadgeVi: 'Chỉ Nhiều máy (khi phòng đang ẩn phiếu)',
+    durationBadgeVi: 'Dùng một lần (cuối ngày / đêm tới)',
+    multiDeviceOnly: true,
   },
   {
     id: 'blood_oath',
     category: 'CRESCENT',
     titleVi: 'Lời Thề Máu',
     summaryVi: 'Nếu hôm nay không ai bị treo cổ, đêm nay bầy Sói sẽ được cắn 2 nạn nhân.',
+    ruleGuideVi:
+      'Nếu hôm nay làng bỏ phiếu hòa hoặc không treo cổ được ai, đêm tới bầy Sói sẽ được cắn hai người.',
+    conditionBadgeVi: 'Còn từ 7 người sống',
+    durationBadgeVi: 'Dùng một lần (cuối ngày / đêm tới)',
   },
   {
     id: 'blood_moon',
     category: 'CRESCENT',
     titleVi: 'Trăng Máu',
     summaryVi: 'Đêm nay bầy Sói được cắn 2 nạn nhân và toàn bộ nạn nhân đêm nay sẽ bị lật vai trò khi bình minh.',
+    ruleGuideVi:
+      'Đêm tới bầy Sói được cắn hai nạn nhân. Sáng hôm sau, ai chết trong đêm đó đều bị lật vai trò thật, kể cả khi phòng đang tắt chế độ lộ vai.',
+    conditionBadgeVi: 'Còn từ 7 người sống',
+    durationBadgeVi: 'Dùng một lần (cuối ngày / đêm tới)',
   },
   {
     id: 'silver_shield',
     category: 'CRESCENT',
     titleVi: 'Khiên Bạc',
     summaryVi: 'Đêm nay Bảo vệ được phép bảo vệ cùng một người hai đêm liên tiếp.',
+    ruleGuideVi:
+      'Riêng đêm tới, Bảo vệ được phép che chở lại đúng người mình vừa bảo vệ ở đêm trước đó.',
+    conditionBadgeVi: 'Bảo vệ còn sống và còn phép',
+    durationBadgeVi: 'Dùng một lần (cuối ngày / đêm tới)',
   },
   {
     id: 'misty_moon',
     category: 'CRESCENT',
     titleVi: 'Trăng Sương Mù',
     summaryVi: 'Đêm nay mọi phép soi đều bị nhiễu thành soi cụm 3 người; Con cáo không bị mất phép.',
+    ruleGuideVi:
+      'Đêm tới mọi phép soi (Tiên tri, Tiên tri tập sự, Pháp sư sói, Con cáo) đều đổi thành kiểm tra cụm ba người ngồi cạnh nhau xem có Sói hay không. Nếu Con cáo soi hụt đêm này, Cáo vẫn giữ nguyên phép.',
+    conditionBadgeVi: 'Còn vai soi hoạt động',
+    durationBadgeVi: 'Dùng một lần (cuối ngày / đêm tới)',
   },
   {
     id: 'mirror_moon',
     category: 'CRESCENT',
     titleVi: 'Trăng Phản Chiếu',
     summaryVi: 'Nếu đêm nay Tiên tri soi trúng Ma Sói, sáng mai sẽ có thông báo ẩn danh về cặp mắt đỏ (không lộ ai bị soi).',
+    ruleGuideVi:
+      'Nếu đêm tới Tiên tri soi trúng Ma Sói, sáng mai làng nhận tin báo có cặp mắt đỏ phản chiếu trong ánh trăng. Hệ thống không tiết lộ ai là người soi hay ai bị soi.',
+    conditionBadgeVi: 'Tiên tri còn sống và còn phép',
+    durationBadgeVi: 'Dùng một lần (cuối ngày / đêm tới)',
   },
   {
     id: 'last_echo',
     category: 'NEW_MOON',
     titleVi: 'Lời Trăng Trối',
     summaryVi: 'Từ nay đến hết ván, mỗi người bị treo cổ được chọn 1 người còn sống để gán sẵn 1 phiếu treo cổ cho ngày hôm sau.',
+    ruleGuideVi:
+      'Từ lúc này đến hết ván, mỗi người bị treo cổ ban ngày được chỉ định một người còn sống để gán sẵn 1 phiếu phạt vào ngày hôm sau.',
+    conditionBadgeVi: 'Hiệu lực đến hết ván',
+    durationBadgeVi: 'Hiệu lực đến hết ván',
   },
   {
     id: 'seance',
     category: 'SPIRITISM',
     titleVi: 'Cầu Hồn',
     summaryVi: 'Linh hồn người mới khuất được triệu hồi để trả lời một câu hỏi Có/Không từ làng.',
+    ruleGuideVi:
+      'Trưởng làng (hoặc một người sống được chọn ngẫu nhiên) gọi hồn người vừa chết gần nhất trong 20 giây để hỏi một trong bốn câu có sẵn. Linh hồn chỉ được bấm trả lời "Có" hoặc "Không".',
+    conditionBadgeVi: 'Đã có người chết, phòng bật Chiêu Hồn',
+    durationBadgeVi: 'Trong 20 giây lúc rút lá',
   },
   {
     id: 'miracle',
@@ -108,6 +161,10 @@ const LUNAR_EVENT_CATALOG: readonly LunarEventDefinition[] = [
     titleVi: 'Phép Màu',
     summaryVi:
       'Đêm nay nạn nhân đầu tiên bị Sói cắn sẽ thoát chết nhưng mất năng lực đặc biệt vĩnh viễn (trừ Già làng, Thợ săn và Người thổi sáo).',
+    ruleGuideVi:
+      'Đêm tới, nạn nhân đầu tiên bị bầy Sói cắn sẽ sống sót nhưng mất năng lực đặc biệt đến hết ván (trừ Già làng, Thợ săn và Người thổi sáo). Chế độ 1 máy báo tin chung không nêu tên; chế độ Nhiều máy báo kín trên máy người thoát nạn.',
+    conditionBadgeVi: 'Mọi ván bật Tuần Trăng',
+    durationBadgeVi: 'Dùng một lần (cuối ngày / đêm tới)',
   },
   {
     id: 'sleepwalker',
@@ -115,6 +172,10 @@ const LUNAR_EVENT_CATALOG: readonly LunarEventDefinition[] = [
     titleVi: 'Tiên Tri Mộng Du',
     summaryVi:
       'Từ nay đến hết ván, mỗi sáng loa công bố tên vai trò mà Tiên tri vừa soi được đêm qua (ẩn tên người chơi).',
+    ruleGuideVi:
+      'Từ lúc này đến hết ván, mỗi sáng hệ thống đọc công khai tên vai trò mà Tiên tri vừa soi ra đêm qua, nhưng giấu tên người chơi bị soi.',
+    conditionBadgeVi: 'Tiên tri còn sống',
+    durationBadgeVi: 'Hiệu lực đến hết ván',
   },
   {
     id: 'executioner',
@@ -122,6 +183,11 @@ const LUNAR_EVENT_CATALOG: readonly LunarEventDefinition[] = [
     titleVi: 'Đao Phủ',
     summaryVi:
       'Từ nay đến hết ván, 1 người sống được chọn làm Đao Phủ và sẽ thấy bí mật vai trò thật của mỗi người bị treo cổ ban ngày.',
+    ruleGuideVi:
+      'Hệ thống chọn kín một người còn sống làm Đao Phủ. Từ đó về sau, mỗi khi có người bị treo cổ ban ngày, chỉ mình Đao Phủ nhìn thấy vai trò thật của người đó.',
+    conditionBadgeVi: 'Chỉ Nhiều máy, còn từ 4 người sống',
+    durationBadgeVi: 'Hiệu lực đến hết ván',
+    multiDeviceOnly: true,
   },
   {
     id: 'total_mistrust',
@@ -129,6 +195,10 @@ const LUNAR_EVENT_CATALOG: readonly LunarEventDefinition[] = [
     titleVi: 'Hoài Nghi Tuyệt Đối',
     summaryVi:
       'Hôm nay cả làng bỏ phiếu chọn người mình tin tưởng nhất; người nhận được ít phiếu tin tưởng nhất sẽ bị treo cổ.',
+    ruleGuideVi:
+      'Cách bỏ phiếu đảo ngược hoàn toàn: mỗi người chọn ra ai mình tin tưởng nhất. Người nhận ít phiếu tin tưởng nhất trong làng sẽ lên giàn treo cổ.',
+    conditionBadgeVi: 'Còn từ 4 người sống',
+    durationBadgeVi: 'Trong ngày hôm đó',
   },
   {
     id: 'euphoria',
@@ -136,6 +206,10 @@ const LUNAR_EVENT_CATALOG: readonly LunarEventDefinition[] = [
     titleVi: 'Thừa Thắng Xông Lên',
     summaryVi:
       'Nếu người bị treo cổ hôm nay thuộc phe Ma Sói, làng lập tức mở thêm 1 lượt bỏ phiếu treo cổ nữa (30 giây).',
+    ruleGuideVi:
+      'Nếu người bị treo cổ hôm nay thuộc phe Ma Sói, cả làng lập tức có thêm một lượt bỏ phiếu 30 giây để treo cổ tiếp người thứ hai (không chạy trùng ngày Kẻ phá rối).',
+    conditionBadgeVi: 'Còn từ 7 người sống',
+    durationBadgeVi: 'Trong ngày hôm đó',
   },
   {
     id: 'heads_or_tails',
@@ -143,6 +217,10 @@ const LUNAR_EVENT_CATALOG: readonly LunarEventDefinition[] = [
     titleVi: 'Sấp Hay Ngửa',
     summaryVi:
       'Sau khi chốt người bị treo cổ, tung đồng xu công khai: Ngửa thì được tha sống, Sấp thì bị treo cổ.',
+    ruleGuideVi:
+      'Sau khi làng chốt người lên giàn, hệ thống tung đồng xu công khai. Ra Ngửa thì người đó được tha về chỗ; ra Sấp thì bị treo cổ ngay.',
+    conditionBadgeVi: 'Còn từ 4 người sống',
+    durationBadgeVi: 'Dùng một lần (cuối ngày / đêm tới)',
   },
   {
     id: 'retribution',
@@ -150,6 +228,10 @@ const LUNAR_EVENT_CATALOG: readonly LunarEventDefinition[] = [
     titleVi: 'Oan Hồn Chỉ Mặt',
     summaryVi:
       'Người chết gần nhất chỉ định 1 người sống lên giàn. Phải có ít nhất 2 người sống khác bảo lãnh trong 45 giây để cứu người này.',
+    ruleGuideVi:
+      'Người chết gần nhất chỉ đích danh một người còn sống lên giàn. Trong 45 giây, cần ít nhất 2 người sống khác bấm bảo lãnh thì người bị chỉ mặt mới thoát nạn.',
+    conditionBadgeVi: 'Đã có người chết, còn từ 5 người sống',
+    durationBadgeVi: 'Trong ngày hôm đó',
   },
   {
     id: 'nightmare',
@@ -157,6 +239,10 @@ const LUNAR_EVENT_CATALOG: readonly LunarEventDefinition[] = [
     titleVi: 'Ác Mộng',
     summaryVi:
       'Bỏ qua thời gian thảo luận: cả làng chỉ điểm tuần tự theo vòng tròn (10 giây/người) từ người bên trái nạn nhân gần nhất.',
+    ruleGuideVi:
+      'Bỏ hẳn giờ thảo luận. Cả làng chỉ điểm lần lượt theo vòng tròn từ người bên trái nạn nhân gần nhất, mỗi người có 10 giây để chốt một cái tên.',
+    conditionBadgeVi: 'Đã có người chết, còn từ 4 người sống',
+    durationBadgeVi: 'Trong ngày hôm đó',
   },
 ];
 
