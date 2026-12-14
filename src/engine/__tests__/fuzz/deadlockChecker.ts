@@ -86,10 +86,14 @@ export function assertNoUnbreakableStalemateState(state: GameState, ctx: Invaria
   const hasPiedPiper = alive.some((p) => p.roleId === 'pied_piper');
   const hasCultLeader = alive.some((p) => p.roleId === 'cult_leader');
   const hasWhiteWolf = alive.some((p) => p.roleId === 'white_wolf');
+  const hasArsonist = alive.some((p) => p.roleId === 'arsonist');
   const hasAngelR1 = state.roundNumber === 1 && alive.some((p) => p.roleId === 'angel');
   const hasWitchPoison =
     alive.some((p) => p.roleId === 'witch') &&
     !state.witchPoisonUsed &&
+    !state.villagePowerStripped;
+  const hasVigilanteBullets =
+    alive.some((p) => p.roleId === 'vigilante' && (p.vigilanteBulletsLeft ?? 2) > 0) &&
     !state.villagePowerStripped;
   const hasPendingDelayedDeath = alive.some(
     (p) =>
@@ -110,6 +114,7 @@ export function assertNoUnbreakableStalemateState(state: GameState, ctx: Invaria
     !hasPiedPiper &&
     !hasCultLeader &&
     !hasWhiteWolf &&
+    !hasArsonist &&
     !hasAngelR1 &&
     !hasTannerSelfMajority
   ) {
@@ -131,7 +136,9 @@ export function assertNoUnbreakableStalemateState(state: GameState, ctx: Invaria
     !hasPiedPiper &&
     !hasCultLeader &&
     !hasWhiteWolf &&
+    !hasArsonist &&
     !hasWitchPoison &&
+    !hasVigilanteBullets &&
     !hasPendingDelayedDeath &&
     !hasAngelR1 &&
     !hasWakingDrunk
@@ -380,6 +387,7 @@ export function runTargetedToxicGame(
           (p) =>
             (p.faction === 'WEREWOLF' && p.roleId !== 'minion' && p.roleId !== 'sorcerer') ||
             p.roleId === 'white_wolf' ||
+            p.roleId === 'arsonist' ||
             p.roleId === 'pied_piper' ||
             p.roleId === 'cult_leader'
         );

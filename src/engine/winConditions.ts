@@ -1,4 +1,4 @@
-import { isBitingWolf, ROLES_BY_ID } from './roles';
+import { isBitingWolf, isThirdPartyKillerRole, isWolfSpeciesPlayer, ROLES_BY_ID } from './roles';
 import type { GameState, PlayerState, WinOutcome } from './types';
 
 /**
@@ -200,6 +200,43 @@ export function checkWinCondition(state: GameState): WinOutcome | null {
     };
   }
 
+  // 4b. Kẻ phóng hỏa (Arsonist) sống sót duy nhất hoặc 1v1 không thể bị giết/treo cổ
+  const livingArsonist = alivePlayers.find((p) => p.roleId === 'arsonist');
+  if (alivePlayers.length === 1 && livingArsonist) {
+    return {
+      winner: 'ARSONIST',
+      reason: 'Kẻ Phóng Hỏa đã thiêu rụi toàn bộ làng và là kẻ sống sót duy nhất!',
+      winningPlayerIds: [livingArsonist.id],
+    };
+  }
+  if (alivePlayers.length === 2 && livingArsonist) {
+    const other = alivePlayers.find((p) => p.id !== livingArsonist.id);
+    if (other && other.voteWeight <= livingArsonist.voteWeight) {
+      const otherCanKill =
+        isWolfSpeciesPlayer(other, state.roundNumber) ||
+        other.roleId === 'arsonist' ||
+        other.roleId === 'hunter' ||
+        other.roleId === 'pied_piper' ||
+        other.roleId === 'cult_leader' ||
+        (other.roleId === 'vigilante' &&
+          !state.villagePowerStripped &&
+          (other.vigilanteBulletsLeft ?? 2) > 0) ||
+        (other.roleId === 'witch' &&
+          !state.villagePowerStripped &&
+          !state.witchPoisonUsed) ||
+        (other.roleId === 'drunk' &&
+          state.roundNumber < 3 &&
+          Boolean(other.drunkRealRoleId));
+      if (!otherCanKill) {
+        return {
+          winner: 'ARSONIST',
+          reason: 'Kẻ Phóng Hỏa đã thiêu rụi toàn bộ làng và là kẻ sống sót duy nhất!',
+          winningPlayerIds: [livingArsonist.id],
+        };
+      }
+    }
+  }
+
   // Phân loại người chơi còn sống:
   // - activeWolves: Sói có khả năng cắn (không tính Minion và Sorcerer)
   // - totalWolves: toàn bộ người chơi phe WEREWOLF
@@ -209,9 +246,10 @@ export function checkWinCondition(state: GameState): WinOutcome | null {
   );
   const totalVillagers = alivePlayers.filter((p) => p.faction === 'VILLAGER');
 
-  // Chừng nào Sói trắng còn sống hoặc còn Cặp đôi khác phe sống cản trở,
+  // Chừng nào còn sát thủ phe thứ ba (Sói trắng, Kẻ phóng hỏa) hoặc Cặp đôi khác phe sống cản trở,
   // cả phe Dân lẫn phe Sói thường đều CHƯA thể thắng!
-  if (whiteWolfAlive) {
+  const hasLivingThirdPartyKiller = alivePlayers.some((p) => isThirdPartyKillerRole(p.roleId));
+  if (hasLivingThirdPartyKiller || whiteWolfAlive) {
     return null;
   }
 

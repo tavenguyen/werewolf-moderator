@@ -32,6 +32,9 @@ const HIGH_CHAOS_SUBSETS: string[][] = [
   ['seer', 'apprentice_seer', 'aura_seer', 'sorcerer', 'lycan', 'wolf_accursed'],
   ['dire_wolf', 'dream_wolf', 'rusty_knight', 'bear_tamer', 'spellcaster', 'lone_wolf'],
   ['mason', 'mason', 'minion', 'hoodlum', 'fox', 'pi', 'white_wolf'],
+  ['transporter', 'shadow_wolf', 'seer', 'bodyguard', 'medium', 'vigilante'],
+  ['arsonist', 'priest', 'shadow_wolf', 'aura_seer', 'bear_tamer', 'fox'],
+  ['transporter', 'arsonist', 'vigilante', 'priest', 'witch', 'werewolf'],
 ];
 
 /**
@@ -344,6 +347,69 @@ export function generateFuzzNightActions(
           .map((p) => p.id);
         if (nonCult.length > 0) {
           actions.cultLeader = { targetId: rng.pick(nonCult) };
+        }
+        break;
+      }
+
+      case 'transporter': {
+        if (aliveIds.length >= 2 && !rng.chance(0.15)) {
+          const picked = rng.pickMany(aliveIds, 2);
+          actions.transporter = { target1: picked[0], target2: picked[1] };
+        } else {
+          actions.transporter = { isSkip: true };
+        }
+        break;
+      }
+
+      case 'medium': {
+        const deadIds = state.players.filter((p) => !p.isAlive).map((p) => p.id);
+        if (deadIds.length > 0 && !rng.chance(0.15)) {
+          actions.medium = { targetId: rng.pick(deadIds) };
+        } else {
+          actions.medium = { targetId: null, isSkip: true };
+        }
+        break;
+      }
+
+      case 'arsonist': {
+        const dousedAlive = state.players.filter((p) => p.isAlive && p.isDoused === true);
+        const undousedOthers = state.players
+          .filter((p) => p.isAlive && p.id !== actorId && !p.isDoused)
+          .map((p) => p.id);
+        const others = aliveIds.filter((id) => id !== actorId);
+        if (
+          dousedAlive.length > 0 &&
+          (forceProgress || dousedAlive.length >= Math.min(2, others.length) || rng.chance(0.45))
+        ) {
+          actions.arsonist = { mode: 'IGNITE' };
+        } else if (undousedOthers.length > 0) {
+          actions.arsonist = {
+            mode: 'DOUSE',
+            targetIds: rng.pickMany(undousedOthers, Math.min(2, undousedOthers.length)),
+          };
+        } else if (others.length > 0) {
+          actions.arsonist = {
+            mode: 'DOUSE',
+            targetIds: rng.pickMany(others, Math.min(2, others.length)),
+          };
+        } else {
+          actions.arsonist = { isSkip: true };
+        }
+        break;
+      }
+
+      case 'vigilante': {
+        const vig = state.players.find((p) => p.id === actorId);
+        const others = aliveIds.filter((id) => id !== actorId);
+        if (
+          vig &&
+          (vig.vigilanteBulletsLeft ?? 2) > 0 &&
+          others.length > 0 &&
+          (forceProgress || rng.chance(0.5))
+        ) {
+          actions.vigilante = { targetId: rng.pick(others) };
+        } else {
+          actions.vigilante = { targetId: null, isSkip: true };
         }
         break;
       }

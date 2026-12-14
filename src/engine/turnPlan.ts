@@ -194,6 +194,24 @@ export function generateNightTurnPlan(state: GameState): NightTurnPlanItem[] {
     });
   }
 
+  // 2c. Kẻ đổi chỗ (Transporter) - Mỗi đêm (Priority 19)
+  if (hasRole('transporter')) {
+    const aliveTransporter = effectivePlayers.find(
+      (p) => p.isAlive && p.roleId === 'transporter' && !state.villagePowerStripped
+    );
+    plan.push({
+      roleId: 'transporter',
+      turnKey: 'transporter',
+      priority: 19,
+      titleVi: 'Kẻ đổi chỗ',
+      titleEn: 'Transporter',
+      activePlayerIds: aliveTransporter ? [aliveTransporter.id] : [],
+      isFake: !aliveTransporter,
+      canAct: Boolean(aliveTransporter),
+      audioKey: 'night_transporter',
+    });
+  }
+
   // 3. Bảo vệ (Bodyguard) - Mỗi đêm
   if (hasRole('bodyguard')) {
     const aliveBg = effectivePlayers.find(
@@ -392,6 +410,24 @@ export function generateNightTurnPlan(state: GameState): NightTurnPlanItem[] {
     });
   }
 
+  // 6e. Thầy đồng (Medium) - Từ Đêm 2 trở đi khi đã có người chết (Priority 44)
+  if (hasRole('medium') && round >= 2 && state.deaths.length > 0) {
+    const aliveMedium = effectivePlayers.find(
+      (p) => p.isAlive && p.roleId === 'medium' && !state.villagePowerStripped
+    );
+    plan.push({
+      roleId: 'medium',
+      turnKey: 'medium',
+      priority: 44,
+      titleVi: 'Thầy đồng',
+      titleEn: 'Medium',
+      activePlayerIds: aliveMedium ? [aliveMedium.id] : [],
+      isFake: !aliveMedium,
+      canAct: Boolean(aliveMedium),
+      audioKey: 'night_medium',
+    });
+  }
+
   // 7. Pháp sư sói (Sorcerer) - Mỗi đêm
   if (hasRole('sorcerer')) {
     const aliveSorcerer = effectivePlayers.find((p) => p.isAlive && p.roleId === 'sorcerer');
@@ -423,6 +459,43 @@ export function generateNightTurnPlan(state: GameState): NightTurnPlanItem[] {
       isFake: !aliveWitch,
       canAct: Boolean(aliveWitch),
       audioKey: 'night_witch',
+    });
+  }
+
+  // 8a1. Kẻ phóng hỏa (Arsonist) - Mỗi đêm (Priority 52)
+  if (hasRole('arsonist')) {
+    const aliveArsonist = effectivePlayers.find((p) => p.isAlive && p.roleId === 'arsonist');
+    plan.push({
+      roleId: 'arsonist',
+      turnKey: 'arsonist',
+      priority: 52,
+      titleVi: 'Kẻ phóng hỏa',
+      titleEn: 'Arsonist',
+      activePlayerIds: aliveArsonist ? [aliveArsonist.id] : [],
+      isFake: !aliveArsonist,
+      canAct: Boolean(aliveArsonist),
+      audioKey: 'night_arsonist',
+    });
+  }
+
+  // 8a2. Kẻ báo thù (Vigilante) - Mỗi đêm khi còn đạn (Priority 53)
+  if (hasRole('vigilante')) {
+    const aliveVigilante = effectivePlayers.find((p) => p.isAlive && p.roleId === 'vigilante');
+    const canAct = Boolean(
+      aliveVigilante &&
+        !state.villagePowerStripped &&
+        (aliveVigilante.vigilanteBulletsLeft ?? 2) > 0
+    );
+    plan.push({
+      roleId: 'vigilante',
+      turnKey: 'vigilante',
+      priority: 53,
+      titleVi: 'Kẻ báo thù',
+      titleEn: 'Vigilante',
+      activePlayerIds: canAct && aliveVigilante ? [aliveVigilante.id] : [],
+      isFake: !canAct,
+      canAct,
+      audioKey: 'night_vigilante',
     });
   }
 

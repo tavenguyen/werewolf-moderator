@@ -1,7 +1,13 @@
-import { getAuraSeerResult, isWerewolfForInvestigation } from './nightResolution';
-import { ROLES_BY_ID } from './roles';
+import {
+  getAuraSeerResult,
+  isWerewolfForInvestigation,
+  resolveTransportedTarget,
+} from './nightResolution';
+import { getApparentFaction, ROLES_BY_ID, type Faction } from './roles';
 import { getAliveNeighbors } from './seating';
 import type { GameState, NightActions, PlayerId, RoomSettings } from './types';
+
+export { resolveTransportedTarget };
 
 export interface NightActionPayloadInput {
   targetId?: PlayerId | null;
@@ -14,6 +20,7 @@ export interface NightActionPayloadInput {
   curseTargetId?: PlayerId | null;
   isSkip?: boolean;
   activate?: boolean;
+  mode?: 'DOUSE' | 'IGNITE';
 }
 
 export interface NightInvestigationResults {
@@ -38,6 +45,11 @@ export interface NightInvestigationResults {
     hasWerewolf: boolean;
     inspectedPlayerIds: PlayerId[];
     keptPower?: boolean;
+  };
+  mediumInvestigationResult?: {
+    targetId: PlayerId;
+    roleId: string;
+    faction: Faction;
   };
 }
 
@@ -65,13 +77,20 @@ export class NightActionValidationError extends Error {
 function inspectClusterForMistyMoon(
   gameState: GameState,
   targetId: PlayerId
-): { hasWerewolf: boolean; inspectedPlayerIds: PlayerId[] } {
+): { hasWerewolf: boolean; hasShadowWolf: boolean; inspectedPlayerIds: PlayerId[] } {
   const neighbors = getAliveNeighbors(gameState.players, targetId);
   const target = gameState.players.find((p) => p.id === targetId && p.isAlive);
   const group = neighbors ? neighbors.group : target ? [target] : [];
   const inspectedPlayerIds = group.map((p) => p.id);
   const hasWerewolf = group.some((p) => isWerewolfForInvestigation(p, gameState.roundNumber));
-  return { hasWerewolf, inspectedPlayerIds };
+  const hasShadowWolf = group.some((p) => {
+    const effRoleId =
+      p.roleId === 'drunk' && gameState.roundNumber >= 3 && p.drunkRealRoleId
+        ? p.drunkRealRoleId
+        : p.roleId;
+    return p.isAlive && effRoleId === 'shadow_wolf';
+  });
+  return { hasWerewolf, hasShadowWolf, inspectedPlayerIds };
 }
 
 function assertAliveTarget(
@@ -210,27 +229,46 @@ export function applyAndValidateNightAction(
           playerId
         );
         acc.seer = { targetId: action.targetId };
+        const effectiveTargetId = resolveTransportedTarget(action.targetId, acc.transporter);
+        const effectiveTarget =
+          gameState.players.find((p) => p.id === effectiveTargetId) ?? target;
         if (gameState.lunarState?.mistyMoonActiveTonight) {
-          const cluster = inspectClusterForMistyMoon(gameState, action.targetId);
+          const cluster = inspectClusterForMistyMoon(gameState, effectiveTarget.id);
+          const visibleCluster = inspectClusterForMistyMoon(gameState, action.targetId);
           results.seerInvestigationResult = {
             targetId: action.targetId,
             result: cluster.hasWerewolf ? 'WEREWOLF' : 'VILLAGER',
             hasWerewolf: cluster.hasWerewolf,
-            inspectedPlayerIds: cluster.inspectedPlayerIds,
+            inspectedPlayerIds: visibleCluster.inspectedPlayerIds,
             mistyMoon: true,
           };
         } else {
           const effectiveRoleId =
-            target.roleId === 'drunk' && gameState.roundNumber >= 3 && target.drunkRealRoleId
-              ? target.drunkRealRoleId
-              : target.roleId;
-          const def = ROLES_BY_ID[effectiveRoleId];
-          let result: string = def?.seerResult ?? 'VILLAGER';
+            effectiveTarget.roleId === 'drunk' &&
+            gameState.roundNumber >= 3 &&
+            effectiveTarget.drunkRealRoleId
+              ? effectiveTarget.drunkRealRoleId
+              : effectiveTarget.roleId;
+          let result: string;
           if (settings.seerRevealMode === 'EXACT_ROLE') {
-            result = effectiveRoleId;
+            if (effectiveRoleId === 'shadow_wolf') {
+              result = 'villager';
+            } else if (effectiveRoleId === 'lycan') {
+              result = 'werewolf';
+            } else {
+              result = effectiveRoleId;
+            }
           } else {
-            if (effectiveRoleId === 'lycan') result = 'WEREWOLF';
-            if (effectiveRoleId === 'minion') result = 'VILLAGER';
+            if (effectiveRoleId === 'minion') {
+              result = 'VILLAGER';
+            } else if (effectiveRoleId === 'white_wolf') {
+              result = 'WEREWOLF';
+            } else {
+              result =
+                getApparentFaction(effectiveTarget, gameState.roundNumber) === 'WEREWOLF'
+                  ? 'WEREWOLF'
+                  : 'VILLAGER';
+            }
           }
           results.seerInvestigationResult = {
             targetId: action.targetId,
@@ -249,20 +287,26 @@ export function applyAndValidateNightAction(
           playerId
         );
         acc.sorcerer = { targetId: action.targetId };
+        const effectiveTargetId = resolveTransportedTarget(action.targetId, acc.transporter);
+        const effectiveTarget =
+          gameState.players.find((p) => p.id === effectiveTargetId) ?? target;
         if (gameState.lunarState?.mistyMoonActiveTonight) {
-          const cluster = inspectClusterForMistyMoon(gameState, action.targetId);
+          const cluster = inspectClusterForMistyMoon(gameState, effectiveTarget.id);
+          const visibleCluster = inspectClusterForMistyMoon(gameState, action.targetId);
           results.sorcererInvestigationResult = {
             targetId: action.targetId,
             isSeer: false,
             hasWerewolf: cluster.hasWerewolf,
-            inspectedPlayerIds: cluster.inspectedPlayerIds,
+            inspectedPlayerIds: visibleCluster.inspectedPlayerIds,
             mistyMoon: true,
           };
         } else {
           const effectiveRoleId =
-            target.roleId === 'drunk' && gameState.roundNumber >= 3 && target.drunkRealRoleId
-              ? target.drunkRealRoleId
-              : target.roleId;
+            effectiveTarget.roleId === 'drunk' &&
+            gameState.roundNumber >= 3 &&
+            effectiveTarget.drunkRealRoleId
+              ? effectiveTarget.drunkRealRoleId
+              : effectiveTarget.roleId;
           results.sorcererInvestigationResult = {
             targetId: action.targetId,
             isSeer: effectiveRoleId === 'seer',
@@ -376,9 +420,12 @@ export function applyAndValidateNightAction(
           playerId
         );
         acc.auraSeer = { targetId: action.targetId };
+        const effectiveTargetId = resolveTransportedTarget(action.targetId, acc.transporter);
+        const effectiveTarget =
+          gameState.players.find((p) => p.id === effectiveTargetId) ?? target;
         results.auraInvestigationResult = {
           targetId: action.targetId,
-          result: getAuraSeerResult(target, gameState.roundNumber),
+          result: getAuraSeerResult(effectiveTarget, gameState.roundNumber),
         };
       }
       break;
@@ -392,16 +439,13 @@ export function applyAndValidateNightAction(
       {
         assertAliveTarget(gameState, action.targetId, 'Mục tiêu Thám Tử không hợp lệ.');
         acc.pi = { targetId: action.targetId };
-        const neighbors = getAliveNeighbors(gameState.players, action.targetId);
-        const group = neighbors ? neighbors.group : [];
-        const inspectedPlayerIds = group.map((p) => p.id);
-        const hasWerewolf = group.some((p) =>
-          isWerewolfForInvestigation(p, gameState.roundNumber)
-        );
+        const effectiveTargetId = resolveTransportedTarget(action.targetId, acc.transporter);
+        const effectiveCluster = inspectClusterForMistyMoon(gameState, effectiveTargetId);
+        const visibleCluster = inspectClusterForMistyMoon(gameState, action.targetId);
         results.piInvestigationResult = {
           targetId: action.targetId,
-          hasWerewolf,
-          inspectedPlayerIds,
+          hasWerewolf: effectiveCluster.hasWerewolf,
+          inspectedPlayerIds: visibleCluster.inspectedPlayerIds,
         };
       }
       break;
@@ -415,13 +459,17 @@ export function applyAndValidateNightAction(
       acc.fox = { targetId: action.targetId ?? '', isSkip: action.isSkip };
       if (action.targetId && !action.isSkip) {
         assertAliveTarget(gameState, action.targetId, 'Mục tiêu Con Cáo không hợp lệ.');
-        const cluster = inspectClusterForMistyMoon(gameState, action.targetId);
+        const effectiveTargetId = resolveTransportedTarget(action.targetId, acc.transporter);
+        const effectiveCluster = inspectClusterForMistyMoon(gameState, effectiveTargetId);
+        const visibleCluster = inspectClusterForMistyMoon(gameState, action.targetId);
         const mistyMoon = Boolean(gameState.lunarState?.mistyMoonActiveTonight);
+        const keptPower =
+          effectiveCluster.hasWerewolf || mistyMoon || effectiveCluster.hasShadowWolf;
         results.foxInvestigationResult = {
           targetId: action.targetId,
-          hasWerewolf: cluster.hasWerewolf,
-          inspectedPlayerIds: cluster.inspectedPlayerIds,
-          ...(cluster.hasWerewolf || mistyMoon ? { keptPower: true } : {}),
+          hasWerewolf: effectiveCluster.hasWerewolf,
+          inspectedPlayerIds: visibleCluster.inspectedPlayerIds,
+          ...(keptPower ? { keptPower: true } : {}),
         };
       }
       break;
@@ -477,6 +525,98 @@ export function applyAndValidateNightAction(
       }
       assertAliveTarget(gameState, action.targetId, 'Mục tiêu Giáo Chủ không hợp lệ.', playerId);
       acc.cultLeader = { targetId: action.targetId };
+      break;
+
+    case 'transporter':
+    case 'night_transporter':
+      if (
+        action.isSkip ||
+        (!action.target1 && !action.target2 && !action.targetIds?.length)
+      ) {
+        acc.transporter = { isSkip: true };
+        break;
+      }
+      {
+        const t1 = action.target1 ?? action.targetIds?.[0];
+        const t2 = action.target2 ?? action.targetIds?.[1];
+        if (!t1 || !t2 || t1 === t2) {
+          throw new NightActionValidationError(
+            'Kẻ đổi chỗ phải chọn hai người chơi còn sống khác nhau.'
+          );
+        }
+        assertAliveTarget(gameState, t1, 'Mục tiêu Kẻ đổi chỗ không hợp lệ.');
+        assertAliveTarget(gameState, t2, 'Mục tiêu Kẻ đổi chỗ không hợp lệ.');
+        acc.transporter = { target1: t1, target2: t2 };
+      }
+      break;
+
+    case 'medium':
+    case 'night_medium':
+      if (action.isSkip || !action.targetId) {
+        acc.medium = { targetId: null, isSkip: true };
+        break;
+      }
+      {
+        const target = gameState.players.find((p) => p.id === action.targetId);
+        if (!target || target.isAlive) {
+          throw new NightActionValidationError('Thầy đồng chỉ có thể chiêu hồn người chơi đã chết.');
+        }
+        acc.medium = { targetId: target.id };
+        results.mediumInvestigationResult = {
+          targetId: target.id,
+          roleId: target.roleId,
+          faction: target.faction,
+        };
+      }
+      break;
+
+    case 'arsonist':
+    case 'night_arsonist':
+      if (action.isSkip) {
+        acc.arsonist = { isSkip: true };
+        break;
+      }
+      if (action.mode === 'IGNITE') {
+        const hasDousedAlive = gameState.players.some((p) => p.isAlive && p.isDoused === true);
+        if (!hasDousedAlive) {
+          throw new NightActionValidationError('Chưa có người chơi còn sống nào bị tưới xăng.');
+        }
+        acc.arsonist = { mode: 'IGNITE' };
+        break;
+      }
+      {
+        const rawIds = action.targetIds?.length
+          ? action.targetIds
+          : [action.target1, action.target2, action.targetId].filter((id): id is PlayerId =>
+              Boolean(id)
+            );
+        const targetIds = Array.from(new Set(rawIds));
+        if (targetIds.length < 1 || targetIds.length > 2) {
+          throw new NightActionValidationError(
+            'Kẻ phóng hỏa phải chọn 1 đến 2 mục tiêu còn sống để tẩm xăng.'
+          );
+        }
+        for (const tid of targetIds) {
+          assertAliveTarget(gameState, tid, 'Mục tiêu tẩm xăng không hợp lệ.', playerId);
+        }
+        acc.arsonist = { mode: 'DOUSE', targetIds };
+      }
+      break;
+
+    case 'vigilante':
+    case 'night_vigilante':
+      if (action.isSkip || !action.targetId) {
+        acc.vigilante = { targetId: null, isSkip: true };
+        break;
+      }
+      {
+        const actor = gameState.players.find((p) => p.id === playerId);
+        if (actor && (actor.vigilanteBulletsLeft ?? 2) <= 0) {
+          throw new NightActionValidationError('Kẻ báo thù đã hết đạn.');
+        }
+        assertAliveTarget(gameState, action.targetId, 'Mục tiêu Kẻ báo thù không hợp lệ.', playerId);
+        acc.vigilante = { targetId: action.targetId };
+      }
       break;
   }
 

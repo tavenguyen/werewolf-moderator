@@ -28,6 +28,14 @@ const OPTIONAL_SKIP_TURN_KEYS = new Set([
   'witch',
   'big_bad_wolf',
   'night_big_bad_wolf',
+  'transporter',
+  'night_transporter',
+  'medium',
+  'night_medium',
+  'arsonist',
+  'night_arsonist',
+  'vigilante',
+  'night_vigilante',
 ]);
 
 const DEDICATED_SKIP_UI_TURN_KEYS = new Set([

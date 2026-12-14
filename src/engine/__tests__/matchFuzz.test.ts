@@ -17,7 +17,7 @@ describe('Engine - Fuzzing & Property-Based Testing (10.000 Headless Games)', ()
     }
   });
 
-  it('chạy 10.000 ván đấu ngẫu nhiên phủ đủ 39 vai trò, 19 công tắc luật và mọi bất biến toàn vẹn', () => {
+  it('chạy 10.000 ván đấu ngẫu nhiên phủ đủ 45 vai trò, 19 công tắc luật và mọi bất biến toàn vẹn', () => {
     const singleSeed = process.env.FUZZ_SEED ? Number(process.env.FUZZ_SEED) : null;
     if (singleSeed !== null && Number.isFinite(singleSeed)) {
       const summary = runSingleFuzzGame(singleSeed, { checkImmutability: true });
@@ -31,9 +31,9 @@ describe('Engine - Fuzzing & Property-Based Testing (10.000 Headless Games)', ()
     expect(stats.gamesPlayed).toBe(totalGames);
 
     if (totalGames >= 500) {
-      // Bảo đảm cả 39 vai trò đều thực sự xuất hiện qua tập fuzzing
+      // Bảo đảm cả 45 vai trò đều thực sự xuất hiện qua tập fuzzing
       const allRoleIds = getAllImplementedRoleIds();
-      expect(allRoleIds.length).toBe(39);
+      expect(allRoleIds.length).toBe(45);
       for (const roleId of allRoleIds) {
         expect(stats.rolesAppeared.has(roleId)).toBe(true);
       }

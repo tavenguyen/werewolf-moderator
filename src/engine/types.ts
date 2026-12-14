@@ -140,7 +140,7 @@ export interface EventParticipantSnapshot {
 
 export interface MatchEventMetadata {
   investigation?: {
-    kind: 'SEER_FACTION' | 'SEER_EXACT' | 'SORCERER' | 'AURA' | 'GROUP_HAS_WOLF';
+    kind: 'SEER_FACTION' | 'SEER_EXACT' | 'SORCERER' | 'AURA' | 'GROUP_HAS_WOLF' | 'MEDIUM';
     resultLabel: string;
     rawValue: string | boolean;
     inspectedPlayers?: EventParticipantSnapshot[];
@@ -230,6 +230,10 @@ export interface MatchEventMetadata {
   cascadeCause?: DeathCause;
   noShotReason?: 'DOPPELGANGER_HUNTER_BY_HUNTER' | 'POISON_BLOCKED' | 'TIMEOUT_OR_SKIP';
   note?: string;
+  inspectedRoleId?: string;
+  inspectedFaction?: Faction;
+  hitWolf?: boolean;
+  killedRoleId?: string;
 }
 
 export interface MatchEvent {
@@ -510,6 +514,11 @@ export interface NightInfoResults {
     hasWerewolf?: boolean;
     inspectedPlayerIds?: PlayerId[];
     mistyMoon?: boolean;
+  };
+  mediumResult?: {
+    targetId: PlayerId;
+    roleId: string;
+    faction: Faction;
   };
 }
 
