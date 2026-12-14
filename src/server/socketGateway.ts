@@ -2,7 +2,13 @@ import crypto from 'node:crypto';
 import type { Server, Socket } from 'socket.io';
 import { Effect, Result } from 'effect';
 import { assertGameNotPausedEffect, isPausablePhase } from '../effects/pauseMachine';
-import { executeDayVote, executeHunterShot, executeMayorSuccession, executeNightPhase } from '../engine/gameEngine';
+import {
+  executeDayVote,
+  executeHunterShot,
+  executeMayorSuccession,
+  executeNightPhase,
+  executePriestHolyWater,
+} from '../engine/gameEngine';
 import { applyAndValidateNightAction } from '../engine/nightActionValidator';
 import { computeWhiteWolfNoTargetFloorMs } from '../engine/nightTurnPolicy';
 import { generateNightTurnPlan } from '../engine/turnPlan';
@@ -49,6 +55,7 @@ import type {
   ClientMayorElectPayload,
   ClientMayorTransferPayload,
   ClientNightActionPayload,
+  ClientPriestActionPayload,
   ClientRevealConfirmPayload,
   ClientSeanceAnswerPayload,
   ClientSeancePickQuestionPayload,
@@ -311,6 +318,7 @@ export class SocketGateway {
           room.auraInvestigationResult = undefined;
           room.foxInvestigationResult = undefined;
           room.piInvestigationResult = undefined;
+          room.mediumInvestigationResult = undefined;
           room.lastVoteTally = undefined;
           room.publicHistoryLogs = [];
           room.roleRevealAcks.clear();
@@ -574,6 +582,63 @@ export class SocketGateway {
 
           this.executeFinalizeDayVote(room);
           return { finalized: true };
+        });
+      }
+    );
+
+    // 8b. Kỹ năng Mục Sư ban ngày (Priest Holy Water)
+    socket.on(
+      'day:priestAction',
+      (payload: ClientPriestActionPayload, cb?: (res: ServerResponse) => void) => {
+        this.runInQueueWithPayload(payload, cb, async (room) => {
+          const token = (payload as { token?: unknown }).token;
+          const targetPlayerId = (payload as { targetPlayerId?: unknown }).targetPlayerId;
+          if (typeof token !== 'string') {
+            throw { code: 'INVALID_TOKEN', message: 'Người chơi không hợp lệ.' };
+          }
+          if (typeof targetPlayerId !== 'string' || !targetPlayerId.trim()) {
+            throw { code: 'INVALID_TARGET', message: 'Mục tiêu không hợp lệ.' };
+          }
+
+          const player = this.findPlayerByToken(room, token);
+          if (!player) {
+            throw { code: 'INVALID_TOKEN', message: 'Người chơi không hợp lệ.' };
+          }
+
+          if (!room.gameState || room.gameState.phase !== 'DAY_DISCUSS') {
+            throw {
+              code: 'INVALID_PHASE',
+              message: 'Chỉ có thể dùng Nước Thánh trong giờ thảo luận ban ngày.',
+            };
+          }
+
+          this.assertNotPaused(room, 'day:priestAction');
+
+          const { nextState, hitWolf, killedPlayerId, winOutcome } = executePriestHolyWater(
+            room.gameState,
+            player.id,
+            targetPlayerId
+          );
+          room.gameState = nextState;
+
+          const expectedGeneration = room.gameGeneration;
+          if (winOutcome || room.gameState.phase === 'GAME_OVER') {
+            this.clearUnlockVoteNotice(room);
+            this.timerManager.clearRoomTimer(room);
+          } else if (room.gameState.phase === 'HUNTER_SHOT') {
+            this.clearUnlockVoteNotice(room);
+            this.timerManager.startHunterShotTimer(room, () => {
+              this.handleHunterTimeout(room, expectedGeneration);
+            });
+          } else if (room.gameState.phase === 'MAYOR_SUCCESSION') {
+            this.clearUnlockVoteNotice(room);
+            this.timerManager.startMayorSuccessionTimer(room, () => {
+              this.handleMayorSuccessionTimeout(room, expectedGeneration);
+            });
+          }
+
+          this.broadcastRoom(room);
+          return { hitWolf, killedPlayerId };
         });
       }
     );
@@ -1136,6 +1201,8 @@ export class SocketGateway {
     'night_fox',
     'pi',
     'night_pi',
+    'medium',
+    'night_medium',
   ]);
 
   private isRealNightTurn(turn: { canAct: boolean; activePlayerIds: string[] } | undefined): boolean {
@@ -1612,6 +1679,7 @@ export class SocketGateway {
     room.auraInvestigationResult = undefined;
     room.foxInvestigationResult = undefined;
     room.piInvestigationResult = undefined;
+    room.mediumInvestigationResult = undefined;
     room.currentNightTurnStartedAt = null;
 
     if (this.timerManager.getNightIntroDurationMs() > 0) {
@@ -2022,6 +2090,9 @@ export class SocketGateway {
     }
     if (results.foxInvestigationResult) {
       room.foxInvestigationResult = results.foxInvestigationResult;
+    }
+    if (results.mediumInvestigationResult) {
+      room.mediumInvestigationResult = results.mediumInvestigationResult;
     }
   }
 

@@ -17,6 +17,7 @@ import type {
   ClientMayorElectPayload,
   ClientMayorTransferPayload,
   ClientNightActionPayload,
+  ClientPriestActionPayload,
   ClientResumePayload,
   ClientRevealConfirmPayload,
   ClientSeanceAnswerPayload,
@@ -707,6 +708,21 @@ export class SocketAdapter implements GameSessionAdapter {
       targetPlayerId,
     };
     await this.emitWithAck('day:vote', payload);
+  }
+
+  public async sendPriestAction(
+    targetPlayerId: PlayerId
+  ): Promise<{ hitWolf: boolean; killedPlayerId: PlayerId }> {
+    if (!this.token) throw new Error('Chưa xác thực');
+    const payload: ClientPriestActionPayload = {
+      roomCode: this.state.roomCode,
+      token: this.token,
+      targetPlayerId,
+    };
+    return this.emitWithAck<{ hitWolf: boolean; killedPlayerId: PlayerId }>(
+      'day:priestAction',
+      payload
+    );
   }
 
   public async sendHunterShot(targetPlayerId: PlayerId | null): Promise<void> {

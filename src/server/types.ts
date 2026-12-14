@@ -140,6 +140,11 @@ export interface RoomState {
     inspectedPlayerIds: PlayerId[];
     keptPower?: boolean;
   };
+  mediumInvestigationResult?: {
+    targetId: PlayerId;
+    roleId: string;
+    faction: Faction;
+  };
 
   // Kết quả vote công khai sau cùng
   lastVoteTally?: {
@@ -250,6 +255,8 @@ export interface PublicRoomView {
     confirmedCount: number;
     totalCount: number;
   } | null;
+  priestUsed?: boolean;
+  hasPriestInGame?: boolean;
   lunarView?: PublicLunarView | null;
 }
 
@@ -302,6 +309,9 @@ export interface PlayerPrivateView {
     drunkRealRoleId?: string | null;
     silverShieldActiveTonight?: boolean;
     mistyMoonActiveTonight?: boolean;
+    dousedPlayerIds?: PlayerId[];
+    vigilanteBulletsLeft?: number;
+    canUsePriestHolyWater?: boolean;
   };
   teammates: Array<{ id: PlayerId; name: string; roleId: string }>;
   investigationResult?: {
@@ -311,6 +321,8 @@ export interface PlayerPrivateView {
     inspectedPlayerIds?: PlayerId[];
     mistyMoon?: boolean;
     keptPower?: boolean;
+    inspectedRoleId?: string;
+    inspectedFaction?: Faction;
   } | null;
   lunarActions?: {
     canPickSeanceQuestion: boolean;
@@ -394,7 +406,14 @@ export interface ClientNightActionPayload {
     isSkip?: boolean;
     curseTargetId?: PlayerId | null;
     activate?: boolean;
+    mode?: 'DOUSE' | 'IGNITE';
   };
+}
+
+export interface ClientPriestActionPayload {
+  roomCode: string;
+  token: string;
+  targetPlayerId: PlayerId;
 }
 
 export interface ClientDayVotePayload {

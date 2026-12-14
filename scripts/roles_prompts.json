@@ -183,5 +183,35 @@
     "id": "drunk",
     "faction": "VILLAGER",
     "prompt": "Centered symmetrical upper-body bust of a tipsy geometric townsfolk reveler from the chest up, tilted angular cap and rosy-cheeked dazed expression, centered at the lower chest hugging a large stylized wooden tavern tankard with overflowing foam shapes, bold clean planar silhouettes with zero messy clutter. Subtle emerald teal (#10B981) pinpoint glowing bubbles rising from the tankard rim. Modern dark atmospheric tarot emblem illustration, minimalist solid obsidian black (#0B0E14) background, clean warm amber gold (#F59E0B) foil line-art and crisp rim lighting, bold iconic silhouette with clean vector-like edges readable at small avatar sizes, centered symmetrical upper-body portrait, generous empty black margin around all edges, isolated floating subject, flat 2D modern graphic design, no text, no numbers, no card border, no frame."
+  },
+  {
+    "id": "arsonist",
+    "faction": "THIRD_PARTY",
+    "prompt": "Centered symmetrical upper-body bust of an ominous geometric pyromancer arsonist from the chest up, angular soot-hooded cloak and sharp-beaked gas mask cowl, flanked symmetrically at the lower chest by gloved hands holding a geometric oil canister on one side and a hovering stylized flame spark on the other, bold clean planar silhouettes with zero messy fire or smoke clutter. Subtle ethereal purple (#A855F7) and moonlight silver (#E2E8F0) pinpoint glowing ember core and mask lenses. Modern dark atmospheric tarot emblem illustration, minimalist solid obsidian black (#0B0E14) background, clean warm amber gold (#F59E0B) foil line-art and crisp rim lighting, bold iconic silhouette with clean vector-like edges readable at small avatar sizes, centered symmetrical upper-body portrait, generous empty black margin around all edges, isolated floating subject, flat 2D modern graphic design, no text, no numbers, no card border, no frame."
+  },
+  {
+    "id": "shadow_wolf",
+    "faction": "WEREWOLF",
+    "prompt": "Centered symmetrical upper-body bust of a stealthy geometric phantom wolf from the chest up, sleek angular lupine head half-veiled beneath a sharp-edged shadow cowl mimicking a villager hood, symmetrical geometric eclipse crescent framing the shoulders, bold clean planar silhouettes with zero messy fur or smoke clutter. Subtle crimson red (#EF4444) pinpoint glowing hidden eyes beneath the cowl and sharp predatory rim accent. Modern dark atmospheric tarot emblem illustration, minimalist solid obsidian black (#0B0E14) background, clean warm amber gold (#F59E0B) foil line-art and crisp rim lighting, bold iconic silhouette with clean vector-like edges readable at small avatar sizes, centered symmetrical upper-body portrait, generous empty black margin around all edges, isolated floating subject, flat 2D modern graphic design, no text, no numbers, no card border, no frame."
+  },
+  {
+    "id": "medium",
+    "faction": "VILLAGER",
+    "prompt": "Centered symmetrical upper-body bust of a solemn geometric spirit medium from the chest up, angular veiled shawl and serene closed-eye expression with a small diamond mark on the forehead, flanked symmetrically at the lower chest by upturned hands cradling a floating geometric spirit lantern orb with twin rising wisp lines, bold clean planar silhouettes with zero messy smoke clutter. Subtle emerald teal (#10B981) pinpoint glowing spirit flame inside the orb. Modern dark atmospheric tarot emblem illustration, minimalist solid obsidian black (#0B0E14) background, clean warm amber gold (#F59E0B) foil line-art and crisp rim lighting, bold iconic silhouette with clean vector-like edges readable at small avatar sizes, centered symmetrical upper-body portrait, generous empty black margin around all edges, isolated floating subject, flat 2D modern graphic design, no text, no numbers, no card border, no frame."
+  },
+  {
+    "id": "vigilante",
+    "faction": "VILLAGER",
+    "prompt": "Centered symmetrical upper-body bust of a stern geometric masked vigilante from the chest up, angular wide-brimmed dark hat, crisp geometric half-mask over the lower face, high-collared mantle, flanked symmetrically at the lower chest by gloved hands gripping twin vertical flintlock pistols angled slightly outward, bold clean planar silhouettes with zero messy coat clutter. Subtle emerald teal (#10B981) pinpoint glowing sights along the twin barrels and sharp eye glint. Modern dark atmospheric tarot emblem illustration, minimalist solid obsidian black (#0B0E14) background, clean warm amber gold (#F59E0B) foil line-art and crisp rim lighting, bold iconic silhouette with clean vector-like edges readable at small avatar sizes, centered symmetrical upper-body portrait, generous empty black margin around all edges, isolated floating subject, flat 2D modern graphic design, no text, no numbers, no card border, no frame."
+  },
+  {
+    "id": "priest",
+    "faction": "VILLAGER",
+    "prompt": "Centered symmetrical upper-body bust of a resolute geometric exorcist priest from the chest up, crisp angular clerical collar and structured liturgical stole draped over the shoulders, centered at the lower chest holding an ornate faceted holy-water chalice surmounted by a radiant geometric sunburst cross, bold clean planar silhouettes with zero messy robe clutter. Subtle emerald teal (#10B981) pinpoint glowing sacred light rising from the chalice core. Modern dark atmospheric tarot emblem illustration, minimalist solid obsidian black (#0B0E14) background, clean warm amber gold (#F59E0B) foil line-art and crisp rim lighting, bold iconic silhouette with clean vector-like edges readable at small avatar sizes, centered symmetrical upper-body portrait, generous empty black margin around all edges, isolated floating subject, flat 2D modern graphic design, no text, no numbers, no card border, no frame."
+  },
+  {
+    "id": "transporter",
+    "faction": "VILLAGER",
+    "prompt": "Centered symmetrical upper-body bust of a mysterious geometric wayfarer transporter from the chest up, angular hooded traveler cloak with a symmetrical geometric hourglass collar clasp, flanked symmetrically at the lower chest by two open hands framing twin opposing curved portal arrows forming a clean circular swap emblem, bold clean planar silhouettes with zero messy fabric clutter. Subtle emerald teal (#10B981) pinpoint glowing twin portal nodes inside the curved arrows. Modern dark atmospheric tarot emblem illustration, minimalist solid obsidian black (#0B0E14) background, clean warm amber gold (#F59E0B) foil line-art and crisp rim lighting, bold iconic silhouette with clean vector-like edges readable at small avatar sizes, centered symmetrical upper-body portrait, generous empty black margin around all edges, isolated floating subject, flat 2D modern graphic design, no text, no numbers, no card border, no frame."
   }
 ]

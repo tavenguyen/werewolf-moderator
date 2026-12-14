@@ -308,6 +308,56 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
     subtitle: 'Trưởng giáo phái dậy đi! Nhắm xem hôm nay tẩy não được đứa nào vào giáo phái của mình thì chốt đơn!',
     durationMs: 7600,
   },
+  night_transporter: {
+    audioKey: 'night_transporter',
+    subtitle: 'Kẻ đổi chỗ dậy đi! Đêm nay định tráo chỗ hai đứa nào cho bầy Sói với Tiên tri xoay mòng mòng đây?',
+    durationMs: 7200,
+  },
+  transporter: {
+    audioKey: 'night_transporter',
+    subtitle: 'Kẻ đổi chỗ dậy đi! Đêm nay định tráo chỗ hai đứa nào cho bầy Sói với Tiên tri xoay mòng mòng đây?',
+    durationMs: 7200,
+  },
+  night_medium: {
+    audioKey: 'night_medium',
+    subtitle: 'Thầy đồng dậy đi! Nối sóng hỏi thăm linh hồn một người đã khuất xem hồi sống họ là ai nè!',
+    durationMs: 7000,
+  },
+  medium: {
+    audioKey: 'night_medium',
+    subtitle: 'Thầy đồng dậy đi! Nối sóng hỏi thăm linh hồn một người đã khuất xem hồi sống họ là ai nè!',
+    durationMs: 7000,
+  },
+  night_arsonist: {
+    audioKey: 'night_arsonist',
+    subtitle: 'Kẻ phóng hỏa dậy đi! Đêm nay tính tưới thêm xăng hay bật quẹt cho cả bàn sáng rực luôn?',
+    durationMs: 7200,
+  },
+  arsonist: {
+    audioKey: 'night_arsonist',
+    subtitle: 'Kẻ phóng hỏa dậy đi! Đêm nay tính tưới thêm xăng hay bật quẹt cho cả bàn sáng rực luôn?',
+    durationMs: 7200,
+  },
+  night_vigilante: {
+    audioKey: 'night_vigilante',
+    subtitle: 'Kẻ báo thù dậy đi! Có muốn bóp cò tiễn ai không, coi chừng bắn nhầm Dân là đêm sau tự bay màu đó nha!',
+    durationMs: 7500,
+  },
+  vigilante: {
+    audioKey: 'night_vigilante',
+    subtitle: 'Kẻ báo thù dậy đi! Có muốn bóp cò tiễn ai không, coi chừng bắn nhầm Dân là đêm sau tự bay màu đó nha!',
+    durationMs: 7500,
+  },
+  day_priest_hit: {
+    audioKey: 'day_priest_hit',
+    subtitle: 'Mục sư đã tạt Nước Thánh trúng tim đen Ma Sói! Con Sói bị thiêu rụi và lộ nguyên hình ngay giữa ban ngày!',
+    durationMs: 6500,
+  },
+  day_priest_backfire: {
+    audioKey: 'day_priest_backfire',
+    subtitle: 'Ôi không! Mục sư tạt Nước Thánh nhầm người vô tội nên chính Mục sư gục ngã ngay tại chỗ!',
+    durationMs: 6200,
+  },
   cult_leader: {
     audioKey: 'night_cult_leader',
     subtitle: 'Trưởng giáo phái dậy đi! Nhắm xem hôm nay tẩy não được đứa nào vào giáo phái của mình thì chốt đơn!',

@@ -3,7 +3,7 @@ import { checkWinCondition } from '../engine/winConditions';
 import { SEANCE_QUESTIONS } from '../engine/lunarEvents';
 import { getRawWolfTargets, getWitchVictimsPreview } from '../engine/nightResolution';
 import { buildPublicTimeline, getMorningAnnouncements } from '../engine/matchLog';
-import { ROLES_BY_ID } from '../engine/roles';
+import { ROLES_BY_ID, isWolfSpeciesPlayer } from '../engine/roles';
 import { isPausablePhase } from '../effects/pauseMachine';
 import type {
   HostBoardView,
@@ -233,6 +233,19 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
       ? (room.nightIntroRemainingMs ?? null)
       : null,
     roleRevealProgress,
+    priestUsed: Boolean(gameState?.priestUsed),
+    hasPriestInGame: Boolean(
+      gameState &&
+        !gameState.priestUsed &&
+        !gameState.villagePowerStripped &&
+        gameState.players.some((p) => {
+          const effectiveRole =
+            p.roleId === 'drunk' && gameState.roundNumber >= 3 && p.drunkRealRoleId
+              ? p.drunkRealRoleId
+              : p.roleId;
+          return effectiveRole === 'priest';
+        })
+    ),
     lunarView,
   };
 }
@@ -407,6 +420,26 @@ export function createPlayerPrivateView(
         : null);
   }
 
+  if (effectiveRoleId === 'arsonist') {
+    skills.dousedPlayerIds = gameState.players
+      .filter((p) => p.isAlive && p.isDoused === true)
+      .map((p) => p.id);
+  }
+
+  if (effectiveRoleId === 'vigilante') {
+    skills.vigilanteBulletsLeft = pState.vigilanteBulletsLeft ?? 2;
+  }
+
+  if (
+    effectiveRoleId === 'priest' &&
+    pState.isAlive &&
+    gameState.phase === 'DAY_DISCUSS' &&
+    !gameState.priestUsed &&
+    !gameState.villagePowerStripped
+  ) {
+    skills.canUsePriestHolyWater = true;
+  }
+
   let investigationResult: PlayerPrivateView['investigationResult'] = null;
   let lunarActions: PlayerPrivateView['lunarActions'] = null;
 
@@ -491,6 +524,13 @@ export function createPlayerPrivateView(
         result: room.piInvestigationResult.hasWerewolf,
         hasWerewolf: room.piInvestigationResult.hasWerewolf,
         inspectedPlayerIds: room.piInvestigationResult.inspectedPlayerIds,
+      };
+    } else if (effectiveRoleId === 'medium' && room.mediumInvestigationResult) {
+      investigationResult = {
+        targetId: room.mediumInvestigationResult.targetId,
+        result: room.mediumInvestigationResult.roleId,
+        inspectedRoleId: room.mediumInvestigationResult.roleId,
+        inspectedFaction: room.mediumInvestigationResult.faction,
       };
     }
   } else if (gameState.phase === 'DAY_MAYOR_ELECTION') {
@@ -703,14 +743,32 @@ function calculateNightValidTargets(
         return livingPlayers.map((p) => p.id);
       }
       return livingPlayers
-        .filter((p) => p.faction !== 'WEREWOLF' && p.roleId !== 'white_wolf')
+        .filter((p) => p.faction !== 'WEREWOLF' && !isWolfSpeciesPlayer(p, gameState.roundNumber))
         .map((p) => p.id);
 
     case 'white_wolf':
-      // Sói trắng cắn các Sói khác
+      // Sói trắng cắn các Sói khác (kể cả shadow_wolf)
       return livingPlayers
-        .filter((p) => p.id !== playerId && (p.faction === 'WEREWOLF' || p.roleId === 'werewolf'))
+        .filter(
+          (p) =>
+            p.id !== playerId &&
+            (p.faction === 'WEREWOLF' || isWolfSpeciesPlayer(p, gameState.roundNumber))
+        )
         .map((p) => p.id);
+
+    case 'transporter':
+    case 'night_transporter':
+      return livingPlayers.map((p) => p.id);
+
+    case 'medium':
+    case 'night_medium':
+      return gameState.players.filter((p) => !p.isAlive).map((p) => p.id);
+
+    case 'arsonist':
+    case 'night_arsonist':
+    case 'vigilante':
+    case 'night_vigilante':
+      return livingPlayers.filter((p) => p.id !== playerId).map((p) => p.id);
 
     case 'seer':
     case 'sorcerer':

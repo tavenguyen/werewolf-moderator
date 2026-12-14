@@ -12,9 +12,9 @@ import {
 const PUBLIC_ROLE_IMAGES_DIR = new URL('../../../../public/images/roles/', import.meta.url);
 
 describe('Role Images & Fallbacks', () => {
-  it('DIRECT_ROLE_IMAGES chứa đầy đủ 39 vai trò trỏ tới /images/roles/${role.id}.webp', () => {
-    expect(ROLES).toHaveLength(39);
-    expect(Object.keys(DIRECT_ROLE_IMAGES)).toHaveLength(39);
+  it('DIRECT_ROLE_IMAGES chứa đầy đủ 45 vai trò trỏ tới /images/roles/${role.id}.webp', () => {
+    expect(ROLES).toHaveLength(45);
+    expect(Object.keys(DIRECT_ROLE_IMAGES)).toHaveLength(45);
 
     for (const role of ROLES) {
       const expectedPath = `/images/roles/${role.id}.webp`;
@@ -25,7 +25,7 @@ describe('Role Images & Fallbacks', () => {
     }
   });
 
-  it('tệp ảnh vật lý tương ứng trong public/images/roles/${role.id}.webp tồn tại trên ổ đĩa cho cả 39 vai trò', () => {
+  it('tệp ảnh vật lý tương ứng trong public/images/roles/${role.id}.webp tồn tại trên ổ đĩa cho cả 45 vai trò', () => {
     for (const role of ROLES) {
       const imageFileUrl = new URL(`${role.id}.webp`, PUBLIC_ROLE_IMAGES_DIR);
       expect(existsSync(imageFileUrl)).toBe(true);

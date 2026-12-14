@@ -525,6 +525,7 @@ export class RoomService {
     room.auraInvestigationResult = undefined;
     room.foxInvestigationResult = undefined;
     room.piInvestigationResult = undefined;
+    room.mediumInvestigationResult = undefined;
 
     // Reset timers về trạng thái LOBBY
     if (room.timers.timerId) {

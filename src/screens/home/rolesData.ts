@@ -80,6 +80,12 @@ const ROLE_VISUALS: Record<string, { symbol: string; auraColor: string }> = {
   cult_leader: { symbol: '🕯️', auraColor: '#634b73' },
   hoodlum: { symbol: '🪓', auraColor: '#61524e' },
   drunk: { symbol: '🍺', auraColor: '#6b5c3d' },
+  arsonist: { symbol: '🔥', auraColor: '#8f3d2e' },
+  shadow_wolf: { symbol: '🌑', auraColor: '#5c2334' },
+  medium: { symbol: '🏮', auraColor: '#375c64' },
+  vigilante: { symbol: '🔫', auraColor: '#485b42' },
+  priest: { symbol: '✝️', auraColor: '#9e8438' },
+  transporter: { symbol: '🌀', auraColor: '#3b586e' },
 };
 
 interface RoleTextData {
@@ -487,6 +493,66 @@ const HUMANIZED_ROLE_DATA: Record<string, RoleTextData> = {
       'Nếu bạn chết trước Đêm 3, bạn chết như một người dân thường và không bao giờ biết vai thật của mình.',
     ],
   },
+  arsonist: {
+    desc: 'Mỗi đêm bạn chọn một trong hai cách: tưới xăng bí mật lên một đến hai người còn sống, hoặc châm lửa thiêu chết cùng lúc toàn bộ những người đang dính xăng.',
+    ruleNote: 'Nạn nhân không biết mình bị tưới xăng. Lửa bùng lên xuyên qua cả khiên Bảo vệ, bình cứu Phù thủy và giáp Già làng.',
+    winCond: 'Là người sống sót duy nhất (hoặc thắng 1v1 cuối ván)',
+    edgeCases: [
+      'Bạn chỉ bật nút Châm lửa được khi có ít nhất một người còn sống đang bị tẩm xăng.',
+      'Châm lửa diệt Già làng không làm phe Dân mất năng lực vì không phải do phe Dân gây ra.',
+      'Nếu bạn chết mà không có Nhân bản kế thừa, toàn bộ dấu xăng trên bàn sẽ biến mất.',
+    ],
+  },
+  shadow_wolf: {
+    desc: 'Bạn là Ma sói thật đi săn cùng cả đàn mỗi đêm, nhưng thân phận được che giấu trước Tiên tri, Thám tử và Con cáo.',
+    ruleNote: 'Ngụy trang của bạn vẫn bị phát hiện bởi Người thuần gấu (gầm khi ngồi cạnh), Tiên tri hào quang (Hào quang đặc biệt), Thầy đồng và Nước Thánh của Mục sư.',
+    winCond: 'Số Sói bằng hoặc nhiều hơn số Dân',
+    edgeCases: [
+      'Tiên tri và Tiên tri tập sự soi vào bạn sẽ thấy kết quả Dân làng (hoặc vai Dân làng ở chế độ soi vai cụ thể).',
+      'Nếu Con cáo đánh hơi cụm 3 người chỉ có bạn là Sói, Cáo nhận tin an toàn nhưng không bị mất phép oan.',
+      'Bạn vẫn tính là một con Sói sống trong điều kiện thắng của bầy Sói.',
+    ],
+  },
+  medium: {
+    desc: 'Từ Đêm 2 trở đi (khi đã có người chết), mỗi đêm bạn được gọi hồn một người đã ngã xuống để nhìn thấy phe và vai trò thật của họ.',
+    ruleNote: 'Phép soi linh hồn nhìn xuyên qua lớp ngụy trang của Người lai sói và Sói ẩn mình, đồng thời không bị Kẻ đổi chỗ tráo mục tiêu.',
+    winCond: 'Tiêu diệt hết Ma sói',
+    edgeCases: [
+      'Đêm 1 chưa có ai chết nên bạn không thức dậy.',
+      'Nếu người chết là Kẻ say rượu mất mạng trước Đêm 3, bạn thấy đúng vai trò Kẻ say rượu (phe Dân làng).',
+      'Nếu phe Dân mất năng lực do giết nhầm Già làng, bạn sẽ mất khả năng soi linh hồn.',
+    ],
+  },
+  vigilante: {
+    desc: 'Bạn giữ 2 viên đạn cả ván để chủ động bắn một người vào ban đêm. Đạn xuyên qua khiên Bảo vệ, nhưng nếu bắn nhầm người phe Dân bạn sẽ tự sát vào đêm kế tiếp.',
+    ruleNote: 'Bạn có thể bỏ qua đêm nay để giữ đạn. Hãy cân nhắc kỹ vì bắn trúng Già làng sẽ làm cả phe Dân mất phép.',
+    winCond: 'Tiêu diệt hết Ma sói',
+    edgeCases: [
+      'Bắn trúng Ma sói hoặc Phe thứ ba không bị phạt và bạn tiếp tục sống bình thường.',
+      'Cái chết do cắn rứt lương tâm vào đêm kế tiếp xuyên qua mọi khiên bảo vệ và bình cứu.',
+      'Khi dùng hết 2 viên đạn, lượt của bạn tự chuyển thành lượt giả chống lộ.',
+    ],
+  },
+  priest: {
+    desc: 'Một lần duy nhất trong ván vào giờ thảo luận ban ngày, bạn có thể tạt Nước Thánh vào một người bị nghi ngờ. Trúng loài Sói thì chúng chết ngay; trượt thì chính bạn ngã xuống.',
+    ruleNote: 'Kỹ năng kích hoạt giữa ban ngày và lập tức công khai danh tính. Nước Thánh diệt được cả Sói ẩn mình và Sói trắng, nhưng không có tác dụng lên Người lai sói, Kẻ phản bội hay Pháp sư sói.',
+    winCond: 'Tiêu diệt hết Ma sói',
+    edgeCases: [
+      'Chỉ dùng được trong giờ thảo luận ban ngày (không dùng được lúc bỏ phiếu lại hay pha đặc biệt).',
+      'Nếu con Sói cuối cùng chết bởi Nước Thánh, phe Dân lập tức thắng ván ngay giữa ban ngày.',
+      'Ở chế độ 1 máy, nút Nước Thánh yêu cầu xác nhận tên người dùng và báo trung tính nếu chọn sai người để không lộ danh tính Mục sư.',
+    ],
+  },
+  transporter: {
+    desc: 'Mỗi đêm bạn chọn 2 người còn sống để hoán đổi vị trí mục tiêu cho nhau. Mọi kỹ năng đêm đơn mục tiêu nhắm vào người này đều dội sang người kia và ngược lại.',
+    ruleNote: 'Bạn chạy đầu đêm trước Bảo vệ và Ma sói, có thể tự tráo chính mình. Việc tráo không báo cho Tiên tri hay bầy Sói biết.',
+    winCond: 'Tiêu diệt hết Ma sói',
+    edgeCases: [
+      'Tác dụng lên Bảo vệ, bầy Sói, Sói đại ca, Sói trắng, Sói nguyền, Tiên tri, Pháp sư, Hào quang, Cáo, Thám tử, bình độc Phù thủy, Người phù phép, Kẻ phóng hỏa tưới xăng, Kẻ báo thù, Thổi sáo và Giáo phái.',
+      'Không tác dụng lên lượt Setup Đêm 1, Thầy đồng (soi người chết), Kẻ phóng hỏa châm lửa và bình cứu Phù thủy.',
+      'Nếu bạn bỏ qua đêm nay, mọi mục tiêu giữ nguyên như bình thường.',
+    ],
+  },
 };
 
 function getFriendlyWakeFrequency(freq: RoleDefinition['wakeFrequency'], id: string): WakeFrequency {
@@ -495,7 +561,8 @@ function getFriendlyWakeFrequency(freq: RoleDefinition['wakeFrequency'], id: str
   if (id === 'dream_wolf') return 'Khi Sói chết';
   if (id === 'drunk') return 'Đầu Đêm 3';
   if (id === 'white_wolf') return 'Cách 1 đêm';
-  if (id === 'pi' || id === 'troublemaker') return 'Dùng 1 lần trong ván';
+  if (id === 'pi' || id === 'troublemaker' || id === 'priest') return 'Dùng 1 lần trong ván';
+  if (id === 'medium') return 'Mỗi đêm';
 
   switch (freq) {
     case 'NEVER':
@@ -517,6 +584,7 @@ function getFriendlyWakeFrequency(freq: RoleDefinition['wakeFrequency'], id: str
 
 function getFriendlySeerResult(result: RoleDefinition['seerResult'], id: string): string {
   if (id === 'lycan') return 'Ma Sói (máu sói)';
+  if (id === 'shadow_wolf') return 'Dân Làng (ẩn thân)';
   if (id === 'minion') return 'Dân Làng (ẩn mình)';
   if (id === 'cursed') return 'Dân (trước cắn) · Sói (sau cắn)';
   if (id === 'wild_child') return 'Dân (trước hóa) · Sói (sau hóa)';

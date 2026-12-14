@@ -73,6 +73,10 @@ export interface GameSessionContextValue {
     startFirstNight: () => Promise<void>;
     sendNightAction: (roleId: string, action: NightActionInput) => Promise<void>;
     sendDayVote: (targetPlayerId: PlayerId | null) => Promise<void>;
+    sendPriestAction: (
+      targetPlayerId: PlayerId,
+      claimedActorId?: PlayerId
+    ) => Promise<{ hitWolf: boolean; killedPlayerId: PlayerId }>;
     sendHunterShot: (targetPlayerId: PlayerId | null) => Promise<void>;
     sendMayorTransfer: (successorPlayerId: PlayerId | null) => Promise<void>;
     sendMayorElect: (candidateId: PlayerId | null) => Promise<void>;
@@ -668,6 +672,12 @@ export function GameSessionProvider({
       },
       sendDayVote: async (targetPlayerId: PlayerId | null) => {
         return activeAdapter.sendDayVote(targetPlayerId);
+      },
+      sendPriestAction: async (targetPlayerId: PlayerId, claimedActorId?: PlayerId) => {
+        if (!activeAdapter.sendPriestAction) {
+          throw new Error('Chế độ hiện tại chưa hỗ trợ hành động Mục Sư.');
+        }
+        return activeAdapter.sendPriestAction(targetPlayerId, claimedActorId);
       },
       sendHunterShot: async (targetPlayerId: PlayerId | null) => {
         return activeAdapter.sendHunterShot(targetPlayerId);

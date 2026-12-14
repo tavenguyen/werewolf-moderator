@@ -48,6 +48,7 @@ export interface NightActionInput {
   isSkip?: boolean;
   curseTargetId?: PlayerId | null;
   activate?: boolean;
+  mode?: 'DOUSE' | 'IGNITE';
 }
 
 export interface GameSessionAdapter {
@@ -68,6 +69,10 @@ export interface GameSessionAdapter {
 
   sendNightAction(roleId: string, action: NightActionInput): Promise<void>;
   sendDayVote(targetPlayerId: PlayerId | null): Promise<void>;
+  sendPriestAction?(
+    targetPlayerId: PlayerId,
+    claimedActorId?: PlayerId
+  ): Promise<{ hitWolf: boolean; killedPlayerId: PlayerId }>;
   sendHunterShot(targetPlayerId: PlayerId | null): Promise<void>;
   sendMayorTransfer(successorPlayerId: PlayerId | null): Promise<void>;
   sendMayorElect(candidateId: PlayerId | null): Promise<void>;
