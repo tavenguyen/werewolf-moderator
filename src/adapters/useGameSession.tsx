@@ -36,6 +36,7 @@ function getGameOverAudioKey(winner: WinOutcome['winner'] | undefined): string |
     case 'CULT_LEADER':
     case 'HOODLUM':
     case 'LONE_WOLF':
+    case 'ARSONIST':
       return 'game_over_third_party';
     default:
       return null;

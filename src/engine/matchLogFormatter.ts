@@ -70,6 +70,16 @@ function getCauseLabelVi(cause: DeathCause): string {
       return 'nhiễm uốn ván từ Kỵ sĩ gỉ sắt';
     case 'TOUGH_GUY_COLLAPSE':
       return 'kiệt sức do vết cắn đêm trước';
+    case 'ARSONIST_BURN':
+      return 'bị Kẻ phóng hỏa thiêu cháy';
+    case 'VIGILANTE_SHOT':
+      return 'bị Kẻ báo thù bắn hạ';
+    case 'VIGILANTE_GUILT':
+      return 'tự sát vì dằn vặt bắn nhầm người phe Dân';
+    case 'PRIEST_HOLY_WATER':
+      return 'bị thanh tẩy bởi Nước Thánh Mục sư';
+    case 'PRIEST_BACKFIRE':
+      return 'tử nạn ngược khi ném Nước Thánh trượt phe Sói';
   }
 }
 
@@ -793,6 +803,68 @@ export function formatMatchEventSegments(
       ];
     }
 
+    case 'SWAP': {
+      if (!actor || targets.length < 2) return [txt('Kẻ đổi chỗ hoán đổi hai người chơi.')];
+      return [
+        txt('Kẻ đổi chỗ '),
+        playerSeg(event, actor, options, false),
+        txt(' hoán đổi vị trí '),
+        playerSeg(event, targets[0], options),
+        txt(' và '),
+        playerSeg(event, targets[1], options),
+        txt('.'),
+      ];
+    }
+
+    case 'DOUSE': {
+      if (!actor || targets.length === 0) return [txt('Kẻ phóng hỏa tẩm xăng.')];
+      return [
+        txt('Kẻ phóng hỏa '),
+        playerSeg(event, actor, options, false),
+        txt(' tẩm xăng lên '),
+        ...joinSegmentsList(targets.map((t) => [playerSeg(event, t, options)]), ' và '),
+        txt('.'),
+      ];
+    }
+
+    case 'IGNITE': {
+      if (!actor) return [txt('Kẻ phóng hỏa châm lửa đốt cháy mục tiêu.')];
+      if (targets.length === 0) {
+        return [
+          txt('Kẻ phóng hỏa '),
+          playerSeg(event, actor, options, false),
+          txt(' châm lửa nhưng không có nạn nhân nào dính xăng.'),
+        ];
+      }
+      return [
+        txt('Kẻ phóng hỏa '),
+        playerSeg(event, actor, options, false),
+        txt(' châm lửa thiêu rụi '),
+        ...joinSegmentsList(targets.map((t) => [playerSeg(event, t, options)]), ', '),
+        txt('.'),
+      ];
+    }
+
+    case 'HOLY_WATER': {
+      if (!actor || !t0) return [txt('Mục sư ném Nước Thánh.')];
+      if (event.outcome === 'NO_EFFECT') {
+        return [
+          txt('Mục sư '),
+          playerSeg(event, actor, options, false),
+          txt(' ném Nước Thánh vào '),
+          playerSeg(event, t0, options),
+          txt(' nhưng không trúng phe Sói và tử nạn ngược.'),
+        ];
+      }
+      return [
+        txt('Mục sư '),
+        playerSeg(event, actor, options, false),
+        txt(' thanh tẩy '),
+        playerSeg(event, t0, options),
+        txt(' bằng Nước Thánh.'),
+      ];
+    }
+
     case 'NIGHT_IDLE_SUMMARY': {
       const notes = event.metadata?.idleNotes ?? [];
       if (notes.length === 0) return [txt('Không có hành động khác trong đêm.')];
@@ -1430,7 +1502,8 @@ export function formatMatchEventSegments(
           winMeta.winner === 'LONE_WOLF' ||
           winMeta.winner === 'WHITE_WOLF' ||
           winMeta.winner === 'TANNER' ||
-          winMeta.winner === 'ANGEL') &&
+          winMeta.winner === 'ANGEL' ||
+          winMeta.winner === 'ARSONIST') &&
         winnersList.length === 1
       ) {
         return [

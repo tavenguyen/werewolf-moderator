@@ -1596,6 +1596,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       case 'CULT_LEADER':
       case 'HOODLUM':
       case 'LONE_WOLF':
+      case 'ARSONIST':
         audioController.playTurnNarration('game_over_third_party', undefined, true);
         break;
       default:

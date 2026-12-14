@@ -72,6 +72,14 @@ export const ROLE_MECHANISM_TAGS: Readonly<Record<string, readonly RoleMechanism
   cult_leader: [],
   hoodlum: [],
   drunk: ['DECEPTION'],
+
+  // WAVE 4 EXPANSION (6)
+  arsonist: ['CAUSE_AMBIGUITY', 'DECEPTION'],
+  shadow_wolf: ['DECEPTION'],
+  medium: ['INFO_RELATIONAL'],
+  vigilante: ['CAUSE_AMBIGUITY'],
+  priest: ['SKILL_DISRUPTION', 'REACTIVE_REVEAL'],
+  transporter: ['CAUSE_AMBIGUITY', 'DECEPTION', 'SKILL_DISRUPTION'],
 };
 
 const EMPTY_TAGS: readonly RoleMechanismTag[] = [];
@@ -83,6 +91,7 @@ const ZERO_DEATH_AMBIGUITY_ROLES = new Set<string>([
   'wolf_accursed',
   'tough_guy',
   'elder',
+  'transporter',
 ]);
 
 const MULTI_DEATH_AMBIGUITY_ROLES = new Set<string>([
@@ -94,6 +103,8 @@ const MULTI_DEATH_AMBIGUITY_ROLES = new Set<string>([
   'dire_wolf',
   'rusty_knight',
   'cupid',
+  'arsonist',
+  'vigilante',
 ]);
 
 const SEER_COUNTERPLAY_ROLES = new Set<string>([
@@ -101,12 +112,14 @@ const SEER_COUNTERPLAY_ROLES = new Set<string>([
   'sorcerer',
   'cursed',
   'wolf_accursed',
+  'shadow_wolf',
 ]);
 
 const ACCUMULATING_THIRD_PARTY_ROLES = new Set<string>([
   'cult_leader',
   'pied_piper',
   'white_wolf',
+  'arsonist',
 ]);
 
 const PACE_PRESSURE_ROLES = new Set<string>([
@@ -117,6 +130,17 @@ const PACE_PRESSURE_ROLES = new Set<string>([
   'bear_tamer',
   'fox',
   'aura_seer',
+  'medium',
+  'priest',
+  'vigilante',
+]);
+
+const SHADOW_WOLF_COUNTERS = new Set<string>([
+  'bear_tamer',
+  'aura_seer',
+  'medium',
+  'pi',
+  'priest',
 ]);
 
 export function getRoleMechanismTags(roleId: string): readonly RoleMechanismTag[] {
@@ -238,7 +262,17 @@ export function validateAntiLinearConstraints(
     const hasPacePressure = roles.some((id) => PACE_PRESSURE_ROLES.has(id));
     if (!hasPacePressure) {
       violations.push(
-        'Có phe thứ ba tích lũy/sinh tồn (cult_leader, pied_piper, white_wolf) nhưng thiếu vai tạo áp lực nhịp độ hoặc đối chiếu chéo.'
+        'Có phe thứ ba tích lũy/sinh tồn (cult_leader, pied_piper, white_wolf, arsonist) nhưng thiếu vai tạo áp lực nhịp độ hoặc đối chiếu chéo.'
+      );
+    }
+  }
+
+  // 5. Shadow Wolf requires at least 1 counter role that bypasses its Seer disguise.
+  if (roleSet.has('shadow_wolf')) {
+    const hasCounter = roles.some((id) => SHADOW_WOLF_COUNTERS.has(id));
+    if (!hasCounter) {
+      violations.push(
+        'Bộ bài có Sói ẩn mình (shadow_wolf) nhưng thiếu ít nhất 1 vai khắc chế (bear_tamer, aura_seer, medium, pi, hoặc priest).'
       );
     }
   }
@@ -283,6 +317,13 @@ export function computeBranchingMetrics(
     crossCheckPairs++;
   }
   if (roleSet.has('fox') && roleSet.has('pi')) crossCheckPairs++;
+  if (roleSet.has('seer') && roleSet.has('medium')) crossCheckPairs++;
+  if (
+    roleSet.has('shadow_wolf') &&
+    (roleSet.has('bear_tamer') || roleSet.has('aura_seer') || roleSet.has('medium'))
+  ) {
+    crossCheckPairs++;
+  }
 
   let distinctDeception = 0;
   let hasOtherInfoRole = false;

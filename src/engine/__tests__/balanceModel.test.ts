@@ -121,9 +121,9 @@ describe('Engine - Axis 2 InfoScore Band & Shannon Entropy', () => {
 });
 
 describe('Engine - Role Mechanism Tags & Axis 3 Branching Metrics', () => {
-  it('should cover all 39 existing roles in ROLE_MECHANISM_TAGS', () => {
-    expect(ROLES.length).toBe(39);
-    expect(Object.keys(ROLE_MECHANISM_TAGS).length).toBe(39);
+  it('should cover all 45 existing roles in ROLE_MECHANISM_TAGS', () => {
+    expect(ROLES.length).toBe(45);
+    expect(Object.keys(ROLE_MECHANISM_TAGS).length).toBe(45);
 
     for (const role of ROLES) {
       expect(ROLE_MECHANISM_TAGS[role.id]).toBeDefined();
@@ -409,5 +409,60 @@ describe('Engine - Anti-Linear Hard Constraints (validateAntiLinearConstraints)'
         'CHAOS'
       )
     ).toEqual([]);
+
+    // Arsonist without pace pressure -> forbidden; with vigilante/medium/priest -> allowed
+    expect(
+      validateAntiLinearConstraints(
+        ['werewolf', 'werewolf', 'arsonist', 'seer', 'bodyguard', 'villager', 'villager', 'villager'],
+        8,
+        'CHAOS'
+      ).length
+    ).toBe(1);
+    expect(
+      validateAntiLinearConstraints(
+        ['werewolf', 'werewolf', 'arsonist', 'seer', 'vigilante', 'villager', 'villager', 'villager'],
+        8,
+        'CHAOS'
+      )
+    ).toEqual([]);
+  });
+
+  it('Constraint 5: Shadow Wolf requires at least 1 counter role (bear_tamer, aura_seer, medium, pi, priest)', () => {
+    expect(
+      validateAntiLinearConstraints(
+        ['werewolf', 'shadow_wolf', 'seer', 'bodyguard', 'villager', 'villager'],
+        6,
+        'DEDUCTION'
+      ).length
+    ).toBe(1);
+
+    for (const counter of ['bear_tamer', 'aura_seer', 'medium', 'pi', 'priest']) {
+      expect(
+        validateAntiLinearConstraints(
+          ['werewolf', 'shadow_wolf', 'seer', counter, 'villager', 'villager'],
+          6,
+          'DEDUCTION'
+        )
+      ).toEqual([]);
+    }
+  });
+});
+
+describe('Engine - Wave 4 Branching Metrics Extensions', () => {
+  it('should count seer+medium and shadow_wolf+counter cross-check pairs and night ambiguity roles', () => {
+    const metrics = computeBranchingMetrics(
+      ['shadow_wolf', 'werewolf', 'seer', 'medium', 'transporter', 'arsonist', 'vigilante', 'villager'],
+      'CHAOS'
+    );
+    // crossCheckPairs: seer+medium (1) + shadow_wolf+medium (1) = 2
+    expect(metrics.crossCheckPairs).toBe(2);
+    // nightAmbiguityCount: transporter in zero-death? (only 1 zero-death) + arsonist+vigilante in multi-death (2) -> 1
+    expect(metrics.nightAmbiguityCount).toBe(1);
+
+    const bothAmbiguity = computeBranchingMetrics(
+      ['werewolf', 'transporter', 'bodyguard', 'arsonist', 'vigilante', 'villager'],
+      'CHAOS'
+    );
+    expect(bothAmbiguity.nightAmbiguityCount).toBe(2);
   });
 });

@@ -1,4 +1,4 @@
-import { ROLES_BY_ID } from './roles';
+import { getNightHuntingWolfRoleIds, ROLES_BY_ID } from './roles';
 import type { GameState, PlayerId } from './types';
 
 export interface NightTurnPlanItem {
@@ -18,15 +18,9 @@ export interface NightTurnPlanItem {
  * Danh sách các role Ma sói có khả năng cắn đêm trực tiếp.
  * Không bao gồm minion hoặc sorcerer.
  */
-export const BITING_WOLF_ROLES = new Set([
-  'werewolf',
-  'wolf_cub',
-  'white_wolf',
-  'lone_wolf',
-  'big_bad_wolf',
-  'wolf_accursed',
-  'dire_wolf',
-]);
+export const BITING_WOLF_ROLES = new Set(
+  getNightHuntingWolfRoleIds().filter((id) => id !== 'dream_wolf')
+);
 
 /**
  * Kiểm tra xem có bất kỳ Ma sói cắn đêm nào đã chết hay chưa.
@@ -219,16 +213,7 @@ export function generateNightTurnPlan(state: GameState): NightTurnPlanItem[] {
   }
 
   // 4. Bầy Ma sói (Werewolf Pack) - Mỗi đêm
-  const WOLF_PACK_ROLE_IDS = new Set([
-    'werewolf',
-    'wolf_cub',
-    'dream_wolf',
-    'white_wolf',
-    'dire_wolf',
-    'lone_wolf',
-    'big_bad_wolf',
-    'wolf_accursed',
-  ]);
+  const WOLF_PACK_ROLE_IDS = new Set(getNightHuntingWolfRoleIds());
   const hasWolfPackRole = effectivePlayers.some(
     (p) =>
       WOLF_PACK_ROLE_IDS.has(p.roleId) ||

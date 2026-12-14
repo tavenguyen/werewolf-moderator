@@ -1,6 +1,7 @@
 import {
   calculateBalanceScore,
   calculateInfoScore,
+  getNightHuntingWolfRoleIds,
   isMvpRole,
   ROLES_BY_ID,
 } from './roles';
@@ -37,21 +38,12 @@ export interface DeckGeneratorOptions {
   preferredRoleIds?: string[];
 }
 
-export const NIGHT_HUNTING_WOLF_IDS = [
-  'werewolf',
-  'wolf_cub',
-  'dream_wolf',
-  'white_wolf',
-  'dire_wolf',
-  'lone_wolf',
-  'big_bad_wolf',
-  'wolf_accursed',
-] as const;
+export const NIGHT_HUNTING_WOLF_IDS: readonly string[] = getNightHuntingWolfRoleIds();
 
 export type NightHuntingWolfId = (typeof NIGHT_HUNTING_WOLF_IDS)[number];
 
 export function isNightHuntingWolf(roleId: string): boolean {
-  return (NIGHT_HUNTING_WOLF_IDS as readonly string[]).includes(roleId);
+  return getNightHuntingWolfRoleIds().includes(roleId);
 }
 
 export function isPresetMultiDeviceOnly(roles: string[]): boolean {

@@ -1,4 +1,4 @@
-import { ROLES_BY_ID, type Faction, type RolePack } from '../../engine/roles';
+import { getNightHuntingWolfRoleIds, ROLES_BY_ID, type Faction, type RolePack } from '../../engine/roles';
 import { getSmartPreset, ROLE_PRESETS, type PresetTheme } from '../../engine/presets';
 import {
   classifyInfoScore,
@@ -22,16 +22,7 @@ export const DEFAULT_INITIAL_ROLES: RoleSelectionMap = {
 export type BalanceStatus = 'BALANCED' | 'LEAN_VILLAGE' | 'LEAN_WOLF';
 export type InfoStatus = InfoScoreStatus;
 
-export const NIGHT_HUNTING_WOLF_IDS = [
-  'werewolf',
-  'wolf_cub',
-  'dream_wolf',
-  'lone_wolf',
-  'big_bad_wolf',
-  'wolf_accursed',
-  'dire_wolf',
-  'white_wolf',
-] as const;
+export const NIGHT_HUNTING_WOLF_IDS: readonly string[] = getNightHuntingWolfRoleIds();
 
 export const MUTUALLY_EXCLUSIVE_ROLES: [string, string][] = [
   ['lone_wolf', 'white_wolf'],
@@ -85,14 +76,14 @@ export function computeDeckMetrics(
 
     if (roleDef.faction === 'WEREWOLF') {
       wolvesCount += count;
-      if ((NIGHT_HUNTING_WOLF_IDS as readonly string[]).includes(roleId)) {
+      if (NIGHT_HUNTING_WOLF_IDS.includes(roleId)) {
         nightHuntingWolvesCount += count;
       }
     } else if (roleDef.faction === 'VILLAGER') {
       villagersCount += count;
     } else {
       thirdPartyCount += count;
-      if ((NIGHT_HUNTING_WOLF_IDS as readonly string[]).includes(roleId)) {
+      if (NIGHT_HUNTING_WOLF_IDS.includes(roleId)) {
         nightHuntingWolvesCount += count;
       }
     }

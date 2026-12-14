@@ -80,6 +80,12 @@ const WINNER_BANNER_MAP: Record<NonNullable<WinOutcome['winner']>, WinnerBannerC
     eyebrow: 'PHE THỨ 3 THẮNG CUỘC',
     title: 'CÔN ĐỒ CHIẾN THẮNG!',
   },
+  ARSONIST: {
+    className: 'third-victory',
+    icon: 'candle',
+    eyebrow: 'PHE THỨ 3 THẮNG CUỘC',
+    title: 'KẺ PHÓNG HỎA CHIẾN THẮNG!',
+  },
   DRAW: {
     className: 'draw-victory',
     icon: 'scale',

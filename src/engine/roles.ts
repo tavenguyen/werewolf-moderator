@@ -32,6 +32,10 @@ export interface RoleDefinition {
   tier: RoleTier;
   playableInUI: boolean;
   multiDeviceOnly?: boolean;
+  isNightHuntingWolf?: boolean;
+  isWolfSpecies?: boolean;
+  apparentFaction?: Faction;
+  isThirdPartyKiller?: boolean;
 }
 
 export const CORE_ROLE_IDS = [
@@ -126,6 +130,8 @@ export const RAW_ROLES: RawRoleDefinition[] = [
       'Khi một Sói ngã xuống hoặc mất kết nối, các Sói còn lại vẫn chọn mục tiêu bình thường.',
     ],
     implementedInEngine: true,
+    isNightHuntingWolf: true,
+    isWolfSpecies: true,
   },
   {
     id: 'seer',
@@ -299,6 +305,8 @@ export const RAW_ROLES: RawRoleDefinition[] = [
       'Đêm cắn hai người, bầy Sói phải chọn hai mục tiêu khác nhau; nếu chọn trùng một người thì chỉ tính một phát cắn.',
     ],
     implementedInEngine: true,
+    isNightHuntingWolf: true,
+    isWolfSpecies: true,
   },
   {
     id: 'dream_wolf',
@@ -320,6 +328,8 @@ export const RAW_ROLES: RawRoleDefinition[] = [
       'Kẻ bị nguyền hoặc Đứa con hoang hóa Sói không làm bạn thức tỉnh; chỉ khi có Sói trong đàn ngã xuống bạn mới tỉnh giấc.',
     ],
     implementedInEngine: true,
+    isNightHuntingWolf: true,
+    isWolfSpecies: true,
   },
   {
     id: 'lycan',
@@ -328,6 +338,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     pack: 'DEDUCTION',
     faction: 'VILLAGER',
     seerResult: 'WEREWOLF',
+    apparentFaction: 'WEREWOLF',
     balanceWeight: -1,
     infoScore: -1,
     wakeFrequency: 'NEVER',
@@ -589,6 +600,8 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     ],
     implementedInEngine: true,
     playableInUI: true,
+    isNightHuntingWolf: true,
+    isWolfSpecies: true,
   },
 
   // =========================================================================
@@ -613,6 +626,9 @@ export const RAW_ROLES: RawRoleDefinition[] = [
       'Nếu cuối ván chỉ còn bạn và một người Dân, bạn thắng ngay vì nắm chắc quyền cắn chết mục tiêu ở đêm sau.',
     ],
     implementedInEngine: true,
+    isNightHuntingWolf: true,
+    isWolfSpecies: true,
+    isThirdPartyKiller: true,
   },
   {
     id: 'elder',
@@ -781,6 +797,8 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     implementedInEngine: true,
     playableInUI: true,
     multiDeviceOnly: true,
+    isNightHuntingWolf: true,
+    isWolfSpecies: true,
   },
   {
     id: 'big_bad_wolf',
@@ -802,6 +820,8 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     ],
     implementedInEngine: true,
     playableInUI: true,
+    isNightHuntingWolf: true,
+    isWolfSpecies: true,
   },
   {
     id: 'dire_wolf',
@@ -823,6 +843,8 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     ],
     implementedInEngine: true,
     playableInUI: true,
+    isNightHuntingWolf: true,
+    isWolfSpecies: true,
   },
   {
     id: 'doppelganger',
@@ -912,6 +934,145 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     playableInUI: true,
     multiDeviceOnly: true,
   },
+  // =========================================================================
+  // 4. WAVE 4 EXPANSION ROLES (6 NEW ROLES)
+  // =========================================================================
+  {
+    id: 'arsonist',
+    nameVi: 'Kẻ phóng hỏa',
+    nameEn: 'Arsonist',
+    pack: 'CHAOS',
+    faction: 'THIRD_PARTY',
+    seerResult: 'VILLAGER',
+    balanceWeight: -9,
+    infoScore: -1,
+    wakeFrequency: 'EVERY_NIGHT',
+    wakePriority: 52,
+    audioKey: 'night_arsonist',
+    shortDesc: 'Phe thứ ba độc lập. Mỗi đêm chọn tẩm xăng vào mục tiêu hoặc châm lửa đốt cháy toàn bộ những người đã dính xăng để giành chiến thắng độc tôn.',
+    edgeCases: [
+      'Lửa cháy bỏ qua khiên Bảo vệ và bình cứu Phù thủy.',
+      'Tẩm xăng không gây sát thương ngay nên không làm lộ nạn nhân vào sáng hôm sau.',
+      'Thắng độc tôn khi toàn bộ người chơi còn lại bị thiêu rụi hoặc bạn là kẻ sống sót cuối cùng.',
+    ],
+    implementedInEngine: true,
+    playableInUI: true,
+    multiDeviceOnly: false,
+    isThirdPartyKiller: true,
+  },
+  {
+    id: 'shadow_wolf',
+    nameVi: 'Sói ẩn mình',
+    nameEn: 'Shadow Wolf',
+    pack: 'DEDUCTION',
+    faction: 'WEREWOLF',
+    seerResult: 'VILLAGER',
+    apparentFaction: 'VILLAGER',
+    balanceWeight: -8,
+    infoScore: -2,
+    wakeFrequency: 'EVERY_NIGHT',
+    wakePriority: 30,
+    audioKey: 'night_wolf',
+    shortDesc: 'Thuộc chủng tộc Ma Sói và thức dậy săn mồi cùng đàn mỗi đêm, nhưng mang hào quang giả đánh lừa Tiên tri soi ra kết quả Dân làng.',
+    edgeCases: [
+      'Tiên tri và Tiên tri tập sự soi vào bạn luôn nhận kết quả Dân làng.',
+      'Tiên tri hào quang vẫn phân biệt được bạn mang năng lực Đặc biệt, và Người thuần gấu vẫn đánh hơi thấy mùi Sói.',
+      'Đứng chung chiến tuyến bầy Sói nên vẫn tính là Sói thực thụ khi xét điều kiện thắng.',
+    ],
+    implementedInEngine: true,
+    playableInUI: true,
+    multiDeviceOnly: false,
+    isNightHuntingWolf: true,
+    isWolfSpecies: true,
+  },
+  {
+    id: 'medium',
+    nameVi: 'Thầy đồng',
+    nameEn: 'Medium',
+    pack: 'DEDUCTION',
+    faction: 'VILLAGER',
+    seerResult: 'VILLAGER',
+    balanceWeight: 3,
+    infoScore: 2,
+    wakeFrequency: 'CONDITIONAL',
+    wakePriority: 44,
+    audioKey: 'night_medium',
+    shortDesc: 'Mỗi đêm khi đã có người chết, bạn có thể triệu hồi linh hồn một người đã ngã xuống để xác minh phe thật sự của họ.',
+    edgeCases: [
+      'Chỉ thức dậy khi trong nghĩa địa có ít nhất một người chơi đã chết.',
+      'Soi được thân phận thật của người đã chết, giúp bóc trần các vai ngụy trang như Sói ẩn mình hoặc Kẻ say rượu.',
+      'Nếu Già làng chết oan làm phe Dân mất phép, năng lực chiêu hồn cũng bị vô hiệu hóa.',
+    ],
+    implementedInEngine: true,
+    playableInUI: true,
+    multiDeviceOnly: false,
+  },
+  {
+    id: 'vigilante',
+    nameVi: 'Kẻ báo thù',
+    nameEn: 'Vigilante',
+    pack: 'CHAOS',
+    faction: 'VILLAGER',
+    seerResult: 'VILLAGER',
+    balanceWeight: 4,
+    infoScore: 0,
+    wakeFrequency: 'EVERY_NIGHT',
+    wakePriority: 53,
+    audioKey: 'night_vigilante',
+    shortDesc: 'Thuộc phe Dân làng, sở hữu số đạn giới hạn để âm thầm bắn hạ kẻ tình nghi vào ban đêm. Nếu bắn nhầm người phe Dân, bạn sẽ tự sát vì dằn vặt ở đêm sau.',
+    edgeCases: [
+      'Có thể bỏ qua ở bất kỳ đêm nào để giữ đạn.',
+      'Nếu bắn chết người thuộc phe Dân, bạn tự kết liễu vào đêm kế tiếp (trừ khi phe Dân đã thắng ngay sáng hôm đó).',
+      'Bắn trúng mục tiêu được Bảo vệ che chở hoặc Sói sẽ tùy vào tương tác tráo chỗ ban đêm.',
+    ],
+    implementedInEngine: true,
+    playableInUI: true,
+    multiDeviceOnly: false,
+  },
+  {
+    id: 'priest',
+    nameVi: 'Mục sư',
+    nameEn: 'Priest',
+    pack: 'DEDUCTION',
+    faction: 'VILLAGER',
+    seerResult: 'VILLAGER',
+    balanceWeight: 4,
+    infoScore: 1,
+    wakeFrequency: 'NEVER',
+    wakePriority: null,
+    audioKey: null,
+    shortDesc: 'Sở hữu một bình Nước Thánh dùng một lần vào ban ngày để thanh tẩy nghi phạm. Ném trúng phe Sói sẽ tiêu diệt Sói ngay; ném trượt người không phải Sói sẽ khiến bạn tử nạn ngược.',
+    edgeCases: [
+      'Nước Thánh dùng công khai trong pha Thảo luận ban ngày trước khi biểu quyết kết thúc.',
+      'Nếu mục tiêu không phải phe Sói, Mục sư chết ngược ngay lập tức và người bị ném vẫn bình an.',
+      'Nếu Già làng chết oan khiến phe Dân mất phép, Nước Thánh không thể sử dụng.',
+    ],
+    implementedInEngine: true,
+    playableInUI: true,
+    multiDeviceOnly: false,
+  },
+  {
+    id: 'transporter',
+    nameVi: 'Kẻ đổi chỗ',
+    nameEn: 'Transporter',
+    pack: 'CHAOS',
+    faction: 'VILLAGER',
+    seerResult: 'VILLAGER',
+    balanceWeight: 2,
+    infoScore: -1,
+    wakeFrequency: 'EVERY_NIGHT',
+    wakePriority: 19,
+    audioKey: 'night_transporter',
+    shortDesc: 'Hành động trước các lượt cắn và soi mỗi đêm để hoán đổi vị trí hai người chơi, khiến mọi kỹ năng đêm nhắm vào người này bị chuyển hướng sang người kia.',
+    edgeCases: [
+      'Thức dậy ở priority 19, trước Bảo vệ, bầy Sói, Tiên tri và Phù thủy.',
+      'Mọi kỹ năng ban đêm nhắm vào mục tiêu A sẽ tác động lên mục tiêu B và ngược lại.',
+      'Không thể đổi chỗ người đã chết; có thể chọn tự đổi chỗ chính mình với một người khác.',
+    ],
+    implementedInEngine: true,
+    playableInUI: true,
+    multiDeviceOnly: false,
+  },
 ];
 
 export const ROLES: RoleDefinition[] = RAW_ROLES.map((role) => ({
@@ -924,6 +1085,59 @@ export const ROLES: RoleDefinition[] = RAW_ROLES.map((role) => ({
 export const ROLES_BY_ID: Record<string, RoleDefinition> = Object.fromEntries(
   ROLES.map((role) => [role.id, role])
 );
+
+export const IMPLEMENTED_ROLE_IDS: readonly string[] = ROLES
+  .filter((role) => role.implementedInEngine)
+  .map((role) => role.id);
+
+function getEffectiveRoleIdForRound(
+  player: { roleId: string; drunkRealRoleId?: string | null },
+  roundNumber?: number
+): string {
+  if (
+    player.roleId === 'drunk' &&
+    roundNumber !== undefined &&
+    roundNumber >= 3 &&
+    player.drunkRealRoleId
+  ) {
+    return player.drunkRealRoleId;
+  }
+  return player.roleId;
+}
+
+export function getNightHuntingWolfRoleIds(): readonly string[] {
+  return ROLES.filter((role) => role.isNightHuntingWolf).map((role) => role.id);
+}
+
+export function isWolfSpeciesRole(roleId: string): boolean {
+  return Boolean(ROLES_BY_ID[roleId]?.isWolfSpecies);
+}
+
+export function isWolfSpeciesPlayer(
+  player: { roleId: string; drunkRealRoleId?: string | null },
+  roundNumber?: number
+): boolean {
+  return isWolfSpeciesRole(getEffectiveRoleIdForRound(player, roundNumber));
+}
+
+export function getApparentFaction(
+  player: { roleId: string; faction: Faction; drunkRealRoleId?: string | null },
+  roundNumber?: number
+): Faction {
+  const effectiveRoleId = getEffectiveRoleIdForRound(player, roundNumber);
+  const def = ROLES_BY_ID[effectiveRoleId];
+  if (def?.apparentFaction) {
+    return def.apparentFaction;
+  }
+  if (effectiveRoleId !== player.roleId && def) {
+    return def.faction;
+  }
+  return player.faction;
+}
+
+export function isThirdPartyKillerRole(roleId: string): boolean {
+  return Boolean(ROLES_BY_ID[roleId]?.isThirdPartyKiller);
+}
 
 export function calculateBalanceScore(roleIds: string[]): number {
   return roleIds.reduce((sum, id) => sum + (ROLES_BY_ID[id]?.balanceWeight ?? 0), 0);

@@ -26,7 +26,12 @@ export type DeathCause =
   | 'COUPLE_HEARTBREAK'
   | 'COMPANION_DEATH'
   | 'TETANUS'
-  | 'TOUGH_GUY_COLLAPSE';
+  | 'TOUGH_GUY_COLLAPSE'
+  | 'ARSONIST_BURN'
+  | 'VIGILANTE_SHOT'
+  | 'VIGILANTE_GUILT'
+  | 'PRIEST_HOLY_WATER'
+  | 'PRIEST_BACKFIRE';
 
 export type MatchLogStage =
   | 'SETUP'
@@ -72,6 +77,10 @@ export type MatchActionType =
   | 'DOUBLE_VOTE_SABOTAGE'
   | 'ENCHANT'
   | 'CONVERT_CULT'
+  | 'SWAP'
+  | 'DOUSE'
+  | 'IGNITE'
+  | 'HOLY_WATER'
   | 'NIGHT_IDLE_SUMMARY'
   // TRANSFORMATIONS & DELAYED EFFECTS
   | 'DRUNK_AWAKEN'
@@ -281,6 +290,9 @@ export interface PlayerState {
   companionId?: PlayerId | null;
   hoodlumTargetIds?: [PlayerId, PlayerId] | null;
   drunkRealRoleId?: string | null;
+  isDoused?: boolean;
+  vigilanteBulletsLeft?: number;
+  vigilanteGuiltPending?: boolean;
 }
 
 export interface RoomSettings {
@@ -463,6 +475,10 @@ export interface NightActions {
   wildChild?: { targetId: PlayerId };
   hoodlum?: { target1: PlayerId; target2: PlayerId };
   direWolf?: { targetId: PlayerId };
+  transporter?: { target1: PlayerId; target2: PlayerId; isSkip?: boolean } | { isSkip: true };
+  medium?: { targetId: PlayerId | null; isSkip?: boolean };
+  arsonist?: { mode: 'DOUSE'; targetIds: PlayerId[] } | { mode: 'IGNITE' } | { isSkip: true };
+  vigilante?: { targetId: PlayerId | null; isSkip?: boolean };
 }
 
 export interface NightInfoResults {
@@ -506,7 +522,12 @@ export interface NightResolutionEvent {
     | 'WHITE_WOLF_ATTACK'
     | 'DEATH'
     | 'SURVIVED'
-    | 'AWAKENED';
+    | 'AWAKENED'
+    | 'TRANSPORTED'
+    | 'DOUSED'
+    | 'ARSONIST_IGNITE'
+    | 'VIGILANTE_ATTACK'
+    | 'PRIEST_HOLY_WATER';
   sourceRole?: string;
   targetPlayerId: PlayerId;
   isPublic: boolean;
@@ -537,11 +558,14 @@ export interface WinOutcome {
     | 'CULT_LEADER'
     | 'HOODLUM'
     | 'LONE_WOLF'
+    | 'ARSONIST'
     | 'DRAW'
     | null;
   reason: string;
   winningPlayerIds: PlayerId[];
 }
+
+export type WinFaction = NonNullable<WinOutcome['winner']>;
 
 export interface GameState {
   generation: number;
@@ -561,6 +585,7 @@ export interface GameState {
   piUsed: boolean;
   troublemakerUsed: boolean;
   accursedWolfUsed: boolean;
+  priestUsed?: boolean;
   doubleVoteDay: boolean;
   villagePowerStripped: boolean;
   bearGrowled?: boolean;
