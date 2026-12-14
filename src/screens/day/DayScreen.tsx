@@ -75,6 +75,11 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
   const [isQuickEnding, setIsQuickEnding] = useState(false);
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [isLeavingRoom, setIsLeavingRoom] = useState(false);
+  const [showPriestModal, setShowPriestModal] = useState(false);
+  const [priestClaimedActorId, setPriestClaimedActorId] = useState<PlayerId | null>(null);
+  const [priestTargetId, setPriestTargetId] = useState<PlayerId | null>(null);
+  const [isSubmittingPriest, setIsSubmittingPriest] = useState(false);
+  const [priestModalError, setPriestModalError] = useState('');
   const [isProceedingNextNight, setIsProceedingNextNight] = useState(false);
   const [dismissedRevealKeys, setDismissedRevealKeys] = useState<Record<string, boolean>>({});
   const headerMenuRef = useRef<HTMLDivElement>(null);
@@ -196,6 +201,10 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
     setIsSubmittingSpecial(false);
     setShowConfirmFinalize(false);
     setIsSubmittingFinalize(false);
+    setShowPriestModal(false);
+    setPriestClaimedActorId(null);
+    setPriestTargetId(null);
+    setPriestModalError('');
     setIsProceedingNextNight(false);
     setNotice('');
   }, [
@@ -867,6 +876,32 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                 )}
               </div>
             )}
+
+            {/* Nút kích hoạt kỹ năng ban ngày: Mục Sư tạt Nước Thánh (1 máy & Nhiều máy) */}
+            {phase === 'DAY_DISCUSS' &&
+              !isPaused &&
+              !isVerdictPendingNextNight &&
+              !isSpecialInstantPhase &&
+              ((!isSingleDevice && Boolean(privateView?.skills?.canUsePriestHolyWater)) ||
+                (isSingleDevice && Boolean(publicView?.hasPriestInGame) && !publicView?.priestUsed)) && (
+                <div className="day-priest-action-bar">
+                  <button
+                    type="button"
+                    className="day-priest-trigger-btn"
+                    onClick={() => {
+                      setPriestClaimedActorId(null);
+                      setPriestTargetId(null);
+                      setPriestModalError('');
+                      setShowPriestModal(true);
+                    }}
+                  >
+                    <span aria-hidden="true">✝️</span>
+                    <span>
+                      {isSingleDevice ? 'Nước Thánh (Mục sư)' : 'Tạt Nước Thánh (Mục sư · 1 lần)'}
+                    </span>
+                  </button>
+                </div>
+              )}
 
             {/* 1 dòng thông báo sáng duy nhất — chỉ đọc DAWN_SUMMARY từ morningAnnouncements */}
             {!isSpecialInstantPhase && (
@@ -2164,6 +2199,146 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
           </div>
         );
       })()}
+      {showPriestModal && (
+        <div
+          className="day-priest-modal-backdrop"
+          role="presentation"
+          onClick={() => {
+            if (!isSubmittingPriest) setShowPriestModal(false);
+          }}
+        >
+          <section
+            className="day-priest-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="day-priest-modal-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="day-priest-modal-head">
+              <h2 id="day-priest-modal-title">✝️ Tạt Nước Thánh (Mục Sư)</h2>
+              <button
+                type="button"
+                disabled={isSubmittingPriest}
+                aria-label="Đóng"
+                onClick={() => setShowPriestModal(false)}
+              >
+                ×
+              </button>
+            </div>
+            <p className="day-priest-modal-desc">
+              Danh tính Mục sư sẽ lộ công khai ngay lập tức. Trúng loài Sói (gồm cả Sói Ẩn Mình &amp; Sói Trắng) sẽ tiêu diệt ngay; trượt sẽ khiến chính Mục sư ngã xuống.
+            </p>
+
+            {isSingleDevice && (
+              <label className="day-priest-field">
+                <span>1. Tôi là (chọn đúng ghế của Mục sư):</span>
+                <select
+                  value={priestClaimedActorId ?? ''}
+                  disabled={isSubmittingPriest}
+                  onChange={(e) => {
+                    const nextActor = (e.target.value || null) as PlayerId | null;
+                    setPriestClaimedActorId(nextActor);
+                    if (nextActor && nextActor === priestTargetId) {
+                      setPriestTargetId(null);
+                    }
+                    setPriestModalError('');
+                  }}
+                >
+                  <option value="">-- Chọn tên của bạn --</option>
+                  {livingPlayers.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      #{String(p.seatIndex).padStart(2, '0')} {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            <label className="day-priest-field">
+              <span>{isSingleDevice ? '2. Chọn mục tiêu tạt Nước Thánh:' : 'Chọn mục tiêu nghi ngờ là Ma Sói:'}</span>
+              <select
+                value={priestTargetId ?? ''}
+                disabled={isSubmittingPriest}
+                onChange={(e) => {
+                  setPriestTargetId((e.target.value || null) as PlayerId | null);
+                  setPriestModalError('');
+                }}
+              >
+                <option value="">-- Chọn mục tiêu --</option>
+                {livingPlayers
+                  .filter((p) =>
+                    isSingleDevice
+                      ? p.id !== priestClaimedActorId
+                      : p.id !== state.playerId
+                  )
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      #{String(p.seatIndex).padStart(2, '0')} {p.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+
+            {priestModalError && (
+              <p className="day-priest-modal-error" role="alert">
+                {priestModalError}
+              </p>
+            )}
+
+            <div className="day-priest-modal-actions">
+              <button
+                type="button"
+                className="day-priest-cancel-btn"
+                disabled={isSubmittingPriest}
+                onClick={() => setShowPriestModal(false)}
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                className="day-priest-confirm-btn"
+                disabled={
+                  isSubmittingPriest ||
+                  !priestTargetId ||
+                  (isSingleDevice && !priestClaimedActorId)
+                }
+                onClick={async () => {
+                  if (!priestTargetId) return;
+                  if (isSingleDevice && !priestClaimedActorId) return;
+                  setIsSubmittingPriest(true);
+                  setPriestModalError('');
+                  try {
+                    const res = await actions.sendPriestAction(
+                      priestTargetId,
+                      isSingleDevice ? priestClaimedActorId ?? undefined : undefined
+                    );
+                    const killedPlayer = players.find((p) => p.id === res.killedPlayerId);
+                    setShowPriestModal(false);
+                    setNotice(
+                      res.hitWolf
+                        ? `✝️ Nước Thánh trúng Ma Sói! #${killedPlayer?.seatIndex ?? '?'} ${killedPlayer?.name ?? ''} đã bị tiêu diệt ngay lập tức!`
+                        : `✝️ Nước Thánh tạt nhầm người vô tội! Mục sư #${killedPlayer?.seatIndex ?? '?'} ${killedPlayer?.name ?? ''} đã ngã xuống!`
+                    );
+                  } catch (err) {
+                    const msg = err instanceof Error ? err.message : 'Thao tác không hợp lệ.';
+                    if (isSingleDevice) {
+                      setShowPriestModal(false);
+                      setNotice('Thao tác không hợp lệ.');
+                    } else {
+                      setPriestModalError(msg);
+                    }
+                  } finally {
+                    setIsSubmittingPriest(false);
+                  }
+                }}
+              >
+                {isSubmittingPriest ? 'Đang thực hiện...' : 'Xác nhận tạt Nước Thánh'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
       <QuickEndGameModal
         isOpen={showQuickEndModal}
         onClose={() => setShowQuickEndModal(false)}

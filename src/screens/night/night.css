@@ -2364,3 +2364,74 @@ body.night-sleep-active {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ===== Wave 4: Arsonist Mode Switch & Doused Tag ===== */
+.arsonist-mode-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.arsonist-mode-btn {
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(18, 22, 32, 0.9);
+  color: #cbd5e1;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background-color 0.18s ease, color 0.18s ease;
+}
+
+.arsonist-mode-btn.is-active {
+  border-color: rgba(245, 158, 11, 0.72);
+  background: rgba(245, 158, 11, 0.18);
+  color: #fde68a;
+}
+
+.arsonist-mode-btn.is-ignite.is-active {
+  border-color: rgba(239, 68, 68, 0.78);
+  background: rgba(220, 38, 38, 0.24);
+  color: #fecaca;
+}
+
+.arsonist-mode-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.arsonist-ignite-preview {
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  background: rgba(45, 16, 18, 0.85);
+  color: #fecaca;
+  margin-bottom: 12px;
+}
+
+.arsonist-ignite-preview strong {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 14px;
+}
+
+.arsonist-ignite-preview p {
+  margin: 0 0 6px;
+  font-size: 14px;
+  color: #fff1f2;
+  font-weight: 600;
+}
+
+.arsonist-ignite-preview small {
+  color: #fca5a5;
+  font-size: 12px;
+}
+
+.arsonist-doused-tag {
+  color: #fb923c;
+  font-weight: 600;
+  font-size: 11px;
+}

@@ -198,6 +198,8 @@ const INVESTIGATION_TURN_KEYS = new Set([
   'night_fox',
   'pi',
   'night_pi',
+  'medium',
+  'night_medium',
 ]);
 
 export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProps) {
@@ -210,6 +212,9 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
   const [cupidTargets, setCupidTargets] = useState<PlayerId[]>([]);
   const [hoodlumTargets, setHoodlumTargets] = useState<PlayerId[]>([]);
   const [piedPiperTargets, setPiedPiperTargets] = useState<PlayerId[]>([]);
+  const [transporterTargets, setTransporterTargets] = useState<PlayerId[]>([]);
+  const [arsonistMode, setArsonistMode] = useState<'DOUSE' | 'IGNITE'>('DOUSE');
+  const [arsonistTargets, setArsonistTargets] = useState<PlayerId[]>([]);
   const [wolfTargets, setWolfTargets] = useState<PlayerId[]>([]);
   const [witchPoisonTargetId, setWitchPoisonTargetId] = useState<PlayerId | null>(null);
   const [isWitchHeal, setIsWitchHeal] = useState(false);
@@ -268,7 +273,13 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
   const isDoppelganger = currentTurnKey === 'doppelganger' || currentTurnKey === 'night_doppelganger';
   const isPiedPiper = currentTurnKey === 'pied_piper' || currentTurnKey === 'night_pied_piper';
   const isCultLeader = currentTurnKey === 'cult_leader' || currentTurnKey === 'night_cult_leader';
+  const isTransporter = currentTurnKey === 'transporter' || currentTurnKey === 'night_transporter';
+  const isMedium = currentTurnKey === 'medium' || currentTurnKey === 'night_medium';
+  const isArsonist = currentTurnKey === 'arsonist' || currentTurnKey === 'night_arsonist';
+  const isVigilante = currentTurnKey === 'vigilante' || currentTurnKey === 'night_vigilante';
   const isWitch = currentTurnKey === 'witch';
+  const dousedPlayerIds = privateView?.skills?.dousedPlayerIds ?? [];
+  const vigilanteBulletsLeft = privateView?.skills?.vigilanteBulletsLeft ?? 2;
 
   const renderInvestigationResult = (
     inv: NonNullable<NonNullable<typeof privateView>['investigationResult']>
@@ -318,6 +329,18 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
         );
       }
       return statusText;
+    }
+    if (inv.inspectedFaction) {
+      const exactRole = ROLES_BY_ID[inv.inspectedRoleId ?? String(inv.result)];
+      const factionLabel =
+        inv.inspectedFaction === 'WEREWOLF'
+          ? 'PHE MA SÓI'
+          : inv.inspectedFaction === 'THIRD_PARTY'
+          ? 'PHE THỨ BA'
+          : 'PHE DÂN LÀNG';
+      return exactRole
+        ? `LINH HỒN: ${exactRole.nameVi.toUpperCase()} (${factionLabel})`
+        : `LINH HỒN: ${factionLabel}`;
     }
     if (typeof inv.result === 'string') {
       if (inv.result === 'WEREWOLF') return 'LÀ MA SÓI';
@@ -618,6 +641,9 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
     setCupidTargets([]);
     setHoodlumTargets([]);
     setPiedPiperTargets([]);
+    setTransporterTargets([]);
+    setArsonistMode('DOUSE');
+    setArsonistTargets([]);
     setWolfTargets([]);
     setWitchPoisonTargetId(null);
     setIsWitchHeal(false);
@@ -1022,6 +1048,62 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
             targetId: selectedTargetId,
           });
         }
+      } else if (isTransporter) {
+        if (overrideSkip) {
+          await actions.sendNightAction('transporter', { isSkip: true });
+        } else {
+          if (transporterTargets.length !== 2 || transporterTargets[0] === transporterTargets[1]) {
+            setNotice('Vui lòng chọn đúng 2 người chơi khác nhau để hoán đổi.');
+            return;
+          }
+          await actions.sendNightAction('transporter', {
+            target1: transporterTargets[0],
+            target2: transporterTargets[1],
+          });
+        }
+      } else if (isMedium) {
+        if (overrideSkip || validTargets.length === 0) {
+          await actions.sendNightAction('medium', { targetId: null, isSkip: true });
+        } else {
+          if (!selectedTargetId) {
+            setNotice('Vui lòng chọn 1 người đã chết để gọi hồn hoặc bấm Bỏ qua.');
+            return;
+          }
+          await actions.sendNightAction('medium', {
+            targetId: selectedTargetId,
+          });
+        }
+      } else if (isArsonist) {
+        if (overrideSkip) {
+          await actions.sendNightAction('arsonist', { isSkip: true });
+        } else if (arsonistMode === 'IGNITE') {
+          if (dousedPlayerIds.length === 0) {
+            setNotice('Chưa có người chơi còn sống nào bị tưới xăng để châm lửa.');
+            return;
+          }
+          await actions.sendNightAction('arsonist', { mode: 'IGNITE' });
+        } else {
+          if (arsonistTargets.length === 0) {
+            setNotice('Vui lòng chọn 1 hoặc 2 người để tưới xăng hoặc bấm Bỏ qua.');
+            return;
+          }
+          await actions.sendNightAction('arsonist', {
+            mode: 'DOUSE',
+            targetIds: arsonistTargets,
+          });
+        }
+      } else if (isVigilante) {
+        if (overrideSkip || validTargets.length === 0) {
+          await actions.sendNightAction('vigilante', { targetId: null, isSkip: true });
+        } else {
+          if (!selectedTargetId) {
+            setNotice('Vui lòng chọn 1 mục tiêu để bắn hoặc bấm Bỏ qua để giữ đạn.');
+            return;
+          }
+          await actions.sendNightAction('vigilante', {
+            targetId: selectedTargetId,
+          });
+        }
       } else if (isWolfPack) {
         if (overrideSkip) {
           if (!skipPolicy.canSkip) {
@@ -1292,6 +1374,30 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
         }
         return [prev[0], tId];
       });
+    } else if (isTransporter) {
+      setTransporterTargets((prev) => {
+        if (prev.includes(tId)) {
+          return prev.filter((id) => id !== tId);
+        }
+        if (prev.length < 2) {
+          return [...prev, tId];
+        }
+        return [prev[0], tId];
+      });
+    } else if (isArsonist) {
+      const maxDouse = Math.min(2, validTargets.length);
+      setArsonistTargets((prev) => {
+        if (prev.includes(tId)) {
+          return prev.filter((id) => id !== tId);
+        }
+        if (prev.length < maxDouse) {
+          return [...prev, tId];
+        }
+        if (maxDouse === 1) {
+          return [tId];
+        }
+        return [prev[0], tId];
+      });
     } else {
       setSelectedTargetId((prev) => (prev === tId ? null : tId));
     }
@@ -1299,6 +1405,12 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
 
   const isCupidValid = cupidTargets.length === 2 && cupidTargets[0] !== cupidTargets[1];
   const isHoodlumValid = hoodlumTargets.length === 2 && hoodlumTargets[0] !== hoodlumTargets[1];
+  const isTransporterValid =
+    transporterTargets.length === 2 && transporterTargets[0] !== transporterTargets[1];
+  const isArsonistValid =
+    arsonistMode === 'IGNITE'
+      ? dousedPlayerIds.length > 0
+      : arsonistTargets.length >= 1 && arsonistTargets.length <= 2;
   const isWolfDoubleValid = wolfTargets.length === 2 && wolfTargets[0] !== wolfTargets[1];
   const canConfirm =
     isMason || isMinion
@@ -1315,6 +1427,10 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
       ? isCupidValid
       : isHoodlum
       ? isHoodlumValid
+      : isTransporter
+      ? isTransporterValid
+      : isArsonist
+      ? isArsonistValid
       : isPiedPiper
       ? isPiedPiperValid
       : isWolfAccursed
@@ -2368,11 +2484,37 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                       ? 'Thôi miên người còn sống. Bạn thắng khi tất cả người sống đều bị thôi miên'
                       : isCultLeader
                       ? 'Kết nạp người còn sống. Bạn thắng khi tất cả người sống đều vào giáo phái'
+                      : isTransporter
+                      ? 'Chọn 2 người để hoán đổi vị trí mục tiêu cho mọi kỹ năng đơn mục tiêu đêm nay'
+                      : isMedium
+                      ? 'Chọn 1 người đã ngã xuống để gọi hồn và nhìn thấy vai trò cùng phe thật của họ'
+                      : isArsonist
+                      ? 'Chọn tưới xăng 1–2 người còn sống, hoặc châm lửa thiêu toàn bộ người đang dính xăng'
+                      : isVigilante
+                      ? `Còn ${vigilanteBulletsLeft}/2 viên đạn · Xuyên Bảo vệ, bắn nhầm phe Dân sẽ tự sát đêm sau`
                       : 'Chọn người chơi theo luật'}
                   </small>
                 </div>
                 <span className="target-hint">
-                  {isWolfDoubleKill
+                  {isTransporter
+                    ? transporterTargets.length === 0
+                      ? 'Chọn đúng 2 người để hoán đổi (0/2)'
+                      : transporterTargets.length === 1
+                      ? `Đã chọn 1/2: #${publicView?.players.find((p) => p.id === transporterTargets[0])?.seatIndex} ${publicView?.players.find((p) => p.id === transporterTargets[0])?.name}`
+                      : `Tráo: #${publicView?.players.find((p) => p.id === transporterTargets[0])?.seatIndex} ${publicView?.players.find((p) => p.id === transporterTargets[0])?.name} ↔ #${publicView?.players.find((p) => p.id === transporterTargets[1])?.seatIndex} ${publicView?.players.find((p) => p.id === transporterTargets[1])?.name}`
+                    : isArsonist
+                    ? arsonistMode === 'IGNITE'
+                      ? `Châm lửa thiêu ${dousedPlayerIds.length} người đang dính xăng`
+                      : `Tưới xăng: ${arsonistTargets.length}/2 người (đang dính: ${dousedPlayerIds.length})`
+                    : isMedium
+                    ? selectedTargetId
+                      ? `Gọi hồn: ${publicView?.players.find((p) => p.id === selectedTargetId)?.name}`
+                      : 'Chọn 1 người đã chết'
+                    : isVigilante
+                    ? selectedTargetId
+                      ? `Mục tiêu bắn: ${publicView?.players.find((p) => p.id === selectedTargetId)?.name}`
+                      : `Còn ${vigilanteBulletsLeft}/2 đạn`
+                    : isWolfDoubleKill
                     ? wolfTargets.length === 0
                       ? 'Chọn đủ 2 nạn nhân (0/2)'
                       : wolfTargets.length === 1
@@ -2438,7 +2580,47 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                 </span>
               </div>
 
-              {validTargets.length === 0 ? (
+              {isArsonist && (
+                <div className="arsonist-mode-switch" role="tablist" aria-label="Hành động Kẻ Phóng Hỏa">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={arsonistMode === 'DOUSE'}
+                    className={`arsonist-mode-btn ${arsonistMode === 'DOUSE' ? 'is-active' : ''}`}
+                    onClick={() => setArsonistMode('DOUSE')}
+                  >
+                    🛢️ Tưới xăng (1–2 người)
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={arsonistMode === 'IGNITE'}
+                    disabled={dousedPlayerIds.length === 0}
+                    className={`arsonist-mode-btn is-ignite ${arsonistMode === 'IGNITE' ? 'is-active' : ''}`}
+                    onClick={() => {
+                      setArsonistTargets([]);
+                      setArsonistMode('IGNITE');
+                    }}
+                  >
+                    🔥 Châm lửa ({dousedPlayerIds.length})
+                  </button>
+                </div>
+              )}
+
+              {isArsonist && arsonistMode === 'IGNITE' ? (
+                <div className="arsonist-ignite-preview" role="status">
+                  <strong>Danh sách sẽ bị thiêu rụi đêm nay ({dousedPlayerIds.length} người):</strong>
+                  <p>
+                    {dousedPlayerIds
+                      .map((id) => {
+                        const pl = publicView?.players.find((p) => p.id === id);
+                        return pl ? `#${pl.seatIndex} ${pl.name}` : id;
+                      })
+                      .join(', ')}
+                  </p>
+                  <small>Lửa xuyên qua Bảo vệ, Bình cứu Phù thủy và giáp Già làng.</small>
+                </div>
+              ) : validTargets.length === 0 ? (
                 <div className="night-empty-targets" role="status">
                   <strong>Không có mục tiêu hợp lệ đêm nay</strong>
                   <p>
@@ -2458,13 +2640,24 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                       ? cupidTargets
                       : isHoodlum
                       ? hoodlumTargets
+                      : isTransporter
+                      ? transporterTargets
+                      : isArsonist
+                      ? arsonistTargets
                       : isPiedPiper
                       ? piedPiperTargets
                       : selectedTargetId
                       ? [selectedTargetId]
                       : []
                   }
-                  showOrderBadge={isWolfDoubleKill || isCupid || isHoodlum || isPiedPiper}
+                  showOrderBadge={
+                    isWolfDoubleKill ||
+                    isCupid ||
+                    isHoodlum ||
+                    isTransporter ||
+                    isArsonist ||
+                    isPiedPiper
+                  }
                   centerIcon={
                     <GameIcon
                       name={isWolfPack ? 'wolf' : isCupid ? 'heart' : isPiedPiper ? 'music' : 'target'}
@@ -2488,12 +2681,18 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                       ? cupidTargets.includes(tId)
                       : isHoodlum
                       ? hoodlumTargets.includes(tId)
+                      : isTransporter
+                      ? transporterTargets.includes(tId)
+                      : isArsonist
+                      ? arsonistTargets.includes(tId)
                       : isPiedPiper
                       ? piedPiperTargets.includes(tId)
                       : selectedTargetId === tId;
                     const wolfIdx = wolfTargets.indexOf(tId);
                     const cupidIdx = cupidTargets.indexOf(tId);
                     const hoodlumIdx = hoodlumTargets.indexOf(tId);
+                    const transporterIdx = transporterTargets.indexOf(tId);
+                    const arsonistIdx = arsonistTargets.indexOf(tId);
                     const piedPiperIdx = piedPiperTargets.indexOf(tId);
                     const orderIdx = isWolfDoubleKill
                       ? wolfIdx
@@ -2501,10 +2700,21 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                       ? cupidIdx
                       : isHoodlum
                       ? hoodlumIdx
+                      : isTransporter
+                      ? transporterIdx
+                      : isArsonist
+                      ? arsonistIdx
                       : isPiedPiper
                       ? piedPiperIdx
                       : -1;
-                    const showOrder = isWolfDoubleKill || isCupid || isHoodlum || isPiedPiper;
+                    const showOrder =
+                      isWolfDoubleKill ||
+                      isCupid ||
+                      isHoodlum ||
+                      isTransporter ||
+                      isArsonist ||
+                      isPiedPiper;
+                    const isAlreadyDoused = isArsonist && dousedPlayerIds.includes(tId);
                     const orderLabel = showOrder && isSelected && orderIdx !== -1 ? `, đã chọn #${orderIdx + 1}` : '';
 
                     return (
@@ -2518,7 +2728,12 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                       >
                         <div className="target-meta">
                           <span className="target-num">#{String(targetP.seatIndex).padStart(2, '0')}</span>
-                          <span className="target-name">{targetP.name}</span>
+                          <span className="target-name">
+                            {targetP.name}
+                            {isAlreadyDoused && (
+                              <small className="arsonist-doused-tag"> · 🔥 Đã dính xăng</small>
+                            )}
+                          </span>
                         </div>
                         <span className="target-crosshair" aria-hidden="true">
                           {isCupid
@@ -2711,6 +2926,24 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                           ? selectedTargetId
                             ? 'XÁC NHẬN KẾT NẠP TÍN ĐỒ'
                             : 'CHỌN 1 NGƯỜI CHƠI'
+                          : isTransporter
+                          ? isTransporterValid
+                            ? 'XÁC NHẬN HOÁN ĐỔI 2 MỤC TIÊU'
+                            : `CHỌN ĐỦ 2 NGƯỜI (${transporterTargets.length}/2)`
+                          : isMedium
+                          ? selectedTargetId
+                            ? 'XÁC NHẬN GỌI HỒN NGƯỜI ĐÃ CHẾT'
+                            : 'CHỌN 1 NGƯỜI ĐÃ CHẾT'
+                          : isArsonist
+                          ? arsonistMode === 'IGNITE'
+                            ? `XÁC NHẬN CHÂM LỬA (${dousedPlayerIds.length} MỤC TIÊU)`
+                            : arsonistTargets.length > 0
+                            ? `XÁC NHẬN TƯỚI XĂNG (${arsonistTargets.length} NGƯỜI)`
+                            : 'CHỌN 1–2 NGƯỜI ĐỂ TƯỚI XĂNG'
+                          : isVigilante
+                          ? selectedTargetId
+                            ? `XÁC NHẬN BẮN (CÒN ${vigilanteBulletsLeft}/2 ĐẠN)`
+                            : 'CHỌN 1 MỤC TIÊU ĐỂ BẮN'
                           : selectedTargetId
                           ? 'XÁC NHẬN HÀNH ĐỘNG'
                           : 'CHỌN 1 NGƯỜI CHƠI'}
@@ -2727,6 +2960,8 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                           onClick={() => {
                             setSelectedTargetId(null);
                             setWolfTargets([]);
+                            setTransporterTargets([]);
+                            setArsonistTargets([]);
                             setIsWitchHeal(false);
                             setWitchHealTargetId(null);
                             setWitchPoisonTargetId(null);
