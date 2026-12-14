@@ -42,13 +42,18 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
         seatIndex: p.seatIndex,
         isAlive: pState ? pState.isAlive : p.isAlive,
         isConnected: p.isConnected,
+        leftRoom: Boolean(p.leftRoom),
         voteWeight: pState ? pState.voteWeight : 1,
         isMayor: gameState ? gameState.mayorId === p.id : false,
       };
     });
 
+  const isNightIntroActive =
+    gameState?.phase === 'NIGHT' &&
+    (room.nightIntroUntil != null || room.nightIntroRemainingMs != null);
+
   let currentTurnInfo: PublicRoomView['currentTurnInfo'] = undefined;
-  if (gameState?.phase === 'NIGHT' && room.nightTurnPlan.length > 0) {
+  if (gameState?.phase === 'NIGHT' && !isNightIntroActive && room.nightTurnPlan.length > 0) {
     const currentTurn = room.nightTurnPlan[room.currentNightTurnIndex];
     if (currentTurn) {
       const nextTurn = room.nightTurnPlan[room.currentNightTurnIndex + 1];
@@ -61,6 +66,17 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
         nextTurnTitleVi: nextTurn ? nextTurn.titleVi : null,
       };
     }
+  }
+
+  let roleRevealProgress: PublicRoomView['roleRevealProgress'] = null;
+  if (gameState?.phase === 'FIRST_NIGHT_SETUP') {
+    const aliveIds = gameState.players.filter((p) => p.isAlive).map((p) => p.id);
+    const confirmedPlayerIds = aliveIds.filter((id) => room.roleRevealAcks?.has(id));
+    roleRevealProgress = {
+      confirmedPlayerIds,
+      confirmedCount: confirmedPlayerIds.length,
+      totalCount: aliveIds.length,
+    };
   }
 
   // Nếu revealOnDeath = false thì giấu vai trò, nguyên nhân ngầm và độ sâu chuỗi chết cho đến khi GAME_OVER
@@ -212,6 +228,11 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
     activeHunterPlayerId:
       gameState?.phase === 'HUNTER_SHOT' ? (gameState.pendingHunterShotPlayerId ?? null) : null,
     voteProgress,
+    nightIntroUntil: room.nightIntroUntil ?? null,
+    nightIntroPausedRemainingMs: room.timers.isPaused
+      ? (room.nightIntroRemainingMs ?? null)
+      : null,
+    roleRevealProgress,
     lunarView,
   };
 }
@@ -390,7 +411,11 @@ export function createPlayerPrivateView(
   let lunarActions: PlayerPrivateView['lunarActions'] = null;
 
   // Xử lý theo từng pha game
-  if (gameState.phase === 'NIGHT' && room.nightTurnPlan.length > 0) {
+  const isNightIntroActive =
+    gameState.phase === 'NIGHT' &&
+    (room.nightIntroUntil != null || room.nightIntroRemainingMs != null);
+
+  if (gameState.phase === 'NIGHT' && !isNightIntroActive && room.nightTurnPlan.length > 0) {
     const currentTurn = room.nightTurnPlan[room.currentNightTurnIndex];
     if (currentTurn) {
       const isMyTurn = currentTurn.activePlayerIds.includes(playerId);
@@ -862,7 +887,11 @@ export function createPostGameView(room: RoomState): PostGameView | null {
     return null;
   }
 
-  const winOutcome = checkWinCondition(gameState);
+  const winOutcome = checkWinCondition(gameState) ?? {
+    winner: 'DRAW' as const,
+    reason: 'Quản trò đã kết thúc ván chơi sớm.',
+    winningPlayerIds: [],
+  };
 
   const allRoles = gameState.players.map((p) => ({
     id: p.id,

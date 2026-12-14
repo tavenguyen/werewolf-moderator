@@ -38,7 +38,11 @@ describe('Server & Adapter - Seeded Fuzzing (Disconnect, Reconnect, Timeout & Se
       const config = generateFuzzMatchConfig(rng);
       const mockIo = createMockIoServer();
       const roomService = new RoomService();
-      const timerManager = new TimerManager({ minNightDelaySec: 5, maxNightDelaySec: 5 });
+      const timerManager = new TimerManager({
+        minNightDelaySec: 5,
+        maxNightDelaySec: 5,
+        nightIntroDurationMs: 0,
+      });
       const gateway = new SocketGateway(mockIo as any, roomService, timerManager);
       gateway.registerEvents();
       const sockets: MockClientSocket[] = [];
@@ -92,6 +96,9 @@ describe('Server & Adapter - Seeded Fuzzing (Disconnect, Reconnect, Timeout & Se
             { roomCode, token: hostToken, customRoleIds: config.roleIds },
             resolve
           );
+        });
+        await new Promise((resolve) => {
+          hostSocket.emit('host:startFirstNight', { roomCode, token: hostToken }, resolve);
         });
 
         const room = roomService.getRoom(roomCode)!;

@@ -32,6 +32,7 @@ describe('Realtime Backend - Universal Pause & Resume across all active phases',
     timerManager = new TimerManager({
       minNightDelaySec: 10,
       maxNightDelaySec: 10,
+      nightIntroDurationMs: 0,
       nowFn: () => fakeNow,
     });
     gateway = new SocketGateway(mockIo as any, roomService, timerManager);
@@ -119,6 +120,11 @@ describe('Realtime Backend - Universal Pause & Resume across all active phases',
 
   it('pause/resume pha NIGHT: chặn night:action với GAME_PAUSED, ẩn canActCurrentTurn và giữ expectedTurnIndex an toàn', async () => {
     const { roomCode, hostToken, hostClient, players, room } = await setupStartedRoom();
+    const startNightRes = await emitAck<any>(hostClient, 'host:startFirstNight', {
+      roomCode,
+      token: hostToken,
+    });
+    expect(startNightRes.ok).toBe(true);
 
     // Thiết lập turn đầu tiên là werewolf còn sống
     const wolf = room.gameState!.players.find((p) => p.roleId === 'werewolf')!;

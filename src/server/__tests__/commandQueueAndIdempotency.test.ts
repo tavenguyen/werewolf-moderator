@@ -16,7 +16,11 @@ describe('Realtime Backend - Command Queue & Idempotency', () => {
     mockIo = createMockIoServer();
     roomService = new RoomService();
     // Đặt fake delay đêm 5s
-    timerManager = new TimerManager({ minNightDelaySec: 5, maxNightDelaySec: 5 });
+    timerManager = new TimerManager({
+      minNightDelaySec: 5,
+      maxNightDelaySec: 5,
+      nightIntroDurationMs: 0,
+    });
     gateway = new SocketGateway(mockIo as any, roomService, timerManager);
     gateway.registerEvents();
   });
@@ -72,6 +76,11 @@ describe('Realtime Backend - Command Queue & Idempotency', () => {
       );
     });
     expect(startRes.ok).toBe(true);
+
+    const nightRes: any = await new Promise((resolve) => {
+      hostClient.emit('host:startFirstNight', { roomCode, token: hostToken }, resolve);
+    });
+    expect(nightRes.ok).toBe(true);
 
     return { hostClient, roomCode, hostToken, players };
   };

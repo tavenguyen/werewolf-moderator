@@ -66,6 +66,7 @@ export interface RoomPlayer {
   seatIndex: number;
   isAlive: boolean;
   isConnected: boolean;
+  leftRoom?: boolean;
 }
 
 export interface RoomHost {
@@ -104,6 +105,11 @@ export interface RoomState {
   nightActionsAccumulator: NightActions;
   nightActionAcks: Set<PlayerId>;
   currentNightSeed?: number;
+  roleRevealAcks: Set<PlayerId>;
+  nightIntroUntil?: number | null;
+  nightIntroRemainingMs?: number | null;
+  currentNightTurnStartedAt?: number | null;
+  forcedEndReason?: 'HOST_ENDED' | null;
 
   // Timers
   timers: RoomTimers;
@@ -153,6 +159,7 @@ export interface PublicPlayerView {
   seatIndex: number;
   isAlive: boolean;
   isConnected: boolean;
+  leftRoom?: boolean;
   voteWeight: number;
   isMayor: boolean;
 }
@@ -238,6 +245,11 @@ export interface PublicRoomView {
   } | null;
   nightIntroUntil?: number | null;
   nightIntroPausedRemainingMs?: number | null;
+  roleRevealProgress?: {
+    confirmedPlayerIds: PlayerId[];
+    confirmedCount: number;
+    totalCount: number;
+  } | null;
   lunarView?: PublicLunarView | null;
 }
 
@@ -346,6 +358,11 @@ export interface ClientResumePayload {
 }
 
 export interface ClientLeavePayload {
+  roomCode: string;
+  token: string;
+}
+
+export interface ClientRevealConfirmPayload {
   roomCode: string;
   token: string;
 }

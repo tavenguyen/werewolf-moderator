@@ -13,26 +13,39 @@ export const DEFAULT_LAST_ECHO_SEC = 10;
 export const FLASH_TRIAL_DISCUSS_SEC = 90;
 export const FLASH_TRIAL_VOTE_LOCK_SEC = 15;
 
+export const DEFAULT_NIGHT_INTRO_MS = 10_000;
+
 export interface TimerOptions {
   minNightDelaySec?: number;
   maxNightDelaySec?: number;
+  nightIntroDurationMs?: number;
   nowFn?: () => number;
 }
 
 export class TimerManager {
   private minNightDelaySec: number;
   private maxNightDelaySec: number;
+  private nightIntroDurationMs: number;
   private nowFn: () => number;
   private voteUnlockTimers = new Map<string, NodeJS.Timeout>();
 
   constructor(options: TimerOptions = {}) {
     this.minNightDelaySec = options.minNightDelaySec ?? 7;
     this.maxNightDelaySec = options.maxNightDelaySec ?? 14;
+    this.nightIntroDurationMs = options.nightIntroDurationMs ?? DEFAULT_NIGHT_INTRO_MS;
     this.nowFn = options.nowFn ?? (() => Date.now());
   }
 
   public getNow(): number {
     return this.nowFn();
+  }
+
+  public getNightIntroDurationMs(): number {
+    return this.nightIntroDurationMs;
+  }
+
+  public getNightDelayRangeSec(): { minSec: number; maxSec: number } {
+    return { minSec: this.minNightDelaySec, maxSec: this.maxNightDelaySec };
   }
 
   /**
@@ -52,8 +65,11 @@ export class TimerManager {
    */
   public createTimerSnapshot(room: RoomState): TimerSnapshotPayload {
     const gameState = room.gameState;
+    const isNightIntroActive =
+      gameState?.phase === 'NIGHT' &&
+      (room.nightIntroUntil != null || room.nightIntroRemainingMs != null);
     const currentTurn =
-      gameState?.phase === 'NIGHT' && room.nightTurnPlan.length > 0
+      gameState?.phase === 'NIGHT' && !isNightIntroActive && room.nightTurnPlan.length > 0
         ? room.nightTurnPlan[room.currentNightTurnIndex]
         : undefined;
 
@@ -91,6 +107,38 @@ export class TimerManager {
     room.timers.remainingBeforePause = undefined;
     room.timers.voteLockDeadlineAt = undefined;
     room.timers.remainingVoteLockMs = undefined;
+    room.nightIntroUntil = null;
+    room.nightIntroRemainingMs = null;
+  }
+
+  /**
+   * Bắt đầu bộ đếm intro trước khi gọi lượt đầu tiên của ban đêm.
+   */
+  public startNightIntroTimer(
+    room: RoomState,
+    onIntroComplete: () => void,
+    customDurationMs?: number
+  ): { deadlineAt: number; serverCutoffAt: number } {
+    this.clearRoomTimer(room);
+
+    const durationMs = Math.max(0, customDurationMs ?? this.nightIntroDurationMs);
+    const now = this.getNow();
+    const introUntil = now + durationMs;
+
+    room.timers.phase = 'NIGHT';
+    room.nightIntroUntil = introUntil;
+    room.nightIntroRemainingMs = null;
+    room.timers.deadlineAt = introUntil;
+    room.timers.serverCutoffAt = introUntil;
+    room.timers.isPaused = false;
+
+    const timeoutDelay = Math.max(0, introUntil - now);
+    room.timers.timerId = setTimeout(() => {
+      room.timers.timerId = null;
+      onIntroComplete();
+    }, timeoutDelay);
+
+    return { deadlineAt: introUntil, serverCutoffAt: introUntil };
   }
 
   /**
@@ -356,6 +404,7 @@ export class TimerManager {
           voteLockDeadlineAt: room.gameState?.dayState?.voteLocked
             ? room.timers.voteLockDeadlineAt
             : undefined,
+          nightIntroUntil: room.nightIntroUntil ?? null,
         })
       )
     );
@@ -368,6 +417,10 @@ export class TimerManager {
     room.timers.isPaused = true;
     room.timers.pausedAt = plan.pausedAt;
     room.timers.remainingBeforePause = plan.remainingBeforePause;
+    room.nightIntroRemainingMs = plan.remainingNightIntroMs ?? null;
+    if (room.nightIntroUntil != null) {
+      room.nightIntroUntil = null;
+    }
 
     if (room.timers.timerId) {
       clearTimeout(room.timers.timerId);
@@ -410,6 +463,7 @@ export class TimerManager {
           room.timers.phase !== 'LOBBY' &&
           room.timers.phase !== 'GAME_OVER')
     );
+    const hadNightIntro = room.nightIntroRemainingMs != null;
     const planResult = Effect.runSync(
       Effect.result(
         planResumeEffect({
@@ -423,6 +477,7 @@ export class TimerManager {
           remainingVoteLockMs: room.gameState?.dayState?.voteLocked
             ? room.timers.remainingVoteLockMs
             : undefined,
+          remainingNightIntroMs: room.nightIntroRemainingMs ?? null,
         })
       )
     );
@@ -438,12 +493,35 @@ export class TimerManager {
     room.timers.deadlineAt = plan.deadlineAt;
     room.timers.serverCutoffAt = plan.serverCutoffAt;
 
-    if (plan.serverCutoffAt !== null) {
-      const timeoutDelay = Math.max(0, plan.serverCutoffAt - now);
+    if (plan.nightIntroUntil != null) {
+      room.nightIntroUntil = plan.nightIntroUntil;
+      room.nightIntroRemainingMs = null;
+      room.timers.deadlineAt = plan.nightIntroUntil;
+      room.timers.serverCutoffAt = plan.nightIntroUntil;
+      const introDelay = Math.max(0, plan.nightIntroUntil - now);
       room.timers.timerId = setTimeout(() => {
         room.timers.timerId = null;
         onCutoffExpire();
-      }, timeoutDelay);
+      }, introDelay);
+    } else if (hadNightIntro) {
+      room.nightIntroUntil = now;
+      room.nightIntroRemainingMs = null;
+      room.timers.deadlineAt = now;
+      room.timers.serverCutoffAt = now;
+      room.timers.timerId = setTimeout(() => {
+        room.timers.timerId = null;
+        onCutoffExpire();
+      }, 0);
+    } else {
+      room.nightIntroUntil = null;
+      room.nightIntroRemainingMs = null;
+      if (plan.serverCutoffAt !== null) {
+        const timeoutDelay = Math.max(0, plan.serverCutoffAt - now);
+        room.timers.timerId = setTimeout(() => {
+          room.timers.timerId = null;
+          onCutoffExpire();
+        }, timeoutDelay);
+      }
     }
 
     // Khôi phục lại timer mở khóa vote nếu chưa mở khóa

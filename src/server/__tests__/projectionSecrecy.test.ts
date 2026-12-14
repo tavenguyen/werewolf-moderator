@@ -24,7 +24,11 @@ describe('Realtime Backend - Projection Secrecy & Information Hiding', () => {
   beforeEach(() => {
     mockIo = createMockIoServer();
     roomService = new RoomService();
-    timerManager = new TimerManager({ minNightDelaySec: 5, maxNightDelaySec: 5 });
+    timerManager = new TimerManager({
+      minNightDelaySec: 5,
+      maxNightDelaySec: 5,
+      nightIntroDurationMs: 0,
+    });
     gateway = new SocketGateway(mockIo as any, roomService, timerManager);
     gateway.registerEvents();
   });
@@ -76,6 +80,11 @@ describe('Realtime Backend - Projection Secrecy & Information Hiding', () => {
       );
     });
     expect(startRes.ok).toBe(true);
+
+    const nightRes: any = await new Promise((resolve) => {
+      hostClient.emit('host:startFirstNight', { roomCode, token: hostToken }, resolve);
+    });
+    expect(nightRes.ok).toBe(true);
 
     return { hostClient, roomCode, hostToken, players };
   };
