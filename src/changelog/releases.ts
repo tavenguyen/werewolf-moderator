@@ -1,8 +1,31 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.4.0' as const;
+export const APP_VERSION = 'v3.4.1' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.4.1',
+    releaseType: 'patch',
+    date: '2026-12-14',
+    title: 'Bổ sung giải thích 20 Sự kiện Tuần Trăng trong Luật Làng',
+    items: [
+      {
+        id: 'v341-lunar-events-guide',
+        tag: 'ux',
+        summary: 'Thêm danh sách gọn 20 Sự kiện Tuần Trăng trong Luật Làng: bấm từng tên để xem chi tiết và lướt nhanh giữa các lá trăng',
+      },
+      {
+        id: 'v341-humanized-rules',
+        tag: 'ux',
+        summary: 'Viết lại phần Cách chơi và Tuần Trăng gọn gàng, tự nhiên, khớp cả chế độ 1 máy lẫn Nhiều máy',
+      },
+      {
+        id: 'v341-active-lunar-highlight',
+        tag: 'ux',
+        summary: 'Tự động ghim lá trăng đang áp dụng ngay đầu Luật Làng khi mở tra cứu giữa ván',
+      },
+    ],
+  },
   {
     version: 'v3.4.0',
     releaseType: 'minor',
