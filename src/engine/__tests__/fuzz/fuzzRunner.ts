@@ -26,6 +26,7 @@ import {
   tallyRunoffVotes,
 } from '../../voting';
 import {
+  type FuzzMatchConfig,
   generateFuzzMatchConfig,
   generateFuzzNightActions,
   pickFuzzVoteTarget,
@@ -309,6 +310,18 @@ function resolveSpecialTransitions(
 }
 
 /**
+ * Chạy trọn vẹn 1 ván đấu headless từ cấu hình cho trước và seed tất định, kiểm chứng mọi bất biến.
+ */
+export function runHeadlessMatch(
+  seed: number,
+  rawConfig: FuzzMatchConfig,
+  options: FuzzRunOptions = {}
+): FuzzRunSummary {
+  const rng = new SeededRng(seed);
+  return runWithRngAndConfig(seed, rng, rawConfig, options);
+}
+
+/**
  * Chạy trọn vẹn 1 ván đấu headless từ seed tất định và kiểm chứng mọi bất biến.
  */
 export function runSingleFuzzGame(
@@ -316,13 +329,25 @@ export function runSingleFuzzGame(
   options: FuzzRunOptions = {}
 ): FuzzRunSummary {
   const rng = new SeededRng(seed);
+  const config = generateFuzzMatchConfig(rng);
+  return runWithRngAndConfig(seed, rng, config, options);
+}
+
+function runWithRngAndConfig(
+  seed: number,
+  rng: SeededRng,
+  rawConfig: FuzzMatchConfig,
+  options: FuzzRunOptions = {}
+): FuzzRunSummary {
   const checkImmutability = options.checkImmutability ?? seed % 100 === 0;
   const allowEmergency = options.allowEmergencyEliminate ?? true;
 
-  const config = generateFuzzMatchConfig(rng);
-  if (options.forceSettings) {
-    config.settings = { ...config.settings, ...options.forceSettings };
-  }
+  const config: FuzzMatchConfig = {
+    ...rawConfig,
+    settings: options.forceSettings
+      ? { ...rawConfig.settings, ...options.forceSettings }
+      : { ...rawConfig.settings },
+  };
   const trace: string[] = [
     `Init(${config.playerCount}p, roles=${config.roleIds.join(',')})`,
   ];
