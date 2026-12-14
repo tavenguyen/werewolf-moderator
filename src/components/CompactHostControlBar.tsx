@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useGameSession } from '../adapters/useGameSession';
+import type { ScreenName } from '../navigation';
 import {
   audioController,
   type AudioStatus,
@@ -9,10 +10,16 @@ import { generateQrSvgString } from '../utils/qrCodeSvg';
 import { isPausablePhase } from '../effects/pauseMachine';
 import { GameIcon } from './GameIcons';
 import SpeakerAmplifierControl from './SpeakerAmplifierControl';
+import QuickEndGameModal from './QuickEndGameModal';
+import LeaveOrCloseRoomModal from './LeaveOrCloseRoomModal';
 import type { PlayerId } from '../engine/types';
 import './compactHostControlBar.css';
 
-export default function CompactHostControlBar() {
+interface CompactHostControlBarProps {
+  onNavigate?: (screen: ScreenName) => void;
+}
+
+export default function CompactHostControlBar({ onNavigate }: CompactHostControlBarProps) {
   const { state, actions } = useGameSession();
   const [voiceState, setVoiceState] = useState<VoicePlaybackState>(() =>
     audioController.getVoicePlaybackState()
@@ -22,6 +29,11 @@ export default function CompactHostControlBar() {
   const [emergencyOpen, setEmergencyOpen] = useState(false);
   const [confirmEliminateId, setConfirmEliminateId] = useState<PlayerId | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [showEndModal, setShowEndModal] = useState(false);
+  const [showCloseModal, setShowCloseModal] = useState(false);
+  const [isLifecycleBusy, setIsLifecycleBusy] = useState(false);
+  const [lifecycleError, setLifecycleError] = useState<string | null>(null);
 
   useEffect(() => {
     const unsubSub = audioController.subscribeSubtitle((sub) => {
@@ -41,27 +53,30 @@ export default function CompactHostControlBar() {
   }, []);
 
   useEffect(() => {
-    if (!emergencyOpen) return;
+    if (!emergencyOpen && !moreMenuOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setConfirmEliminateId(null);
         setEmergencyOpen(false);
+        setMoreMenuOpen(false);
       }
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [emergencyOpen]);
+  }, [emergencyOpen, moreMenuOpen]);
 
   const handleToggleVoiceMute = () => {
     audioController.toggleVoiceMute();
   };
 
+  const isMultiDevice = state.deviceMode !== 'SINGLE_DEVICE';
   const isPaused = state.publicView?.isPaused ?? false;
   const phase = state.publicView?.phase;
   const isNightPhase = phase === 'NIGHT';
   const canPausePhase = isPausablePhase(phase);
+  const isInActiveMatch = Boolean(phase && phase !== 'LOBBY' && phase !== 'GAME_OVER');
   const isTimedDayPhase =
     phase === 'DAY_DISCUSS' || phase === 'DAY_RUNOFF' || phase === 'DAY_MAYOR_ELECTION';
   const extensionsUsed = state.publicView?.extensionsUsed ?? 0;
@@ -72,16 +87,50 @@ export default function CompactHostControlBar() {
     ? livingPlayers.filter((p) => p.seatIndex !== 0 && p.id !== hostPlayerId)
     : livingPlayers;
 
+  const toErrorMessage = (err: unknown, fallback: string) =>
+    err instanceof Error && err.message ? err.message : fallback;
+
   const handleTogglePause = async () => {
-    if (isPaused) {
-      await actions.hostResume();
-    } else {
-      await actions.hostPause();
+    if (isLifecycleBusy) return;
+    setLifecycleError(null);
+    setIsLifecycleBusy(true);
+    try {
+      if (isPaused) {
+        await actions.hostResume();
+      } else {
+        await actions.hostPause();
+      }
+    } catch (err: unknown) {
+      setLifecycleError(toErrorMessage(err, 'Không thể thay đổi trạng thái tạm dừng.'));
+    } finally {
+      setIsLifecycleBusy(false);
     }
   };
 
   const handleExtendTime = async () => {
-    await actions.hostExtendTime();
+    if (isLifecycleBusy) return;
+    setLifecycleError(null);
+    setIsLifecycleBusy(true);
+    try {
+      await actions.hostExtendTime();
+    } catch (err: unknown) {
+      setLifecycleError(toErrorMessage(err, 'Không thể gia hạn thời gian.'));
+    } finally {
+      setIsLifecycleBusy(false);
+    }
+  };
+
+  const handleUnlockVote = async () => {
+    if (isLifecycleBusy) return;
+    setLifecycleError(null);
+    setIsLifecycleBusy(true);
+    try {
+      await actions.hostUnlockVote();
+    } catch (err: unknown) {
+      setLifecycleError(toErrorMessage(err, 'Không thể mở khóa bỏ phiếu.'));
+    } finally {
+      setIsLifecycleBusy(false);
+    }
   };
 
   const handleEmergencyEliminate = async (targetId: PlayerId) => {
@@ -89,9 +138,64 @@ export default function CompactHostControlBar() {
       setConfirmEliminateId(targetId);
       return;
     }
+    if (isLifecycleBusy) return;
     setConfirmEliminateId(null);
-    await actions.hostEmergencyEliminate(targetId);
-    setEmergencyOpen(false);
+    setLifecycleError(null);
+    setIsLifecycleBusy(true);
+    try {
+      await actions.hostEmergencyEliminate(targetId);
+      setEmergencyOpen(false);
+    } catch (err: unknown) {
+      setLifecycleError(toErrorMessage(err, 'Không thể trục xuất người chơi lúc này.'));
+    } finally {
+      setIsLifecycleBusy(false);
+    }
+  };
+
+  const handleEndGameToSummary = async () => {
+    if (isLifecycleBusy) return;
+    setLifecycleError(null);
+    setIsLifecycleBusy(true);
+    try {
+      await actions.endGameToSummary();
+      setShowEndModal(false);
+    } catch (err: unknown) {
+      setLifecycleError(toErrorMessage(err, 'Không thể kết thúc ván đấu. Vui lòng thử lại.'));
+      setShowEndModal(false);
+    } finally {
+      setIsLifecycleBusy(false);
+    }
+  };
+
+  const handleAbortGameToLobby = async () => {
+    if (isLifecycleBusy) return;
+    setLifecycleError(null);
+    setIsLifecycleBusy(true);
+    try {
+      await actions.abortGameToLobby();
+      setShowEndModal(false);
+    } catch (err: unknown) {
+      setLifecycleError(toErrorMessage(err, 'Không thể đưa bàn về Phòng chờ. Vui lòng thử lại.'));
+      setShowEndModal(false);
+    } finally {
+      setIsLifecycleBusy(false);
+    }
+  };
+
+  const handleConfirmCloseRoom = async () => {
+    if (isLifecycleBusy) return;
+    setLifecycleError(null);
+    setIsLifecycleBusy(true);
+    try {
+      await actions.hostCloseRoom();
+      setShowCloseModal(false);
+      onNavigate?.('home');
+    } catch (err: unknown) {
+      setLifecycleError(toErrorMessage(err, 'Không thể đóng phòng lúc này. Vui lòng thử lại.'));
+      setShowCloseModal(false);
+    } finally {
+      setIsLifecycleBusy(false);
+    }
   };
 
   return (
@@ -163,7 +267,8 @@ export default function CompactHostControlBar() {
             <button
               type="button"
               className={`compact-btn ${isPaused ? 'is-paused' : ''}`}
-              onClick={handleTogglePause}
+              disabled={isLifecycleBusy}
+              onClick={() => void handleTogglePause()}
               title={isPaused ? 'Tiếp tục ván đấu' : 'Tạm dừng ván đấu'}
               aria-label={isPaused ? 'Tiếp tục' : 'Tạm dừng'}
             >
@@ -176,7 +281,8 @@ export default function CompactHostControlBar() {
             <button
               type="button"
               className="compact-btn compact-btn-extend"
-              onClick={handleExtendTime}
+              disabled={isLifecycleBusy}
+              onClick={() => void handleExtendTime()}
               title={`Gia hạn +30 giây (đã dùng ${extensionsUsed}/2 lần)`}
               aria-label="Gia hạn 30 giây"
             >
@@ -189,7 +295,8 @@ export default function CompactHostControlBar() {
             <button
               type="button"
               className="compact-btn compact-btn-extend"
-              onClick={() => void actions.hostUnlockVote()}
+              disabled={isLifecycleBusy}
+              onClick={() => void handleUnlockVote()}
               title="Mở khóa hòm phiếu ngay lập tức"
               aria-label="Mở vote ngay"
             >
@@ -198,11 +305,15 @@ export default function CompactHostControlBar() {
           )}
 
           {/* Mở nhanh mã QR (Multi-device) */}
-          {state.deviceMode !== 'SINGLE_DEVICE' && (
+          {isMultiDevice && (
             <button
               type="button"
               className="compact-btn"
-              onClick={() => setQrOpen((prev) => !prev)}
+              onClick={() => {
+                setEmergencyOpen(false);
+                setMoreMenuOpen(false);
+                setQrOpen((prev) => !prev);
+              }}
               title="Mở nhanh mã QR mời vào bàn"
               aria-label="Mở mã QR"
             >
@@ -217,6 +328,8 @@ export default function CompactHostControlBar() {
               className="compact-btn compact-btn-emergency"
               onClick={() => {
                 setConfirmEliminateId(null);
+                setMoreMenuOpen(false);
+                setQrOpen(false);
                 setEmergencyOpen((prev) => !prev);
               }}
               title="Menu trục xuất người chơi rời bàn khẩn cấp"
@@ -275,9 +388,112 @@ export default function CompactHostControlBar() {
               </>
             )}
           </div>
+
+          {/* Menu ⋮ Tùy chọn quản trò */}
+          {(canPausePhase || isInActiveMatch || isMultiDevice) && (
+            <div className="compact-more-wrapper">
+              <button
+                type="button"
+                className="compact-btn compact-btn-more"
+                aria-label="Tùy chọn quản trò"
+                title="Tùy chọn quản trò"
+                aria-expanded={moreMenuOpen}
+                aria-haspopup="menu"
+                onClick={() => {
+                  setEmergencyOpen(false);
+                  setConfirmEliminateId(null);
+                  setQrOpen(false);
+                  setMoreMenuOpen((prev) => !prev);
+                }}
+              >
+                <span aria-hidden="true">⋮</span>
+              </button>
+
+              {moreMenuOpen && (
+                <>
+                  <button
+                    type="button"
+                    className="compact-more-backdrop"
+                    aria-label="Đóng tùy chọn quản trò"
+                    onClick={() => setMoreMenuOpen(false)}
+                  />
+                  <div className="compact-more-menu" role="menu" aria-label="Tùy chọn quản trò">
+                    <div className="compact-more-head">
+                      <span>Tùy chọn quản trò</span>
+                      <button
+                        type="button"
+                        className="compact-more-close"
+                        aria-label="Đóng menu"
+                        onClick={() => setMoreMenuOpen(false)}
+                      >
+                        ×
+                      </button>
+                    </div>
+                    {canPausePhase && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="compact-more-item"
+                        disabled={isLifecycleBusy}
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          void handleTogglePause();
+                        }}
+                      >
+                        {isPaused ? 'Tiếp tục ván đấu' : 'Tạm dừng ván đấu'}
+                      </button>
+                    )}
+                    {isInActiveMatch && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="compact-more-item"
+                        disabled={isLifecycleBusy}
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          setLifecycleError(null);
+                          setShowEndModal(true);
+                        }}
+                      >
+                        Kết thúc ván...
+                      </button>
+                    )}
+                    {isMultiDevice && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="compact-more-item is-danger"
+                        disabled={isLifecycleBusy}
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          setLifecycleError(null);
+                          setShowCloseModal(true);
+                        }}
+                      >
+                        Đóng phòng cho tất cả...
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
         </div>
       </div>
-      {qrOpen && state.deviceMode !== 'SINGLE_DEVICE' && (
+      {lifecycleError && (
+        <div className="compact-host-error" role="alert">
+          <span>{lifecycleError}</span>
+          <button
+            type="button"
+            className="compact-host-error-dismiss"
+            aria-label="Đóng thông báo lỗi"
+            onClick={() => setLifecycleError(null)}
+          >
+            ×
+          </button>
+        </div>
+      )}
+      {qrOpen && isMultiDevice && (
         <div
           className="compact-qr-popover"
           role="dialog"
@@ -318,6 +534,37 @@ export default function CompactHostControlBar() {
           />
         </div>
       )}
+      <QuickEndGameModal
+        isOpen={showEndModal}
+        isBusy={isLifecycleBusy}
+        onClose={() => {
+          if (!isLifecycleBusy) setShowEndModal(false);
+        }}
+        onRevealAndEnd={handleEndGameToSummary}
+        onAbortToLobby={handleAbortGameToLobby}
+        onCloseRoom={
+          isMultiDevice
+            ? () => {
+                setShowEndModal(false);
+                setShowCloseModal(true);
+              }
+            : undefined
+        }
+      />
+      <LeaveOrCloseRoomModal
+        isOpen={showCloseModal}
+        variant="host-close"
+        isInActiveMatch={isInActiveMatch}
+        isBusy={isLifecycleBusy}
+        onClose={() => {
+          if (!isLifecycleBusy) setShowCloseModal(false);
+        }}
+        onSwitchToEndGame={() => {
+          setShowCloseModal(false);
+          setShowEndModal(true);
+        }}
+        onConfirm={handleConfirmCloseRoom}
+      />
     </aside>
   );
 }

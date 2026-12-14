@@ -89,6 +89,23 @@
   background: var(--surface-hover);
 }
 
+.host-button-warn {
+  border-color: rgba(212, 175, 55, 0.42);
+  color: #f5d77f;
+}
+
+.host-button-danger {
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #fca5a5;
+  background: rgba(142, 30, 36, 0.16);
+}
+
+.host-button-danger:hover {
+  border-color: rgba(239, 68, 68, 0.8);
+  color: #fecaca;
+  background: rgba(142, 30, 36, 0.28);
+}
+
 .host-mobile-nav {
   min-height: 42px;
   padding: 0 16px;
@@ -194,6 +211,14 @@
   white-space: nowrap;
   font-weight: 500;
   color: var(--parchment);
+}
+
+.host-left-tag {
+  flex: none;
+  font-size: 11px;
+  color: #fca5a5;
+  opacity: 0.85;
+  white-space: nowrap;
 }
 
 .host-player.is-dead {

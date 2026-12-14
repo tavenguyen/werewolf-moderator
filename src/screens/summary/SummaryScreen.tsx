@@ -6,6 +6,7 @@ import { ROLES_BY_ID } from '../../engine/roles';
 import { getRoleImage } from '../../assets/roles';
 import { PROJECT_CREDIT } from '../../config/projectMeta';
 import { GameIcon, type GameIconName } from '../../components/GameIcons';
+import LeaveOrCloseRoomModal from '../../components/LeaveOrCloseRoomModal';
 import { getRoleSymbol } from '../home/rolesData';
 import type { WinOutcome } from '../../engine/types';
 import MatchTimeline from './components/MatchTimeline';
@@ -115,7 +116,8 @@ interface RoleDisplayItem {
 }
 
 export default function SummaryScreen({ onNavigate, onOpenRules }: SummaryScreenProps) {
-  const { state, actions } = useGameSession();
+  const { state, actions, deviceMode } = useGameSession();
+  const isMultiDeviceHost = state.isHost && deviceMode === 'MULTI_DEVICE';
 
   const postGame = state.postGameView;
   const publicView = state.publicView;
@@ -128,12 +130,16 @@ export default function SummaryScreen({ onNavigate, onOpenRules }: SummaryScreen
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [showEarlyRematchConfirm, setShowEarlyRematchConfirm] = useState(false);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
+  const [showHostCloseConfirm, setShowHostCloseConfirm] = useState(false);
+  const [isExiting, setIsExiting] = useState(false);
   const [isRematching, setIsRematching] = useState(false);
 
   useEffect(() => {
     setTab('roles');
     setShowEarlyRematchConfirm(false);
     setShowExitConfirm(false);
+    setShowHostCloseConfirm(false);
+    setIsExiting(false);
     setIsRematching(false);
     setNotice('');
     enteredAtRef.current = Date.now();
@@ -246,8 +252,37 @@ export default function SummaryScreen({ onNavigate, onOpenRules }: SummaryScreen
   };
 
   const handleExit = async () => {
-    await actions.leaveRoom();
-    onNavigate?.('home');
+    if (isExiting) return;
+    setIsExiting(true);
+    setNotice('');
+    try {
+      await actions.leaveRoom();
+      setShowExitConfirm(false);
+      onNavigate?.('home');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Không thể rời phòng lúc này.';
+      setNotice(msg);
+      setShowExitConfirm(false);
+    } finally {
+      setIsExiting(false);
+    }
+  };
+
+  const handleHostCloseRoom = async () => {
+    if (isExiting) return;
+    setIsExiting(true);
+    setNotice('');
+    try {
+      await actions.hostCloseRoom();
+      setShowHostCloseConfirm(false);
+      onNavigate?.('home');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Không thể đóng phòng lúc này.';
+      setNotice(msg);
+      setShowHostCloseConfirm(false);
+    } finally {
+      setIsExiting(false);
+    }
   };
 
   return (
@@ -401,7 +436,13 @@ export default function SummaryScreen({ onNavigate, onOpenRules }: SummaryScreen
         <button
           type="button"
           className="summary-exit-btn"
-          onClick={() => setShowExitConfirm(true)}
+          onClick={() => {
+            if (isMultiDeviceHost) {
+              setShowHostCloseConfirm(true);
+            } else {
+              setShowExitConfirm(true);
+            }
+          }}
         >
           Thoát phòng
         </button>
@@ -546,6 +587,7 @@ export default function SummaryScreen({ onNavigate, onOpenRules }: SummaryScreen
               </button>
               <button
                 type="button"
+                disabled={isExiting}
                 onClick={() => void handleExit()}
                 style={{
                   minHeight: '40px',
@@ -559,12 +601,23 @@ export default function SummaryScreen({ onNavigate, onOpenRules }: SummaryScreen
                   cursor: 'pointer',
                 }}
               >
-                Thoát phòng
+                {isExiting ? 'Đang thoát...' : 'Thoát phòng'}
               </button>
             </div>
           </section>
         </div>
       )}
+
+      <LeaveOrCloseRoomModal
+        isOpen={showHostCloseConfirm}
+        variant="host-close"
+        isInActiveMatch={false}
+        isBusy={isExiting}
+        onClose={() => {
+          if (!isExiting) setShowHostCloseConfirm(false);
+        }}
+        onConfirm={handleHostCloseRoom}
+      />
     </main>
   );
 }

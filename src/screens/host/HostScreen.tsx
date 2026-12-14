@@ -12,6 +12,8 @@ import { isPausablePhase } from '../../effects/pauseMachine';
 import { formatTime } from '../../utils/formatTime';
 import { generateQrSvgString } from '../../utils/qrCodeSvg';
 import { GameIcon } from '../../components/GameIcons';
+import QuickEndGameModal from '../../components/QuickEndGameModal';
+import LeaveOrCloseRoomModal from '../../components/LeaveOrCloseRoomModal';
 import type { PlayerId, PublicMatchLogItem } from '../../engine/types';
 import './host.css';
 
@@ -50,6 +52,10 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
   );
   const [audioStatus, setAudioStatus] = useState<AudioStatus>(() => audioController.getAudioStatus());
   const [copiedLink, setCopiedLink] = useState(false);
+  const [endGameModalOpen, setEndGameModalOpen] = useState(false);
+  const [closeRoomModalOpen, setCloseRoomModalOpen] = useState(false);
+  const [isLifecycleBusy, setIsLifecycleBusy] = useState(false);
+  const [nightIntroSecondsLeft, setNightIntroSecondsLeft] = useState(0);
 
   const qrTrigger = useRef<HTMLButtonElement>(null);
   const qrClose = useRef<HTMLButtonElement>(null);
@@ -63,6 +69,10 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
   const isHunterShotPhase = phase === 'HUNTER_SHOT';
   const isMayorSuccessionPhase = phase === 'MAYOR_SUCCESSION';
   const isGameOverPhase = phase === 'GAME_OVER';
+  const isInActiveMatch = phase !== 'LOBBY' && phase !== 'GAME_OVER';
+  const hasNightIntro =
+    isNightPhase &&
+    (publicView?.nightIntroUntil != null || publicView?.nightIntroPausedRemainingMs != null);
   const canPausePhase = isPausablePhase(phase);
   const isTimedDayPhase =
     phase === 'DAY_DISCUSS' || isMayorElectionPhase || isRunoffPhase;
@@ -153,6 +163,48 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
     setIsSubmittingFinalize(false);
     setEmergencyOpen(false);
   }, [publicView?.phase, publicView?.roundNumber]);
+
+  useEffect(() => {
+    if (!isNightPhase) {
+      setNightIntroSecondsLeft(0);
+      return;
+    }
+    if (isPaused) {
+      if (publicView?.nightIntroPausedRemainingMs != null) {
+        setNightIntroSecondsLeft(Math.max(0, Math.ceil(publicView.nightIntroPausedRemainingMs / 1000)));
+      }
+      return;
+    }
+    const introUntil = publicView?.nightIntroUntil;
+    if (introUntil == null) {
+      setNightIntroSecondsLeft(0);
+      return;
+    }
+
+    const updateIntro = () => {
+      const remainingMs = introUntil - Date.now();
+      if (remainingMs <= 0) {
+        setNightIntroSecondsLeft(0);
+        return false;
+      }
+      setNightIntroSecondsLeft(Math.ceil(remainingMs / 1000));
+      return true;
+    };
+
+    if (!updateIntro()) return;
+    const interval = window.setInterval(() => {
+      if (!updateIntro()) {
+        window.clearInterval(interval);
+      }
+    }, 250);
+
+    return () => window.clearInterval(interval);
+  }, [
+    isNightPhase,
+    isPaused,
+    publicView?.nightIntroUntil,
+    publicView?.nightIntroPausedRemainingMs,
+  ]);
 
   useEffect(() => {
     if (!qrOpen && !emergencyOpen && !confirmFinalizeOpen) return;
@@ -252,6 +304,52 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
     }
   };
 
+  const handleEndGameToSummary = async () => {
+    if (isLifecycleBusy) return;
+    setIsLifecycleBusy(true);
+    try {
+      await actions.endGameToSummary();
+      setEndGameModalOpen(false);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Không thể kết thúc ván đấu lúc này.';
+      setAnnouncement(msg);
+      setEndGameModalOpen(false);
+    } finally {
+      setIsLifecycleBusy(false);
+    }
+  };
+
+  const handleAbortGameToLobby = async () => {
+    if (isLifecycleBusy) return;
+    setIsLifecycleBusy(true);
+    try {
+      await actions.abortGameToLobby();
+      setEndGameModalOpen(false);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Không thể đưa bàn về Phòng chờ lúc này.';
+      setAnnouncement(msg);
+      setEndGameModalOpen(false);
+    } finally {
+      setIsLifecycleBusy(false);
+    }
+  };
+
+  const handleHostCloseRoom = async () => {
+    if (isLifecycleBusy) return;
+    setIsLifecycleBusy(true);
+    try {
+      await actions.hostCloseRoom();
+      setCloseRoomModalOpen(false);
+      onNavigate?.('home');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Không thể đóng phòng lúc này.';
+      setAnnouncement(msg);
+      setCloseRoomModalOpen(false);
+    } finally {
+      setIsLifecycleBusy(false);
+    }
+  };
+
   const isHostPlayer = Boolean(hostView?.isHostPlayer);
   const hostPlayerId = state.playerId || state.privateView?.playerId || hostView?.hostPlayerId;
   const livingPlayers = players.filter((p) => p.isAlive);
@@ -300,6 +398,22 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
               Xem màn ngày ➔
             </button>
           )}
+          {isInActiveMatch && (
+            <button
+              type="button"
+              className="host-button host-button-warn"
+              onClick={() => setEndGameModalOpen(true)}
+            >
+              <span>Kết thúc ván...</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="host-button host-button-danger"
+            onClick={() => setCloseRoomModalOpen(true)}
+          >
+            <span>Đóng phòng</span>
+          </button>
         </div>
       </header>
 
@@ -321,10 +435,21 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
                   <span className="host-seat">#{String(player.seatIndex).padStart(2, '0')}</span>
                   <i
                     className={`host-connect-dot ${player.isConnected ? 'is-online' : 'is-offline'}`}
-                    title={player.isConnected ? 'Đang kết nối' : 'Mất kết nối'}
+                    title={
+                      player.leftRoom && !player.isConnected
+                        ? 'Người chơi đã rời phòng'
+                        : player.isConnected
+                        ? 'Đang kết nối'
+                        : 'Mất kết nối'
+                    }
                     aria-hidden="true"
                   />
                   <span className="host-name-txt">{player.name}</span>
+                  {player.leftRoom && !player.isConnected && (
+                    <span className="host-left-tag" title="Người chơi đã rời phòng">
+                      (Đã rời phòng)
+                    </span>
+                  )}
                 </div>
                 {player.isMayor ? (
                   <span className="host-mayor-tag"><GameIcon name="crown" size={13} /> TRƯỞNG LÀNG</span>
@@ -434,12 +559,16 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
           {isNightPhase ? (
             <div className="host-clock-block">
               <div className="host-clock" aria-live="polite">
-                {publicView?.currentTurnInfo?.turnIndex ?? 0}/{publicView?.currentTurnInfo?.totalTurns ?? 0}
+                {hasNightIntro
+                  ? `${nightIntroSecondsLeft}s`
+                  : `${publicView?.currentTurnInfo?.turnIndex ?? 0}/${publicView?.currentTurnInfo?.totalTurns ?? 0}`}
               </div>
               <div className="host-lock locked">
                 <span aria-hidden="true"><GameIcon name="moon" size={14} /></span>
                 <span>
-                  {publicView?.currentTurnInfo?.titleVi
+                  {hasNightIntro
+                    ? 'CẢ LÀNG ĐANG NHẮM MẮT ĐI NGỦ'
+                    : publicView?.currentTurnInfo?.titleVi
                     ? `LƯỢT HIỆN TẠI: ${publicView.currentTurnInfo.titleVi.toUpperCase()}`
                     : 'ĐANG GỌI CÁC VAI TRÒ BAN ĐÊM'}
                 </span>
@@ -959,6 +1088,35 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
           </section>
         </div>
       )}
+
+      <QuickEndGameModal
+        isOpen={endGameModalOpen}
+        isBusy={isLifecycleBusy}
+        onClose={() => {
+          if (!isLifecycleBusy) setEndGameModalOpen(false);
+        }}
+        onRevealAndEnd={handleEndGameToSummary}
+        onAbortToLobby={handleAbortGameToLobby}
+        onCloseRoom={() => {
+          setEndGameModalOpen(false);
+          setCloseRoomModalOpen(true);
+        }}
+      />
+
+      <LeaveOrCloseRoomModal
+        isOpen={closeRoomModalOpen}
+        variant="host-close"
+        isInActiveMatch={isInActiveMatch}
+        isBusy={isLifecycleBusy}
+        onClose={() => {
+          if (!isLifecycleBusy) setCloseRoomModalOpen(false);
+        }}
+        onSwitchToEndGame={() => {
+          setCloseRoomModalOpen(false);
+          setEndGameModalOpen(true);
+        }}
+        onConfirm={handleHostCloseRoom}
+      />
     </main>
   );
 }
