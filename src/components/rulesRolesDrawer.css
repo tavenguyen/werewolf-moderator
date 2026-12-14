@@ -449,8 +449,185 @@
 .masa-lunar-section {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  margin-top: 4px;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.masa-lunar-active-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  background: rgba(201, 134, 56, 0.12);
+  border: 1px solid rgba(201, 134, 56, 0.45);
+  border-radius: 8px;
+  color: #ede7dc;
+  font-family: var(--font-body);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.masa-lunar-active-row:hover {
+  border-color: #e59d4c;
+  background: rgba(201, 134, 56, 0.2);
+}
+
+.masa-lunar-active-text {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.4;
+}
+
+.masa-lunar-active-text strong {
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.masa-lunar-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 6px;
+}
+
+.masa-lunar-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.masa-lunar-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  max-width: 320px;
+}
+
+.masa-lunar-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.masa-lunar-group-label {
+  margin: 4px 0 0 0;
+  font-family: var(--font-body);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+
+.masa-lunar-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+@media (min-width: 720px) {
+  .masa-lunar-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.masa-lunar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  background: #11141c;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  color: #ede7dc;
+  font-family: var(--font-body);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.masa-lunar-row:hover {
+  border-color: rgba(201, 134, 56, 0.45);
+  background: #151a24;
+}
+
+.masa-lunar-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex: none;
+  background: #c98638;
+}
+
+.masa-lunar-dot[data-category='FULL_MOON'] {
+  background: #e59d4c;
+  box-shadow: 0 0 8px rgba(229, 157, 76, 0.45);
+}
+
+.masa-lunar-dot[data-category='CRESCENT'] {
+  background: #f87171;
+  box-shadow: 0 0 8px rgba(248, 113, 113, 0.4);
+}
+
+.masa-lunar-dot[data-category='NEW_MOON'] {
+  background: #c084fc;
+  box-shadow: 0 0 8px rgba(192, 132, 252, 0.4);
+}
+
+.masa-lunar-dot[data-category='SPIRITISM'] {
+  background: #2dd4bf;
+  box-shadow: 0 0 8px rgba(45, 212, 191, 0.4);
+}
+
+.masa-lunar-row-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #ede7dc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.masa-lunar-multi-badge {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(168, 85, 247, 0.14);
+  border: 1px solid rgba(168, 85, 247, 0.34);
+  color: #d8b4fe;
+  white-space: nowrap;
+}
+
+.masa-lunar-chevron {
+  flex: none;
+  font-size: 16px;
+  line-height: 1;
+  color: #717885;
+  transition: color 0.15s ease, transform 0.15s ease;
+}
+
+.masa-lunar-row:hover .masa-lunar-chevron,
+.masa-lunar-active-row:hover .masa-lunar-chevron {
+  color: #e59d4c;
+  transform: translateX(2px);
+}
+
+.masa-lunar-empty {
+  padding: 32px 16px;
+  background: #11141c;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
 }
 
 .masa-rules-intro {
@@ -620,6 +797,29 @@
   box-shadow: 0 28px 80px rgba(0, 0, 0, 0.9);
   color: #ede7dc;
   animation: masaReveal 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.lightbox-dialog.is-lunar-compact {
+  width: min(100%, 520px);
+  max-width: 520px;
+  background: #11141c;
+  padding: 26px 28px;
+}
+
+.lightbox-lunar-content {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.lightbox-dialog.is-lunar-compact .lightbox-eyebrow,
+.lightbox-dialog.is-lunar-compact .lightbox-title {
+  padding-right: 40px;
+}
+
+.lightbox-dialog.is-lunar-compact .lightbox-title {
+  font-size: 23px;
 }
 
 .lightbox-close-btn {
@@ -1006,6 +1206,14 @@
     border-radius: 16px 16px 12px 12px;
   }
 
+  .lightbox-dialog.is-lunar-compact {
+    padding: 22px 18px 24px;
+  }
+
+  .lightbox-dialog.is-lunar-compact .lightbox-title {
+    font-size: 20px;
+  }
+
   .lightbox-layout {
     grid-template-columns: 1fr;
     gap: 20px;
@@ -1084,6 +1292,10 @@
 }
 
 @media (max-width: 599px) {
+  .masa-lunar-search {
+    max-width: none;
+  }
+
   .gallery-tab-btn {
     min-height: 44px;
   }
@@ -1122,6 +1334,9 @@
   .gallery-close-btn,
   .gallery-filter-btn,
   .gallery-card,
+  .masa-lunar-active-row,
+  .masa-lunar-row,
+  .masa-lunar-chevron,
   .lightbox-backdrop,
   .lightbox-dialog,
   .lightbox-mobile-btn {
