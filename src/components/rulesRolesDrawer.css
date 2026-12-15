@@ -1098,6 +1098,29 @@
   color: #cbd5e1;
 }
 
+.lightbox-recommend-row {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: 2px;
+}
+
+.lightbox-recommend-btn {
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(201, 134, 56, 0.55);
+  background: rgba(201, 134, 56, 0.16);
+  color: #fde68a;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.lightbox-recommend-btn:hover {
+  background: #c98638;
+  color: #0b0e14;
+}
+
 /* Desktop Side Navigation Arrows */
 .lightbox-nav-btn {
   position: fixed;

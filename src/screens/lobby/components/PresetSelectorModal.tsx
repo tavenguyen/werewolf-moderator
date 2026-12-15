@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { getInfoScoreBand } from '../../../engine/balanceModel';
-import { ROLES_BY_ID } from '../../../engine/roles';
+import { recommendDecks, type RecommendedDeck } from '../../../engine/deckRecommender';
 import {
   ROLE_PRESETS,
   type PresetTheme,
   type RolePreset,
 } from '../../../engine/presets';
+import { searchRoles } from '../../../engine/roleSearch';
+import { ROLES_BY_ID } from '../../../engine/roles';
 import './presetSelectorModal.css';
 
 export interface PresetSelectorModalProps {
@@ -13,8 +15,19 @@ export interface PresetSelectorModalProps {
   onClose: () => void;
   onSelectPreset: (roles: string[]) => void;
   playerCount: number;
+  realPlayersCount?: number;
   isSingleDevice: boolean;
+  initialSeedRoles?: string[];
 }
+
+const QUICK_SEED_ROLES = [
+  'priest',
+  'shadow_wolf',
+  'arsonist',
+  'medium',
+  'vigilante',
+  'transporter',
+] as const;
 
 function getThemeNameVi(theme: PresetTheme): string {
   switch (theme) {
@@ -26,10 +39,15 @@ function getThemeNameVi(theme: PresetTheme): string {
       return 'Hỗn loạn';
     case 'WOLVES':
       return 'Bầy sói';
+    case 'THIRD_PARTY':
+      return 'Phe thứ 3';
   }
 }
 
-function formatRoleListString(roles: string[]): string {
+function formatRoleEntries(roles: readonly string[]): Array<{
+  roleId: string;
+  label: string;
+}> {
   const counts: Record<string, number> = {};
   const order: string[] = [];
   for (const rId of roles) {
@@ -39,14 +57,19 @@ function formatRoleListString(roles: string[]): string {
     }
     counts[rId] += 1;
   }
-  return order
-    .map((rId) => {
-      const def = ROLES_BY_ID[rId];
-      const name = def?.nameVi || rId;
-      const count = counts[rId];
-      return count > 1 ? `${count} ${name}` : name;
-    })
-    .join(' · ');
+  return order.map((rId) => {
+    const def = ROLES_BY_ID[rId];
+    const name = def?.nameVi || rId;
+    const count = counts[rId];
+    return {
+      roleId: rId,
+      label: count > 1 ? `${count} ${name}` : name,
+    };
+  });
+}
+
+function formatSigned(n: number): string {
+  return n > 0 ? `+${n}` : `${n}`;
 }
 
 export default function PresetSelectorModal({
@@ -54,19 +77,31 @@ export default function PresetSelectorModal({
   onClose,
   onSelectPreset,
   playerCount,
+  realPlayersCount,
   isSingleDevice,
+  initialSeedRoles,
 }: PresetSelectorModalProps) {
   const normalizedCount = Math.max(6, Math.min(16, playerCount));
   const [selectedCount, setSelectedCount] = useState<number>(normalizedCount);
+  const [seedRoles, setSeedRoles] = useState<string[]>(initialSeedRoles ?? []);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerQuery, setPickerQuery] = useState('');
+  const [variationSeed, setVariationSeed] = useState(1);
 
-  // Tự động đồng bộ số người theo Lobby khi modal được mở
+  // Sync playerCount and seedRoles cleanly whenever modal opens (prevents stale seeds)
   useEffect(() => {
     if (isOpen) {
       setSelectedCount(Math.max(6, Math.min(16, playerCount)));
+      setSeedRoles(
+        (initialSeedRoles ?? []).filter((id) => Boolean(ROLES_BY_ID[id])).slice(0, 2)
+      );
+      setPickerOpen(false);
+      setPickerQuery('');
+      setVariationSeed(1);
     }
-  }, [isOpen, playerCount]);
+  }, [isOpen, playerCount, initialSeedRoles]);
 
-  // Khóa scroll body và hỗ trợ phím Escape
+  // Lock body scroll and close on Escape
   useEffect(() => {
     if (!isOpen) return;
     const originalOverflow = document.body.style.overflow;
@@ -74,7 +109,11 @@ export default function PresetSelectorModal({
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        if (pickerOpen) {
+          setPickerOpen(false);
+        } else {
+          onClose();
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -83,13 +122,141 @@ export default function PresetSelectorModal({
       document.body.style.overflow = originalOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, pickerOpen]);
+
+  const pickerResults = useMemo(() => {
+    return searchRoles(pickerQuery, 'ALL')
+      .filter(
+        ({ role }) =>
+          role.playableInUI &&
+          role.id !== 'villager' &&
+          role.id !== 'werewolf' &&
+          !seedRoles.includes(role.id)
+      )
+      .slice(0, 18);
+  }, [pickerQuery, seedRoles]);
+
+  const recommendationResult = useMemo(() => {
+    if (!isOpen || seedRoles.length === 0) return null;
+    return recommendDecks({
+      seedRoles,
+      playerCount: selectedCount,
+      deviceMode: isSingleDevice ? 'SINGLE_DEVICE' : 'MULTI_DEVICE',
+      maxResults: 3,
+      variationSeed,
+    });
+  }, [isOpen, seedRoles, selectedCount, isSingleDevice, variationSeed]);
 
   if (!isOpen) return null;
 
-  // Lọc 4 bộ bài mẫu theo số người chơi
   const presetsForCount: RolePreset[] = ROLE_PRESETS.filter(
     (preset) => preset.playerCount === selectedCount
+  );
+
+  const showApplyCountSuffix =
+    typeof realPlayersCount === 'number' &&
+    realPlayersCount >= 6 &&
+    realPlayersCount !== selectedCount;
+  const applyButtonLabel = showApplyCountSuffix
+    ? `Áp dụng (${selectedCount} lá)`
+    : 'Áp dụng';
+
+  const handleAddSeedRole = (roleId: string) => {
+    if (seedRoles.includes(roleId) || seedRoles.length >= 2) return;
+    setSeedRoles((prev) => [...prev, roleId]);
+    setPickerOpen(false);
+    setPickerQuery('');
+    setVariationSeed(1);
+  };
+
+  const handleRemoveSeedRole = (roleId: string) => {
+    setSeedRoles((prev) => prev.filter((id) => id !== roleId));
+    setVariationSeed(1);
+  };
+
+  const renderMetricBadges = (
+    balanceScore: number,
+    infoScore: number,
+    infoStatus: 'LOW_INFO' | 'BALANCED_INFO' | 'HIGH_INFO',
+    count: number
+  ) => {
+    const balanceText =
+      balanceScore === 0
+        ? 'Cân bằng (0)'
+        : `Cân bằng (${formatSigned(balanceScore)})`;
+    const balanceStatusClass =
+      balanceScore === 0
+        ? 'balanced'
+        : balanceScore > 0
+          ? 'lean-village'
+          : 'lean-wolf';
+
+    const formattedInfoScore = formatSigned(infoScore);
+    const infoBand = getInfoScoreBand(count);
+    const infoStatusClass =
+      infoStatus === 'LOW_INFO'
+        ? 'low-info'
+        : infoStatus === 'HIGH_INFO'
+          ? 'high-info'
+          : 'balanced-info';
+
+    return (
+      <>
+        <span className="preset-sep">·</span>
+        <span className={`preset-balance-text ${balanceStatusClass}`}>{balanceText}</span>
+        <span className="preset-sep">·</span>
+        <span
+          className={`preset-info-badge ${infoStatusClass}`}
+          title={`Chỉ số thông tin ${formattedInfoScore} (chuẩn ${formatSigned(infoBand.min)}..${formatSigned(infoBand.max)})`}
+        >
+          Thông tin ({formattedInfoScore})
+        </span>
+      </>
+    );
+  };
+
+  const renderRecommendedCard = (deck: RecommendedDeck) => (
+    <button
+      key={deck.id}
+      type="button"
+      className="preset-card preset-card-button"
+      onClick={() => {
+        onSelectPreset([...deck.roles]);
+        onClose();
+      }}
+      title={`Áp dụng ${deck.badgeVi}`}
+    >
+      <div className="preset-card-row1">
+        <div className="preset-card-info">
+          <span
+            className={`preset-rec-badge ${deck.source === 'PRESET' ? 'verified' : 'generated'}`}
+          >
+            {deck.badgeVi}
+          </span>
+          {deck.presetNameVi && (
+            <>
+              <span className="preset-sep">·</span>
+              <strong className="preset-theme-name">{deck.presetNameVi}</strong>
+            </>
+          )}
+          {renderMetricBadges(deck.balanceScore, deck.infoScore, deck.infoStatus, deck.playerCount)}
+        </div>
+        <span className="preset-select-btn">{applyButtonLabel}</span>
+      </div>
+
+      <div className="preset-card-row2">
+        {formatRoleEntries(deck.roles).map((entry, idx) => (
+          <Fragment key={entry.roleId}>
+            {idx > 0 && ' · '}
+            <span className={seedRoles.includes(entry.roleId) ? 'preset-seed-highlight' : undefined}>
+              {entry.label}
+            </span>
+          </Fragment>
+        ))}
+      </div>
+
+      <div className="preset-card-notes">{deck.explanationVi}</div>
+    </button>
   );
 
   return (
@@ -105,10 +272,10 @@ export default function PresetSelectorModal({
         aria-labelledby="preset-modal-title"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header 1 dòng phẳng: Tên modal bên trái, Bộ tăng giảm người & Nút × bên phải */}
+        {/* Header 1 dòng phẳng */}
         <div className="preset-modal-header">
           <h2 id="preset-modal-title" className="preset-modal-title">
-            Mẫu bộ bài
+            {seedRoles.length > 0 ? 'Gợi ý bộ bài theo vai' : 'Mẫu bộ bài'}
           </h2>
 
           <div className="preset-header-controls">
@@ -148,122 +315,221 @@ export default function PresetSelectorModal({
           </div>
         </div>
 
-        {/* Danh sách 4 mẫu bài (2 dòng mỗi card, chạm thẳng để chọn) */}
-        <div className="preset-cards-list">
-          {presetsForCount.map((preset) => {
-            const isMultiOnly = Boolean(preset.isMultiDeviceOnly);
-            const isBlocked = isSingleDevice && isMultiOnly;
-            const balanceScore = preset.balanceScore;
-            const balanceText =
-              balanceScore === 0
-                ? 'Cân bằng (0)'
-                : `Cân bằng (${balanceScore > 0 ? `+${balanceScore}` : balanceScore})`;
-
-            const balanceStatusClass =
-              balanceScore === 0
-                ? 'balanced'
-                : balanceScore > 0
-                  ? 'lean-village'
-                  : 'lean-wolf';
-
-            const infoScore = preset.infoScore;
-            const formattedInfoScore = infoScore > 0 ? `+${infoScore}` : `${infoScore}`;
-            const infoBand = getInfoScoreBand(preset.playerCount);
-            const formatSigned = (n: number) => (n > 0 ? `+${n}` : `${n}`);
-            const infoStatusClass =
-              preset.infoStatus === 'LOW_INFO'
-                ? 'low-info'
-                : preset.infoStatus === 'HIGH_INFO'
-                  ? 'high-info'
-                  : 'balanced-info';
-
-            return (
-              <div
-                key={preset.id}
-                className={`preset-card ${isBlocked ? 'disabled' : ''}`}
-                onClick={() => {
-                  if (isBlocked) return;
-                  onSelectPreset(preset.roles);
-                  onClose();
-                }}
-                role="button"
-                tabIndex={isBlocked ? -1 : 0}
-                onKeyDown={(e) => {
-                  if (!isBlocked && (e.key === 'Enter' || e.key === ' ')) {
-                    e.preventDefault();
-                    onSelectPreset(preset.roles);
-                    onClose();
-                  }
-                }}
-              >
-                {/* Dòng 1: Tên phong cách · Cân bằng (điểm) · Thông tin (điểm) — Nút Chọn */}
-                <div className="preset-card-row1">
-                  <div className="preset-card-info">
-                    <strong className="preset-theme-name">
-                      {getThemeNameVi(preset.theme)}
-                    </strong>
-                    <span className="preset-sep">·</span>
-                    <span className={`preset-balance-text ${balanceStatusClass}`}>
-                      {balanceText}
-                    </span>
-                    <span className="preset-sep">·</span>
-                    <span
-                      className={`preset-info-badge ${infoStatusClass}`}
-                      title={`Chỉ số thông tin ${formattedInfoScore} (chuẩn ${formatSigned(infoBand.min)}..${formatSigned(infoBand.max)})`}
-                    >
-                      Thông tin ({formattedInfoScore})
-                    </span>
-                    {isMultiOnly && (
-                      <>
-                        <span className="preset-sep">·</span>
-                        <span
-                          className={`preset-device-badge ${isBlocked ? 'blocked' : ''}`}
-                          title={
-                            isSingleDevice
-                              ? 'Bộ bài chứa vai ẩn bí mật, không hỗ trợ 1 máy'
-                              : 'Yêu cầu màn hình riêng'
-                          }
-                        >
-                          {isSingleDevice ? 'Chỉ nhiều máy' : 'Nhiều máy'}
-                        </span>
-                      </>
-                    )}
-                  </div>
-
+        {/* Thanh 1 dòng gọn (~36px): Phải có vai... */}
+        <div className="preset-seed-bar">
+          <span className="preset-seed-label">Phải có vai:</span>
+          <div className="preset-seed-chips">
+            {seedRoles.map((roleId) => {
+              const name = ROLES_BY_ID[roleId]?.nameVi ?? roleId;
+              return (
+                <span key={roleId} className="preset-seed-chip">
+                  <span>{name}</span>
                   <button
                     type="button"
-                    className="preset-select-btn"
-                    disabled={isBlocked}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (isBlocked) return;
-                      onSelectPreset(preset.roles);
-                      onClose();
-                    }}
-                    title={
-                      isBlocked
-                        ? 'Chế độ 1 máy không hỗ trợ vai đặc biệt trong bộ bài này'
-                        : `Áp dụng mẫu ${getThemeNameVi(preset.theme)}`
-                    }
+                    className="preset-seed-chip-remove"
+                    onClick={() => handleRemoveSeedRole(roleId)}
+                    aria-label={`Bỏ vai ${name}`}
+                    title={`Bỏ vai ${name}`}
                   >
-                    {isBlocked ? 'Không khả dụng' : 'Chọn'}
+                    ×
+                  </button>
+                </span>
+              );
+            })}
+            {seedRoles.length < 2 && (
+              <button
+                type="button"
+                className={`preset-seed-add-btn ${pickerOpen ? 'active' : ''}`}
+                onClick={() => setPickerOpen((prev) => !prev)}
+              >
+                {pickerOpen ? 'Đóng chọn' : '+ Chọn vai'}
+              </button>
+            )}
+          </div>
+          {seedRoles.length > 0 && (
+            <button
+              type="button"
+              className="preset-reroll-btn"
+              onClick={() => setVariationSeed((v) => v + 1)}
+              title="Sinh phương án khác giữ nguyên vai đã chọn"
+            >
+              Đổi gợi ý
+            </button>
+          )}
+        </div>
+
+        {/* Khay chọn vai gọn (chỉ bung khi bấm + Chọn vai) */}
+        {pickerOpen && (
+          <div className="preset-seed-picker">
+            <input
+              type="text"
+              className="preset-seed-search"
+              aria-label="Tìm nhanh vai muốn thêm"
+              placeholder="Tìm vai (vd: muc su, soi an minh, phong hoa)..."
+              value={pickerQuery}
+              onChange={(e) => setPickerQuery(e.target.value)}
+            />
+            {!pickerQuery.trim() && (
+              <div className="preset-quick-picks">
+                {QUICK_SEED_ROLES.filter((id) => !seedRoles.includes(id)).map((id) => {
+                  const roleDef = ROLES_BY_ID[id];
+                  if (!roleDef) return null;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      className="preset-quick-pick-chip"
+                      onClick={() => handleAddSeedRole(id)}
+                    >
+                      {roleDef.nameVi}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <div className="preset-picker-list">
+              {pickerResults.length === 0 ? (
+                <p className="preset-picker-empty">Không tìm thấy vai phù hợp.</p>
+              ) : (
+                pickerResults.map(({ role }) => (
+                  <button
+                    key={role.id}
+                    type="button"
+                    className="preset-picker-item"
+                    onClick={() => handleAddSeedRole(role.id)}
+                  >
+                    <span>{role.nameVi}</span>
+                    {role.multiDeviceOnly && isSingleDevice && (
+                      <span className="preset-picker-multi-tag">Nhiều máy</span>
+                    )}
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Nội dung chính: Gợi ý theo vai HOẶC Danh sách Mẫu bộ bài chuẩn */}
+        <div className="preset-cards-list">
+          {recommendationResult ? (
+            recommendationResult.status === 'OK' ? (
+              recommendationResult.decks.map(renderRecommendedCard)
+            ) : (
+              <div className="preset-rec-alert" role="status">
+                <p className="preset-rec-alert-msg">{recommendationResult.messageVi}</p>
+                <div className="preset-rec-alert-actions">
+                  {recommendationResult.status === 'INFEASIBLE_FOR_PLAYER_COUNT' &&
+                    recommendationResult.suggestedMinPlayers !== null && (
+                      <button
+                        type="button"
+                        className="preset-rec-action-primary"
+                        onClick={() =>
+                          setSelectedCount(recommendationResult.suggestedMinPlayers!)
+                        }
+                      >
+                        Chuyển sang {recommendationResult.suggestedMinPlayers} người
+                      </button>
+                    )}
+                  <button
+                    type="button"
+                    className="preset-rec-action-secondary"
+                    onClick={() => {
+                      if (
+                        recommendationResult.status === 'UNSUPPORTED_IN_SINGLE_DEVICE' &&
+                        recommendationResult.blockedRoleIds.length > 0
+                      ) {
+                        const blockedSet = new Set(recommendationResult.blockedRoleIds);
+                        setSeedRoles((prev) => prev.filter((id) => !blockedSet.has(id)));
+                      } else {
+                        setSeedRoles([]);
+                      }
+                    }}
+                  >
+                    Gỡ vai này
                   </button>
                 </div>
-
-                {/* Dòng 2: Danh sách vai trò phẳng */}
-                <div className="preset-card-row2">
-                  {formatRoleListString(preset.roles)}
-                </div>
-
-                {/* Ghi chú nhánh suy luận (nếu có) */}
-                {preset.branchingNotesVi && (
-                  <div className="preset-card-notes">
-                    {preset.branchingNotesVi}
-                  </div>
-                )}
               </div>
-            );
-          })}
+            )
+          ) : (
+            presetsForCount.map((preset) => {
+              const isMultiOnly = Boolean(preset.isMultiDeviceOnly);
+              const isBlocked = isSingleDevice && isMultiOnly;
+              const isThirdPartyTheme = preset.theme === 'THIRD_PARTY';
+
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  disabled={isBlocked}
+                  className={`preset-card preset-card-button ${isBlocked ? 'disabled' : ''}`}
+                  onClick={() => {
+                    if (isBlocked) return;
+                    onSelectPreset(preset.roles);
+                    onClose();
+                  }}
+                  title={
+                    isBlocked
+                      ? 'Chế độ 1 máy không hỗ trợ vai đặc biệt trong bộ bài này'
+                      : `Áp dụng mẫu ${preset.nameVi}`
+                  }
+                >
+                  <div className="preset-card-row1">
+                    <div className="preset-card-info">
+                      <strong
+                        className={`preset-theme-name ${isThirdPartyTheme ? 'is-third-party' : ''}`}
+                      >
+                        {getThemeNameVi(preset.theme)}
+                      </strong>
+                      {isThirdPartyTheme && (
+                        <>
+                          <span className="preset-sep">·</span>
+                          <span className="preset-sub-name">{preset.nameVi}</span>
+                        </>
+                      )}
+                      {renderMetricBadges(
+                        preset.balanceScore,
+                        preset.infoScore,
+                        preset.infoStatus,
+                        preset.playerCount
+                      )}
+                      {isMultiOnly && (
+                        <>
+                          <span className="preset-sep">·</span>
+                          <span
+                            className={`preset-device-badge ${isBlocked ? 'blocked' : ''}`}
+                            title={
+                              isSingleDevice
+                                ? 'Bộ bài chứa vai ẩn bí mật, không hỗ trợ 1 máy'
+                                : 'Yêu cầu màn hình riêng'
+                            }
+                          >
+                            {isSingleDevice ? 'Chỉ nhiều máy' : 'Nhiều máy'}
+                          </span>
+                        </>
+                      )}
+                    </div>
+
+                    <span className="preset-select-btn">
+                      {isBlocked ? 'Không khả dụng' : 'Chọn'}
+                    </span>
+                  </div>
+
+                  <div className="preset-card-row2">
+                    {formatRoleEntries(preset.roles).map((entry, idx) => (
+                      <Fragment key={entry.roleId}>
+                        {idx > 0 && ' · '}
+                        {entry.label}
+                      </Fragment>
+                    ))}
+                  </div>
+
+                  {preset.branchingNotesVi && (
+                    <div className="preset-card-notes">{preset.branchingNotesVi}</div>
+                  )}
+                </button>
+              );
+            })
+          )}
         </div>
       </div>
     </div>

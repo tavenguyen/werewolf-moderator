@@ -1472,6 +1472,36 @@
   filter: brightness(1.1);
 }
 
+.lobby-rule-tip {
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(245, 158, 11, 0.32);
+  background: rgba(245, 158, 11, 0.08);
+  color: #fde68a;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.role-inline-recommend-btn {
+  display: inline-block;
+  margin-top: 6px;
+  margin-left: 6px;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 999px;
+  border: 1px solid rgba(201, 134, 56, 0.45);
+  background: rgba(201, 134, 56, 0.14);
+  color: #fde68a;
+  cursor: pointer;
+}
+
+.role-inline-recommend-btn:hover {
+  background: #c98638;
+  color: #0b0e14;
+}
+
 /* Animations */
 @keyframes slideUp {
   from {
