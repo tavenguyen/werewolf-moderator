@@ -1,8 +1,26 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.6.0' as const;
+export const APP_VERSION = 'v3.6.1' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.6.1',
+    releaseType: 'patch',
+    date: '2026-12-15',
+    title: 'Mở rộng gợi ý bộ bài: chọn nhiều vai hạt giống tùy ý',
+    items: [
+      {
+        id: 'v361-multi-seed-recommender',
+        tag: 'ux',
+        summary: 'Cho phép chọn từ 1 đến tối đa đủ số người chơi trong mục Phải có vai (giữ khay mở khi chọn nhiều vai liên tiếp kèm nút Xong và Xóa hết)',
+      },
+      {
+        id: 'v361-multi-seed-balance',
+        tag: 'balance',
+        summary: 'Kiểm tra xung khắc mọi cặp vai và tự động cân bằng các ghế còn lại khi khóa nhiều vai cùng lúc',
+      },
+    ],
+  },
   {
     version: 'v3.6.0',
     releaseType: 'minor',
