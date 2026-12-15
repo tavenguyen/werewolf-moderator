@@ -93,7 +93,7 @@ export default function PresetSelectorModal({
     if (isOpen) {
       setSelectedCount(Math.max(6, Math.min(16, playerCount)));
       setSeedRoles(
-        (initialSeedRoles ?? []).filter((id) => Boolean(ROLES_BY_ID[id])).slice(0, 2)
+        (initialSeedRoles ?? []).filter((id) => Boolean(ROLES_BY_ID[id]))
       );
       setPickerOpen(false);
       setPickerQuery('');
@@ -162,11 +162,14 @@ export default function PresetSelectorModal({
     : 'Áp dụng';
 
   const handleAddSeedRole = (roleId: string) => {
-    if (seedRoles.includes(roleId) || seedRoles.length >= 2) return;
-    setSeedRoles((prev) => [...prev, roleId]);
-    setPickerOpen(false);
+    if (seedRoles.includes(roleId) || seedRoles.length >= selectedCount) return;
+    const nextSeeds = [...seedRoles, roleId];
+    setSeedRoles(nextSeeds);
     setPickerQuery('');
     setVariationSeed(1);
+    if (nextSeeds.length >= selectedCount) {
+      setPickerOpen(false);
+    }
   };
 
   const handleRemoveSeedRole = (roleId: string) => {
@@ -315,9 +318,13 @@ export default function PresetSelectorModal({
           </div>
         </div>
 
-        {/* Thanh 1 dòng gọn (~36px): Phải có vai... */}
+        {/* Thanh gọn: Phải có vai... (hỗ trợ chọn nhiều vai) */}
         <div className="preset-seed-bar">
-          <span className="preset-seed-label">Phải có vai:</span>
+          <span className="preset-seed-label">
+            {seedRoles.length > 0
+              ? `Phải có vai (${seedRoles.length}/${selectedCount}):`
+              : 'Phải có vai:'}
+          </span>
           <div className="preset-seed-chips">
             {seedRoles.map((roleId) => {
               const name = ROLES_BY_ID[roleId]?.nameVi ?? roleId;
@@ -336,25 +343,41 @@ export default function PresetSelectorModal({
                 </span>
               );
             })}
-            {seedRoles.length < 2 && (
+            {seedRoles.length < selectedCount && (
               <button
                 type="button"
                 className={`preset-seed-add-btn ${pickerOpen ? 'active' : ''}`}
                 onClick={() => setPickerOpen((prev) => !prev)}
               >
-                {pickerOpen ? 'Đóng chọn' : '+ Chọn vai'}
+                {pickerOpen ? 'Xong' : '+ Chọn vai'}
               </button>
             )}
           </div>
           {seedRoles.length > 0 && (
-            <button
-              type="button"
-              className="preset-reroll-btn"
-              onClick={() => setVariationSeed((v) => v + 1)}
-              title="Sinh phương án khác giữ nguyên vai đã chọn"
-            >
-              Đổi gợi ý
-            </button>
+            <div className="preset-seed-actions">
+              {seedRoles.length >= 2 && (
+                <button
+                  type="button"
+                  className="preset-seed-clear-btn"
+                  onClick={() => {
+                    setSeedRoles([]);
+                    setPickerOpen(false);
+                    setVariationSeed(1);
+                  }}
+                  title="Bỏ toàn bộ vai đang chọn"
+                >
+                  Xóa hết
+                </button>
+              )}
+              <button
+                type="button"
+                className="preset-reroll-btn"
+                onClick={() => setVariationSeed((v) => v + 1)}
+                title="Sinh phương án khác giữ nguyên vai đã chọn"
+              >
+                Đổi gợi ý
+              </button>
+            </div>
           )}
         </div>
 

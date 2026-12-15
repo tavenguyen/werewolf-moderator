@@ -294,4 +294,70 @@ describe('Engine - Role Synergies & Constraint-Based Deck Recommender', () => {
     const elapsedPerQuery = (performance.now() - start) / runs;
     expect(elapsedPerQuery).toBeLessThan(5);
   });
+
+  it('supports arbitrary multi-seed counts (3 to N roles), pairwise conflicts at any index, defense triplet opt-in, and overflow counts', () => {
+    // 1. 4-seed deck on N=10
+    const fourSeeds = recommendDecks({
+      seedRoles: ['priest', 'medium', 'shadow_wolf', 'vigilante'],
+      playerCount: 10,
+      deviceMode: 'SINGLE_DEVICE',
+    });
+    expect(fourSeeds.status).toBe('OK');
+    if (fourSeeds.status === 'OK') {
+      for (const d of fourSeeds.decks) {
+        expect(d.roles.length).toBe(10);
+        for (const s of ['priest', 'medium', 'shadow_wolf', 'vigilante']) {
+          expect(d.roles).toContain(s);
+        }
+        expect(d.balanceScore).toBeGreaterThanOrEqual(-2);
+        expect(d.balanceScore).toBeLessThanOrEqual(2);
+        expect(validateAntiLinearConstraints(d.roles, 10, d.theme)).toEqual([]);
+      }
+    }
+
+    // 2. 6-seed deck on N=8 (low freeSlots=2 -> diversity relaxes cleanly to diff >= 1)
+    const sixSeeds = recommendDecks({
+      seedRoles: ['shadow_wolf', 'dire_wolf', 'seer', 'witch', 'priest', 'hunter'],
+      playerCount: 8,
+      deviceMode: 'SINGLE_DEVICE',
+    });
+    expect(sixSeeds.status).toBe('OK');
+    if (sixSeeds.status === 'OK') {
+      expect(sixSeeds.decks.length).toBeGreaterThanOrEqual(1);
+      expect(sixSeeds.decks[0].roles.length).toBe(8);
+    }
+
+    // 3. Pairwise conflict at non-[0,1] indices ([1, 2])
+    const conflictThree = recommendDecks({
+      seedRoles: ['seer', 'cult_leader', 'pied_piper'],
+      playerCount: 10,
+      deviceMode: 'MULTI_DEVICE',
+    });
+    expect(conflictThree.status).toBe('CONFLICTING_SEEDS');
+
+    // 4. Explicit defense triplet seer + witch + bodyguard on N=9 succeeds
+    const defenseTriplet = recommendDecks({
+      seedRoles: ['seer', 'witch', 'bodyguard'],
+      playerCount: 9,
+      deviceMode: 'SINGLE_DEVICE',
+    });
+    expect(defenseTriplet.status).toBe('OK');
+    if (defenseTriplet.status === 'OK') {
+      expect(defenseTriplet.decks[0].roles).toContain('seer');
+      expect(defenseTriplet.decks[0].roles).toContain('witch');
+      expect(defenseTriplet.decks[0].roles).toContain('bodyguard');
+    }
+
+    // 5. Seeds exceeding playerCount (7 seeds for N=6) -> INFEASIBLE_FOR_PLAYER_COUNT with suggestedMinPlayers >= 7
+    const tooManySeeds = recommendDecks({
+      seedRoles: ['seer', 'witch', 'bodyguard', 'hunter', 'priest', 'werewolf', 'shadow_wolf'],
+      playerCount: 6,
+      deviceMode: 'SINGLE_DEVICE',
+    });
+    expect(tooManySeeds.status).toBe('INFEASIBLE_FOR_PLAYER_COUNT');
+    if (tooManySeeds.status === 'INFEASIBLE_FOR_PLAYER_COUNT') {
+      expect(tooManySeeds.suggestedMinPlayers).not.toBeNull();
+      expect(tooManySeeds.suggestedMinPlayers!).toBeGreaterThanOrEqual(7);
+    }
+  });
 });
