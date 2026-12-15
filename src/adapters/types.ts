@@ -88,6 +88,7 @@ export interface GameSessionAdapter {
   hostResume(): Promise<void>;
   hostExtendTime(): Promise<void>;
   hostUnlockVote?(): Promise<void>;
+  hostSkipNightTurn?(): Promise<void>;
   hostEmergencyEliminate(targetPlayerId: PlayerId): Promise<void>;
   hostRematch(): Promise<void>;
   abortGameToLobby(): Promise<void>;

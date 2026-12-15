@@ -416,10 +416,15 @@ export function castDayVote(
  * Kiểm tra Host có thể chốt vote sớm hay không:
  * Chỉ chốt sớm khi tất cả người chơi còn quyền vote đã gửi ballot.
  */
-export function canHostTallyEarly(state: GameState): boolean {
+export function canHostTallyEarly(
+  state: GameState,
+  excludePlayerIds?: ReadonlySet<PlayerId>
+): boolean {
   if (!state.dayState) return false;
 
-  const eligibleVoters = state.players.filter((p) => p.isAlive && p.voteWeight > 0);
+  const eligibleVoters = state.players.filter(
+    (p) => p.isAlive && p.voteWeight > 0 && !excludePlayerIds?.has(p.id)
+  );
   return eligibleVoters.every((v) =>
     Object.prototype.hasOwnProperty.call(state.dayState!.ballots, v.id)
   );

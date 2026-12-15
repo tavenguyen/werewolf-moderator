@@ -70,7 +70,13 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
 
   let roleRevealProgress: PublicRoomView['roleRevealProgress'] = null;
   if (gameState?.phase === 'FIRST_NIGHT_SETUP') {
-    const aliveIds = gameState.players.filter((p) => p.isAlive).map((p) => p.id);
+    const activeAliveIds = gameState.players
+      .filter((p) => p.isAlive && !room.players.get(p.id)?.leftRoom)
+      .map((p) => p.id);
+    const aliveIds =
+      activeAliveIds.length > 0
+        ? activeAliveIds
+        : gameState.players.filter((p) => p.isAlive).map((p) => p.id);
     const confirmedPlayerIds = aliveIds.filter((id) => room.roleRevealAcks?.has(id));
     roleRevealProgress = {
       confirmedPlayerIds,
@@ -96,6 +102,12 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
     };
   });
 
+  const leftRoomIds = new Set(
+    Array.from(room.players.values())
+      .filter((p) => p.leftRoom)
+      .map((p) => p.id)
+  );
+
   let voteProgress: PublicRoomView['voteProgress'] = null;
   if (
     gameState &&
@@ -104,7 +116,10 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
       gameState.phase === 'DAY_MAYOR_ELECTION')
   ) {
     const eligibleTotal = gameState.players.filter(
-      (p) => p.isAlive && (gameState.phase === 'DAY_MAYOR_ELECTION' || p.voteWeight > 0)
+      (p) =>
+        p.isAlive &&
+        !leftRoomIds.has(p.id) &&
+        (gameState.phase === 'DAY_MAYOR_ELECTION' || p.voteWeight > 0)
     ).length;
     const ballotMap =
       gameState.phase === 'DAY_MAYOR_ELECTION'
@@ -234,18 +249,7 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
       : null,
     roleRevealProgress,
     priestUsed: Boolean(gameState?.priestUsed),
-    hasPriestInGame: Boolean(
-      gameState &&
-        !gameState.priestUsed &&
-        !gameState.villagePowerStripped &&
-        gameState.players.some((p) => {
-          const effectiveRole =
-            p.roleId === 'drunk' && gameState.roundNumber >= 3 && p.drunkRealRoleId
-              ? p.drunkRealRoleId
-              : p.roleId;
-          return effectiveRole === 'priest';
-        })
-    ),
+    hasPriestInGame: false,
     lunarView,
   };
 }
@@ -269,11 +273,16 @@ export function createHostBoardView(room: RoomState): HostBoardView {
       gameState.phase === 'DAY_DISCUSS' &&
       (gameState.dayState?.extensionsUsed ?? 0) < 2
   );
+  const hostLeftRoomIds = new Set(
+    Array.from(room.players.values())
+      .filter((p) => p.leftRoom)
+      .map((p) => p.id)
+  );
   const canTallyEarlyCheck = Boolean(
     gameState &&
       gameState.phase === 'DAY_DISCUSS' &&
       !gameState.dayState?.voteLocked &&
-      canHostTallyEarly(gameState)
+      canHostTallyEarly(gameState, hostLeftRoomIds)
   );
 
   const connectedPlayerCount = Array.from(room.players.values()).filter(

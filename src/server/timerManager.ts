@@ -10,6 +10,8 @@ export const DEFAULT_VOTE_LOCK_SEC = 60;
 export const DEFAULT_MAYOR_ELECTION_SEC = 45;
 export const DEFAULT_LUNAR_SEANCE_SEC = 20;
 export const DEFAULT_LAST_ECHO_SEC = 10;
+export const DEFAULT_LUNAR_STEP_SEC = 15;
+export const DEFAULT_NIGHT_DISCONNECT_GRACE_SEC = 30;
 export const FLASH_TRIAL_DISCUSS_SEC = 90;
 export const FLASH_TRIAL_VOTE_LOCK_SEC = 15;
 
@@ -28,6 +30,7 @@ export class TimerManager {
   private nightIntroDurationMs: number;
   private nowFn: () => number;
   private voteUnlockTimers = new Map<string, NodeJS.Timeout>();
+  private nightDisconnectGraceTimers = new Map<string, NodeJS.Timeout>();
 
   constructor(options: TimerOptions = {}) {
     this.minNightDelaySec = options.minNightDelaySec ?? 7;
@@ -100,6 +103,7 @@ export class TimerManager {
       clearTimeout(unlockTimer);
       this.voteUnlockTimers.delete(room.roomCode);
     }
+    this.clearNightDisconnectGraceTimer(room.roomCode);
     room.timers.deadlineAt = null;
     room.timers.serverCutoffAt = null;
     room.timers.isPaused = false;
@@ -379,6 +383,65 @@ export class TimerManager {
   }
 
   /**
+   * Bắt đầu timer 15s cho các bước phụ Trăng tròn trong pha DAY_VOTE (Oan hồn chỉ mặt / Bóng ma điểm mặt).
+   */
+  public startLunarStepTimer(
+    room: RoomState,
+    onTimeout: () => void,
+    durationSeconds: number = DEFAULT_LUNAR_STEP_SEC
+  ): { deadlineAt: number; serverCutoffAt: number } {
+    this.clearRoomTimer(room);
+
+    const expectedGeneration = room.gameGeneration;
+    const now = this.getNow();
+    const deadlineAt = now + durationSeconds * 1000;
+    const serverCutoffAt = deadlineAt + GRACE_PERIOD_MS;
+
+    room.timers.phase = room.gameState?.phase ?? 'DAY_VOTE';
+    room.timers.deadlineAt = deadlineAt;
+    room.timers.serverCutoffAt = serverCutoffAt;
+    room.timers.isPaused = false;
+
+    const timeoutDelay = Math.max(0, serverCutoffAt - now);
+    room.timers.timerId = setTimeout(() => {
+      room.timers.timerId = null;
+      if (room.gameGeneration !== expectedGeneration) return;
+      onTimeout();
+    }, timeoutDelay);
+
+    return { deadlineAt, serverCutoffAt };
+  }
+
+  public clearNightDisconnectGraceTimer(roomCode: string): void {
+    const graceTimer = this.nightDisconnectGraceTimers.get(roomCode);
+    if (graceTimer) {
+      clearTimeout(graceTimer);
+      this.nightDisconnectGraceTimers.delete(roomCode);
+    }
+  }
+
+  public hasNightDisconnectGraceTimer(roomCode: string): boolean {
+    return this.nightDisconnectGraceTimers.has(roomCode);
+  }
+
+  public startNightDisconnectGraceTimer(
+    room: RoomState,
+    onTimeout: () => void,
+    graceSeconds: number = DEFAULT_NIGHT_DISCONNECT_GRACE_SEC
+  ): void {
+    if (this.nightDisconnectGraceTimers.has(room.roomCode)) return;
+    const expectedGeneration = room.gameGeneration;
+    const expectedTurnIndex = room.currentNightTurnIndex;
+    const timer = setTimeout(() => {
+      this.nightDisconnectGraceTimers.delete(room.roomCode);
+      if (room.gameGeneration !== expectedGeneration) return;
+      if (room.currentNightTurnIndex !== expectedTurnIndex) return;
+      onTimeout();
+    }, Math.max(0, graceSeconds * 1000));
+    this.nightDisconnectGraceTimers.set(room.roomCode, timer);
+  }
+
+  /**
    * Tạm dừng timer (Pause):
    * Lưu lại phần thời gian còn lại (remainingBeforePause).
    */
@@ -437,6 +500,7 @@ export class TimerManager {
       clearTimeout(unlockTimer);
       this.voteUnlockTimers.delete(room.roomCode);
     }
+    this.clearNightDisconnectGraceTimer(room.roomCode);
 
     if (room.gameState?.dayState) {
       room.gameState.dayState.isPaused = true;
@@ -631,6 +695,7 @@ export class TimerManager {
       clearTimeout(unlockTimer);
       this.voteUnlockTimers.delete(room.roomCode);
     }
+    this.clearNightDisconnectGraceTimer(room.roomCode);
 
     room.timers.voteLockDeadlineAt = undefined;
     room.timers.remainingVoteLockMs = undefined;

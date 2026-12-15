@@ -814,7 +814,7 @@ describe('Realtime Backend - Projection Secrecy & Information Hiding', () => {
     expect(JSON.stringify(publicView)).not.toContain('dousedPlayerIds');
     expect(JSON.stringify(publicView)).not.toContain('vigilanteBulletsLeft');
     expect(JSON.stringify(publicView)).not.toContain('mediumInvestigationResult');
-    expect(publicView.hasPriestInGame).toBe(true);
+    expect(publicView.hasPriestInGame).toBe(false);
     expect(publicView.priestUsed).toBe(false);
 
     const arsonistView = createPlayerPrivateView(room, arsonist.id)!;
