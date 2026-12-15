@@ -411,6 +411,30 @@
   color: #fde68a;
 }
 
+.preset-seed-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.preset-seed-clear-btn {
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: #cbd5e1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.preset-seed-clear-btn:hover {
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fca5a5;
+}
+
 .preset-reroll-btn {
   padding: 3px 9px;
   font-size: 11px;
