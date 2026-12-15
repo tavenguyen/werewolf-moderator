@@ -7,7 +7,7 @@ import {
   type RolePreset,
 } from '../../../engine/presets';
 import { searchRoles } from '../../../engine/roleSearch';
-import { ROLES_BY_ID } from '../../../engine/roles';
+import { ROLES, ROLES_BY_ID } from '../../../engine/roles';
 import './presetSelectorModal.css';
 
 export interface PresetSelectorModalProps {
@@ -28,6 +28,10 @@ const QUICK_SEED_ROLES = [
   'vigilante',
   'transporter',
 ] as const;
+
+const PICKABLE_ROLES = ROLES.filter(
+  (role) => role.playableInUI && role.id !== 'villager' && role.id !== 'werewolf'
+);
 
 function getThemeNameVi(theme: PresetTheme): string {
   switch (theme) {
@@ -125,15 +129,10 @@ export default function PresetSelectorModal({
   }, [isOpen, onClose, pickerOpen]);
 
   const pickerResults = useMemo(() => {
-    return searchRoles(pickerQuery, 'ALL')
-      .filter(
-        ({ role }) =>
-          role.playableInUI &&
-          role.id !== 'villager' &&
-          role.id !== 'werewolf' &&
-          !seedRoles.includes(role.id)
-      )
-      .slice(0, 18);
+    return searchRoles(PICKABLE_ROLES, pickerQuery, {
+      faction: 'ALL',
+      onlyImplemented: true,
+    }).filter(({ role }) => !seedRoles.includes(role.id));
   }, [pickerQuery, seedRoles]);
 
   const recommendationResult = useMemo(() => {
@@ -384,14 +383,27 @@ export default function PresetSelectorModal({
         {/* Khay chọn vai gọn (chỉ bung khi bấm + Chọn vai) */}
         {pickerOpen && (
           <div className="preset-seed-picker">
-            <input
-              type="text"
-              className="preset-seed-search"
-              aria-label="Tìm nhanh vai muốn thêm"
-              placeholder="Tìm vai (vd: muc su, soi an minh, phong hoa)..."
-              value={pickerQuery}
-              onChange={(e) => setPickerQuery(e.target.value)}
-            />
+            <div className="preset-seed-search-wrap">
+              <input
+                type="text"
+                className="preset-seed-search"
+                aria-label="Tìm nhanh vai muốn thêm"
+                placeholder="Tìm vai (vd: muc su, soi an minh, phong hoa)..."
+                value={pickerQuery}
+                onChange={(e) => setPickerQuery(e.target.value)}
+              />
+              {pickerQuery && (
+                <button
+                  type="button"
+                  className="preset-seed-search-clear"
+                  onClick={() => setPickerQuery('')}
+                  aria-label="Xóa từ khóa tìm kiếm"
+                  title="Xóa từ khóa"
+                >
+                  ×
+                </button>
+              )}
+            </div>
             {!pickerQuery.trim() && (
               <div className="preset-quick-picks">
                 {QUICK_SEED_ROLES.filter((id) => !seedRoles.includes(id)).map((id) => {
@@ -420,6 +432,7 @@ export default function PresetSelectorModal({
                     type="button"
                     className="preset-picker-item"
                     onClick={() => handleAddSeedRole(role.id)}
+                    title={role.shortDesc}
                   >
                     <span>{role.nameVi}</span>
                     {role.multiDeviceOnly && isSingleDevice && (

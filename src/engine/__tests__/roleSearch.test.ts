@@ -127,4 +127,24 @@ describe('roleSearch - 4-Tier Pragmatic Search Engine', () => {
     const werewolves = searchRoles(ROLES, '', { faction: 'WEREWOLF' });
     expect(werewolves.every((r) => r.role.faction === 'WEREWOLF')).toBe(true);
   });
+
+  it('Hỗ trợ khay chọn vai gợi ý (43 vai khả dụng, tìm không dấu & tiếng Anh cho 6 vai mới)', () => {
+    const pickableRoles = ROLES.filter(
+      (role) => role.playableInUI && role.id !== 'villager' && role.id !== 'werewolf'
+    );
+    const allWhenEmpty = searchRoles(pickableRoles, '', {
+      faction: 'ALL',
+      onlyImplemented: true,
+    });
+    expect(allWhenEmpty.length).toBe(43);
+
+    expect(searchRoles(pickableRoles, 'muc su', { faction: 'ALL', onlyImplemented: true })[0].role.id).toBe('priest');
+    expect(searchRoles(pickableRoles, 'soi an minh', { faction: 'ALL', onlyImplemented: true })[0].role.id).toBe('shadow_wolf');
+    expect(searchRoles(pickableRoles, 'phong hoa', { faction: 'ALL', onlyImplemented: true })[0].role.id).toBe('arsonist');
+    expect(searchRoles(pickableRoles, 'thay dong', { faction: 'ALL', onlyImplemented: true })[0].role.id).toBe('medium');
+    expect(searchRoles(pickableRoles, 'bao thu', { faction: 'ALL', onlyImplemented: true })[0].role.id).toBe('vigilante');
+    expect(searchRoles(pickableRoles, 'doi cho', { faction: 'ALL', onlyImplemented: true })[0].role.id).toBe('transporter');
+    expect(searchRoles(pickableRoles, 'priest', { faction: 'ALL', onlyImplemented: true })[0].role.id).toBe('priest');
+    expect(searchRoles(pickableRoles, 'arsonist', { faction: 'ALL', onlyImplemented: true })[0].role.id).toBe('arsonist');
+  });
 });
