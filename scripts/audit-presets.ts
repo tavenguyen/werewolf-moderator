@@ -18,14 +18,18 @@ import { SeededRng } from '../src/engine/__tests__/fuzz/prng';
 
 type WinBucket = 'VILLAGER' | 'WEREWOLF' | 'THIRD_PARTY' | 'DRAW';
 
-const ALL_THEMES: readonly PresetTheme[] = ['CLASSIC', 'DEDUCTION', 'CHAOS', 'WOLVES'];
+const ALL_THEMES: readonly PresetTheme[] = ['CLASSIC', 'DEDUCTION', 'CHAOS', 'WOLVES', 'THIRD_PARTY'];
 const KEY_SIM_PRESET_IDS: readonly string[] = [
   '7_deduction',
   '8_deduction',
+  '8_third_party',
   '9_wolves',
   '11_wolves',
   '12_chaos',
+  '12_third_party',
+  '14_third_party',
   '16_wolves',
+  '16_third_party_duo',
 ];
 
 interface CliArgs {
@@ -194,7 +198,8 @@ function mapWinnerToBucket(winner: string | null): WinBucket | null {
     winner === 'PIED_PIPER' ||
     winner === 'CULT_LEADER' ||
     winner === 'HOODLUM' ||
-    winner === 'LONE_WOLF'
+    winner === 'LONE_WOLF' ||
+    winner === 'ARSONIST'
   ) {
     return 'THIRD_PARTY';
   }
@@ -202,12 +207,12 @@ function mapWinnerToBucket(winner: string | null): WinBucket | null {
 }
 
 function runPart1StaticAudit(): number {
-  console.log('=== PART 1: STATIC 3-AXIS AUDIT OF ALL 44 PRESETS ===');
+  console.log('=== PART 1: STATIC 3-AXIS AUDIT OF ALL 58 PRESETS ===');
 
   let totalViolations = 0;
 
-  if (PRESETS.length !== 44) {
-    console.error(`Expected 44 presets, found ${PRESETS.length}`);
+  if (PRESETS.length !== 58) {
+    console.error(`Expected 58 presets, found ${PRESETS.length}`);
     totalViolations += 1;
   }
 

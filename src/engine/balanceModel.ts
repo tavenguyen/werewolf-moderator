@@ -6,7 +6,7 @@ export type RoleMechanismTag =
   | 'SKILL_DISRUPTION'
   | 'REACTIVE_REVEAL';
 
-export type BalanceTheme = 'CLASSIC' | 'DEDUCTION' | 'CHAOS' | 'WOLVES';
+export type BalanceTheme = 'CLASSIC' | 'DEDUCTION' | 'CHAOS' | 'WOLVES' | 'THIRD_PARTY';
 
 export interface InfoScoreBand {
   readonly min: number;
@@ -215,8 +215,8 @@ export function validateAntiLinearConstraints(
   const violations: string[] = [];
   const roleSet = new Set(roles);
 
-  // 1. In DEDUCTION and WOLVES, any INFO_DIRECT role requires >= 1 DECEPTION or INFO_RELATIONAL role.
-  if (theme === 'DEDUCTION' || theme === 'WOLVES') {
+  // 1. In DEDUCTION, WOLVES, and THIRD_PARTY, any INFO_DIRECT role requires >= 1 DECEPTION or INFO_RELATIONAL role.
+  if (theme === 'DEDUCTION' || theme === 'WOLVES' || theme === 'THIRD_PARTY') {
     const hasInfoDirect = roles.some((id) => hasMechanismTag(id, 'INFO_DIRECT'));
     const hasCounterOrRelational = roles.some(
       (id) => hasMechanismTag(id, 'DECEPTION') || hasMechanismTag(id, 'INFO_RELATIONAL')

@@ -17,20 +17,38 @@ import {
 } from '../presets';
 import { calculateBalanceScore, calculateInfoScore, ROLES_BY_ID } from '../roles';
 
-describe('Engine - Catalog 44 Presets (6–16 Players)', () => {
-  it('should define exactly 44 presets across 11 player counts and 4 themes', () => {
-    expect(ROLE_PRESETS.length).toBe(44);
+describe('Engine - Catalog 58 Presets (6–16 Players, with Optimal 3rd-Party Expansion)', () => {
+  it('should define 58 presets: 4 core themes for 6–7, +1 THIRD_PARTY for 8–11, and +2 THIRD_PARTY for 12–16', () => {
+    expect(ROLE_PRESETS.length).toBe(58);
 
-    const expectedThemes: PresetTheme[] = ['CLASSIC', 'DEDUCTION', 'CHAOS', 'WOLVES'];
+    const coreThemes: PresetTheme[] = ['CLASSIC', 'DEDUCTION', 'CHAOS', 'WOLVES'];
 
     for (let count = 6; count <= 16; count++) {
       const presetsForCount = ROLE_PRESETS.filter((p) => p.playerCount === count);
-      expect(presetsForCount.length).toBe(4);
+      const expectedCount = count <= 7 ? 4 : count <= 11 ? 5 : 6;
+      expect(presetsForCount.length).toBe(expectedCount);
 
-      for (const theme of expectedThemes) {
+      for (const theme of coreThemes) {
         const p = presetsForCount.find((item) => item.theme === theme);
         expect(p).toBeDefined();
         expect(p!.id).toBe(`${count}_${theme.toLowerCase()}`);
+      }
+
+      const thirdPartyPresets = presetsForCount.filter((item) => item.theme === 'THIRD_PARTY');
+      if (count <= 7) {
+        expect(thirdPartyPresets.length).toBe(0);
+      } else if (count <= 11) {
+        expect(thirdPartyPresets.length).toBe(1);
+        expect(thirdPartyPresets[0].isMultiDeviceOnly).toBe(false);
+      } else {
+        expect(thirdPartyPresets.length).toBe(2);
+        expect(thirdPartyPresets.some((p) => !p.isMultiDeviceOnly)).toBe(true);
+      }
+
+      for (const tp of thirdPartyPresets) {
+        expect(
+          tp.roles.some((rId) => ROLES_BY_ID[rId]?.faction === 'THIRD_PARTY')
+        ).toBe(true);
       }
     }
   });
@@ -140,9 +158,9 @@ describe('Engine - Catalog 44 Presets (6–16 Players)', () => {
   });
 
   it('should filter presets correctly via getPresetsForPlayerCount', () => {
-    // Lọc theo playerCount
+    // Lọc theo playerCount (8 người có 5 mẫu: 4 cốt lõi + 1 Phe thứ 3)
     const presets8 = getPresetsForPlayerCount(8);
-    expect(presets8.length).toBe(4);
+    expect(presets8.length).toBe(5);
 
     // Lọc theo theme
     const deduction8 = getPresetsForPlayerCount(8, { theme: 'DEDUCTION' });
@@ -207,10 +225,10 @@ describe('Engine - Dynamic Balanced Deck Generator (generateDynamicBalancedDeck)
     expect(() => generateDynamicBalancedDeck({ playerCount: 17 })).toThrow();
   });
 
-  it('should generate valid, balanced decks across 132 runs (6–16 × 4 themes × single/multi device)', () => {
-    const themes: PresetTheme[] = ['CLASSIC', 'DEDUCTION', 'CHAOS', 'WOLVES'];
+  it('should generate valid, balanced decks across 165 runs (6–16 × 5 themes × single/multi device)', () => {
+    const themes: PresetTheme[] = ['CLASSIC', 'DEDUCTION', 'CHAOS', 'WOLVES', 'THIRD_PARTY'];
 
-    for (let i = 0; i < 132; i++) {
+    for (let i = 0; i < 165; i++) {
       // Phủ toàn bộ playerCount từ 6 đến 16, 4 theme, cả single/multi device
       const playerCount = 6 + (i % 11);
       const theme = themes[Math.floor(i / 11) % themes.length];
