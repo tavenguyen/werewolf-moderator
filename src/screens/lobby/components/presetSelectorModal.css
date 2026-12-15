@@ -19,6 +19,7 @@
 .preset-modal-container {
   width: 100%;
   max-width: 520px;
+  max-height: calc(100dvh - 32px);
   background: #131722;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 12px;
@@ -151,6 +152,7 @@
   flex-direction: column;
   gap: 8px;
   background: #131722;
+  overflow-y: auto;
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
@@ -238,6 +240,29 @@
   color: #f87171;
 }
 
+.preset-info-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.preset-info-badge.balanced-info {
+  background: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7;
+}
+
+.preset-info-badge.low-info {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+}
+
+.preset-info-badge.high-info {
+  background: rgba(56, 189, 248, 0.16);
+  color: #38bdf8;
+}
+
 .preset-device-badge {
   font-size: 10px;
   font-weight: 600;
@@ -294,9 +319,19 @@
   word-break: break-word;
 }
 
+.preset-card-notes {
+  font-size: 11px;
+  color: #64748b;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
 @media (max-width: 480px) {
   .preset-modal-backdrop {
     padding: 8px;
+  }
+  .preset-modal-container {
+    max-height: calc(100dvh - 16px);
   }
   .preset-cards-list {
     padding: 10px 12px;
@@ -305,8 +340,14 @@
   .preset-card {
     padding: 8px 10px;
   }
+  .preset-card-info {
+    gap: 4px;
+  }
   .preset-card-row2 {
     font-size: 11.5px;
+  }
+  .preset-card-notes {
+    font-size: 10.5px;
   }
 }
 

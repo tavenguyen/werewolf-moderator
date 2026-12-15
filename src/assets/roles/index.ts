@@ -3,11 +3,12 @@
  */
 
 /**
- * Danh sách đầy đủ 39 vai trò có ảnh minh họa riêng trong thư mục public/images/roles/*.webp
+ * Danh sách đầy đủ 45 vai trò có ảnh minh họa riêng trong thư mục public/images/roles/*.webp
  */
 export const DIRECT_ROLE_IMAGES = {
   angel: '/images/roles/angel.webp',
   apprentice_seer: '/images/roles/apprentice_seer.webp',
+  arsonist: '/images/roles/arsonist.webp',
   aura_seer: '/images/roles/aura_seer.webp',
   bear_tamer: '/images/roles/bear_tamer.webp',
   big_bad_wolf: '/images/roles/big_bad_wolf.webp',
@@ -26,17 +27,22 @@ export const DIRECT_ROLE_IMAGES = {
   lone_wolf: '/images/roles/lone_wolf.webp',
   lycan: '/images/roles/lycan.webp',
   mason: '/images/roles/mason.webp',
+  medium: '/images/roles/medium.webp',
   minion: '/images/roles/minion.webp',
   pi: '/images/roles/pi.webp',
   pied_piper: '/images/roles/pied_piper.webp',
+  priest: '/images/roles/priest.webp',
   prince: '/images/roles/prince.webp',
   rusty_knight: '/images/roles/rusty_knight.webp',
   seer: '/images/roles/seer.webp',
+  shadow_wolf: '/images/roles/shadow_wolf.webp',
   sorcerer: '/images/roles/sorcerer.webp',
   spellcaster: '/images/roles/spellcaster.webp',
   tanner: '/images/roles/tanner.webp',
   tough_guy: '/images/roles/tough_guy.webp',
+  transporter: '/images/roles/transporter.webp',
   troublemaker: '/images/roles/troublemaker.webp',
+  vigilante: '/images/roles/vigilante.webp',
   village_idiot: '/images/roles/village_idiot.webp',
   villager: '/images/roles/villager.webp',
   werewolf: '/images/roles/werewolf.webp',
@@ -69,6 +75,12 @@ export const ROLE_IMAGE_FALLBACKS: Readonly<Record<string, DirectRoleId>> = {
   night_spellcaster: 'spellcaster',
   night_doppelganger: 'doppelganger',
   night_drunk: 'drunk',
+  night_arsonist: 'arsonist',
+  night_medium: 'medium',
+  night_vigilante: 'vigilante',
+  night_transporter: 'transporter',
+  day_priest_hit: 'priest',
+  day_priest_backfire: 'priest',
 
   // Biến thể nhóm, sự kiện và alias phổ biến
   wolf_pack: 'werewolf',

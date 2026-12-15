@@ -1626,7 +1626,11 @@ describe('LocalEngineAdapter - 100% Offline Single Device Mode', () => {
     ) => {
       const mockIo = createMockIoServer();
       const roomService = new RoomService();
-      const timerManager = new TimerManager({ minNightDelaySec: 5, maxNightDelaySec: 5 });
+      const timerManager = new TimerManager({
+        minNightDelaySec: 5,
+        maxNightDelaySec: 5,
+        nightIntroDurationMs: 0,
+      });
       const gateway = new SocketGateway(mockIo as any, roomService, timerManager);
       gateway.registerEvents();
 
@@ -1655,6 +1659,9 @@ describe('LocalEngineAdapter - 100% Offline Single Device Mode', () => {
       });
       await new Promise((resolve) => {
         hostClient.emit('lobby:start', { roomCode, token: hostToken, customRoleIds: roles }, resolve);
+      });
+      await new Promise((resolve) => {
+        hostClient.emit('host:startFirstNight', { roomCode, token: hostToken }, resolve);
       });
 
       await adapter.updateSettings(settings);

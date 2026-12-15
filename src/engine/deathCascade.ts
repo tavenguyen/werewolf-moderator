@@ -193,12 +193,13 @@ export function processDeathCascade(
       }
     }
 
-    // 5. Già làng bị loại bởi phe Dân (treo cổ, bình độc Phù thủy, phát súng Thợ săn) -> Dân mất kỹ năng
+    // 5. Già làng bị loại bởi phe Dân (treo cổ, bình độc Phù thủy, phát súng Thợ săn, Kẻ báo thù) -> Dân mất kỹ năng
     if (
       victim.roleId === 'elder' &&
       (next.cause === 'VILLAGE_VOTE' ||
         next.cause === 'WITCH_POISON' ||
-        next.cause === 'HUNTER_SHOT')
+        next.cause === 'HUNTER_SHOT' ||
+        next.cause === 'VIGILANTE_SHOT')
     ) {
       state.villagePowerStripped = true;
       state.historyLogs.push(
@@ -383,6 +384,26 @@ export function processDeathCascade(
       });
     }
 
+    // 11b. Kẻ phóng hỏa chết: nếu không còn Kẻ phóng hỏa khác hay Nhân bản kế thừa -> xóa toàn bộ dấu xăng
+    if (victim.roleId === 'arsonist') {
+      const hasOtherLivingArsonist = state.players.some(
+        (p) => p.isAlive && !processedPlayerIds.has(p.id) && p.roleId === 'arsonist'
+      );
+      const hasInheritingDoppelganger = state.players.some(
+        (dg) =>
+          dg.isAlive &&
+          !processedPlayerIds.has(dg.id) &&
+          dg.roleId === 'doppelganger' &&
+          dg.doppelgangerTargetId === victim.id
+      );
+      if (!hasOtherLivingArsonist && !hasInheritingDoppelganger) {
+        for (const p of state.players) {
+          p.isDoused = false;
+        }
+        state.historyLogs.push('Kẻ phóng hỏa đã ngã xuống! Toàn bộ dấu xăng trên bàn đều tan biến!');
+      }
+    }
+
     // 12. Nhân bản kế thừa khi bản sao chết
     for (const dg of state.players) {
       if (
@@ -411,6 +432,10 @@ export function processDeathCascade(
           dg.faction = ROLES_BY_ID[realRoleId]?.faction ?? 'VILLAGER';
           if (realRoleId === 'elder') {
             dg.elderHp = 2;
+          }
+          if (realRoleId === 'vigilante') {
+            dg.vigilanteBulletsLeft = 2;
+            dg.vigilanteGuiltPending = false;
           }
           state.historyLogs.push(
             `Nhân bản (${dg.name}) sao chép Kẻ say rượu và thức tỉnh vai thật [${realRoleId}]!`
@@ -462,6 +487,10 @@ export function processDeathCascade(
               : (ROLES_BY_ID[inheritedRoleId]?.faction ?? victim.faction);
           if (inheritedRoleId === 'elder') {
             dg.elderHp = 2;
+          }
+          if (inheritedRoleId === 'vigilante') {
+            dg.vigilanteBulletsLeft = victim.vigilanteBulletsLeft ?? 2;
+            dg.vigilanteGuiltPending = false;
           }
           if (
             inheritedRoleId === 'seer' &&

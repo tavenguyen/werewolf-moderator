@@ -17,7 +17,9 @@ import type {
   ClientMayorElectPayload,
   ClientMayorTransferPayload,
   ClientNightActionPayload,
+  ClientPriestActionPayload,
   ClientResumePayload,
+  ClientRevealConfirmPayload,
   ClientSeanceAnswerPayload,
   ClientSeancePickQuestionPayload,
   ClientStartGamePayload,
@@ -67,6 +69,7 @@ export class SocketAdapter implements GameSessionAdapter {
   private listeners: Set<(state: GameSessionState) => void> = new Set();
   private token: string | null = null;
   private sessionEpoch = 0;
+  private isSelfClosingRoom = false;
 
   constructor(
     serverUrl?: string,
@@ -102,6 +105,7 @@ export class SocketAdapter implements GameSessionAdapter {
       isConnected: false,
       isConnecting: false,
       error: null,
+      roomClosedNotice: null,
     };
   }
 
@@ -208,10 +212,13 @@ export class SocketAdapter implements GameSessionAdapter {
     });
 
     this.socket.on('room:closed', (payload?: { message?: string }) => {
+      const wasSelfClosing = this.isSelfClosingRoom;
+      this.isSelfClosingRoom = false;
       this.sessionEpoch += 1;
       this.clearStoredSession();
+      this.token = null;
       this.updateState({
-        roomCode: undefined,
+        roomCode: '',
         playerId: undefined,
         mySeatIndex: undefined,
         isHost: false,
@@ -220,10 +227,10 @@ export class SocketAdapter implements GameSessionAdapter {
         privateView: null,
         postGameView: null,
         timerSnapshot: null,
-        error: {
-          code: 'ROOM_CLOSED',
-          message: payload?.message || 'Quản trò đã đóng phòng.',
-        },
+        error: null,
+        roomClosedNotice: wasSelfClosing
+          ? null
+          : payload?.message || 'Quản trò đã đóng phòng.',
       });
     });
 
@@ -477,6 +484,7 @@ export class SocketAdapter implements GameSessionAdapter {
       playerId: data.playerId,
       deviceMode: 'MULTI_DEVICE',
       error: null,
+      roomClosedNotice: null,
     });
 
     this.saveSession({
@@ -526,6 +534,7 @@ export class SocketAdapter implements GameSessionAdapter {
       mySeatIndex: data.seatIndex,
       deviceMode: 'MULTI_DEVICE',
       error: null,
+      roomClosedNotice: null,
     });
 
     this.saveSession({
@@ -634,7 +643,12 @@ export class SocketAdapter implements GameSessionAdapter {
       postGameView: null,
       timerSnapshot: null,
       error: null,
+      roomClosedNotice: null,
     });
+  }
+
+  public clearRoomClosedNotice(): void {
+    this.updateState({ roomClosedNotice: null });
   }
 
   public async updateSettings(settings: Partial<RoomSettings>): Promise<void> {
@@ -657,6 +671,24 @@ export class SocketAdapter implements GameSessionAdapter {
     await this.emitWithAck('lobby:start', payload);
   }
 
+  public async confirmRoleReveal(): Promise<void> {
+    if (!this.token) throw new Error('Chưa xác thực');
+    const payload: ClientRevealConfirmPayload = {
+      roomCode: this.state.roomCode,
+      token: this.token,
+    };
+    await this.emitWithAck('reveal:confirm', payload);
+  }
+
+  public async startFirstNight(): Promise<void> {
+    if (!this.token) throw new Error('Chưa xác thực');
+    const payload: ClientHostControlPayload = {
+      roomCode: this.state.roomCode,
+      token: this.token,
+    };
+    await this.emitWithAck('host:startFirstNight', payload);
+  }
+
   public async sendNightAction(roleId: string, action: NightActionInput): Promise<void> {
     if (!this.token) throw new Error('Chưa xác thực');
     const payload: ClientNightActionPayload = {
@@ -676,6 +708,21 @@ export class SocketAdapter implements GameSessionAdapter {
       targetPlayerId,
     };
     await this.emitWithAck('day:vote', payload);
+  }
+
+  public async sendPriestAction(
+    targetPlayerId: PlayerId
+  ): Promise<{ hitWolf: boolean; killedPlayerId: PlayerId }> {
+    if (!this.token) throw new Error('Chưa xác thực');
+    const payload: ClientPriestActionPayload = {
+      roomCode: this.state.roomCode,
+      token: this.token,
+      targetPlayerId,
+    };
+    return this.emitWithAck<{ hitWolf: boolean; killedPlayerId: PlayerId }>(
+      'day:priestAction',
+      payload
+    );
   }
 
   public async sendHunterShot(targetPlayerId: PlayerId | null): Promise<void> {
@@ -826,5 +873,74 @@ export class SocketAdapter implements GameSessionAdapter {
       token: this.token,
     };
     await this.emitWithAck('host:rematch', payload);
+  }
+
+  public async abortGameToLobby(): Promise<void> {
+    if (!this.token) throw new Error('Chưa xác thực');
+    const payload: ClientHostControlPayload = {
+      roomCode: this.state.roomCode,
+      token: this.token,
+    };
+    await this.emitWithAck('host:abort_to_lobby', payload);
+  }
+
+  public async endGameToSummary(): Promise<void> {
+    if (!this.token) throw new Error('Chưa xác thực');
+    const payload: ClientHostControlPayload = {
+      roomCode: this.state.roomCode,
+      token: this.token,
+    };
+    await this.emitWithAck('host:end_to_summary', payload);
+  }
+
+  public async hostCloseRoom(): Promise<void> {
+    if (!this.token || !this.state.roomCode) {
+      this.sessionEpoch += 1;
+      this.clearStoredSession();
+      this.token = null;
+      this.updateState({
+        roomCode: '',
+        playerId: undefined,
+        mySeatIndex: undefined,
+        isHost: false,
+        publicView: null,
+        privateView: null,
+        hostView: null,
+        postGameView: null,
+        timerSnapshot: null,
+        error: null,
+        roomClosedNotice: null,
+      });
+      return;
+    }
+
+    const payload: ClientHostControlPayload = {
+      roomCode: this.state.roomCode,
+      token: this.token,
+    };
+
+    this.isSelfClosingRoom = true;
+    try {
+      await this.emitWithAck('host:close_room', payload);
+    } finally {
+      this.isSelfClosingRoom = false;
+    }
+
+    this.sessionEpoch += 1;
+    this.clearStoredSession();
+    this.token = null;
+    this.updateState({
+      roomCode: '',
+      playerId: undefined,
+      mySeatIndex: undefined,
+      isHost: false,
+      publicView: null,
+      privateView: null,
+      hostView: null,
+      postGameView: null,
+      timerSnapshot: null,
+      error: null,
+      roomClosedNotice: null,
+    });
   }
 }

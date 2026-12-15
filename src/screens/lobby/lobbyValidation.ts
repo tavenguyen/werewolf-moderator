@@ -1,5 +1,11 @@
-import { ROLES_BY_ID, type Faction, type RolePack } from '../../engine/roles';
+import { getNightHuntingWolfRoleIds, ROLES_BY_ID, type Faction, type RolePack } from '../../engine/roles';
 import { getSmartPreset, ROLE_PRESETS, type PresetTheme } from '../../engine/presets';
+import {
+  classifyInfoScore,
+  getInfoScoreBand,
+  type InfoScoreBand,
+  type InfoScoreStatus,
+} from '../../engine/balanceModel';
 import type { PublicPlayerView } from '../../server/types';
 
 export type { PresetTheme };
@@ -14,21 +20,13 @@ export const DEFAULT_INITIAL_ROLES: RoleSelectionMap = {
 };
 
 export type BalanceStatus = 'BALANCED' | 'LEAN_VILLAGE' | 'LEAN_WOLF';
-export type InfoStatus = 'LOW_INFO' | 'BALANCED_INFO' | 'HIGH_INFO';
+export type InfoStatus = InfoScoreStatus;
 
-export const NIGHT_HUNTING_WOLF_IDS = [
-  'werewolf',
-  'wolf_cub',
-  'dream_wolf',
-  'lone_wolf',
-  'big_bad_wolf',
-  'wolf_accursed',
-  'dire_wolf',
-  'white_wolf',
-] as const;
+export const NIGHT_HUNTING_WOLF_IDS: readonly string[] = getNightHuntingWolfRoleIds();
 
 export const MUTUALLY_EXCLUSIVE_ROLES: [string, string][] = [
   ['lone_wolf', 'white_wolf'],
+  ['cult_leader', 'pied_piper'],
 ];
 
 export interface DeckMetrics {
@@ -43,6 +41,7 @@ export interface DeckMetrics {
   infoScore: number;
   infoStatus: InfoStatus;
   infoLabel: string;
+  infoBand: InfoScoreBand;
   hasAtLeastOneWolf: boolean;
   hasNightHuntingWolf: boolean;
   isValidCardCount: boolean; // 6 <= totalCards <= 16
@@ -77,14 +76,14 @@ export function computeDeckMetrics(
 
     if (roleDef.faction === 'WEREWOLF') {
       wolvesCount += count;
-      if ((NIGHT_HUNTING_WOLF_IDS as readonly string[]).includes(roleId)) {
+      if (NIGHT_HUNTING_WOLF_IDS.includes(roleId)) {
         nightHuntingWolvesCount += count;
       }
     } else if (roleDef.faction === 'VILLAGER') {
       villagersCount += count;
     } else {
       thirdPartyCount += count;
-      if ((NIGHT_HUNTING_WOLF_IDS as readonly string[]).includes(roleId)) {
+      if (NIGHT_HUNTING_WOLF_IDS.includes(roleId)) {
         nightHuntingWolvesCount += count;
       }
     }
@@ -103,23 +102,22 @@ export function computeDeckMetrics(
     balanceLabel = balanceScore === 0 ? 'Cân bằng tuyệt đối (0)' : `Cân bằng (${balanceScore > 0 ? `+${balanceScore}` : balanceScore})`;
   }
 
-  let infoStatus: InfoStatus = 'BALANCED_INFO';
-  let infoLabel = '';
+  const realPlayersCount = players.length;
+  const targetPlayerCount = Math.max(6, Math.min(16, Math.max(totalCards, realPlayersCount)));
+  const infoBand = getInfoScoreBand(targetPlayerCount);
+  const infoStatus = classifyInfoScore(infoScore, targetPlayerCount);
   const formattedInfoScore = infoScore > 0 ? `+${infoScore}` : `${infoScore}`;
-  if (infoScore <= -1) {
-    infoStatus = 'LOW_INFO';
+  let infoLabel = '';
+  if (infoStatus === 'LOW_INFO') {
     infoLabel = `Đấu tâm lý mù (${formattedInfoScore})`;
-  } else if (infoScore >= 3) {
-    infoStatus = 'HIGH_INFO';
+  } else if (infoStatus === 'HIGH_INFO') {
     infoLabel = `Giàu manh mối (${formattedInfoScore})`;
   } else {
-    infoStatus = 'BALANCED_INFO';
     infoLabel = `Cân bằng (${formattedInfoScore})`;
   }
 
   const hasNightHuntingWolf = nightHuntingWolvesCount >= 1;
   const isValidCardCount = totalCards >= 6 && totalCards <= 16;
-  const realPlayersCount = players.length;
   const playerCardDiff = realPlayersCount - totalCards;
 
   let isReadyToStart = false;
@@ -140,9 +138,17 @@ export function computeDeckMetrics(
     }
   } else if (conflictingPair) {
     statusType = 'error';
-    const r1Name = ROLES_BY_ID[conflictingPair[0]]?.nameVi ?? conflictingPair[0];
-    const r2Name = ROLES_BY_ID[conflictingPair[1]]?.nameVi ?? conflictingPair[1];
-    statusMessage = `Không thể chọn đồng thời ${r1Name} và ${r2Name} trong cùng một bộ bài.`;
+    const isCultPiper =
+      (conflictingPair[0] === 'cult_leader' && conflictingPair[1] === 'pied_piper') ||
+      (conflictingPair[0] === 'pied_piper' && conflictingPair[1] === 'cult_leader');
+    if (isCultPiper) {
+      statusMessage =
+        'Trưởng giáo phái và Người thổi sáo có cùng nhịp thắng tích lũy, không thể chọn chung một bàn.';
+    } else {
+      const r1Name = ROLES_BY_ID[conflictingPair[0]]?.nameVi ?? conflictingPair[0];
+      const r2Name = ROLES_BY_ID[conflictingPair[1]]?.nameVi ?? conflictingPair[1];
+      statusMessage = `Không thể chọn đồng thời ${r1Name} và ${r2Name} trong cùng một bộ bài.`;
+    }
   } else if (!hasNightHuntingWolf) {
     statusType = 'error';
     statusMessage = 'Bắt buộc phải có ít nhất 1 Sói săn đêm (Ma sói, Sói con hoặc Sói chiêm bao).';
@@ -174,6 +180,7 @@ export function computeDeckMetrics(
     infoScore,
     infoStatus,
     infoLabel,
+    infoBand,
     hasAtLeastOneWolf: wolvesCount >= 1,
     hasNightHuntingWolf,
     isValidCardCount,

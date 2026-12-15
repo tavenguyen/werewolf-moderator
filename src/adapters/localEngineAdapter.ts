@@ -11,6 +11,7 @@ import {
   executeHunterShot,
   executeMayorSuccession,
   executeNightPhase,
+  executePriestHolyWater,
   DEFAULT_ROOM_SETTINGS,
 } from '../engine/gameEngine';
 import { appendMatchEvent, recordWinOutcomeEvent, snapshotPlayer } from '../engine/matchLog';
@@ -119,6 +120,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       isConnected: true,
       isConnecting: false,
       error: null,
+      roomClosedNotice: null,
     };
     this.emitState(false);
   }
@@ -167,6 +169,11 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       nightTurnPlan: [],
       nightActionsAccumulator: {},
       nightActionAcks: new Set(),
+      roleRevealAcks: new Set(),
+      nightIntroUntil: null,
+      nightIntroRemainingMs: null,
+      currentNightTurnStartedAt: null,
+      forcedEndReason: null,
       timers: {
         timerId: null,
         deadlineAt: null,
@@ -308,6 +315,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
         auraInvestigationResult: this.roomState.auraInvestigationResult,
         foxInvestigationResult: this.roomState.foxInvestigationResult,
         piInvestigationResult: this.roomState.piInvestigationResult,
+        mediumInvestigationResult: this.roomState.mediumInvestigationResult,
         lastVoteTally: this.roomState.lastVoteTally,
         publicHistoryLogs: this.roomState.publicHistoryLogs,
         pendingDayVerdict: this.pendingDayVerdict,
@@ -395,6 +403,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       this.roomState.auraInvestigationResult = data.auraInvestigationResult;
       this.roomState.foxInvestigationResult = data.foxInvestigationResult;
       this.roomState.piInvestigationResult = data.piInvestigationResult;
+      this.roomState.mediumInvestigationResult = data.mediumInvestigationResult;
       this.roomState.lastVoteTally = data.lastVoteTally;
       this.roomState.publicHistoryLogs = data.publicHistoryLogs || [];
 
@@ -531,6 +540,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       postGameView: null,
       timerSnapshot: null,
       error: null,
+      roomClosedNotice: null,
     };
     for (const listener of this.listeners) {
       try {
@@ -601,6 +611,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     this.roomState.auraInvestigationResult = undefined;
     this.roomState.foxInvestigationResult = undefined;
     this.roomState.piInvestigationResult = undefined;
+    this.roomState.mediumInvestigationResult = undefined;
 
     const firstTurn = this.roomState.nightTurnPlan[0];
     if (firstTurn && firstTurn.activePlayerIds.length > 0) {
@@ -786,6 +797,9 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     }
     if (results.foxInvestigationResult) {
       this.roomState.foxInvestigationResult = results.foxInvestigationResult;
+    }
+    if (results.mediumInvestigationResult) {
+      this.roomState.mediumInvestigationResult = results.mediumInvestigationResult;
     }
 
     if (this.activeLocalPlayerId ?? currentTurn.activePlayerIds[0]) {
@@ -1280,6 +1294,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     this.roomState.auraInvestigationResult = undefined;
     this.roomState.foxInvestigationResult = undefined;
     this.roomState.piInvestigationResult = undefined;
+    this.roomState.mediumInvestigationResult = undefined;
 
     const firstTurn = this.roomState.nightTurnPlan[0];
     if (firstTurn && firstTurn.activePlayerIds.length > 0) {
@@ -1589,6 +1604,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       case 'CULT_LEADER':
       case 'HOODLUM':
       case 'LONE_WOLF':
+      case 'ARSONIST':
         audioController.playTurnNarration('game_over_third_party', undefined, true);
         break;
       default:
@@ -2295,6 +2311,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     this.roomState.auraInvestigationResult = undefined;
     this.roomState.foxInvestigationResult = undefined;
     this.roomState.piInvestigationResult = undefined;
+    this.roomState.mediumInvestigationResult = undefined;
     this.roomState.lastVoteTally = undefined;
     this.roomState.timers = {
       timerId: null,
@@ -2316,6 +2333,76 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     this.state.postGameView = null;
     this.state.privateView = null;
     this.emitState(true);
+  }
+
+  public async sendPriestAction(
+    targetPlayerId: PlayerId,
+    claimedActorId?: PlayerId
+  ): Promise<{ hitWolf: boolean; killedPlayerId: PlayerId }> {
+    if (this.isGamePaused('sendPriestAction')) {
+      throw new Error('Ván đấu đang tạm dừng.');
+    }
+    const gameState = this.roomState.gameState;
+    if (!gameState || gameState.phase !== 'DAY_DISCUSS') {
+      throw new Error('Chỉ có thể dùng Nước Thánh trong giờ thảo luận ban ngày.');
+    }
+    if (gameState.priestUsed || gameState.villagePowerStripped) {
+      throw new Error('Thao tác không hợp lệ.');
+    }
+
+    const actorId = claimedActorId ?? this.activeLocalPlayerId;
+    const actor = actorId ? gameState.players.find((p) => p.id === actorId) : undefined;
+    const effectiveActorRole =
+      actor && actor.roleId === 'drunk' && gameState.roundNumber >= 3 && actor.drunkRealRoleId
+        ? actor.drunkRealRoleId
+        : actor?.roleId;
+
+    // Chống bấm thử ở chế độ 1 máy: báo trung tính tuyệt đối không lộ ai là Mục sư
+    if (!actor || !actor.isAlive || effectiveActorRole !== 'priest') {
+      throw new Error('Thao tác không hợp lệ.');
+    }
+
+    const { nextState, hitWolf, killedPlayerId, winOutcome } = executePriestHolyWater(
+      gameState,
+      actor.id,
+      targetPlayerId
+    );
+    this.roomState.gameState = nextState;
+
+    if (winOutcome || this.roomState.gameState.phase === 'GAME_OVER') {
+      this.roomState.timers.phase = 'GAME_OVER';
+      this.pendingDayVerdict = null;
+      this.clearUnlockVoteNotice();
+      this.clearDayTimer();
+      this.clearNightIntroTimer();
+      audioController.stopNightBGM();
+      if (winOutcome) {
+        this.playWinOutcomeAudio(winOutcome);
+      }
+    } else if (this.roomState.gameState.phase === 'HUNTER_SHOT') {
+      this.roomState.timers.phase = 'HUNTER_SHOT';
+      this.pendingDayVerdict = null;
+      this.clearUnlockVoteNotice();
+      if (this.roomState.gameState.pendingHunterShotPlayerId) {
+        this.activeLocalPlayerId = this.roomState.gameState.pendingHunterShotPlayerId;
+      }
+      this.clearDayTimer();
+      audioController.playTurnNarration(hitWolf ? 'day_priest_hit' : 'day_priest_backfire', undefined, true);
+    } else if (this.roomState.gameState.phase === 'MAYOR_SUCCESSION') {
+      this.roomState.timers.phase = 'MAYOR_SUCCESSION';
+      this.pendingDayVerdict = null;
+      this.clearUnlockVoteNotice();
+      if (this.roomState.gameState.pendingMayorSuccessionPlayerId) {
+        this.activeLocalPlayerId = this.roomState.gameState.pendingMayorSuccessionPlayerId;
+      }
+      this.clearDayTimer();
+      audioController.playTurnNarration(hitWolf ? 'day_priest_hit' : 'day_priest_backfire', undefined, true);
+    } else {
+      audioController.playTurnNarration(hitWolf ? 'day_priest_hit' : 'day_priest_backfire', undefined, true);
+    }
+
+    this.emitState(true);
+    return { hitWolf, killedPlayerId };
   }
 
   public async hostRematch(): Promise<void> {
@@ -2362,5 +2449,20 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       }
     }
     this.emitState(true);
+  }
+
+  public async hostCloseRoom(): Promise<void> {
+    await this.leaveRoom();
+  }
+
+  public clearRoomClosedNotice(): void {
+    this.state = { ...this.state, roomClosedNotice: null };
+    for (const listener of this.listeners) {
+      try {
+        listener(this.state);
+      } catch {
+        // ignore listener errors
+      }
+    }
   }
 }

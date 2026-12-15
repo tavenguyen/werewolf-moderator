@@ -6,7 +6,7 @@ import {
   snapshotPlayer,
 } from './matchLog';
 import { resolveNight, type NightResolutionOutput } from './nightResolution';
-import { isBitingWolf, ROLES_BY_ID } from './roles';
+import { isWolfSpeciesPlayer, ROLES_BY_ID } from './roles';
 import { getAliveNeighbors } from './seating';
 import {
   createInitialLunarState,
@@ -138,6 +138,8 @@ export function createInitialGameState(
       isAlive: true,
       voteWeight: 1,
       elderHp: roleId === 'elder' ? 2 : undefined,
+      vigilanteBulletsLeft: roleId === 'vigilante' ? 2 : undefined,
+      isDoused: false,
       drunkRealRoleId,
     };
   });
@@ -157,6 +159,7 @@ export function createInitialGameState(
     piUsed: false,
     troublemakerUsed: false,
     accursedWolfUsed: false,
+    priestUsed: false,
     doubleVoteDay: false,
     villagePowerStripped: false,
     lastMutedPlayerId: null,
@@ -190,7 +193,10 @@ export function evaluateBearGrowl(state: GameState): boolean | undefined {
   const neighbors = getAliveNeighbors(state.players, bearTamer.id);
   if (!neighbors) return false;
 
-  return isBitingWolf(neighbors.left) || isBitingWolf(neighbors.right);
+  return (
+    isWolfSpeciesPlayer(neighbors.left, state.roundNumber) ||
+    isWolfSpeciesPlayer(neighbors.right, state.roundNumber)
+  );
 }
 
 /**
@@ -914,6 +920,108 @@ export function executeMayorSuccession(
     winOutcome,
     ...(wasInterruptedNight && nextState.phase === 'NIGHT' ? { resumedInterruptedNight: true } : {}),
   };
+}
+
+/**
+ * Điều phối Nước Thánh của Mục sư trong pha Thảo luận ban ngày (DAY_DISCUSS) — Pure Function.
+ */
+export function executePriestHolyWater(
+  state: GameState,
+  actorId: PlayerId,
+  targetId: PlayerId
+): {
+  nextState: GameState;
+  hitWolf: boolean;
+  killedPlayerId: PlayerId;
+  winOutcome: WinOutcome | null;
+} {
+  if (state.phase !== 'DAY_DISCUSS') {
+    throw new Error('Chỉ có thể sử dụng Nước Thánh trong pha thảo luận ban ngày.');
+  }
+  if (state.priestUsed) {
+    throw new Error('Mục sư đã sử dụng Nước Thánh rồi.');
+  }
+  if (state.villagePowerStripped) {
+    throw new Error('Phe Dân đã bị tước năng lực, không thể sử dụng Nước Thánh.');
+  }
+
+  const nextState: GameState = structuredClone(state);
+  const actor = nextState.players.find((p) => p.id === actorId);
+  const isActorPriest =
+    actor &&
+    actor.isAlive &&
+    (actor.roleId === 'priest' ||
+      (actor.roleId === 'drunk' &&
+        nextState.roundNumber >= 3 &&
+        actor.drunkRealRoleId === 'priest'));
+  if (!actor || !isActorPriest) {
+    throw new Error('Người chơi không phải Mục sư còn sống hợp lệ.');
+  }
+
+  const target = nextState.players.find((p) => p.id === targetId);
+  if (!target || !target.isAlive || target.id === actor.id) {
+    throw new Error('Mục tiêu Nước Thánh không hợp lệ.');
+  }
+
+  const hitWolf = isWolfSpeciesPlayer(target, nextState.roundNumber);
+  nextState.priestUsed = true;
+
+  const killedPlayer = hitWolf ? target : actor;
+  const deathCause = hitWolf ? 'PRIEST_HOLY_WATER' : 'PRIEST_BACKFIRE';
+
+  if (hitWolf) {
+    nextState.historyLogs.push(
+      `Mục sư (${actor.name}) ném Nước Thánh thanh tẩy thành công [${target.name}]!`
+    );
+  } else {
+    nextState.historyLogs.push(
+      `Mục sư (${actor.name}) ném Nước Thánh vào [${target.name}] nhưng không trúng Ma Sói và tử nạn ngược!`
+    );
+  }
+
+  const holyEvt = appendMatchEvent(nextState, {
+    roundNumber: nextState.roundNumber,
+    stage: 'DAY_VOTE',
+    actionType: 'HOLY_WATER',
+    visibility: 'PUBLIC',
+    actor: snapshotPlayer(actor),
+    targets: [snapshotPlayer(target)],
+    outcome: hitWolf ? 'SUCCESS' : 'NO_EFFECT',
+    metadata: {
+      hitWolf,
+      killedRoleId: killedPlayer.roleId,
+    },
+  });
+
+  processDeathCascade(nextState, [
+    {
+      playerId: killedPlayer.id,
+      cause: deathCause,
+      parentEventId: holyEvt.id,
+    },
+  ]);
+
+  const hasAlivePlayers = nextState.players.some((p) => p.isAlive);
+  if (nextState.pendingHunterShotPlayerId && hasAlivePlayers) {
+    nextState.phase = 'HUNTER_SHOT';
+    nextState.previousPhaseBeforeHunter = 'DAY_DISCUSS';
+    return { nextState, hitWolf, killedPlayerId: killedPlayer.id, winOutcome: null };
+  }
+
+  const winOutcome = checkWinCondition(nextState);
+  if (winOutcome) {
+    nextState.phase = 'GAME_OVER';
+    recordWinOutcomeEvent(nextState, winOutcome, nextState.roundNumber);
+    return { nextState, hitWolf, killedPlayerId: killedPlayer.id, winOutcome };
+  }
+
+  if (nextState.pendingMayorSuccessionPlayerId && hasAlivePlayers) {
+    nextState.phase = 'MAYOR_SUCCESSION';
+    nextState.previousPhaseBeforeMayorSuccession = 'DAY_DISCUSS';
+    return { nextState, hitWolf, killedPlayerId: killedPlayer.id, winOutcome: null };
+  }
+
+  return { nextState, hitWolf, killedPlayerId: killedPlayer.id, winOutcome: null };
 }
 
 /**

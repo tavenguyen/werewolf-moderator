@@ -2,8 +2,15 @@ import crypto from 'node:crypto';
 import type { Server, Socket } from 'socket.io';
 import { Effect, Result } from 'effect';
 import { assertGameNotPausedEffect, isPausablePhase } from '../effects/pauseMachine';
-import { executeDayVote, executeHunterShot, executeMayorSuccession, executeNightPhase } from '../engine/gameEngine';
+import {
+  executeDayVote,
+  executeHunterShot,
+  executeMayorSuccession,
+  executeNightPhase,
+  executePriestHolyWater,
+} from '../engine/gameEngine';
 import { applyAndValidateNightAction } from '../engine/nightActionValidator';
+import { computeWhiteWolfNoTargetFloorMs } from '../engine/nightTurnPolicy';
 import { generateNightTurnPlan } from '../engine/turnPlan';
 import {
   buildVoteMetadata,
@@ -48,6 +55,8 @@ import type {
   ClientMayorElectPayload,
   ClientMayorTransferPayload,
   ClientNightActionPayload,
+  ClientPriestActionPayload,
+  ClientRevealConfirmPayload,
   ClientSeanceAnswerPayload,
   ClientSeancePickQuestionPayload,
   ClientStartGamePayload,
@@ -235,6 +244,7 @@ export class SocketGateway {
       if (
         !isPlainObject(payload) ||
         typeof payload.roomCode !== 'string' ||
+        !payload.roomCode.trim() ||
         typeof payload.token !== 'string'
       ) {
         this.sendError(cb, 'INVALID_TOKEN', 'Dữ liệu rời phòng không hợp lệ.');
@@ -242,28 +252,24 @@ export class SocketGateway {
       }
 
       const { roomCode, token } = payload;
-      const room = this.roomService.getRoom(roomCode);
-      if (!room) {
-        this.sendError(cb, 'ROOM_NOT_FOUND', 'Bàn chưa tồn tại hoặc đã kết thúc.');
-        return;
-      }
+      this.runInQueue(roomCode, cb, async (room) => {
+        const isHostClosing =
+          room.host.hostToken === token &&
+          (room.gameState === null || room.gameState.phase === 'GAME_OVER');
+        if (isHostClosing) {
+          this.closeRoomInternal(room, 'HOST_LEFT', 'Quản trò đã đóng phòng.');
+          socket.leave(roomCode);
+          return { left: true, closed: true };
+        }
 
-      const isHostInLobby = room.host.hostToken === token && room.gameState === null;
-      const ok = this.roomService.leaveRoom(roomCode, token);
-      socket.leave(roomCode);
-
-      if (ok && isHostInLobby) {
-        this.io.to(roomCode).emit('room:closed', {
-          reason: 'HOST_LEFT',
-          message: 'Quản trò đã đóng phòng chờ.',
-        });
-      }
-
-      this.sendOk(cb, { left: ok });
-      const updatedRoom = this.roomService.getRoom(roomCode);
-      if (updatedRoom) {
-        this.broadcastRoom(updatedRoom);
-      }
+        const ok = this.roomService.leaveRoom(roomCode, token);
+        socket.leave(roomCode);
+        const updatedRoom = this.roomService.getRoom(roomCode);
+        if (updatedRoom) {
+          this.broadcastRoom(updatedRoom);
+        }
+        return { left: ok };
+      });
     });
 
     // 4. Cài đặt phòng (Host)
@@ -285,7 +291,7 @@ export class SocketGateway {
       }
     );
 
-    // 5. Bắt đầu ván (Host)
+    // 5. Bắt đầu ván (Host) -> vào pha nhận vai FIRST_NIGHT_SETUP
     socket.on(
       'lobby:start',
       (payload: ClientStartGamePayload, cb?: (res: ServerResponse) => void) => {
@@ -300,7 +306,8 @@ export class SocketGateway {
             throw { code: 'INTERNAL_ERROR', message: 'Không thể tạo GameState.' };
           }
 
-          // Tạo Night Turn Plan cho Đêm 1
+          // Giữ ở FIRST_NIGHT_SETUP để người chơi xem và xác nhận vai trò
+          room.gameState.phase = 'FIRST_NIGHT_SETUP';
           room.nightTurnPlan = generateNightTurnPlan(room.gameState);
           room.currentNightTurnIndex = 0;
           room.nightActionsAccumulator = {};
@@ -311,14 +318,87 @@ export class SocketGateway {
           room.auraInvestigationResult = undefined;
           room.foxInvestigationResult = undefined;
           room.piInvestigationResult = undefined;
+          room.mediumInvestigationResult = undefined;
           room.lastVoteTally = undefined;
           room.publicHistoryLogs = [];
+          room.roleRevealAcks.clear();
+          room.nightIntroUntil = null;
+          room.nightIntroRemainingMs = null;
+          room.currentNightTurnStartedAt = null;
+          room.forcedEndReason = null;
 
-          // Bắt đầu timer cho lượt đêm đầu tiên
-          this.startCurrentNightTurnTimer(room);
+          this.timerManager.clearRoomTimer(room);
+          room.timers.phase = 'FIRST_NIGHT_SETUP';
 
           this.broadcastRoom(room);
           return { started: true };
+        });
+      }
+    );
+
+    // 5b. Người chơi xác nhận đã xem vai (Role Reveal Confirm)
+    socket.on(
+      'reveal:confirm',
+      (payload: ClientRevealConfirmPayload, cb?: (res: ServerResponse) => void) => {
+        this.runInQueueWithPayload(payload, cb, async (room) => {
+          const token = (payload as { token?: unknown }).token;
+          if (typeof token !== 'string') {
+            throw { code: 'INVALID_TOKEN', message: 'Người chơi không hợp lệ.' };
+          }
+          const player = this.findPlayerByToken(room, token);
+          if (!player) {
+            throw { code: 'INVALID_TOKEN', message: 'Người chơi không hợp lệ.' };
+          }
+
+          if (room.gameState?.phase !== 'FIRST_NIGHT_SETUP') {
+            throw { code: 'INVALID_PHASE', message: 'Không phải pha nhận vai Đêm 1.' };
+          }
+
+          this.assertNotPaused(room, 'reveal:confirm');
+
+          const gsPlayer = room.gameState.players.find((p) => p.id === player.id);
+          if (!gsPlayer?.isAlive) {
+            throw { code: 'PLAYER_DEAD', message: 'Người chơi đã bị loại không thể xác nhận.' };
+          }
+
+          if (room.roleRevealAcks.has(player.id)) {
+            return { confirmed: true, alreadyConfirmed: true };
+          }
+
+          room.roleRevealAcks.add(player.id);
+
+          const alivePlayers = room.gameState.players.filter((p) => p.isAlive);
+          const allConfirmed =
+            alivePlayers.length > 0 && alivePlayers.every((p) => room.roleRevealAcks.has(p.id));
+
+          if (allConfirmed) {
+            this.enterFirstNightWithIntro(room);
+          } else {
+            this.broadcastRoom(room);
+          }
+
+          return { confirmed: true, allConfirmed };
+        });
+      }
+    );
+
+    // 5c. Host chủ động bắt đầu Đêm 1 ngay từ màn nhận vai
+    socket.on(
+      'host:startFirstNight',
+      (payload: ClientHostControlPayload, cb?: (res: ServerResponse) => void) => {
+        this.runInQueueWithPayload(payload, cb, async (room) => {
+          const token = (payload as { token?: unknown }).token;
+          if (typeof token !== 'string' || room.host.hostToken !== token) {
+            throw { code: 'NOT_HOST', message: 'Chỉ Host mới có quyền bắt đầu Đêm 1.' };
+          }
+
+          if (room.gameState?.phase !== 'FIRST_NIGHT_SETUP') {
+            throw { code: 'INVALID_PHASE', message: 'Hiện không ở pha nhận vai Đêm 1.' };
+          }
+
+          this.assertNotPaused(room, 'host:startFirstNight');
+          this.enterFirstNightWithIntro(room);
+          return { startedNight: true };
         });
       }
     );
@@ -344,6 +424,13 @@ export class SocketGateway {
           }
 
           this.assertNotPaused(room, 'night:action');
+
+          if (room.nightIntroUntil != null || room.nightIntroRemainingMs != null) {
+            throw {
+              code: 'NOT_YOUR_TURN',
+              message: 'Cả làng đang nhắm mắt đi ngủ, chưa đến lượt hành động.',
+            };
+          }
 
           const gsPlayer = room.gameState.players.find((p) => p.id === player.id);
           if (!gsPlayer?.isAlive) {
@@ -495,6 +582,63 @@ export class SocketGateway {
 
           this.executeFinalizeDayVote(room);
           return { finalized: true };
+        });
+      }
+    );
+
+    // 8b. Kỹ năng Mục Sư ban ngày (Priest Holy Water)
+    socket.on(
+      'day:priestAction',
+      (payload: ClientPriestActionPayload, cb?: (res: ServerResponse) => void) => {
+        this.runInQueueWithPayload(payload, cb, async (room) => {
+          const token = (payload as { token?: unknown }).token;
+          const targetPlayerId = (payload as { targetPlayerId?: unknown }).targetPlayerId;
+          if (typeof token !== 'string') {
+            throw { code: 'INVALID_TOKEN', message: 'Người chơi không hợp lệ.' };
+          }
+          if (typeof targetPlayerId !== 'string' || !targetPlayerId.trim()) {
+            throw { code: 'INVALID_TARGET', message: 'Mục tiêu không hợp lệ.' };
+          }
+
+          const player = this.findPlayerByToken(room, token);
+          if (!player) {
+            throw { code: 'INVALID_TOKEN', message: 'Người chơi không hợp lệ.' };
+          }
+
+          if (!room.gameState || room.gameState.phase !== 'DAY_DISCUSS') {
+            throw {
+              code: 'INVALID_PHASE',
+              message: 'Chỉ có thể dùng Nước Thánh trong giờ thảo luận ban ngày.',
+            };
+          }
+
+          this.assertNotPaused(room, 'day:priestAction');
+
+          const { nextState, hitWolf, killedPlayerId, winOutcome } = executePriestHolyWater(
+            room.gameState,
+            player.id,
+            targetPlayerId
+          );
+          room.gameState = nextState;
+
+          const expectedGeneration = room.gameGeneration;
+          if (winOutcome || room.gameState.phase === 'GAME_OVER') {
+            this.clearUnlockVoteNotice(room);
+            this.timerManager.clearRoomTimer(room);
+          } else if (room.gameState.phase === 'HUNTER_SHOT') {
+            this.clearUnlockVoteNotice(room);
+            this.timerManager.startHunterShotTimer(room, () => {
+              this.handleHunterTimeout(room, expectedGeneration);
+            });
+          } else if (room.gameState.phase === 'MAYOR_SUCCESSION') {
+            this.clearUnlockVoteNotice(room);
+            this.timerManager.startMayorSuccessionTimer(room, () => {
+              this.handleMayorSuccessionTimeout(room, expectedGeneration);
+            });
+          }
+
+          this.broadcastRoom(room);
+          return { hitWolf, killedPlayerId };
         });
       }
     );
@@ -811,6 +955,16 @@ export class SocketGateway {
           }
           const expectedGeneration = room.gameGeneration;
           const expectedNightTurnIndex = room.currentNightTurnIndex;
+          if (
+            room.timers.isPaused &&
+            room.timers.pausedAt != null &&
+            room.currentNightTurnStartedAt != null
+          ) {
+            room.currentNightTurnStartedAt += Math.max(
+              0,
+              this.timerManager.getNow() - room.timers.pausedAt
+            );
+          }
           const ok = this.timerManager.resumeTimer(
             room,
             () => this.handleTimerExpiry(room, expectedGeneration, expectedNightTurnIndex),
@@ -932,6 +1086,15 @@ export class SocketGateway {
               if (this.areAllActiveNightActorsDone(room)) {
                 this.schedulePostActionNightAdvance(room);
               }
+            } else if (room.gameState.phase === 'FIRST_NIGHT_SETUP') {
+              const alivePlayers = room.gameState.players.filter((p) => p.isAlive);
+              if (
+                alivePlayers.length > 0 &&
+                alivePlayers.every((p) => room.roleRevealAcks.has(p.id))
+              ) {
+                this.enterFirstNightWithIntro(room);
+                return { eliminated: true };
+              }
             }
           }
 
@@ -951,6 +1114,55 @@ export class SocketGateway {
           this.roomService.rematch(payload.roomCode, payload.token);
           this.broadcastRoom(room);
           return { rematched: true };
+        });
+      }
+    );
+
+    socket.on(
+      'host:abort_to_lobby',
+      (payload: ClientHostControlPayload, cb?: (res: ServerResponse) => void) => {
+        this.runInQueueWithPayload(payload, cb, async (room) => {
+          const token = (payload as { token?: unknown }).token;
+          if (typeof token !== 'string' || room.host.hostToken !== token) {
+            throw { code: 'NOT_HOST', message: 'Chỉ Host mới có quyền hủy ván về sảnh.' };
+          }
+          this.timerManager.clearRoomTimer(room);
+          const result = this.roomService.abortToLobby(room.roomCode, token);
+          this.broadcastRoom(room);
+          return result;
+        });
+      }
+    );
+
+    socket.on(
+      'host:end_to_summary',
+      (payload: ClientHostControlPayload, cb?: (res: ServerResponse) => void) => {
+        this.runInQueueWithPayload(payload, cb, async (room) => {
+          const token = (payload as { token?: unknown }).token;
+          if (typeof token !== 'string' || room.host.hostToken !== token) {
+            throw { code: 'NOT_HOST', message: 'Chỉ Host mới có quyền kết thúc ván sớm.' };
+          }
+          if (!room.gameState) {
+            throw { code: 'GAME_NOT_STARTED', message: 'Ván chơi chưa bắt đầu.' };
+          }
+          this.timerManager.clearRoomTimer(room);
+          const result = this.roomService.endGameToSummary(room.roomCode, token);
+          this.broadcastRoom(room);
+          return result;
+        });
+      }
+    );
+
+    socket.on(
+      'host:close_room',
+      (payload: ClientHostControlPayload, cb?: (res: ServerResponse) => void) => {
+        this.runInQueueWithPayload(payload, cb, async (room) => {
+          const token = (payload as { token?: unknown }).token;
+          if (typeof token !== 'string' || room.host.hostToken !== token) {
+            throw { code: 'NOT_HOST', message: 'Chỉ Host mới có quyền đóng phòng.' };
+          }
+          this.closeRoomInternal(room, 'HOST_CLOSED', 'Quản trò đã đóng phòng.');
+          return { closed: true };
         });
       }
     );
@@ -989,6 +1201,8 @@ export class SocketGateway {
     'night_fox',
     'pi',
     'night_pi',
+    'medium',
+    'night_medium',
   ]);
 
   private isRealNightTurn(turn: { canAct: boolean; activePlayerIds: string[] } | undefined): boolean {
@@ -1011,9 +1225,34 @@ export class SocketGateway {
     if (!currentTurn) return;
     const expectedGeneration = room.gameGeneration;
     const expectedTurnIndex = room.currentNightTurnIndex;
-    const delaySec = SocketGateway.INVESTIGATION_NIGHT_TURN_KEYS.has(currentTurn.turnKey)
+    let delaySec = SocketGateway.INVESTIGATION_NIGHT_TURN_KEYS.has(currentTurn.turnKey)
       ? SocketGateway.POST_ACTION_ADVANCE_INVESTIGATION_SEC
       : SocketGateway.POST_ACTION_ADVANCE_DEFAULT_SEC;
+
+    if (
+      (currentTurn.turnKey === 'white_wolf' || currentTurn.turnKey === 'night_white_wolf') &&
+      room.gameState
+    ) {
+      const whiteWolfId = currentTurn.activePlayerIds[0];
+      const hasLivingWolfTeammate = room.gameState.players.some(
+        (p) =>
+          p.isAlive &&
+          p.id !== whiteWolfId &&
+          (p.faction === 'WEREWOLF' || p.roleId === 'werewolf')
+      );
+      if (!hasLivingWolfTeammate) {
+        const { maxSec } = this.timerManager.getNightDelayRangeSec();
+        const floorMs =
+          maxSec >= 7 ? computeWhiteWolfNoTargetFloorMs() : Math.max(0, maxSec) * 1000;
+        const now = this.timerManager.getNow();
+        const elapsedMs = Math.max(0, now - (room.currentNightTurnStartedAt ?? now));
+        delaySec = Math.max(
+          SocketGateway.POST_ACTION_ADVANCE_DEFAULT_SEC,
+          Math.ceil(Math.max(0, floorMs - elapsedMs) / 1000)
+        );
+      }
+    }
+
     this.timerManager.startNightTurnTimer(
       room,
       () => {
@@ -1031,6 +1270,8 @@ export class SocketGateway {
   private startCurrentNightTurnTimer(room: RoomState): void {
     const currentTurn = room.nightTurnPlan[room.currentNightTurnIndex];
     if (!currentTurn) return;
+
+    room.currentNightTurnStartedAt = this.timerManager.getNow();
 
     if (this.isRealNightTurn(currentTurn)) {
       this.timerManager.clearRoomTimer(room);
@@ -1421,13 +1662,13 @@ export class SocketGateway {
   }
 
   /**
-   * Bắt đầu một Đêm mới:
+   * Chuyển từ FIRST_NIGHT_SETUP (hoặc ngày) sang NIGHT với intro buffer (nếu > 0).
    */
-  private startNewNight(room: RoomState): void {
+  private enterFirstNightWithIntro(room: RoomState): void {
     if (!room.gameState) return;
     this.clearUnlockVoteNotice(room);
-    room.gameState.dayState = undefined;
 
+    room.gameState.phase = 'NIGHT';
     room.nightTurnPlan = generateNightTurnPlan(room.gameState);
     room.currentNightTurnIndex = 0;
     room.nightActionsAccumulator = {};
@@ -1438,9 +1679,44 @@ export class SocketGateway {
     room.auraInvestigationResult = undefined;
     room.foxInvestigationResult = undefined;
     room.piInvestigationResult = undefined;
+    room.mediumInvestigationResult = undefined;
+    room.currentNightTurnStartedAt = null;
+
+    if (this.timerManager.getNightIntroDurationMs() > 0) {
+      const expectedGeneration = room.gameGeneration;
+      this.timerManager.startNightIntroTimer(room, () => {
+        this.finishNightIntro(room, expectedGeneration);
+      });
+      this.broadcastRoom(room);
+      return;
+    }
 
     this.startCurrentNightTurnTimer(room);
     this.broadcastRoom(room);
+  }
+
+  private finishNightIntro(room: RoomState, expectedGeneration?: number): void {
+    const queue = this.roomService.getCommandQueue(room.roomCode);
+    void queue.enqueue(async () => {
+      if (!room.gameState || room.gameState.phase !== 'NIGHT') return;
+      if (expectedGeneration !== undefined && room.gameGeneration !== expectedGeneration) return;
+      if (room.timers.isPaused) return;
+      if (room.nightIntroUntil == null && room.nightIntroRemainingMs == null) return;
+
+      room.nightIntroUntil = null;
+      room.nightIntroRemainingMs = null;
+      this.startCurrentNightTurnTimer(room);
+      this.broadcastRoom(room);
+    });
+  }
+
+  /**
+   * Bắt đầu một Đêm mới:
+   */
+  private startNewNight(room: RoomState): void {
+    if (!room.gameState) return;
+    room.gameState.dayState = undefined;
+    this.enterFirstNightWithIntro(room);
   }
 
   /**
@@ -1744,7 +2020,11 @@ export class SocketGateway {
     const phase = room.gameState.phase;
 
     if (phase === 'NIGHT') {
-      this.advanceNightTurn(room, expectedGeneration, expectedNightTurnIndex);
+      if (room.nightIntroUntil != null || room.nightIntroRemainingMs != null) {
+        this.finishNightIntro(room, expectedGeneration);
+      } else {
+        this.advanceNightTurn(room, expectedGeneration, expectedNightTurnIndex);
+      }
     } else if (phase === 'DAY_DISCUSS') {
       this.finalizeDayVote(room, expectedGeneration);
     } else if (phase === 'DAY_RUNOFF') {
@@ -1810,6 +2090,9 @@ export class SocketGateway {
     }
     if (results.foxInvestigationResult) {
       room.foxInvestigationResult = results.foxInvestigationResult;
+    }
+    if (results.mediumInvestigationResult) {
+      room.mediumInvestigationResult = results.mediumInvestigationResult;
     }
   }
 
@@ -1932,6 +2215,20 @@ export class SocketGateway {
           this.sendError(cb, 'INTERNAL_ERROR', message);
         }
       });
+  }
+
+  private closeRoomInternal(room: RoomState, reason: string, message: string): void {
+    this.timerManager.clearRoomTimer(room);
+    this.timerManager.clearVoteUnlockTimer(room.roomCode);
+    this.io.to(room.roomCode).emit('room:closed', { reason, message });
+    (
+      this.io as unknown as {
+        in?: (r: string) => { socketsLeave?: (r: string) => void };
+      }
+    )
+      .in?.(room.roomCode)
+      ?.socketsLeave?.(room.roomCode);
+    this.roomService.deleteRoom(room.roomCode);
   }
 
   private clearUnlockVoteNotice(room: RoomState): void {

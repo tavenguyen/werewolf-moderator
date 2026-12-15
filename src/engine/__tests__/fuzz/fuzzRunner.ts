@@ -5,6 +5,7 @@ import {
   executeHunterShot,
   executeMayorSuccession,
   executeNightPhase,
+  executePriestHolyWater,
 } from '../../gameEngine';
 import {
   drawLunarEventIfNeeded,
@@ -26,6 +27,7 @@ import {
   tallyRunoffVotes,
 } from '../../voting';
 import {
+  type FuzzMatchConfig,
   generateFuzzMatchConfig,
   generateFuzzNightActions,
   pickFuzzVoteTarget,
@@ -309,6 +311,18 @@ function resolveSpecialTransitions(
 }
 
 /**
+ * Chạy trọn vẹn 1 ván đấu headless từ cấu hình cho trước và seed tất định, kiểm chứng mọi bất biến.
+ */
+export function runHeadlessMatch(
+  seed: number,
+  rawConfig: FuzzMatchConfig,
+  options: FuzzRunOptions = {}
+): FuzzRunSummary {
+  const rng = new SeededRng(seed);
+  return runWithRngAndConfig(seed, rng, rawConfig, options);
+}
+
+/**
  * Chạy trọn vẹn 1 ván đấu headless từ seed tất định và kiểm chứng mọi bất biến.
  */
 export function runSingleFuzzGame(
@@ -316,13 +330,25 @@ export function runSingleFuzzGame(
   options: FuzzRunOptions = {}
 ): FuzzRunSummary {
   const rng = new SeededRng(seed);
+  const config = generateFuzzMatchConfig(rng);
+  return runWithRngAndConfig(seed, rng, config, options);
+}
+
+function runWithRngAndConfig(
+  seed: number,
+  rng: SeededRng,
+  rawConfig: FuzzMatchConfig,
+  options: FuzzRunOptions = {}
+): FuzzRunSummary {
   const checkImmutability = options.checkImmutability ?? seed % 100 === 0;
   const allowEmergency = options.allowEmergencyEliminate ?? true;
 
-  const config = generateFuzzMatchConfig(rng);
-  if (options.forceSettings) {
-    config.settings = { ...config.settings, ...options.forceSettings };
-  }
+  const config: FuzzMatchConfig = {
+    ...rawConfig,
+    settings: options.forceSettings
+      ? { ...rawConfig.settings, ...options.forceSettings }
+      : { ...rawConfig.settings },
+  };
   const trace: string[] = [
     `Init(${config.playerCount}p, roles=${config.roleIds.join(',')})`,
   ];
@@ -496,6 +522,45 @@ export function runSingleFuzzGame(
 
       if (state.phase !== 'DAY_DISCUSS' && state.phase !== 'DAY_VOTE') {
         continue;
+      }
+
+      // Mô phỏng Mục sư dùng Nước Thánh trong pha DAY_DISCUSS
+      if (state.phase === 'DAY_DISCUSS' && !state.priestUsed && !state.villagePowerStripped) {
+        const livingPriest = state.players.find((p) => p.isAlive && p.roleId === 'priest');
+        const priestTargets = livingPriest
+          ? state.players.filter((p) => p.isAlive && p.id !== livingPriest.id)
+          : [];
+        if (
+          livingPriest &&
+          priestTargets.length > 0 &&
+          rng.chance(forceProgress ? 0.55 : 0.35)
+        ) {
+          const holyTarget = rng.pick(priestTargets);
+          ctx.stepLabel = `R${state.roundNumber}:PriestHolyWater(${livingPriest.id}->${holyTarget.id})`;
+          ctx.trace.push(ctx.stepLabel);
+          const beforeHoly = checkImmutability ? JSON.stringify(state) : '';
+          const holyRes = executePriestHolyWater(state, livingPriest.id, holyTarget.id);
+          IMMUTABLE_OP_CHECK(checkImmutability, beforeHoly, state, ctx);
+          state = holyRes.nextState;
+          assertGameStateInvariants(state, ctx);
+          if (state.phase === 'GAME_OVER' || holyRes.winOutcome) break;
+
+          if (state.phase === 'HUNTER_SHOT' || state.phase === 'MAYOR_SUCCESSION') {
+            const specRes = resolveSpecialTransitions(
+              state,
+              rng,
+              ctx,
+              forceProgress,
+              allowEmergency,
+              checkImmutability
+            );
+            state = specRes.state;
+            if (specRes.gameOver) break;
+          }
+          if (state.phase !== 'DAY_DISCUSS' && state.phase !== 'DAY_VOTE') {
+            continue;
+          }
+        }
       }
 
       // Xử lý pha đặc biệt Retribution (Oan Hồn Chỉ Mặt) trong ngày

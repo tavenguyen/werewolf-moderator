@@ -15,7 +15,11 @@ describe('Realtime Backend - Unlimited Night Turn (No Auto-Skip)', () => {
     mockIo = createMockIoServer();
     roomService = new RoomService();
     // Dùng fake delay ngắn (0.05s) để chứng minh lượt thật KHÔNG dùng timer này
-    timerManager = new TimerManager({ minNightDelaySec: 0.05, maxNightDelaySec: 0.05 });
+    timerManager = new TimerManager({
+      minNightDelaySec: 0.05,
+      maxNightDelaySec: 0.05,
+      nightIntroDurationMs: 0,
+    });
     gateway = new SocketGateway(mockIo as any, roomService, timerManager);
     gateway.registerEvents();
   });
@@ -66,6 +70,12 @@ describe('Realtime Backend - Unlimited Night Turn (No Auto-Skip)', () => {
       customRoleIds: roles,
     });
     expect(startRes.ok).toBe(true);
+
+    const nightRes = await emitAck(hostClient, 'host:startFirstNight', {
+      roomCode,
+      token: hostToken,
+    });
+    expect(nightRes.ok).toBe(true);
 
     const room = roomService.getRoom(roomCode)!;
     return { roomCode, hostToken, hostClient, players, room };

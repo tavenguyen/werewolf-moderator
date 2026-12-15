@@ -275,6 +275,9 @@ describe('Realtime Backend - Room Lifecycle & Authentication', () => {
         resolve
       );
     });
+    await new Promise((resolve) => {
+      hostClient1.emit('host:startFirstNight', { roomCode, token: hostToken }, resolve);
+    });
 
     const room = roomService.getRoom(roomCode)!;
     expect(room.players.get(playerId)?.isConnected).toBe(true);

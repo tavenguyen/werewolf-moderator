@@ -46,6 +46,12 @@ export const ROLE_SEMANTIC_ALIASES: Record<string, string[]> = {
   cursed: ['bị nguyền', 'hóa sói'],
   tough_guy: ['cứng cỏi', 'sống thêm một ngày', 'chết hoãn'],
   prince: ['hoàng tử', 'lật vai thoát chết'],
+  arsonist: ['phóng hỏa', 'tẩm xăng', 'đốt', 'châm lửa', 'xăng', 'lửa', 'thiêu'],
+  shadow_wolf: ['sói ẩn', 'ẩn mình', 'giả dân', 'soi ra dân', 'ngụy trang'],
+  medium: ['thầy đồng', 'cầu hồn', 'chiêu hồn', 'linh hồn', 'soi người chết', 'nghĩa địa'],
+  vigilante: ['báo thù', 'bắn đêm', 'súng', 'đạn', 'tự sát', 'dằn vặt'],
+  priest: ['mục sư', 'nước thánh', 'thanh tẩy', 'thánh thủy', 'ném nước thánh'],
+  transporter: ['đổi chỗ', 'hoán đổi', 'tráo chỗ', 'chuyển hướng', 'đảo vị trí'],
 };
 
 // =========================================================================

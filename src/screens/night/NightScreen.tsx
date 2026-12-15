@@ -9,9 +9,14 @@ import {
 } from '../../audio/audioController';
 import { ROLES_BY_ID } from '../../engine/roles';
 import { getRoleImage } from '../../assets/roles';
+import {
+  computeSingleDevicePostConfirmDelayMs,
+  getNightTurnSkipPolicy,
+} from '../../engine/nightTurnPolicy';
 import CompactHostControlBar from '../../components/CompactHostControlBar';
 import { GameIcon } from '../../components/GameIcons';
 import GamePausedOverlay from '../../components/GamePausedOverlay';
+import LeaveOrCloseRoomModal from '../../components/LeaveOrCloseRoomModal';
 import QuickEndGameModal from '../../components/QuickEndGameModal';
 import SpeakerAmplifierControl from '../../components/SpeakerAmplifierControl';
 import type { PlayerId } from '../../engine/types';
@@ -193,9 +198,11 @@ const INVESTIGATION_TURN_KEYS = new Set([
   'night_fox',
   'pi',
   'night_pi',
+  'medium',
+  'night_medium',
 ]);
 
-export default function NightScreen({ onOpenRules }: NightScreenProps) {
+export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProps) {
   const { state, actions, deviceMode, wakeLockBlocked } = useGameSession();
 
   const [mode, setMode] = useState<'sleep' | 'action'>('sleep');
@@ -205,6 +212,9 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
   const [cupidTargets, setCupidTargets] = useState<PlayerId[]>([]);
   const [hoodlumTargets, setHoodlumTargets] = useState<PlayerId[]>([]);
   const [piedPiperTargets, setPiedPiperTargets] = useState<PlayerId[]>([]);
+  const [transporterTargets, setTransporterTargets] = useState<PlayerId[]>([]);
+  const [arsonistMode, setArsonistMode] = useState<'DOUSE' | 'IGNITE'>('DOUSE');
+  const [arsonistTargets, setArsonistTargets] = useState<PlayerId[]>([]);
   const [wolfTargets, setWolfTargets] = useState<PlayerId[]>([]);
   const [witchPoisonTargetId, setWitchPoisonTargetId] = useState<PlayerId | null>(null);
   const [isWitchHeal, setIsWitchHeal] = useState(false);
@@ -242,6 +252,8 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
     validTargets.length >= 2;
   const isCupid = currentTurnKey === 'cupid' || currentTurnKey === 'night_cupid';
   const isMason = currentTurnKey === 'mason' || currentTurnKey === 'night_mason';
+  const isMinion = currentTurnKey === 'minion' || currentTurnKey === 'night_minion';
+  const isWhiteWolf = currentTurnKey === 'white_wolf' || currentTurnKey === 'night_white_wolf';
   const isHoodlum = currentTurnKey === 'hoodlum' || currentTurnKey === 'night_hoodlum';
   const isWildChild = currentTurnKey === 'wild_child' || currentTurnKey === 'night_wild_child';
   const isDireWolf = currentTurnKey === 'dire_wolf' || currentTurnKey === 'night_dire_wolf';
@@ -261,7 +273,13 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
   const isDoppelganger = currentTurnKey === 'doppelganger' || currentTurnKey === 'night_doppelganger';
   const isPiedPiper = currentTurnKey === 'pied_piper' || currentTurnKey === 'night_pied_piper';
   const isCultLeader = currentTurnKey === 'cult_leader' || currentTurnKey === 'night_cult_leader';
+  const isTransporter = currentTurnKey === 'transporter' || currentTurnKey === 'night_transporter';
+  const isMedium = currentTurnKey === 'medium' || currentTurnKey === 'night_medium';
+  const isArsonist = currentTurnKey === 'arsonist' || currentTurnKey === 'night_arsonist';
+  const isVigilante = currentTurnKey === 'vigilante' || currentTurnKey === 'night_vigilante';
   const isWitch = currentTurnKey === 'witch';
+  const dousedPlayerIds = privateView?.skills?.dousedPlayerIds ?? [];
+  const vigilanteBulletsLeft = privateView?.skills?.vigilanteBulletsLeft ?? 2;
 
   const renderInvestigationResult = (
     inv: NonNullable<NonNullable<typeof privateView>['investigationResult']>
@@ -312,6 +330,18 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
       }
       return statusText;
     }
+    if (inv.inspectedFaction) {
+      const exactRole = ROLES_BY_ID[inv.inspectedRoleId ?? String(inv.result)];
+      const factionLabel =
+        inv.inspectedFaction === 'WEREWOLF'
+          ? 'PHE MA SÓI'
+          : inv.inspectedFaction === 'THIRD_PARTY'
+          ? 'PHE THỨ BA'
+          : 'PHE DÂN LÀNG';
+      return exactRole
+        ? `LINH HỒN: ${exactRole.nameVi.toUpperCase()} (${factionLabel})`
+        : `LINH HỒN: ${factionLabel}`;
+    }
     if (typeof inv.result === 'string') {
       if (inv.result === 'WEREWOLF') return 'LÀ MA SÓI';
       if (inv.result === 'VILLAGER') return 'LÀ DÂN LÀNG';
@@ -323,7 +353,6 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
 
   const [isCurseAction, setIsCurseAction] = useState<boolean | null>(null);
   const [isTroublemakerActive, setIsTroublemakerActive] = useState<boolean | null>(null);
-  const [isFoxSkip, setIsFoxSkip] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
   const [isPeekingRole, setIsPeekingRole] = useState(false);
   const [peekAvatarError, setPeekAvatarError] = useState(false);
@@ -332,12 +361,17 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
   const [showHeaderMenu, setShowHeaderMenu] = useState(false);
   const [showQuickEndModal, setShowQuickEndModal] = useState(false);
   const [isQuickEnding, setIsQuickEnding] = useState(false);
+  const [showLeaveModal, setShowLeaveModal] = useState(false);
+  const [isLeavingRoom, setIsLeavingRoom] = useState(false);
   const [showActionHurryBanner, setShowActionHurryBanner] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isSubmittingRef = useRef(false);
   const headerMenuRef = useRef<HTMLDivElement>(null);
   const turnStartedAtRef = useRef<number>(Date.now());
   const actionFinishedAtRef = useRef<number | null>(null);
+  const postConfirmDelayMsRef = useRef<number>(6000);
+  const hasSubmittedRef = useRef<boolean>(false);
+  const prevNightIntroActiveRef = useRef<boolean>(false);
   const pausedAtLocalRef = useRef<number | null>(null);
   const submitSleepTimerRef = useRef<number | null>(null);
   const resultTimerRef = useRef<number | null>(null);
@@ -433,7 +467,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
     isWitch && witchHealMode === 'SINGLE' && victimPlayers.length > 1;
   const validWitchHealTargetId =
     witchHealTargetId && witchVictimIds.includes(witchHealTargetId) ? witchHealTargetId : null;
-  const isWolfSkipDisabled = isWolfPack && publicView?.settings?.allowWolfSkip === false;
+  const skipPolicy = getNightTurnSkipPolicy(currentTurnKey, publicView?.settings);
 
   // Lấy thông tin nạn nhân của bầy Sói cho Sói nguyền
   const accursedVictimId = validTargets[0] || privateView?.skills?.wolfPackVictimId;
@@ -454,6 +488,8 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
   useEffect(() => {
     turnStartedAtRef.current = Date.now();
     actionFinishedAtRef.current = null;
+    postConfirmDelayMsRef.current = 6000;
+    hasSubmittedRef.current = false;
     isSubmittingRef.current = false;
     setIsSubmitting(false);
     setIsCooldownAfterAction(false);
@@ -464,7 +500,13 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
       resultTimerRef.current = null;
     }
     setShowingResult(false);
-  }, [currentTurnInfo?.turnIndex, privateView?.turnKey]);
+  }, [
+    currentTurnInfo?.turnIndex,
+    privateView?.turnKey,
+    publicView?.roundNumber,
+    publicView?.gameGeneration,
+    isSingleDevice,
+  ]);
 
   // Đóng băng mốc thời gian local khi Pause để auto-advance không nhảy sớm khi Resume
   useEffect(() => {
@@ -484,25 +526,28 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
     }
   }, [isPaused]);
 
-  // Tự động tắt trạng thái cooldown sau 3500ms để màn hình ngủ Single-device trở về trạng thái trung tính
+  // Tự động tắt trạng thái cooldown sau 6000-8000ms (đóng băng khi Pause) để màn hình ngủ Single-device trở về trạng thái trung tính
   useEffect(() => {
     if (!isCooldownAfterAction || isPaused) return;
+    const elapsedMs =
+      actionFinishedAtRef.current !== null ? Math.max(0, Date.now() - actionFinishedAtRef.current) : 0;
+    const remainingCooldownMs = Math.max(0, postConfirmDelayMsRef.current - elapsedMs);
     const timerId = window.setTimeout(() => {
       setIsCooldownAfterAction(false);
-    }, 3500);
+    }, remainingCooldownMs);
     return () => window.clearTimeout(timerId);
   }, [isCooldownAfterAction, isPaused]);
 
-  // Bộ đếm Night Intro Buffer (Single-device)
+  // Bộ đếm Night Intro Buffer (Single-device & Multi-device)
   useEffect(() => {
     if (isPaused) {
-      if (isSingleDevice && publicView?.nightIntroPausedRemainingMs != null) {
+      if (publicView?.nightIntroPausedRemainingMs != null) {
         setIntroSecondsLeft(Math.ceil(publicView.nightIntroPausedRemainingMs / 1000));
       }
       return;
     }
     const introUntil = publicView?.nightIntroUntil;
-    if (!isSingleDevice || !introUntil || publicView?.phase !== 'NIGHT') {
+    if (introUntil == null || publicView?.phase !== 'NIGHT') {
       setIntroSecondsLeft(0);
       return;
     }
@@ -526,7 +571,6 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
 
     return () => window.clearInterval(interval);
   }, [
-    isSingleDevice,
     isPaused,
     publicView?.nightIntroUntil,
     publicView?.nightIntroPausedRemainingMs,
@@ -534,8 +578,18 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
   ]);
 
   const isNightIntroActive =
-    isSingleDevice &&
-    (introSecondsLeft > 0 || (isPaused && (publicView?.nightIntroPausedRemainingMs ?? 0) > 0));
+    publicView?.phase === 'NIGHT' &&
+    (publicView?.nightIntroUntil != null ||
+      (isPaused && publicView?.nightIntroPausedRemainingMs != null));
+
+  // Đặt lại mốc thời gian lượt 1 ngay khi Night Intro vừa kết thúc để không tính gộp thời gian intro vào sàn chờ
+  useEffect(() => {
+    const wasActive = prevNightIntroActiveRef.current;
+    prevNightIntroActiveRef.current = isNightIntroActive;
+    if (wasActive && !isNightIntroActive) {
+      turnStartedAtRef.current = Date.now();
+    }
+  }, [isNightIntroActive]);
 
   useEffect(() => {
     if (!showHeaderMenu) return;
@@ -557,7 +611,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
     };
   }, [showHeaderMenu]);
 
-  // Reset trạng thái thao tác khi sang lượt mới / đổi người chơi (hỗ trợ cả Multi-device nhiều lượt trong cùng đêm)
+  // Reset trạng thái thao tác khi sang lượt mới / đổi người chơi (không phụ thuộc canActCurrentTurn để tránh reset mất hasSubmitted sau khi gửi)
   useEffect(() => {
     isAdvancingRef.current = false;
     if (submitSleepTimerRef.current !== null) {
@@ -576,25 +630,26 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
       window.clearTimeout(hurryTimerRef.current);
       hurryTimerRef.current = null;
     }
-    if (privateView?.canActCurrentTurn) {
-      setHasSubmitted(false);
-      if (resultTimerRef.current !== null) {
-        window.clearTimeout(resultTimerRef.current);
-        resultTimerRef.current = null;
-      }
-      setShowingResult(false);
+    hasSubmittedRef.current = false;
+    setHasSubmitted(false);
+    if (resultTimerRef.current !== null) {
+      window.clearTimeout(resultTimerRef.current);
+      resultTimerRef.current = null;
     }
+    setShowingResult(false);
     setSelectedTargetId(null);
     setCupidTargets([]);
     setHoodlumTargets([]);
     setPiedPiperTargets([]);
+    setTransporterTargets([]);
+    setArsonistMode('DOUSE');
+    setArsonistTargets([]);
     setWolfTargets([]);
     setWitchPoisonTargetId(null);
     setIsWitchHeal(false);
     setWitchHealTargetId(null);
     setIsCurseAction(null);
     setIsTroublemakerActive(null);
-    setIsFoxSkip(false);
     setNotice('');
     setSleepNotice('');
     setShowActionHurryBanner(false);
@@ -605,8 +660,8 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
     isSingleDevice,
     currentTurnInfo?.turnIndex,
     privateView?.turnKey,
-    privateView?.playerId,
-    privateView?.canActCurrentTurn,
+    publicView?.roundNumber,
+    publicView?.gameGeneration,
   ]);
 
   // Multi-device: Tự động chuyển giữa màn hình ngủ và màn hình hành động
@@ -653,8 +708,10 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
       return;
     }
 
+    const didSubmit = hasSubmitted || hasSubmittedRef.current;
+
     // Lượt thật đang chờ người chơi thao tác: đợi vô thời hạn, không tự động skip
-    if (privateView?.canActCurrentTurn && !hasSubmitted) {
+    if (privateView?.canActCurrentTurn && !didSubmit) {
       return;
     }
 
@@ -663,15 +720,15 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
     const audioDurationMs = NARRATION_PROMPTS[turnKey]?.durationMs ?? 5000;
 
     let delayMs: number;
-    if (hasSubmitted) {
+    if (didSubmit) {
       const floorPostNarrationMs = isInvestigationTurn
         ? 12000 + Math.floor(Math.random() * 4001)
         : 9000 + Math.floor(Math.random() * 4001);
       const elapsedSinceTurnStart = Date.now() - turnStartedAtRef.current;
       const remainingFloorMs = Math.max(0, audioDurationMs + floorPostNarrationMs - elapsedSinceTurnStart);
       const elapsedSinceAction = Date.now() - (actionFinishedAtRef.current ?? Date.now());
-      const remainingCooldownMs = Math.max(0, 3500 - elapsedSinceAction);
-      delayMs = Math.max(remainingFloorMs, remainingCooldownMs);
+      const remainingPostConfirmMs = Math.max(0, postConfirmDelayMsRef.current - elapsedSinceAction);
+      delayMs = Math.max(remainingFloorMs, remainingPostConfirmMs);
     } else {
       const introLeadMs =
         currentTurnInfo?.turnIndex === 1 && !publicView?.nightIntroUntil ? 4500 : 0;
@@ -763,17 +820,12 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
   const maxPiedPiperTargets = Math.min(2, validTargets.length);
   const isPiedPiperValid = piedPiperTargets.length === maxPiedPiperTargets && maxPiedPiperTargets > 0;
 
-  const playMultiDeviceConfirmSfx = () => {
-    if (isSingleDevice) return;
-    const ctrl = audioController as unknown as {
-      playConfirmSfx?: () => void;
-      playTransitionChime?: () => void;
-    };
-    if (typeof ctrl.playConfirmSfx === 'function') {
-      ctrl.playConfirmSfx();
-    } else {
-      ctrl.playTransitionChime?.();
-    }
+  const finishSingleDeviceTurn = () => {
+    audioController.stopVoice(false);
+    hasSubmittedRef.current = true;
+    actionFinishedAtRef.current = Date.now();
+    postConfirmDelayMsRef.current = computeSingleDevicePostConfirmDelayMs();
+    setIsCooldownAfterAction(true);
   };
 
   const handleConfirmAction = async (overrideSkip = false) => {
@@ -841,6 +893,8 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
         }
       } else if (isMason) {
         await actions.sendNightAction('mason', {});
+      } else if (isMinion) {
+        await actions.sendNightAction('minion', {});
       } else if (isWildChild) {
         if (overrideSkip) {
           await actions.sendNightAction('wild_child', { targetId: null, isSkip: true });
@@ -894,7 +948,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
           activate: isTroublemakerActive,
         });
       } else if (isFox) {
-        if (overrideSkip || privateView?.skills?.foxLostPower || isFoxSkip) {
+        if (overrideSkip || privateView?.skills?.foxLostPower) {
           await actions.sendNightAction('fox', { isSkip: true });
         } else {
           if (!selectedTargetId) {
@@ -902,6 +956,22 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
             return;
           }
           await actions.sendNightAction('fox', {
+            targetId: selectedTargetId,
+            isSkip: false,
+          });
+        }
+      } else if (isWhiteWolf) {
+        if (overrideSkip || validTargets.length === 0) {
+          await actions.sendNightAction('white_wolf', {
+            targetId: null,
+            isSkip: true,
+          });
+        } else {
+          if (!selectedTargetId) {
+            setNotice('Vui lòng chọn 1 Sói đồng đội để ám sát hoặc bấm Bỏ qua.');
+            return;
+          }
+          await actions.sendNightAction('white_wolf', {
             targetId: selectedTargetId,
             isSkip: false,
           });
@@ -978,9 +1048,65 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
             targetId: selectedTargetId,
           });
         }
+      } else if (isTransporter) {
+        if (overrideSkip) {
+          await actions.sendNightAction('transporter', { isSkip: true });
+        } else {
+          if (transporterTargets.length !== 2 || transporterTargets[0] === transporterTargets[1]) {
+            setNotice('Vui lòng chọn đúng 2 người chơi khác nhau để hoán đổi.');
+            return;
+          }
+          await actions.sendNightAction('transporter', {
+            target1: transporterTargets[0],
+            target2: transporterTargets[1],
+          });
+        }
+      } else if (isMedium) {
+        if (overrideSkip || validTargets.length === 0) {
+          await actions.sendNightAction('medium', { targetId: null, isSkip: true });
+        } else {
+          if (!selectedTargetId) {
+            setNotice('Vui lòng chọn 1 người đã chết để gọi hồn hoặc bấm Bỏ qua.');
+            return;
+          }
+          await actions.sendNightAction('medium', {
+            targetId: selectedTargetId,
+          });
+        }
+      } else if (isArsonist) {
+        if (overrideSkip) {
+          await actions.sendNightAction('arsonist', { isSkip: true });
+        } else if (arsonistMode === 'IGNITE') {
+          if (dousedPlayerIds.length === 0) {
+            setNotice('Chưa có người chơi còn sống nào bị tưới xăng để châm lửa.');
+            return;
+          }
+          await actions.sendNightAction('arsonist', { mode: 'IGNITE' });
+        } else {
+          if (arsonistTargets.length === 0) {
+            setNotice('Vui lòng chọn 1 hoặc 2 người để tưới xăng hoặc bấm Bỏ qua.');
+            return;
+          }
+          await actions.sendNightAction('arsonist', {
+            mode: 'DOUSE',
+            targetIds: arsonistTargets,
+          });
+        }
+      } else if (isVigilante) {
+        if (overrideSkip || validTargets.length === 0) {
+          await actions.sendNightAction('vigilante', { targetId: null, isSkip: true });
+        } else {
+          if (!selectedTargetId) {
+            setNotice('Vui lòng chọn 1 mục tiêu để bắn hoặc bấm Bỏ qua để giữ đạn.');
+            return;
+          }
+          await actions.sendNightAction('vigilante', {
+            targetId: selectedTargetId,
+          });
+        }
       } else if (isWolfPack) {
         if (overrideSkip) {
-          if (isWolfSkipDisabled) {
+          if (!skipPolicy.canSkip) {
             setNotice('Luật phòng không cho phép bầy Sói bỏ qua lượt cắn.');
             return;
           }
@@ -998,7 +1124,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
             targetIds: wolfTargets,
           });
         } else {
-          if (isWolfSkipDisabled && selectedTargetId === null) {
+          if (!skipPolicy.canSkip && selectedTargetId === null) {
             setNotice('Luật phòng không cho phép bầy Sói bỏ qua lượt cắn.');
             return;
           }
@@ -1026,18 +1152,24 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
         window.clearTimeout(hurryTimerRef.current);
         hurryTimerRef.current = null;
       }
+      hasSubmittedRef.current = true;
       setHasSubmitted(true);
-      playMultiDeviceConfirmSfx();
       const successMsg = overrideSkip
         ? isWolfPack
           ? '✓ Bầy Sói đã bỏ qua lượt cắn đêm nay.'
           : isBigBadWolf
           ? '✓ Sói Đại Ca đã bỏ qua lượt cắn thêm.'
+          : isWhiteWolf
+          ? '✓ Sói Trắng đã bỏ qua đêm nay.'
           : isFox
           ? '✓ Cáo bỏ qua lượt đánh hơi đêm nay.'
           : '✓ Đã bỏ qua hành động đêm nay.'
         : isMason
         ? '✓ Đã nhận diện anh em Hội Tam Điểm.'
+        : isMinion
+        ? '✓ Đã nhận diện bầy Ma Sói.'
+        : isWhiteWolf
+        ? '✓ Sói Trắng đã chọn mục tiêu.'
         : isCupid
         ? '✓ Đã bắn mũi tên ghép đôi hai người chơi.'
         : isWildChild
@@ -1055,7 +1187,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
         : isAuraSeer
         ? '✓ Đã soi hào quang người chơi.'
         : isFox
-        ? isFoxSkip
+        ? privateView?.skills?.foxLostPower
           ? '✓ Cáo bỏ qua lượt đánh hơi đêm nay.'
           : '✓ Cáo đã đánh hơi nhóm 3 người.'
         : isPi
@@ -1077,7 +1209,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
       const shouldShowResult =
         INVESTIGATION_TURN_KEYS.has(currentTurnKey) &&
         !overrideSkip &&
-        !(isFox && isFoxSkip) &&
+        !(isFox && privateView?.skills?.foxLostPower) &&
         Boolean(selectedTargetId);
 
       if (shouldShowResult) {
@@ -1088,8 +1220,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
         resultTimerRef.current = window.setTimeout(() => {
           resultTimerRef.current = null;
           if (isSingleDevice) {
-            actionFinishedAtRef.current = Date.now();
-            setIsCooldownAfterAction(true);
+            finishSingleDeviceTurn();
           }
           setShowingResult(false);
           setMode('sleep');
@@ -1100,8 +1231,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
           window.clearTimeout(submitSleepTimerRef.current);
         }
         if (isSingleDevice) {
-          actionFinishedAtRef.current = Date.now();
-          setIsCooldownAfterAction(true);
+          finishSingleDeviceTurn();
           setMode('sleep');
           setNotice('');
         } else {
@@ -1127,8 +1257,7 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
       resultTimerRef.current = null;
     }
     if (isSingleDevice) {
-      actionFinishedAtRef.current = Date.now();
-      setIsCooldownAfterAction(true);
+      finishSingleDeviceTurn();
     }
     setShowingResult(false);
     setMode('sleep');
@@ -1245,6 +1374,30 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
         }
         return [prev[0], tId];
       });
+    } else if (isTransporter) {
+      setTransporterTargets((prev) => {
+        if (prev.includes(tId)) {
+          return prev.filter((id) => id !== tId);
+        }
+        if (prev.length < 2) {
+          return [...prev, tId];
+        }
+        return [prev[0], tId];
+      });
+    } else if (isArsonist) {
+      const maxDouse = Math.min(2, validTargets.length);
+      setArsonistTargets((prev) => {
+        if (prev.includes(tId)) {
+          return prev.filter((id) => id !== tId);
+        }
+        if (prev.length < maxDouse) {
+          return [...prev, tId];
+        }
+        if (maxDouse === 1) {
+          return [tId];
+        }
+        return [prev[0], tId];
+      });
     } else {
       setSelectedTargetId((prev) => (prev === tId ? null : tId));
     }
@@ -1252,37 +1405,48 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
 
   const isCupidValid = cupidTargets.length === 2 && cupidTargets[0] !== cupidTargets[1];
   const isHoodlumValid = hoodlumTargets.length === 2 && hoodlumTargets[0] !== hoodlumTargets[1];
+  const isTransporterValid =
+    transporterTargets.length === 2 && transporterTargets[0] !== transporterTargets[1];
+  const isArsonistValid =
+    arsonistMode === 'IGNITE'
+      ? dousedPlayerIds.length > 0
+      : arsonistTargets.length >= 1 && arsonistTargets.length <= 2;
   const isWolfDoubleValid = wolfTargets.length === 2 && wolfTargets[0] !== wolfTargets[1];
-  const canConfirm = isMason
-    ? true
-    : isWolfDoubleKill
-    ? isWolfDoubleValid
-    : isWolfPack
-    ? selectedTargetId !== null || wolfTargets.length > 0
-    : isWitch
-    ? isWitchHeal
-      ? !isWitchSingleVictimChoice || Boolean(validWitchHealTargetId)
-      : Boolean(witchPoisonTargetId)
-    : isCupid
-    ? isCupidValid
-    : isHoodlum
-    ? isHoodlumValid
-    : isPiedPiper
-    ? isPiedPiperValid
-    : isWolfAccursed
-    ? isCurseAction !== null || !accursedVictim
-    : isTroublemaker
-    ? isTroublemakerActive !== null
-    : isFox
-    ? Boolean(privateView?.skills?.foxLostPower) || isFoxSkip || Boolean(selectedTargetId)
-    : Boolean(selectedTargetId);
+  const canConfirm =
+    isMason || isMinion
+      ? true
+      : isWolfDoubleKill
+      ? isWolfDoubleValid
+      : isWolfPack
+      ? selectedTargetId !== null || wolfTargets.length > 0
+      : isWitch
+      ? isWitchHeal
+        ? !isWitchSingleVictimChoice || Boolean(validWitchHealTargetId)
+        : Boolean(witchPoisonTargetId)
+      : isCupid
+      ? isCupidValid
+      : isHoodlum
+      ? isHoodlumValid
+      : isTransporter
+      ? isTransporterValid
+      : isArsonist
+      ? isArsonistValid
+      : isPiedPiper
+      ? isPiedPiperValid
+      : isWolfAccursed
+      ? isCurseAction !== null || !accursedVictim
+      : isTroublemaker
+      ? isTroublemakerActive !== null
+      : isFox
+      ? Boolean(privateView?.skills?.foxLostPower) || Boolean(selectedTargetId)
+      : Boolean(selectedTargetId);
 
   return (
     <main className={`night-screen app-page ${mode === 'sleep' ? 'night-sleep mode-sleep' : ''}`}>
       {/* Compact Host Control Bar cho Host kiêm Người chơi */}
-      {isPlayerHost && <CompactHostControlBar />}
+      {isPlayerHost && <CompactHostControlBar onNavigate={onNavigate} />}
 
-      {/* Night Intro Buffer Overlay (Single-device) */}
+      {/* Night Intro Buffer Overlay (Single-device & Multi-device) */}
       {isNightIntroActive && (
         <div className="night-intro-overlay" role="status" aria-live="polite">
           <div className="stealth-moon-wrap" aria-hidden="true">
@@ -1290,7 +1454,9 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
             <div className="sleep-icon">☾</div>
           </div>
           <h1 className="night-intro-title">
-            Đặt điện thoại ngửa giữa bàn · Cả làng nhắm mắt đi ngủ
+            {isSingleDevice
+              ? 'Đặt điện thoại ngửa giữa bàn · Cả làng nhắm mắt đi ngủ'
+              : 'Úp điện thoại xuống bàn · Cả làng nhắm mắt đi ngủ'}
           </h1>
           <p className="night-intro-countdown">{introSecondsLeft} giây</p>
           {state.isHost && (
@@ -1336,6 +1502,101 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                 Hành động
               </button>
             </nav>
+          )}
+          {!isSingleDevice && !state.isHost && (
+            <>
+              <button
+                type="button"
+                className={`night-voice-mute-btn is-stealth ${voiceState.isVoiceMuted ? 'is-muted' : ''}`}
+                aria-pressed={voiceState.isVoiceMuted}
+                aria-label={voiceState.isVoiceMuted ? 'Bật giọng đọc Quản trò' : 'Tắt giọng đọc Quản trò'}
+                title={
+                  voiceState.isVoiceMuted
+                    ? 'Đang tắt giọng đọc Quản trò · Bấm để bật lại'
+                    : 'Tắt riêng giọng đọc Quản trò'
+                }
+                onClick={() => {
+                  void audioController.unlockAudio();
+                  audioController.toggleVoiceMute();
+                }}
+              >
+                <GameIcon name={voiceState.isVoiceMuted ? 'micOff' : 'mic'} size={14} />
+                <span>{voiceState.isVoiceMuted ? 'Giọng: TẮT' : 'Giọng: BẬT'}</span>
+              </button>
+              {!voiceState.isVoiceMuted && audioStatus !== 'unlocked' && (
+                <button
+                  type="button"
+                  className="night-voice-mute-btn is-stealth"
+                  onClick={() => {
+                    void audioController.unlockAudio();
+                  }}
+                  aria-label="Kích hoạt loa Quản trò"
+                  title="Trình duyệt đang chặn âm thanh · Bấm để kích hoạt loa"
+                >
+                  <GameIcon name="volumeOn" size={14} />
+                  <span>Bật loa</span>
+                </button>
+              )}
+              <div className="night-more-menu-wrap" ref={headerMenuRef}>
+                <button
+                  type="button"
+                  className="night-more-menu-btn is-stealth"
+                  aria-haspopup="menu"
+                  aria-expanded={showHeaderMenu}
+                  aria-label="Tùy chọn người chơi"
+                  onClick={() => setShowHeaderMenu((prev) => !prev)}
+                >
+                  ⋮
+                </button>
+                {showHeaderMenu && (
+                  <>
+                    <button
+                      type="button"
+                      className="night-more-backdrop"
+                      aria-label="Đóng tùy chọn"
+                      onClick={() => setShowHeaderMenu(false)}
+                    />
+                    <div className="night-more-dropdown" role="menu">
+                      <div className="night-more-sheet-head">
+                        <span>Tùy chọn</span>
+                        <button
+                          type="button"
+                          className="night-more-sheet-close"
+                          onClick={() => setShowHeaderMenu(false)}
+                          aria-label="Đóng"
+                        >
+                          ×
+                        </button>
+                      </div>
+                      {onOpenRules && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="night-more-dropdown-item"
+                          onClick={() => {
+                            setShowHeaderMenu(false);
+                            onOpenRules('roles');
+                          }}
+                        >
+                          Luật &amp; Vai trò
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="night-more-dropdown-item is-danger"
+                        onClick={() => {
+                          setShowHeaderMenu(false);
+                          setShowLeaveModal(true);
+                        }}
+                      >
+                        Rời phòng...
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </>
           )}
           {isSingleDevice && state.isHost && (
             <>
@@ -1803,6 +2064,61 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                 </button>
               </div>
             </div>
+          ) : isMinion ? (
+            <div className="minion-turn-panel">
+              <div className="minion-header-badge">
+                <span className="minion-symbol" aria-hidden="true"><GameIcon name="wolf" size={24} /></span>
+                <div>
+                  <strong>KẺ PHẢN BỘI (MINION)</strong>
+                  <p>
+                    Bạn thuộc phe Ma Sói và biết danh tính các Ma Sói ngay từ Đêm 1 để âm thầm hỗ trợ bầy Sói.
+                  </p>
+                </div>
+              </div>
+
+              <div className="minion-partners-container">
+                <div className="minion-list-header">
+                  <span className="minion-dot" aria-hidden="true" />
+                  <span>DANH SÁCH BẦY MA SÓI</span>
+                </div>
+
+                {(privateView?.teammates ?? []).length > 0 ? (
+                  <div className="minion-grid">
+                    {(privateView?.teammates ?? []).map((teammate) => {
+                      const playerInfo = publicView?.players.find((p) => p.id === teammate.id);
+                      const seatText = playerInfo ? `Ghế #${playerInfo.seatIndex}` : 'Đồng minh';
+                      return (
+                        <div key={teammate.id} className="minion-card">
+                          <div className="minion-card-avatar" aria-hidden="true">
+                            <GameIcon name="wolf" size={18} />
+                          </div>
+                          <div className="minion-card-info">
+                            <span className="minion-seat-badge">{seatText}</span>
+                            <span className="minion-name">{playerInfo?.name ?? teammate.name}</span>
+                          </div>
+                          <span className="minion-wolf-badge">MA SÓI</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="minion-empty-note">
+                    <span>Chưa nhận diện được Ma Sói nào.</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="role-actions">
+                <button
+                  type="button"
+                  className="primary-confirm-btn minion-confirm-btn"
+                  disabled={isSubmitting || (!isSingleDevice && !state.isConnected)}
+                  onClick={() => void handleConfirmAction(false)}
+                >
+                  <span>{isSubmitting ? 'ĐANG GỬI...' : <><GameIcon name="check" size={14} /> ĐÃ NHẬN DIỆN BẦY SÓI</>}</span>
+                </button>
+              </div>
+            </div>
           ) : isWolfAccursed ? (
             <div className="wolf-accursed-turn-panel">
               <div className="wolf-accursed-header-badge">
@@ -2074,26 +2390,10 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                 </div>
               )}
 
-              {/* Thông báo Con Cáo mất phép hoặc nút bỏ qua */}
+              {/* Thông báo Con Cáo mất phép */}
               {isFox && privateView?.skills?.foxLostPower && (
                 <div className="fox-lost-power-banner" style={{ background: '#261b1b', border: '1px solid #7f1d1d', borderRadius: 8, padding: 12, margin: '8px 0', color: '#fca5a5', fontSize: 13 }}>
                   <span><GameIcon name="alert" /> Cáo đã mất khứu giác do từng đánh hơi trúng nhóm an toàn (không có Ma Sói).</span>
-                </div>
-              )}
-
-              {isFox && !privateView?.skills?.foxLostPower && (
-                <div style={{ margin: '8px 0' }}>
-                  <button
-                    type="button"
-                    className={`skip-curse-button ${isFoxSkip ? 'is-complete' : ''}`}
-                    onClick={() => {
-                      setIsFoxSkip((prev) => !prev);
-                      if (!isFoxSkip) setSelectedTargetId(null);
-                    }}
-                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8 }}
-                  >
-                    <span>{isFoxSkip ? <><GameIcon name="check" size={14} /> ĐÊM NAY KHÔNG ĐÁNH HƠI</> : 'BỎ QUA ĐÊM NAY (GIỮ NGUYÊN PHÉP)'}</span>
-                  </button>
                 </div>
               )}
 
@@ -2135,6 +2435,8 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                       ? 'CHỌN 1 BẠN ĐỒNG HÀNH'
                       : isBigBadWolf
                       ? 'CHỌN 1 MỤC TIÊU CẮN THÊM'
+                      : isWhiteWolf
+                      ? 'CHỌN 1 SÓI ĐỒNG ĐỘI ĐỂ ÁM SÁT'
                       : isAuraSeer
                       ? 'CHỌN 1 NGƯỜI ĐỂ SOI HÀO QUANG'
                       : isFox
@@ -2166,6 +2468,8 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                       ? 'Nếu người này chết, bạn sẽ chết theo ngay lập tức'
                       : isBigBadWolf
                       ? 'Cắn thêm một người, độc lập với bầy Sói'
+                      : isWhiteWolf
+                      ? 'Vào đêm chẵn, Sói Trắng có thể ám sát 1 Sói đồng đội hoặc bỏ qua'
                       : isAuraSeer
                       ? 'Xem người đó là thường dân / Sói thường hay mang Hào quang đặc biệt'
                       : isFox
@@ -2180,11 +2484,37 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                       ? 'Thôi miên người còn sống. Bạn thắng khi tất cả người sống đều bị thôi miên'
                       : isCultLeader
                       ? 'Kết nạp người còn sống. Bạn thắng khi tất cả người sống đều vào giáo phái'
+                      : isTransporter
+                      ? 'Chọn 2 người để hoán đổi vị trí mục tiêu cho mọi kỹ năng đơn mục tiêu đêm nay'
+                      : isMedium
+                      ? 'Chọn 1 người đã ngã xuống để gọi hồn và nhìn thấy vai trò cùng phe thật của họ'
+                      : isArsonist
+                      ? 'Chọn tưới xăng 1–2 người còn sống, hoặc châm lửa thiêu toàn bộ người đang dính xăng'
+                      : isVigilante
+                      ? `Còn ${vigilanteBulletsLeft}/2 viên đạn · Xuyên Bảo vệ, bắn nhầm phe Dân sẽ tự sát đêm sau`
                       : 'Chọn người chơi theo luật'}
                   </small>
                 </div>
                 <span className="target-hint">
-                  {isWolfDoubleKill
+                  {isTransporter
+                    ? transporterTargets.length === 0
+                      ? 'Chọn đúng 2 người để hoán đổi (0/2)'
+                      : transporterTargets.length === 1
+                      ? `Đã chọn 1/2: #${publicView?.players.find((p) => p.id === transporterTargets[0])?.seatIndex} ${publicView?.players.find((p) => p.id === transporterTargets[0])?.name}`
+                      : `Tráo: #${publicView?.players.find((p) => p.id === transporterTargets[0])?.seatIndex} ${publicView?.players.find((p) => p.id === transporterTargets[0])?.name} ↔ #${publicView?.players.find((p) => p.id === transporterTargets[1])?.seatIndex} ${publicView?.players.find((p) => p.id === transporterTargets[1])?.name}`
+                    : isArsonist
+                    ? arsonistMode === 'IGNITE'
+                      ? `Châm lửa thiêu ${dousedPlayerIds.length} người đang dính xăng`
+                      : `Tưới xăng: ${arsonistTargets.length}/2 người (đang dính: ${dousedPlayerIds.length})`
+                    : isMedium
+                    ? selectedTargetId
+                      ? `Gọi hồn: ${publicView?.players.find((p) => p.id === selectedTargetId)?.name}`
+                      : 'Chọn 1 người đã chết'
+                    : isVigilante
+                    ? selectedTargetId
+                      ? `Mục tiêu bắn: ${publicView?.players.find((p) => p.id === selectedTargetId)?.name}`
+                      : `Còn ${vigilanteBulletsLeft}/2 đạn`
+                    : isWolfDoubleKill
                     ? wolfTargets.length === 0
                       ? 'Chọn đủ 2 nạn nhân (0/2)'
                       : wolfTargets.length === 1
@@ -2214,14 +2544,16 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                     ? selectedTargetId
                       ? `Mục tiêu cắn thêm: ${publicView?.players.find((p) => p.id === selectedTargetId)?.name}`
                       : 'Chọn 1 người để cắn thêm'
+                    : isWhiteWolf
+                    ? selectedTargetId
+                      ? `Ám sát đồng đội: ${publicView?.players.find((p) => p.id === selectedTargetId)?.name}`
+                      : 'Chọn 1 Sói đồng đội'
                     : isAuraSeer
                     ? selectedTargetId
                       ? `Soi hào quang: ${publicView?.players.find((p) => p.id === selectedTargetId)?.name}`
                       : 'Chọn 1 người để soi hào quang'
                     : isFox
-                    ? isFoxSkip
-                      ? 'Đã bỏ qua đánh hơi'
-                      : selectedTargetId
+                    ? selectedTargetId
                       ? `Tâm điểm: ${publicView?.players.find((p) => p.id === selectedTargetId)?.name}`
                       : 'Chọn 1 người làm tâm điểm'
                     : isPi
@@ -2248,11 +2580,53 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                 </span>
               </div>
 
-              {validTargets.length === 0 ? (
+              {isArsonist && (
+                <div className="arsonist-mode-switch" role="tablist" aria-label="Hành động Kẻ Phóng Hỏa">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={arsonistMode === 'DOUSE'}
+                    className={`arsonist-mode-btn ${arsonistMode === 'DOUSE' ? 'is-active' : ''}`}
+                    onClick={() => setArsonistMode('DOUSE')}
+                  >
+                    🛢️ Tưới xăng (1–2 người)
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={arsonistMode === 'IGNITE'}
+                    disabled={dousedPlayerIds.length === 0}
+                    className={`arsonist-mode-btn is-ignite ${arsonistMode === 'IGNITE' ? 'is-active' : ''}`}
+                    onClick={() => {
+                      setArsonistTargets([]);
+                      setArsonistMode('IGNITE');
+                    }}
+                  >
+                    🔥 Châm lửa ({dousedPlayerIds.length})
+                  </button>
+                </div>
+              )}
+
+              {isArsonist && arsonistMode === 'IGNITE' ? (
+                <div className="arsonist-ignite-preview" role="status">
+                  <strong>Danh sách sẽ bị thiêu rụi đêm nay ({dousedPlayerIds.length} người):</strong>
+                  <p>
+                    {dousedPlayerIds
+                      .map((id) => {
+                        const pl = publicView?.players.find((p) => p.id === id);
+                        return pl ? `#${pl.seatIndex} ${pl.name}` : id;
+                      })
+                      .join(', ')}
+                  </p>
+                  <small>Lửa xuyên qua Bảo vệ, Bình cứu Phù thủy và giáp Già làng.</small>
+                </div>
+              ) : validTargets.length === 0 ? (
                 <div className="night-empty-targets" role="status">
                   <strong>Không có mục tiêu hợp lệ đêm nay</strong>
                   <p>
-                    Không còn người chơi phù hợp để chọn cho kỹ năng này. Hãy xác nhận bỏ qua lượt để tiếp tục.
+                    {isWhiteWolf
+                      ? 'Không còn Sói đồng đội nào sống sót để ra tay đêm nay. Bấm xác nhận để tiếp tục (hệ thống tự giữ nhịp chờ chống lộ).'
+                      : 'Không còn người chơi phù hợp để chọn cho kỹ năng này. Hãy xác nhận bỏ qua lượt để tiếp tục.'}
                   </p>
                 </div>
               ) : isSingleDevice ? (
@@ -2266,13 +2640,24 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                       ? cupidTargets
                       : isHoodlum
                       ? hoodlumTargets
+                      : isTransporter
+                      ? transporterTargets
+                      : isArsonist
+                      ? arsonistTargets
                       : isPiedPiper
                       ? piedPiperTargets
                       : selectedTargetId
                       ? [selectedTargetId]
                       : []
                   }
-                  showOrderBadge={isWolfDoubleKill || isCupid || isHoodlum || isPiedPiper}
+                  showOrderBadge={
+                    isWolfDoubleKill ||
+                    isCupid ||
+                    isHoodlum ||
+                    isTransporter ||
+                    isArsonist ||
+                    isPiedPiper
+                  }
                   centerIcon={
                     <GameIcon
                       name={isWolfPack ? 'wolf' : isCupid ? 'heart' : isPiedPiper ? 'music' : 'target'}
@@ -2296,12 +2681,18 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                       ? cupidTargets.includes(tId)
                       : isHoodlum
                       ? hoodlumTargets.includes(tId)
+                      : isTransporter
+                      ? transporterTargets.includes(tId)
+                      : isArsonist
+                      ? arsonistTargets.includes(tId)
                       : isPiedPiper
                       ? piedPiperTargets.includes(tId)
                       : selectedTargetId === tId;
                     const wolfIdx = wolfTargets.indexOf(tId);
                     const cupidIdx = cupidTargets.indexOf(tId);
                     const hoodlumIdx = hoodlumTargets.indexOf(tId);
+                    const transporterIdx = transporterTargets.indexOf(tId);
+                    const arsonistIdx = arsonistTargets.indexOf(tId);
                     const piedPiperIdx = piedPiperTargets.indexOf(tId);
                     const orderIdx = isWolfDoubleKill
                       ? wolfIdx
@@ -2309,10 +2700,21 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                       ? cupidIdx
                       : isHoodlum
                       ? hoodlumIdx
+                      : isTransporter
+                      ? transporterIdx
+                      : isArsonist
+                      ? arsonistIdx
                       : isPiedPiper
                       ? piedPiperIdx
                       : -1;
-                    const showOrder = isWolfDoubleKill || isCupid || isHoodlum || isPiedPiper;
+                    const showOrder =
+                      isWolfDoubleKill ||
+                      isCupid ||
+                      isHoodlum ||
+                      isTransporter ||
+                      isArsonist ||
+                      isPiedPiper;
+                    const isAlreadyDoused = isArsonist && dousedPlayerIds.includes(tId);
                     const orderLabel = showOrder && isSelected && orderIdx !== -1 ? `, đã chọn #${orderIdx + 1}` : '';
 
                     return (
@@ -2326,7 +2728,12 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                       >
                         <div className="target-meta">
                           <span className="target-num">#{String(targetP.seatIndex).padStart(2, '0')}</span>
-                          <span className="target-name">{targetP.name}</span>
+                          <span className="target-name">
+                            {targetP.name}
+                            {isAlreadyDoused && (
+                              <small className="arsonist-doused-tag"> · 🔥 Đã dính xăng</small>
+                            )}
+                          </span>
                         </div>
                         <span className="target-crosshair" aria-hidden="true">
                           {isCupid
@@ -2427,7 +2834,19 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                     disabled={isSubmitting || (!isSingleDevice && !state.isConnected)}
                     onClick={() => void handleConfirmAction(true)}
                   >
-                    <span>{isSubmitting ? 'ĐANG GỬI...' : <><GameIcon name="check" size={14} /> XÁC NHẬN BỎ QUA LƯỢT</>}</span>
+                    <span>
+                      {isSubmitting ? (
+                        'ĐANG GỬI...'
+                      ) : isWhiteWolf ? (
+                        <>
+                          <GameIcon name="check" size={14} /> Xác nhận / Tiếp tục
+                        </>
+                      ) : (
+                        <>
+                          <GameIcon name="check" size={14} /> XÁC NHẬN BỎ QUA LƯỢT
+                        </>
+                      )}
+                    </span>
                   </button>
                 ) : (
                   <div className={isSingleDevice && isWitch ? 'role-actions-stack witch-sticky-confirm' : 'role-actions-stack'}>
@@ -2483,10 +2902,14 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                           ? 'XÁC NHẬN BẠN ĐỒNG HÀNH'
                           : isBigBadWolf
                           ? 'XÁC NHẬN CẮN THÊM'
+                          : isWhiteWolf
+                          ? selectedTargetId
+                            ? 'XÁC NHẬN ÁM SÁT SÓI ĐỒNG ĐỘI'
+                            : 'CHỌN 1 SÓI ĐỒNG ĐỘI'
                           : isAuraSeer
                           ? 'XÁC NHẬN SOI HÀO QUANG'
                           : isFox
-                          ? privateView?.skills?.foxLostPower || isFoxSkip
+                          ? privateView?.skills?.foxLostPower
                             ? 'XÁC NHẬN BỎ QUA ĐÊM NAY'
                             : 'XÁC NHẬN ĐÁNH HƠI'
                           : isPi
@@ -2503,30 +2926,51 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
                           ? selectedTargetId
                             ? 'XÁC NHẬN KẾT NẠP TÍN ĐỒ'
                             : 'CHỌN 1 NGƯỜI CHƠI'
+                          : isTransporter
+                          ? isTransporterValid
+                            ? 'XÁC NHẬN HOÁN ĐỔI 2 MỤC TIÊU'
+                            : `CHỌN ĐỦ 2 NGƯỜI (${transporterTargets.length}/2)`
+                          : isMedium
+                          ? selectedTargetId
+                            ? 'XÁC NHẬN GỌI HỒN NGƯỜI ĐÃ CHẾT'
+                            : 'CHỌN 1 NGƯỜI ĐÃ CHẾT'
+                          : isArsonist
+                          ? arsonistMode === 'IGNITE'
+                            ? `XÁC NHẬN CHÂM LỬA (${dousedPlayerIds.length} MỤC TIÊU)`
+                            : arsonistTargets.length > 0
+                            ? `XÁC NHẬN TƯỚI XĂNG (${arsonistTargets.length} NGƯỜI)`
+                            : 'CHỌN 1–2 NGƯỜI ĐỂ TƯỚI XĂNG'
+                          : isVigilante
+                          ? selectedTargetId
+                            ? `XÁC NHẬN BẮN (CÒN ${vigilanteBulletsLeft}/2 ĐẠN)`
+                            : 'CHỌN 1 MỤC TIÊU ĐỂ BẮN'
                           : selectedTargetId
                           ? 'XÁC NHẬN HÀNH ĐỘNG'
                           : 'CHỌN 1 NGƯỜI CHƠI'}
                       </span>
                     </button>
 
-                    {!isWolfSkipDisabled && !['cupid', 'night_cupid', 'wild_child', 'dire_wolf', 'hoodlum', 'mason', 'night_wild_child', 'night_dire_wolf', 'night_hoodlum', 'night_mason', 'wolf_accursed', 'night_wolf_accursed', 'troublemaker', 'night_troublemaker', 'spellcaster', 'night_spellcaster', 'aura_seer', 'night_aura_seer', 'pi', 'night_pi', 'doppelganger', 'night_doppelganger', 'pied_piper', 'night_pied_piper', 'cult_leader', 'night_cult_leader'].includes(currentTurnKey) && (
-                      <button
-                        type="button"
-                        className="secondary-button"
-                        disabled={isSubmitting || (!isSingleDevice && !state.isConnected)}
-                        onClick={() => {
-                          setSelectedTargetId(null);
-                          setWolfTargets([]);
-                          setIsWitchHeal(false);
-                          setWitchHealTargetId(null);
-                          setWitchPoisonTargetId(null);
-                          setIsFoxSkip(isFox);
-                          void handleConfirmAction(true);
-                        }}
-                      >
-                        Bỏ qua đêm nay
-                      </button>
-                    )}
+                    {skipPolicy.canSkip &&
+                      !skipPolicy.hasDedicatedSkipUi &&
+                      !(isFox && privateView?.skills?.foxLostPower) && (
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          disabled={isSubmitting || (!isSingleDevice && !state.isConnected)}
+                          onClick={() => {
+                            setSelectedTargetId(null);
+                            setWolfTargets([]);
+                            setTransporterTargets([]);
+                            setArsonistTargets([]);
+                            setIsWitchHeal(false);
+                            setWitchHealTargetId(null);
+                            setWitchPoisonTargetId(null);
+                            void handleConfirmAction(true);
+                          }}
+                        >
+                          {skipPolicy.skipButtonLabel}
+                        </button>
+                      )}
                   </div>
                 )}
               </div>
@@ -2549,6 +2993,30 @@ export default function NightScreen({ onOpenRules }: NightScreenProps) {
         onRevealAndEnd={handleRevealAndEnd}
         onAbortToLobby={handleAbortToLobby}
         isBusy={isQuickEnding}
+      />
+
+      <LeaveOrCloseRoomModal
+        isOpen={showLeaveModal}
+        variant="player"
+        isInActiveMatch={true}
+        isBusy={isLeavingRoom}
+        onClose={() => {
+          if (!isLeavingRoom) setShowLeaveModal(false);
+        }}
+        onConfirm={async () => {
+          setIsLeavingRoom(true);
+          try {
+            await actions.leaveRoom();
+            setShowLeaveModal(false);
+            onNavigate?.('home');
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : 'Không thể rời phòng lúc này';
+            setNotice(msg);
+            setShowLeaveModal(false);
+          } finally {
+            setIsLeavingRoom(false);
+          }
+        }}
       />
 
       <GamePausedOverlay

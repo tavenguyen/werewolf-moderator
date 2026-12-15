@@ -194,6 +194,7 @@ export function buildPublicTimeline(state: GameState): PublicMatchLogItem[] {
       evt.actionType === 'VOTE_EXECUTION' ||
       evt.actionType === 'VOTE_SURVIVED_REVEAL' ||
       evt.actionType === 'HUNTER_SHOT' ||
+      evt.actionType === 'HOLY_WATER' ||
       evt.actionType === 'WIN';
 
     items.push({
@@ -252,6 +253,9 @@ export function isLethalOrVoteEvent(event: MatchEvent): boolean {
       return (event.metadata?.dawnDeaths?.length ?? 0) > 0;
     case 'HUNTER_SHOT':
       return event.outcome === 'SUCCESS';
+    case 'IGNITE':
+      return event.outcome === 'SUCCESS';
+    case 'HOLY_WATER':
     case 'VOTE_EXECUTION':
     case 'VOTE_SURVIVED_REVEAL':
     case 'CASCADE_DEATH':

@@ -184,12 +184,23 @@ export function assertGameStateInvariants(
     if (p.elderHp !== undefined && p.elderHp !== 1 && p.elderHp !== 2) {
       fail('I6', `Invalid elderHp=${p.elderHp} on ${p.id}`, ctx);
     }
+    if (
+      p.vigilanteBulletsLeft !== undefined &&
+      (p.vigilanteBulletsLeft < 0 || p.vigilanteBulletsLeft > 2)
+    ) {
+      fail('I6', `Invalid vigilanteBulletsLeft=${p.vigilanteBulletsLeft} on ${p.id}`, ctx);
+    }
     if (p.roleId === 'drunk' && p.isAlive && state.roundNumber >= 4 && p.drunkRealRoleId) {
       fail('I6', `Drunk ${p.id} survived past Night 3 without awakening`, ctx);
     }
     if (!ROLES_BY_ID[p.roleId]?.implementedInEngine) {
       fail('I6', `Player ${p.id} holds unimplemented roleId=${p.roleId}`, ctx);
     }
+  }
+
+  const hasLivingArsonist = state.players.some((p) => p.isAlive && p.roleId === 'arsonist');
+  if (!hasLivingArsonist && state.players.some((p) => p.isDoused)) {
+    fail('I6', 'Doused mark persisted after all Arsonists died without inheritance', ctx);
   }
 
   const hasLivingPiedPiper = state.players.some((p) => p.isAlive && p.roleId === 'pied_piper');

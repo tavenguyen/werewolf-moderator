@@ -26,7 +26,12 @@ export type DeathCause =
   | 'COUPLE_HEARTBREAK'
   | 'COMPANION_DEATH'
   | 'TETANUS'
-  | 'TOUGH_GUY_COLLAPSE';
+  | 'TOUGH_GUY_COLLAPSE'
+  | 'ARSONIST_BURN'
+  | 'VIGILANTE_SHOT'
+  | 'VIGILANTE_GUILT'
+  | 'PRIEST_HOLY_WATER'
+  | 'PRIEST_BACKFIRE';
 
 export type MatchLogStage =
   | 'SETUP'
@@ -72,6 +77,10 @@ export type MatchActionType =
   | 'DOUBLE_VOTE_SABOTAGE'
   | 'ENCHANT'
   | 'CONVERT_CULT'
+  | 'SWAP'
+  | 'DOUSE'
+  | 'IGNITE'
+  | 'HOLY_WATER'
   | 'NIGHT_IDLE_SUMMARY'
   // TRANSFORMATIONS & DELAYED EFFECTS
   | 'DRUNK_AWAKEN'
@@ -131,7 +140,7 @@ export interface EventParticipantSnapshot {
 
 export interface MatchEventMetadata {
   investigation?: {
-    kind: 'SEER_FACTION' | 'SEER_EXACT' | 'SORCERER' | 'AURA' | 'GROUP_HAS_WOLF';
+    kind: 'SEER_FACTION' | 'SEER_EXACT' | 'SORCERER' | 'AURA' | 'GROUP_HAS_WOLF' | 'MEDIUM';
     resultLabel: string;
     rawValue: string | boolean;
     inspectedPlayers?: EventParticipantSnapshot[];
@@ -221,6 +230,10 @@ export interface MatchEventMetadata {
   cascadeCause?: DeathCause;
   noShotReason?: 'DOPPELGANGER_HUNTER_BY_HUNTER' | 'POISON_BLOCKED' | 'TIMEOUT_OR_SKIP';
   note?: string;
+  inspectedRoleId?: string;
+  inspectedFaction?: Faction;
+  hitWolf?: boolean;
+  killedRoleId?: string;
 }
 
 export interface MatchEvent {
@@ -281,6 +294,9 @@ export interface PlayerState {
   companionId?: PlayerId | null;
   hoodlumTargetIds?: [PlayerId, PlayerId] | null;
   drunkRealRoleId?: string | null;
+  isDoused?: boolean;
+  vigilanteBulletsLeft?: number;
+  vigilanteGuiltPending?: boolean;
 }
 
 export interface RoomSettings {
@@ -453,16 +469,20 @@ export interface NightActions {
   bigBadWolf?: { targetId: PlayerId | null };
   auraSeer?: { targetId: PlayerId };
   apprenticeSeer?: { targetId: PlayerId };
-  pi?: { targetId: PlayerId };
+  pi?: { targetId: PlayerId | null; isSkip?: boolean };
   fox?: { targetId: PlayerId; isSkip?: boolean };
-  spellcaster?: { targetId: PlayerId };
+  spellcaster?: { targetId: PlayerId | null; isSkip?: boolean };
   troublemaker?: { activate?: boolean };
   piedPiper?: { targetIds: PlayerId[] };
-  cultLeader?: { targetId: PlayerId };
+  cultLeader?: { targetId: PlayerId | null; isSkip?: boolean };
   doppelganger?: { targetId: PlayerId };
   wildChild?: { targetId: PlayerId };
   hoodlum?: { target1: PlayerId; target2: PlayerId };
   direWolf?: { targetId: PlayerId };
+  transporter?: { target1: PlayerId; target2: PlayerId; isSkip?: boolean } | { isSkip: true };
+  medium?: { targetId: PlayerId | null; isSkip?: boolean };
+  arsonist?: { mode: 'DOUSE'; targetIds: PlayerId[] } | { mode: 'IGNITE' } | { isSkip: true };
+  vigilante?: { targetId: PlayerId | null; isSkip?: boolean };
 }
 
 export interface NightInfoResults {
@@ -495,6 +515,11 @@ export interface NightInfoResults {
     inspectedPlayerIds?: PlayerId[];
     mistyMoon?: boolean;
   };
+  mediumResult?: {
+    targetId: PlayerId;
+    roleId: string;
+    faction: Faction;
+  };
 }
 
 export interface NightResolutionEvent {
@@ -506,7 +531,12 @@ export interface NightResolutionEvent {
     | 'WHITE_WOLF_ATTACK'
     | 'DEATH'
     | 'SURVIVED'
-    | 'AWAKENED';
+    | 'AWAKENED'
+    | 'TRANSPORTED'
+    | 'DOUSED'
+    | 'ARSONIST_IGNITE'
+    | 'VIGILANTE_ATTACK'
+    | 'PRIEST_HOLY_WATER';
   sourceRole?: string;
   targetPlayerId: PlayerId;
   isPublic: boolean;
@@ -537,11 +567,14 @@ export interface WinOutcome {
     | 'CULT_LEADER'
     | 'HOODLUM'
     | 'LONE_WOLF'
+    | 'ARSONIST'
     | 'DRAW'
     | null;
   reason: string;
   winningPlayerIds: PlayerId[];
 }
+
+export type WinFaction = NonNullable<WinOutcome['winner']>;
 
 export interface GameState {
   generation: number;
@@ -561,6 +594,7 @@ export interface GameState {
   piUsed: boolean;
   troublemakerUsed: boolean;
   accursedWolfUsed: boolean;
+  priestUsed?: boolean;
   doubleVoteDay: boolean;
   villagePowerStripped: boolean;
   bearGrowled?: boolean;

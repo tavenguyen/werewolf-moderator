@@ -36,6 +36,7 @@ function getGameOverAudioKey(winner: WinOutcome['winner'] | undefined): string |
     case 'CULT_LEADER':
     case 'HOODLUM':
     case 'LONE_WOLF':
+    case 'ARSONIST':
       return 'game_over_third_party';
     default:
       return null;
@@ -68,9 +69,14 @@ export interface GameSessionContextValue {
     leaveRoom: () => Promise<void>;
     updateSettings: (settings: Partial<RoomSettings>) => Promise<void>;
     startGame: (customRoleIds?: string[]) => Promise<void>;
+    confirmRoleReveal: () => Promise<void>;
     startFirstNight: () => Promise<void>;
     sendNightAction: (roleId: string, action: NightActionInput) => Promise<void>;
     sendDayVote: (targetPlayerId: PlayerId | null) => Promise<void>;
+    sendPriestAction: (
+      targetPlayerId: PlayerId,
+      claimedActorId?: PlayerId
+    ) => Promise<{ hitWolf: boolean; killedPlayerId: PlayerId }>;
     sendHunterShot: (targetPlayerId: PlayerId | null) => Promise<void>;
     sendMayorTransfer: (successorPlayerId: PlayerId | null) => Promise<void>;
     sendMayorElect: (candidateId: PlayerId | null) => Promise<void>;
@@ -89,6 +95,8 @@ export interface GameSessionContextValue {
     hostRematch: () => Promise<void>;
     abortGameToLobby: () => Promise<void>;
     endGameToSummary: () => Promise<void>;
+    hostCloseRoom: () => Promise<void>;
+    clearRoomClosedNotice: () => void;
     proceedToNextNight: () => Promise<void>;
     setLocalActivePlayer: (playerId: PlayerId) => void;
     advanceLocalTurn: () => void;
@@ -119,6 +127,8 @@ export function GameSessionProvider({
     voteLocked?: boolean;
     playedRevealKeys: Set<string>;
     playedGameOverGen?: number;
+    playedNightIntroKey?: string;
+    playedBearGrowlRound?: number;
   }>({
     playedRevealKeys: new Set(),
   });
@@ -252,15 +262,25 @@ export function GameSessionProvider({
   }, [state.publicView?.phase]);
 
   useEffect(() => {
+    audioController.applyMultiDevicePlayerDefaultMute(
+      deviceMode === 'MULTI_DEVICE' && !state.isHost && Boolean(state.roomCode)
+    );
+  }, [deviceMode, state.isHost, state.roomCode]);
+
+  useEffect(() => {
     const phase = state.publicView?.phase ?? null;
     const isPaused = Boolean(state.publicView?.isPaused);
-    audioController.setPlaybackContext({ phase, isPaused });
-  }, [state.publicView?.phase, state.publicView?.isPaused]);
+    audioController.setPlaybackContext({
+      phase,
+      isPaused,
+      autoUnmuteOnNight: deviceMode === 'SINGLE_DEVICE' || state.isHost,
+    });
+  }, [state.publicView?.phase, state.publicView?.isPaused, deviceMode, state.isHost]);
 
-  // Điều phối âm thanh tự động cho Host trong chế độ nhiều máy (MULTI_DEVICE)
-  // Quy tắc SKILL: Chỉ Host mới được phát loa công cộng, máy người chơi tuyệt đối im lặng
+  // Điều phối âm thanh tự động trong chế độ nhiều máy (MULTI_DEVICE):
+  // Host phát loa mặc định, máy người chơi mặc định tắt tiếng và chỉ phát nếu người chơi tự bật loa
   useEffect(() => {
-    if (deviceMode !== 'MULTI_DEVICE' || !state.isHost) {
+    if (deviceMode !== 'MULTI_DEVICE') {
       return;
     }
 
@@ -269,12 +289,15 @@ export function GameSessionProvider({
     if (!phase) return;
 
     const gameGeneration = publicView.gameGeneration ?? 0;
+    const roundNumber = publicView.roundNumber ?? 0;
     const voteLocked = publicView.voteLocked;
     const prev = prevHostAudioRef.current;
 
     if (prev.gameGeneration !== gameGeneration) {
       prev.playedRevealKeys.clear();
       prev.playedGameOverGen = undefined;
+      prev.playedNightIntroKey = undefined;
+      prev.playedBearGrowlRound = undefined;
     }
 
     const prevPhase = prev.phase;
@@ -320,6 +343,28 @@ export function GameSessionProvider({
     }
 
     if (phase === 'NIGHT') {
+      if (publicView.nightIntroUntil != null) {
+        const introKey = `${gameGeneration}-${roundNumber}`;
+        const shouldPlayIntro = prev.playedNightIntroKey !== introKey;
+        if (shouldPlayIntro) {
+          prev.playedNightIntroKey = introKey;
+        }
+        if (newRevealCards.length > 0) {
+          playRevealSequence(newRevealCards, () => {
+            if (
+              shouldPlayIntro &&
+              prevHostAudioRef.current.gameGeneration === gameGeneration &&
+              prevHostAudioRef.current.phase === 'NIGHT'
+            ) {
+              audioController.playTurnNarration('night_start', undefined, true);
+            }
+          });
+        } else if (shouldPlayIntro) {
+          audioController.playTurnNarration('night_start', undefined, true);
+        }
+        return;
+      }
+
       audioController.playNightBGM();
       const currentTurn = publicView.currentTurnInfo?.turnKey;
       if (newRevealCards.length > 0) {
@@ -344,26 +389,88 @@ export function GameSessionProvider({
       phase === 'MAYOR_SUCCESSION'
     ) {
       audioController.stopNightBGM();
+      const phaseAudioKey =
+        phase === 'DAY_MAYOR_ELECTION'
+          ? 'mayor_election'
+          : phase === 'HUNTER_SHOT'
+            ? 'hunter_shot'
+            : 'mayor_succession';
+
+      const playPhasePrompt = () => {
+        if (
+          prevHostAudioRef.current.gameGeneration !== gameGeneration ||
+          prevHostAudioRef.current.phase !== phase
+        ) {
+          return;
+        }
+        const shouldPlayBear =
+          phase === 'DAY_MAYOR_ELECTION' &&
+          Boolean(publicView.bearGrowled) &&
+          Boolean(NARRATION_PROMPTS.day_bear_growl) &&
+          prevHostAudioRef.current.playedBearGrowlRound !== roundNumber;
+
+        if (shouldPlayBear) {
+          prevHostAudioRef.current.playedBearGrowlRound = roundNumber;
+          audioController.playTurnNarration('day_bear_growl', () => {
+            if (
+              prevHostAudioRef.current.gameGeneration === gameGeneration &&
+              prevHostAudioRef.current.phase === phase &&
+              NARRATION_PROMPTS[phaseAudioKey]
+            ) {
+              audioController.playTurnNarration(phaseAudioKey, undefined, true);
+            }
+          });
+        } else if (NARRATION_PROMPTS[phaseAudioKey]) {
+          audioController.playTurnNarration(phaseAudioKey, undefined, true);
+        }
+      };
+
       if (newRevealCards.length > 0) {
-        playRevealSequence(newRevealCards);
+        playRevealSequence(newRevealCards, playPhasePrompt);
+      } else if (prevPhase !== phase) {
+        playPhasePrompt();
       }
       return;
     }
 
     if (phase === 'DAY_DISCUSS') {
       audioController.stopNightBGM();
+      const playBearThenDiscuss = () => {
+        if (
+          prevHostAudioRef.current.gameGeneration !== gameGeneration ||
+          prevHostAudioRef.current.phase !== 'DAY_DISCUSS'
+        ) {
+          return;
+        }
+        const shouldPlayBear =
+          Boolean(publicView.bearGrowled) &&
+          Boolean(NARRATION_PROMPTS.day_bear_growl) &&
+          prevHostAudioRef.current.playedBearGrowlRound !== roundNumber;
+
+        if (shouldPlayBear) {
+          prevHostAudioRef.current.playedBearGrowlRound = roundNumber;
+          audioController.playTurnNarration('day_bear_growl', () => {
+            if (
+              prevHostAudioRef.current.gameGeneration === gameGeneration &&
+              prevHostAudioRef.current.phase === 'DAY_DISCUSS'
+            ) {
+              audioController.playTurnNarration('day_discuss');
+            }
+          });
+        } else {
+          audioController.playTurnNarration('day_discuss');
+        }
+      };
+
       if (newRevealCards.length > 0) {
         playRevealSequence(newRevealCards);
       } else if (prevPhase !== 'DAY_DISCUSS') {
-        // Hiệu lệnh sáng dậy và thảo luận
-        audioController.playTurnNarration('night_end', () => {
-          if (
-            prevHostAudioRef.current.gameGeneration === gameGeneration &&
-            prevHostAudioRef.current.phase === 'DAY_DISCUSS'
-          ) {
-            audioController.playTurnNarration('day_discuss');
-          }
-        });
+        if (prevPhase === 'DAY_MAYOR_ELECTION') {
+          playBearThenDiscuss();
+        } else {
+          // Hiệu lệnh sáng dậy và thảo luận
+          audioController.playTurnNarration('night_end', playBearThenDiscuss);
+        }
       } else if (prevVoteLocked === true && voteLocked === false) {
         audioController.playTurnNarration('day_vote', undefined, true);
       }
@@ -391,9 +498,11 @@ export function GameSessionProvider({
     }
   }, [
     deviceMode,
-    state.isHost,
     state.publicView?.gameGeneration,
+    state.publicView?.roundNumber,
     state.publicView?.phase,
+    state.publicView?.nightIntroUntil,
+    state.publicView?.bearGrowled,
     state.publicView?.voteLocked,
     state.publicView?.voteRevealCards,
     state.publicView?.currentTurnInfo?.turnKey,
@@ -406,7 +515,7 @@ export function GameSessionProvider({
     if (state.publicView?.isPaused === true) return;
     const phase = state.publicView?.phase;
     const turnKey = state.publicView?.currentTurnInfo?.turnKey;
-    if (phase !== 'NIGHT' || !turnKey) return;
+    if (phase !== 'NIGHT' || state.publicView?.nightIntroUntil != null || !turnKey) return;
 
     const audioDurationMs = NARRATION_PROMPTS[turnKey]?.durationMs ?? 6000;
     const timer = window.setTimeout(() => {
@@ -421,9 +530,18 @@ export function GameSessionProvider({
     state.isHost,
     state.publicView?.phase,
     state.publicView?.isPaused,
+    state.publicView?.nightIntroUntil,
     state.publicView?.currentTurnInfo?.turnKey,
     state.publicView?.currentTurnInfo?.turnIndex,
   ]);
+
+  // Dọn tài nguyên khi phòng bị đóng từ phía Host hoặc server
+  useEffect(() => {
+    if (!state.roomClosedNotice) return;
+    audioController.stopAll();
+    void releaseWakeLock();
+    setIsAutoResumed(false);
+  }, [state.roomClosedNotice]);
 
   const setDeviceMode = (mode: DeviceMode) => {
     audioController.setDeviceMode(mode);
@@ -539,6 +657,11 @@ export function GameSessionProvider({
       startGame: async (customRoleIds?: string[]) => {
         return activeAdapter.startGame(customRoleIds);
       },
+      confirmRoleReveal: async () => {
+        if (activeAdapter.confirmRoleReveal) {
+          return activeAdapter.confirmRoleReveal();
+        }
+      },
       startFirstNight: async () => {
         if (activeAdapter.startFirstNight) {
           return activeAdapter.startFirstNight();
@@ -549,6 +672,12 @@ export function GameSessionProvider({
       },
       sendDayVote: async (targetPlayerId: PlayerId | null) => {
         return activeAdapter.sendDayVote(targetPlayerId);
+      },
+      sendPriestAction: async (targetPlayerId: PlayerId, claimedActorId?: PlayerId) => {
+        if (!activeAdapter.sendPriestAction) {
+          throw new Error('Chế độ hiện tại chưa hỗ trợ hành động Mục Sư.');
+        }
+        return activeAdapter.sendPriestAction(targetPlayerId, claimedActorId);
       },
       sendHunterShot: async (targetPlayerId: PlayerId | null) => {
         return activeAdapter.sendHunterShot(targetPlayerId);
@@ -624,6 +753,16 @@ export function GameSessionProvider({
         if (activeAdapter.endGameToSummary) {
           return activeAdapter.endGameToSummary();
         }
+      },
+      hostCloseRoom: async () => {
+        userActionStartedRef.current += 1;
+        setIsAutoResumed(false);
+        audioController.stopAll();
+        await activeAdapter.hostCloseRoom();
+        await releaseWakeLock();
+      },
+      clearRoomClosedNotice: () => {
+        activeAdapter.clearRoomClosedNotice?.();
       },
       proceedToNextNight: async () => {
         if (activeAdapter.proceedToNextNight) {

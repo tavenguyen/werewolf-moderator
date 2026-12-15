@@ -26,6 +26,7 @@ export interface GameSessionState {
   isConnected: boolean;
   isConnecting: boolean;
   error?: { code: string; message: string } | null;
+  roomClosedNotice?: string | null;
 }
 
 export interface CreateRoomOptions {
@@ -47,6 +48,7 @@ export interface NightActionInput {
   isSkip?: boolean;
   curseTargetId?: PlayerId | null;
   activate?: boolean;
+  mode?: 'DOUSE' | 'IGNITE';
 }
 
 export interface GameSessionAdapter {
@@ -62,10 +64,15 @@ export interface GameSessionAdapter {
 
   updateSettings(settings: Partial<RoomSettings>): Promise<void>;
   startGame(customRoleIds?: string[]): Promise<void>;
+  confirmRoleReveal?(): Promise<void>;
   startFirstNight?(): Promise<void>;
 
   sendNightAction(roleId: string, action: NightActionInput): Promise<void>;
   sendDayVote(targetPlayerId: PlayerId | null): Promise<void>;
+  sendPriestAction?(
+    targetPlayerId: PlayerId,
+    claimedActorId?: PlayerId
+  ): Promise<{ hitWolf: boolean; killedPlayerId: PlayerId }>;
   sendHunterShot(targetPlayerId: PlayerId | null): Promise<void>;
   sendMayorTransfer(successorPlayerId: PlayerId | null): Promise<void>;
   sendMayorElect(candidateId: PlayerId | null): Promise<void>;
@@ -83,8 +90,10 @@ export interface GameSessionAdapter {
   hostUnlockVote?(): Promise<void>;
   hostEmergencyEliminate(targetPlayerId: PlayerId): Promise<void>;
   hostRematch(): Promise<void>;
-  abortGameToLobby?(): Promise<void>;
-  endGameToSummary?(): Promise<void>;
+  abortGameToLobby(): Promise<void>;
+  endGameToSummary(): Promise<void>;
+  hostCloseRoom(): Promise<void>;
+  clearRoomClosedNotice?(): void;
 
   // Dành riêng cho chế độ Single-device 1 máy chung
   setLocalActivePlayer?(playerId: PlayerId): void;

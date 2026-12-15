@@ -3,7 +3,7 @@ import { checkWinCondition } from '../engine/winConditions';
 import { SEANCE_QUESTIONS } from '../engine/lunarEvents';
 import { getRawWolfTargets, getWitchVictimsPreview } from '../engine/nightResolution';
 import { buildPublicTimeline, getMorningAnnouncements } from '../engine/matchLog';
-import { ROLES_BY_ID } from '../engine/roles';
+import { ROLES_BY_ID, isWolfSpeciesPlayer } from '../engine/roles';
 import { isPausablePhase } from '../effects/pauseMachine';
 import type {
   HostBoardView,
@@ -42,13 +42,18 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
         seatIndex: p.seatIndex,
         isAlive: pState ? pState.isAlive : p.isAlive,
         isConnected: p.isConnected,
+        leftRoom: Boolean(p.leftRoom),
         voteWeight: pState ? pState.voteWeight : 1,
         isMayor: gameState ? gameState.mayorId === p.id : false,
       };
     });
 
+  const isNightIntroActive =
+    gameState?.phase === 'NIGHT' &&
+    (room.nightIntroUntil != null || room.nightIntroRemainingMs != null);
+
   let currentTurnInfo: PublicRoomView['currentTurnInfo'] = undefined;
-  if (gameState?.phase === 'NIGHT' && room.nightTurnPlan.length > 0) {
+  if (gameState?.phase === 'NIGHT' && !isNightIntroActive && room.nightTurnPlan.length > 0) {
     const currentTurn = room.nightTurnPlan[room.currentNightTurnIndex];
     if (currentTurn) {
       const nextTurn = room.nightTurnPlan[room.currentNightTurnIndex + 1];
@@ -61,6 +66,17 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
         nextTurnTitleVi: nextTurn ? nextTurn.titleVi : null,
       };
     }
+  }
+
+  let roleRevealProgress: PublicRoomView['roleRevealProgress'] = null;
+  if (gameState?.phase === 'FIRST_NIGHT_SETUP') {
+    const aliveIds = gameState.players.filter((p) => p.isAlive).map((p) => p.id);
+    const confirmedPlayerIds = aliveIds.filter((id) => room.roleRevealAcks?.has(id));
+    roleRevealProgress = {
+      confirmedPlayerIds,
+      confirmedCount: confirmedPlayerIds.length,
+      totalCount: aliveIds.length,
+    };
   }
 
   // Nếu revealOnDeath = false thì giấu vai trò, nguyên nhân ngầm và độ sâu chuỗi chết cho đến khi GAME_OVER
@@ -212,6 +228,24 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
     activeHunterPlayerId:
       gameState?.phase === 'HUNTER_SHOT' ? (gameState.pendingHunterShotPlayerId ?? null) : null,
     voteProgress,
+    nightIntroUntil: room.nightIntroUntil ?? null,
+    nightIntroPausedRemainingMs: room.timers.isPaused
+      ? (room.nightIntroRemainingMs ?? null)
+      : null,
+    roleRevealProgress,
+    priestUsed: Boolean(gameState?.priestUsed),
+    hasPriestInGame: Boolean(
+      gameState &&
+        !gameState.priestUsed &&
+        !gameState.villagePowerStripped &&
+        gameState.players.some((p) => {
+          const effectiveRole =
+            p.roleId === 'drunk' && gameState.roundNumber >= 3 && p.drunkRealRoleId
+              ? p.drunkRealRoleId
+              : p.roleId;
+          return effectiveRole === 'priest';
+        })
+    ),
     lunarView,
   };
 }
@@ -386,11 +420,35 @@ export function createPlayerPrivateView(
         : null);
   }
 
+  if (effectiveRoleId === 'arsonist') {
+    skills.dousedPlayerIds = gameState.players
+      .filter((p) => p.isAlive && p.isDoused === true)
+      .map((p) => p.id);
+  }
+
+  if (effectiveRoleId === 'vigilante') {
+    skills.vigilanteBulletsLeft = pState.vigilanteBulletsLeft ?? 2;
+  }
+
+  if (
+    effectiveRoleId === 'priest' &&
+    pState.isAlive &&
+    gameState.phase === 'DAY_DISCUSS' &&
+    !gameState.priestUsed &&
+    !gameState.villagePowerStripped
+  ) {
+    skills.canUsePriestHolyWater = true;
+  }
+
   let investigationResult: PlayerPrivateView['investigationResult'] = null;
   let lunarActions: PlayerPrivateView['lunarActions'] = null;
 
   // Xử lý theo từng pha game
-  if (gameState.phase === 'NIGHT' && room.nightTurnPlan.length > 0) {
+  const isNightIntroActive =
+    gameState.phase === 'NIGHT' &&
+    (room.nightIntroUntil != null || room.nightIntroRemainingMs != null);
+
+  if (gameState.phase === 'NIGHT' && !isNightIntroActive && room.nightTurnPlan.length > 0) {
     const currentTurn = room.nightTurnPlan[room.currentNightTurnIndex];
     if (currentTurn) {
       const isMyTurn = currentTurn.activePlayerIds.includes(playerId);
@@ -466,6 +524,13 @@ export function createPlayerPrivateView(
         result: room.piInvestigationResult.hasWerewolf,
         hasWerewolf: room.piInvestigationResult.hasWerewolf,
         inspectedPlayerIds: room.piInvestigationResult.inspectedPlayerIds,
+      };
+    } else if (effectiveRoleId === 'medium' && room.mediumInvestigationResult) {
+      investigationResult = {
+        targetId: room.mediumInvestigationResult.targetId,
+        result: room.mediumInvestigationResult.roleId,
+        inspectedRoleId: room.mediumInvestigationResult.roleId,
+        inspectedFaction: room.mediumInvestigationResult.faction,
       };
     }
   } else if (gameState.phase === 'DAY_MAYOR_ELECTION') {
@@ -678,14 +743,32 @@ function calculateNightValidTargets(
         return livingPlayers.map((p) => p.id);
       }
       return livingPlayers
-        .filter((p) => p.faction !== 'WEREWOLF' && p.roleId !== 'white_wolf')
+        .filter((p) => p.faction !== 'WEREWOLF' && !isWolfSpeciesPlayer(p, gameState.roundNumber))
         .map((p) => p.id);
 
     case 'white_wolf':
-      // Sói trắng cắn các Sói khác
+      // Sói trắng cắn các Sói khác (kể cả shadow_wolf)
       return livingPlayers
-        .filter((p) => p.id !== playerId && (p.faction === 'WEREWOLF' || p.roleId === 'werewolf'))
+        .filter(
+          (p) =>
+            p.id !== playerId &&
+            (p.faction === 'WEREWOLF' || isWolfSpeciesPlayer(p, gameState.roundNumber))
+        )
         .map((p) => p.id);
+
+    case 'transporter':
+    case 'night_transporter':
+      return livingPlayers.map((p) => p.id);
+
+    case 'medium':
+    case 'night_medium':
+      return gameState.players.filter((p) => !p.isAlive).map((p) => p.id);
+
+    case 'arsonist':
+    case 'night_arsonist':
+    case 'vigilante':
+    case 'night_vigilante':
+      return livingPlayers.filter((p) => p.id !== playerId).map((p) => p.id);
 
     case 'seer':
     case 'sorcerer':
@@ -862,7 +945,11 @@ export function createPostGameView(room: RoomState): PostGameView | null {
     return null;
   }
 
-  const winOutcome = checkWinCondition(gameState);
+  const winOutcome = checkWinCondition(gameState) ?? {
+    winner: 'DRAW' as const,
+    reason: 'Quản trò đã kết thúc ván chơi sớm.',
+    winningPlayerIds: [],
+  };
 
   const allRoles = gameState.players.map((p) => ({
     id: p.id,

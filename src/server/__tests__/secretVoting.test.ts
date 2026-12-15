@@ -16,7 +16,11 @@ describe('Realtime Backend - Secret Voting & Tally Secrecy', () => {
   beforeEach(() => {
     mockIo = createMockIoServer();
     roomService = new RoomService();
-    timerManager = new TimerManager({ minNightDelaySec: 5, maxNightDelaySec: 5 });
+    timerManager = new TimerManager({
+      minNightDelaySec: 5,
+      maxNightDelaySec: 5,
+      nightIntroDurationMs: 0,
+    });
     gateway = new SocketGateway(mockIo as any, roomService, timerManager);
     gateway.registerEvents();
   });

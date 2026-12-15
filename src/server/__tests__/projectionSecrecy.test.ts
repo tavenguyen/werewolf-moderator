@@ -24,7 +24,11 @@ describe('Realtime Backend - Projection Secrecy & Information Hiding', () => {
   beforeEach(() => {
     mockIo = createMockIoServer();
     roomService = new RoomService();
-    timerManager = new TimerManager({ minNightDelaySec: 5, maxNightDelaySec: 5 });
+    timerManager = new TimerManager({
+      minNightDelaySec: 5,
+      maxNightDelaySec: 5,
+      nightIntroDurationMs: 0,
+    });
     gateway = new SocketGateway(mockIo as any, roomService, timerManager);
     gateway.registerEvents();
   });
@@ -76,6 +80,11 @@ describe('Realtime Backend - Projection Secrecy & Information Hiding', () => {
       );
     });
     expect(startRes.ok).toBe(true);
+
+    const nightRes: any = await new Promise((resolve) => {
+      hostClient.emit('host:startFirstNight', { roomCode, token: hostToken }, resolve);
+    });
+    expect(nightRes.ok).toBe(true);
 
     return { hostClient, roomCode, hostToken, players };
   };
@@ -773,5 +782,89 @@ describe('Realtime Backend - Projection Secrecy & Information Hiding', () => {
       losesVote: true,
       roundNumber: 2,
     });
+  });
+
+  it('Wave 4 Secrecy: dousedPlayerIds, vigilanteBulletsLeft, mediumInvestigationResult và canUsePriestHolyWater chỉ gửi đúng chủ sở hữu', async () => {
+    const { roomCode, players } = await setupGame([
+      'shadow_wolf',
+      'arsonist',
+      'vigilante',
+      'medium',
+      'priest',
+      'transporter',
+    ]);
+    const room = roomService.getRoom(roomCode)!;
+    const gs = room.gameState!;
+
+    const shadowWolf = gs.players.find((p) => p.roleId === 'shadow_wolf')!;
+    const arsonist = gs.players.find((p) => p.roleId === 'arsonist')!;
+    const vigilante = gs.players.find((p) => p.roleId === 'vigilante')!;
+    const medium = gs.players.find((p) => p.roleId === 'medium')!;
+    const priest = gs.players.find((p) => p.roleId === 'priest')!;
+    const transporter = gs.players.find((p) => p.roleId === 'transporter')!;
+
+    transporter.isDoused = true;
+    room.mediumInvestigationResult = {
+      targetId: shadowWolf.id,
+      roleId: 'shadow_wolf',
+      faction: 'WEREWOLF',
+    };
+
+    const publicView = createPublicRoomView(room);
+    expect(JSON.stringify(publicView)).not.toContain('dousedPlayerIds');
+    expect(JSON.stringify(publicView)).not.toContain('vigilanteBulletsLeft');
+    expect(JSON.stringify(publicView)).not.toContain('mediumInvestigationResult');
+    expect(publicView.hasPriestInGame).toBe(true);
+    expect(publicView.priestUsed).toBe(false);
+
+    const arsonistView = createPlayerPrivateView(room, arsonist.id)!;
+    const vigilanteView = createPlayerPrivateView(room, vigilante.id)!;
+    const mediumView = createPlayerPrivateView(room, medium.id)!;
+    const transporterView = createPlayerPrivateView(room, transporter.id)!;
+
+    expect(arsonistView.skills.dousedPlayerIds).toEqual([transporter.id]);
+    expect(vigilanteView.skills.dousedPlayerIds).toBeUndefined();
+    expect(transporterView.skills.dousedPlayerIds).toBeUndefined();
+
+    expect(vigilanteView.skills.vigilanteBulletsLeft).toBe(2);
+    expect(arsonistView.skills.vigilanteBulletsLeft).toBeUndefined();
+
+    expect(mediumView.investigationResult?.inspectedRoleId).toBe('shadow_wolf');
+    expect(mediumView.investigationResult?.inspectedFaction).toBe('WEREWOLF');
+    expect(arsonistView.investigationResult).toBeNull();
+    expect(transporterView.investigationResult).toBeNull();
+
+    // Sang DAY_DISCUSS: chỉ Mục Sư mới có canUsePriestHolyWater = true
+    gs.phase = 'DAY_DISCUSS';
+    const priestDayView = createPlayerPrivateView(room, priest.id)!;
+    const arsonistDayView = createPlayerPrivateView(room, arsonist.id)!;
+    expect(priestDayView.skills.canUsePriestHolyWater).toBe(true);
+    expect(arsonistDayView.skills.canUsePriestHolyWater).toBeUndefined();
+
+    // Test day:priestAction qua SocketGateway: non-priest bị từ chối, Mục Sư tạt trúng shadow_wolf diệt ngay
+    const priestSocket = players.find((p) => p.id === priest.id)!;
+    const arsonistSocket = players.find((p) => p.id === arsonist.id)!;
+
+    const badRes: any = await new Promise((resolve) => {
+      arsonistSocket.client.emit(
+        'day:priestAction',
+        { roomCode, token: arsonistSocket.token, targetPlayerId: shadowWolf.id },
+        resolve
+      );
+    });
+    expect(badRes.ok).toBe(false);
+
+    const goodRes: any = await new Promise((resolve) => {
+      priestSocket.client.emit(
+        'day:priestAction',
+        { roomCode, token: priestSocket.token, targetPlayerId: shadowWolf.id },
+        resolve
+      );
+    });
+    expect(goodRes.ok).toBe(true);
+    expect(goodRes.data.hitWolf).toBe(true);
+    expect(goodRes.data.killedPlayerId).toBe(shadowWolf.id);
+    expect(room.gameState!.priestUsed).toBe(true);
+    expect(room.gameState!.players.find((p) => p.id === shadowWolf.id)!.isAlive).toBe(false);
   });
 });

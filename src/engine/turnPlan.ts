@@ -1,4 +1,4 @@
-import { ROLES_BY_ID } from './roles';
+import { getNightHuntingWolfRoleIds, ROLES_BY_ID } from './roles';
 import type { GameState, PlayerId } from './types';
 
 export interface NightTurnPlanItem {
@@ -18,15 +18,9 @@ export interface NightTurnPlanItem {
  * Danh sách các role Ma sói có khả năng cắn đêm trực tiếp.
  * Không bao gồm minion hoặc sorcerer.
  */
-export const BITING_WOLF_ROLES = new Set([
-  'werewolf',
-  'wolf_cub',
-  'white_wolf',
-  'lone_wolf',
-  'big_bad_wolf',
-  'wolf_accursed',
-  'dire_wolf',
-]);
+export const BITING_WOLF_ROLES = new Set(
+  getNightHuntingWolfRoleIds().filter((id) => id !== 'dream_wolf')
+);
 
 /**
  * Kiểm tra xem có bất kỳ Ma sói cắn đêm nào đã chết hay chưa.
@@ -200,6 +194,24 @@ export function generateNightTurnPlan(state: GameState): NightTurnPlanItem[] {
     });
   }
 
+  // 2c. Kẻ đổi chỗ (Transporter) - Mỗi đêm (Priority 19)
+  if (hasRole('transporter')) {
+    const aliveTransporter = effectivePlayers.find(
+      (p) => p.isAlive && p.roleId === 'transporter' && !state.villagePowerStripped
+    );
+    plan.push({
+      roleId: 'transporter',
+      turnKey: 'transporter',
+      priority: 19,
+      titleVi: 'Kẻ đổi chỗ',
+      titleEn: 'Transporter',
+      activePlayerIds: aliveTransporter ? [aliveTransporter.id] : [],
+      isFake: !aliveTransporter,
+      canAct: Boolean(aliveTransporter),
+      audioKey: 'night_transporter',
+    });
+  }
+
   // 3. Bảo vệ (Bodyguard) - Mỗi đêm
   if (hasRole('bodyguard')) {
     const aliveBg = effectivePlayers.find(
@@ -219,16 +231,7 @@ export function generateNightTurnPlan(state: GameState): NightTurnPlanItem[] {
   }
 
   // 4. Bầy Ma sói (Werewolf Pack) - Mỗi đêm
-  const WOLF_PACK_ROLE_IDS = new Set([
-    'werewolf',
-    'wolf_cub',
-    'dream_wolf',
-    'white_wolf',
-    'dire_wolf',
-    'lone_wolf',
-    'big_bad_wolf',
-    'wolf_accursed',
-  ]);
+  const WOLF_PACK_ROLE_IDS = new Set(getNightHuntingWolfRoleIds());
   const hasWolfPackRole = effectivePlayers.some(
     (p) =>
       WOLF_PACK_ROLE_IDS.has(p.roleId) ||
@@ -407,6 +410,24 @@ export function generateNightTurnPlan(state: GameState): NightTurnPlanItem[] {
     });
   }
 
+  // 6e. Thầy đồng (Medium) - Từ Đêm 2 trở đi khi đã có người chết (Priority 44)
+  if (hasRole('medium') && round >= 2 && state.deaths.length > 0) {
+    const aliveMedium = effectivePlayers.find(
+      (p) => p.isAlive && p.roleId === 'medium' && !state.villagePowerStripped
+    );
+    plan.push({
+      roleId: 'medium',
+      turnKey: 'medium',
+      priority: 44,
+      titleVi: 'Thầy đồng',
+      titleEn: 'Medium',
+      activePlayerIds: aliveMedium ? [aliveMedium.id] : [],
+      isFake: !aliveMedium,
+      canAct: Boolean(aliveMedium),
+      audioKey: 'night_medium',
+    });
+  }
+
   // 7. Pháp sư sói (Sorcerer) - Mỗi đêm
   if (hasRole('sorcerer')) {
     const aliveSorcerer = effectivePlayers.find((p) => p.isAlive && p.roleId === 'sorcerer');
@@ -438,6 +459,43 @@ export function generateNightTurnPlan(state: GameState): NightTurnPlanItem[] {
       isFake: !aliveWitch,
       canAct: Boolean(aliveWitch),
       audioKey: 'night_witch',
+    });
+  }
+
+  // 8a1. Kẻ phóng hỏa (Arsonist) - Mỗi đêm (Priority 52)
+  if (hasRole('arsonist')) {
+    const aliveArsonist = effectivePlayers.find((p) => p.isAlive && p.roleId === 'arsonist');
+    plan.push({
+      roleId: 'arsonist',
+      turnKey: 'arsonist',
+      priority: 52,
+      titleVi: 'Kẻ phóng hỏa',
+      titleEn: 'Arsonist',
+      activePlayerIds: aliveArsonist ? [aliveArsonist.id] : [],
+      isFake: !aliveArsonist,
+      canAct: Boolean(aliveArsonist),
+      audioKey: 'night_arsonist',
+    });
+  }
+
+  // 8a2. Kẻ báo thù (Vigilante) - Mỗi đêm khi còn đạn (Priority 53)
+  if (hasRole('vigilante')) {
+    const aliveVigilante = effectivePlayers.find((p) => p.isAlive && p.roleId === 'vigilante');
+    const canAct = Boolean(
+      aliveVigilante &&
+        !state.villagePowerStripped &&
+        (aliveVigilante.vigilanteBulletsLeft ?? 2) > 0
+    );
+    plan.push({
+      roleId: 'vigilante',
+      turnKey: 'vigilante',
+      priority: 53,
+      titleVi: 'Kẻ báo thù',
+      titleEn: 'Vigilante',
+      activePlayerIds: canAct && aliveVigilante ? [aliveVigilante.id] : [],
+      isFake: !canAct,
+      canAct,
+      audioKey: 'night_vigilante',
     });
   }
 

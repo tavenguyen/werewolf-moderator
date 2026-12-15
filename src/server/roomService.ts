@@ -1,10 +1,10 @@
 import crypto from 'node:crypto';
-import { DEFAULT_ROOM_SETTINGS, createInitialGameState } from '../engine/gameEngine';
+import { DEFAULT_ROOM_SETTINGS, createInitialGameState, executeEmergencyEliminate } from '../engine/gameEngine';
+import { recordWinOutcomeEvent } from '../engine/matchLog';
 import { getSmartPreset } from '../engine/presets';
 import { CommandQueue } from './commandQueue';
 import type { PlayerId, RoomSettings } from '../engine/types';
 import type { RoomPlayer, RoomState } from './types';
-import { executeEmergencyEliminate } from '../engine/gameEngine';
 
 export const ROOM_IDLE_TIMEOUT_MS = 3 * 60 * 60 * 1000; // 3 giờ
 
@@ -132,6 +132,7 @@ export class RoomService {
         seatIndex: 0,
         isAlive: true,
         isConnected: true,
+        leftRoom: false,
       });
     }
 
@@ -153,6 +154,11 @@ export class RoomService {
       nightTurnPlan: [],
       nightActionsAccumulator: {},
       nightActionAcks: new Set<PlayerId>(),
+      roleRevealAcks: new Set<PlayerId>(),
+      nightIntroUntil: null,
+      nightIntroRemainingMs: null,
+      currentNightTurnStartedAt: null,
+      forcedEndReason: null,
       publicHistoryLogs: [],
       timers: {
         timerId: null,
@@ -217,6 +223,7 @@ export class RoomService {
       seatIndex,
       isAlive: true,
       isConnected: true,
+      leftRoom: false,
     };
 
     room.players.set(playerId, newPlayer);
@@ -238,8 +245,8 @@ export class RoomService {
 
     // Nếu là Host rời phòng
     if (room.host.hostToken === token) {
-      if (room.gameState === null) {
-        // Trong Lobby: xóa phòng hoàn toàn
+      if (room.gameState === null || room.gameState.phase === 'GAME_OVER') {
+        // Trong Lobby hoặc GAME_OVER: xóa phòng hoàn toàn
         this.deleteRoom(roomCode);
         return true;
       }
@@ -267,9 +274,10 @@ export class RoomService {
             pl.seatIndex = seat++;
           }
         } else {
-          // Trong ván: Giữ nguyên ghế, chỉ đánh dấu ngắt kết nối
+          // Trong ván: Giữ nguyên ghế và GameState, đánh dấu rời phòng
           player.isConnected = false;
           player.socketId = null;
+          player.leftRoom = true;
         }
         this.touchRoom(roomCode);
         return true;
@@ -297,6 +305,7 @@ export class RoomService {
       if (hostPlayer) {
         hostPlayer.socketId = socketId;
         hostPlayer.isConnected = true;
+        hostPlayer.leftRoom = false;
       }
     }
     this.touchRoom(roomCode);
@@ -319,6 +328,7 @@ export class RoomService {
       if (player.playerToken && player.playerToken === playerToken) {
         player.socketId = socketId;
         player.isConnected = true;
+        player.leftRoom = false;
         this.touchRoom(roomCode);
         return player;
       }
@@ -414,8 +424,13 @@ export class RoomService {
       room.gameGeneration
     );
 
-    // Chuyển sang NIGHT ở lượt đầu
-    room.gameState.phase = 'NIGHT';
+    // Bắt đầu bằng pha nhận vai FIRST_NIGHT_SETUP trước khi vào Đêm 1
+    room.gameState.phase = 'FIRST_NIGHT_SETUP';
+    room.roleRevealAcks.clear();
+    room.nightIntroUntil = null;
+    room.nightIntroRemainingMs = null;
+    room.currentNightTurnStartedAt = null;
+    room.forcedEndReason = null;
     room.publicHistoryLogs = [];
     this.touchRoom(roomCode);
   }
@@ -459,6 +474,7 @@ export class RoomService {
     player.playerToken = '';
     player.isConnected = false;
     player.socketId = null;
+    room.roleRevealAcks.delete(targetPlayerId);
 
     if (room.gameState) {
       const pState = room.gameState.players.find((p) => p.id === targetPlayerId);
@@ -490,25 +506,18 @@ export class RoomService {
     this.touchRoom(roomCode);
   }
 
-  /**
-   * Tái đấu (Rematch):
-   * Đưa phòng về lại LOBBY để Host/người chơi có thể chỉnh lại cấu hình trước khi bắt đầu ván mới.
-   * Giữ nguyên roster, tokens, settings (bao gồm customDeck), tăng gameGeneration và hồi sinh toàn bộ players.
-   */
-  public rematch(roomCode: string, hostToken: string): void {
-    const room = this.rooms.get(roomCode);
-    if (!room) throw new Error('Bàn chưa tồn tại hoặc đã kết thúc.');
-    if (room.host.hostToken !== hostToken) throw new Error('Chỉ Host mới có quyền khởi động ván mới.');
-    if (!room.gameState || room.gameState.phase !== 'GAME_OVER') {
-      throw new Error('Chỉ có thể tái đấu khi ván chơi đã kết thúc (GAME_OVER).');
-    }
-
+  private resetRoomToLobbyState(room: RoomState): void {
     // Reset các biến vòng lặp đêm/ngày & kết quả điều tra
     room.currentNightTurnIndex = 0;
     room.nightTurnPlan = [];
     room.nightActionsAccumulator = {};
     room.nightActionAcks.clear();
     room.currentNightSeed = undefined;
+    room.roleRevealAcks.clear();
+    room.nightIntroUntil = null;
+    room.nightIntroRemainingMs = null;
+    room.currentNightTurnStartedAt = null;
+    room.forcedEndReason = null;
     room.lastVoteTally = undefined;
     room.publicHistoryLogs = [];
     room.seerInvestigationResult = undefined;
@@ -516,6 +525,7 @@ export class RoomService {
     room.auraInvestigationResult = undefined;
     room.foxInvestigationResult = undefined;
     room.piInvestigationResult = undefined;
+    room.mediumInvestigationResult = undefined;
 
     // Reset timers về trạng thái LOBBY
     if (room.timers.timerId) {
@@ -529,16 +539,106 @@ export class RoomService {
       phase: 'LOBBY',
     };
 
+    // Loại bỏ những người đã rời phòng hẳn và sắp xếp lại ghế
+    for (const [id, p] of room.players.entries()) {
+      if (p.leftRoom === true && !p.isConnected) {
+        room.players.delete(id);
+      }
+    }
+    const remainingPlayers = Array.from(room.players.values()).sort(
+      (a, b) => a.seatIndex - b.seatIndex
+    );
+    let seat = 0;
+    for (const p of remainingPlayers) {
+      p.seatIndex = seat++;
+      p.isAlive = true;
+      p.leftRoom = false;
+    }
+
     // Trả phòng về LOBBY (gameState = null), giữ nguyên room.settings và tăng thế hệ ván
     room.gameState = null;
     room.gameGeneration += 1;
+  }
 
-    // Đánh dấu lại trạng thái sống của toàn bộ players
-    for (const p of room.players.values()) {
-      p.isAlive = true;
+  /**
+   * Tái đấu (Rematch):
+   * Đưa phòng về lại LOBBY để Host/người chơi có thể chỉnh lại cấu hình trước khi bắt đầu ván mới.
+   * Giữ nguyên roster, tokens, settings (bao gồm customDeck), tăng gameGeneration và hồi sinh toàn bộ players.
+   */
+  public rematch(roomCode: string, hostToken: string): void {
+    const room = this.rooms.get(roomCode);
+    if (!room) throw new Error('Bàn chưa tồn tại hoặc đã kết thúc.');
+    if (room.host.hostToken !== hostToken) throw new Error('Chỉ Host mới có quyền khởi động ván mới.');
+    if (!room.gameState || room.gameState.phase !== 'GAME_OVER') {
+      throw new Error('Chỉ có thể tái đấu khi ván chơi đã kết thúc (GAME_OVER).');
+    }
+
+    this.resetRoomToLobbyState(room);
+    this.touchRoom(roomCode);
+  }
+
+  /**
+   * Hủy ván đang chơi và đưa phòng về lại LOBBY (idempotent nếu đã ở LOBBY).
+   */
+  public abortToLobby(roomCode: string, hostToken: string): { alreadyInLobby: boolean } {
+    const room = this.rooms.get(roomCode);
+    if (!room) throw new Error('Bàn chưa tồn tại hoặc đã kết thúc.');
+    if (room.host.hostToken !== hostToken) throw new Error('Chỉ Host mới có quyền hủy ván về sảnh.');
+    if (room.gameState === null) {
+      return { alreadyInLobby: true };
+    }
+
+    this.resetRoomToLobbyState(room);
+    this.touchRoom(roomCode);
+    return { alreadyInLobby: false };
+  }
+
+  /**
+   * Kết thúc ván sớm để chuyển thẳng sang bảng tổng kết GAME_OVER (idempotent).
+   */
+  public endGameToSummary(roomCode: string, hostToken: string): { alreadyEnded: boolean } {
+    const room = this.rooms.get(roomCode);
+    if (!room) throw new Error('Bàn chưa tồn tại hoặc đã kết thúc.');
+    if (room.host.hostToken !== hostToken) throw new Error('Chỉ Host mới có quyền kết thúc ván sớm.');
+    if (!room.gameState) {
+      throw new Error('Ván chơi chưa bắt đầu.');
+    }
+    if (room.gameState.phase === 'GAME_OVER') {
+      return { alreadyEnded: true };
+    }
+
+    if (room.timers.timerId) {
+      clearTimeout(room.timers.timerId);
+      room.timers.timerId = null;
+    }
+    room.gameState.phase = 'GAME_OVER';
+    room.timers.phase = 'GAME_OVER';
+    room.timers.isPaused = false;
+    room.timers.deadlineAt = null;
+    room.timers.serverCutoffAt = null;
+    room.timers.pausedAt = undefined;
+    room.timers.remainingBeforePause = undefined;
+    room.timers.voteLockDeadlineAt = undefined;
+    room.timers.remainingVoteLockMs = undefined;
+    room.nightIntroUntil = null;
+    room.nightIntroRemainingMs = null;
+    room.forcedEndReason = 'HOST_ENDED';
+
+    const hasWinEvent = (room.gameState.eventLog ?? []).some((e) => e.actionType === 'WIN');
+    if (!hasWinEvent) {
+      recordWinOutcomeEvent(
+        room.gameState,
+        {
+          winner: 'DRAW',
+          reason: 'Quản trò đã kết thúc ván chơi sớm.',
+          winningPlayerIds: [],
+        },
+        room.gameState.roundNumber
+      );
     }
 
     this.touchRoom(roomCode);
+    return { alreadyEnded: false };
   }
 
   /**

@@ -66,6 +66,7 @@ export interface RoomPlayer {
   seatIndex: number;
   isAlive: boolean;
   isConnected: boolean;
+  leftRoom?: boolean;
 }
 
 export interface RoomHost {
@@ -104,6 +105,11 @@ export interface RoomState {
   nightActionsAccumulator: NightActions;
   nightActionAcks: Set<PlayerId>;
   currentNightSeed?: number;
+  roleRevealAcks: Set<PlayerId>;
+  nightIntroUntil?: number | null;
+  nightIntroRemainingMs?: number | null;
+  currentNightTurnStartedAt?: number | null;
+  forcedEndReason?: 'HOST_ENDED' | null;
 
   // Timers
   timers: RoomTimers;
@@ -134,6 +140,11 @@ export interface RoomState {
     inspectedPlayerIds: PlayerId[];
     keptPower?: boolean;
   };
+  mediumInvestigationResult?: {
+    targetId: PlayerId;
+    roleId: string;
+    faction: Faction;
+  };
 
   // Kết quả vote công khai sau cùng
   lastVoteTally?: {
@@ -153,6 +164,7 @@ export interface PublicPlayerView {
   seatIndex: number;
   isAlive: boolean;
   isConnected: boolean;
+  leftRoom?: boolean;
   voteWeight: number;
   isMayor: boolean;
 }
@@ -238,6 +250,13 @@ export interface PublicRoomView {
   } | null;
   nightIntroUntil?: number | null;
   nightIntroPausedRemainingMs?: number | null;
+  roleRevealProgress?: {
+    confirmedPlayerIds: PlayerId[];
+    confirmedCount: number;
+    totalCount: number;
+  } | null;
+  priestUsed?: boolean;
+  hasPriestInGame?: boolean;
   lunarView?: PublicLunarView | null;
 }
 
@@ -290,6 +309,9 @@ export interface PlayerPrivateView {
     drunkRealRoleId?: string | null;
     silverShieldActiveTonight?: boolean;
     mistyMoonActiveTonight?: boolean;
+    dousedPlayerIds?: PlayerId[];
+    vigilanteBulletsLeft?: number;
+    canUsePriestHolyWater?: boolean;
   };
   teammates: Array<{ id: PlayerId; name: string; roleId: string }>;
   investigationResult?: {
@@ -299,6 +321,8 @@ export interface PlayerPrivateView {
     inspectedPlayerIds?: PlayerId[];
     mistyMoon?: boolean;
     keptPower?: boolean;
+    inspectedRoleId?: string;
+    inspectedFaction?: Faction;
   } | null;
   lunarActions?: {
     canPickSeanceQuestion: boolean;
@@ -350,6 +374,11 @@ export interface ClientLeavePayload {
   token: string;
 }
 
+export interface ClientRevealConfirmPayload {
+  roomCode: string;
+  token: string;
+}
+
 export interface ClientUpdateSettingsPayload {
   roomCode: string;
   token: string;
@@ -377,7 +406,14 @@ export interface ClientNightActionPayload {
     isSkip?: boolean;
     curseTargetId?: PlayerId | null;
     activate?: boolean;
+    mode?: 'DOUSE' | 'IGNITE';
   };
+}
+
+export interface ClientPriestActionPayload {
+  roomCode: string;
+  token: string;
+  targetPlayerId: PlayerId;
 }
 
 export interface ClientDayVotePayload {

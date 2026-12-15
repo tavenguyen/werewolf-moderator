@@ -5,6 +5,7 @@ type QuickEndGameModalProps = {
   onClose: () => void;
   onRevealAndEnd: () => void | Promise<void>;
   onAbortToLobby: () => void | Promise<void>;
+  onCloseRoom?: () => void;
   isBusy?: boolean;
 };
 
@@ -17,6 +18,7 @@ export default function QuickEndGameModal({
   onClose,
   onRevealAndEnd,
   onAbortToLobby,
+  onCloseRoom,
   isBusy = false,
 }: QuickEndGameModalProps) {
   const continueBtnRef = useRef<HTMLButtonElement>(null);
@@ -139,6 +141,27 @@ export default function QuickEndGameModal({
           >
             Về thẳng Phòng chờ
           </button>
+
+          {onCloseRoom && (
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={onCloseRoom}
+              style={{
+                padding: '10px 14px',
+                borderRadius: '8px',
+                border: '1px solid rgba(239, 68, 68, 0.32)',
+                background: 'transparent',
+                color: '#f87171',
+                fontWeight: 500,
+                fontSize: '13.5px',
+                cursor: isBusy ? 'not-allowed' : 'pointer',
+                marginTop: '2px',
+              }}
+            >
+              Đóng phòng cho tất cả mọi người...
+            </button>
+          )}
         </div>
       </section>
     </div>

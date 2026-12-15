@@ -2375,6 +2375,196 @@ describe('AudioController & Fallbacks', () => {
       }
     }
   });
+
+  it('setPlaybackContext tôn trọng autoUnmuteOnNight: false và giữ nguyên mặc định true cho tương thích ngược', () => {
+    const originalStorage = (globalThis as Record<string, unknown>).localStorage;
+    const store = new Map<string, string>();
+    (globalThis as Record<string, unknown>).localStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+    };
+
+    try {
+      const controller = new AudioController();
+      controller.setVoiceMuted(true);
+      expect(controller.getIsVoiceMuted()).toBe(true);
+
+      // Khi autoUnmuteOnNight: false -> vào NIGHT không tự bật lại giọng đọc
+      controller.setPlaybackContext({
+        phase: 'DAY_DISCUSS',
+        isPaused: false,
+        autoUnmuteOnNight: false,
+      });
+      controller.setPlaybackContext({
+        phase: 'NIGHT',
+        isPaused: false,
+        autoUnmuteOnNight: false,
+      });
+      expect(controller.getIsVoiceMuted()).toBe(true);
+
+      // Khi không truyền autoUnmuteOnNight (hoặc true) -> hành vi cũ tự bật giọng đọc khi vào đêm
+      controller.setPlaybackContext({ phase: 'DAY_DISCUSS', isPaused: false, autoUnmuteOnNight: true });
+      controller.setPlaybackContext({ phase: 'NIGHT', isPaused: false });
+      expect(controller.getIsVoiceMuted()).toBe(false);
+    } finally {
+      if (originalStorage === undefined) {
+        delete (globalThis as Record<string, unknown>).localStorage;
+      } else {
+        (globalThis as Record<string, unknown>).localStorage = originalStorage;
+      }
+    }
+  });
+
+  it('applyMultiDevicePlayerDefaultMute mặc định tắt tiếng máy người chơi không ghi đè localStorage Host và chặn BGM đêm cho tới khi tự bật', async () => {
+    const originalStorage = (globalThis as Record<string, unknown>).localStorage;
+    const originalWindow = (globalThis as Record<string, unknown>).window;
+    const store = new Map<string, string>();
+    store.set(
+      'werewolf_voice_prefs_v1',
+      JSON.stringify({ isVoiceMuted: false, muteDayVoice: false, muteWhenPaused: false })
+    );
+
+    (globalThis as Record<string, unknown>).localStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+    };
+
+    let bgmStartCount = 0;
+    let bgmStopCount = 0;
+
+    class MockGainNode {
+      public gain = {
+        value: 1,
+        setValueAtTime: (v: number) => {
+          this.gain.value = v;
+        },
+        linearRampToValueAtTime: (v: number) => {
+          this.gain.value = v;
+        },
+        exponentialRampToValueAtTime: () => {},
+        cancelScheduledValues: () => {},
+        setTargetAtTime: (v: number) => {
+          this.gain.value = v;
+        },
+      };
+      public connect() {}
+      public disconnect() {}
+    }
+
+    class MockPlayerBgmCtx {
+      public state: AudioContextState = 'running';
+      public currentTime = 0;
+      public destination = {};
+      public onstatechange: (() => void) | null = null;
+      public createGain() {
+        return new MockGainNode();
+      }
+      public createBufferSource() {
+        return {
+          buffer: null as AudioBuffer | null,
+          loop: false,
+          onended: null as (() => void) | null,
+          connect: () => {},
+          disconnect: () => {},
+          start: () => {
+            bgmStartCount += 1;
+          },
+          stop: () => {
+            bgmStopCount += 1;
+          },
+        };
+      }
+      public resume() {
+        return Promise.resolve();
+      }
+    }
+
+    (globalThis as Record<string, unknown>).window = {
+      AudioContext: MockPlayerBgmCtx,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+
+    try {
+      const controller = new AudioController();
+      controller.setDeviceMode('MULTI_DEVICE');
+      const nightData = new Float32Array(2000).fill(0.2);
+      const nightBuf = {
+        length: 2000,
+        sampleRate: 1000,
+        numberOfChannels: 1,
+        duration: 2.0,
+        getChannelData: () => nightData,
+      } as unknown as AudioBuffer;
+      (controller as unknown as { bufferCache: Map<string, AudioBuffer> }).bufferCache.set(
+        'bgm_night',
+        nightBuf
+      );
+
+      // 1. Vào phòng với tư cách người chơi Multi-Device (không phải Host)
+      controller.applyMultiDevicePlayerDefaultMute(true);
+      expect(controller.getIsVoiceMuted()).toBe(true);
+      // Không ghi đè sở thích của Host trong localStorage
+      expect(JSON.parse(store.get('werewolf_voice_prefs_v1')!).isVoiceMuted).toBe(false);
+
+      // Vào đêm với autoUnmuteOnNight: false -> vẫn mute, playNightBGM không phát
+      controller.setPlaybackContext({
+        phase: 'NIGHT',
+        isPaused: false,
+        autoUnmuteOnNight: false,
+      });
+      controller.playNightBGM();
+      await new Promise((r) => setTimeout(r, 20));
+      expect(bgmStartCount).toBe(0);
+
+      // 2. Người chơi chủ động bật tiếng trong phiên -> BGM đêm phát được, localStorage Host vẫn giữ nguyên
+      const afterToggleOn = controller.toggleVoiceMute();
+      expect(afterToggleOn).toBe(false);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(bgmStartCount).toBeGreaterThanOrEqual(1);
+      expect(JSON.parse(store.get('werewolf_voice_prefs_v1')!).isVoiceMuted).toBe(false);
+
+      // 3. Người chơi tắt tiếng lại -> dừng BGM đêm
+      const afterToggleOff = controller.toggleVoiceMute();
+      expect(afterToggleOff).toBe(true);
+      await new Promise((r) => setTimeout(r, 380));
+      expect(bgmStopCount).toBeGreaterThanOrEqual(1);
+
+      // 4. Rời vai trò người chơi -> khôi phục sở thích đã lưu của Host (false)
+      controller.applyMultiDevicePlayerDefaultMute(false);
+      expect(controller.getIsVoiceMuted()).toBe(false);
+
+      // Nếu chưa có localStorage -> mặc định quay về false
+      store.delete('werewolf_voice_prefs_v1');
+      controller.applyMultiDevicePlayerDefaultMute(true);
+      expect(controller.getIsVoiceMuted()).toBe(true);
+      controller.applyMultiDevicePlayerDefaultMute(false);
+      expect(controller.getIsVoiceMuted()).toBe(false);
+
+      controller.stopAll();
+    } finally {
+      if (originalWindow === undefined) {
+        delete (globalThis as Record<string, unknown>).window;
+      } else {
+        (globalThis as Record<string, unknown>).window = originalWindow;
+      }
+      if (originalStorage === undefined) {
+        delete (globalThis as Record<string, unknown>).localStorage;
+      } else {
+        (globalThis as Record<string, unknown>).localStorage = originalStorage;
+      }
+    }
+  });
 });
 
 describe('Screen Wake Lock Utility', () => {

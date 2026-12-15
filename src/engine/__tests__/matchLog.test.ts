@@ -6,6 +6,7 @@ import {
   executeHunterShot,
   executeMayorSuccession,
   executeNightPhase,
+  executePriestHolyWater,
   type PlayerSetupInput,
 } from '../gameEngine';
 import {
@@ -34,9 +35,9 @@ function makePlayers(count: number): PlayerSetupInput[] {
   }));
 }
 
-describe('Engine - Structured MatchEvent Log & Edge Cases (39 Roles)', () => {
-  it('bao phủ đủ 39 vai trò qua nhiều đêm/ngày, không rò ID thô và tích lũy liên tục theo eventSeq', () => {
-    expect(ROLES.length).toBe(39);
+describe('Engine - Structured MatchEvent Log & Edge Cases (45 Roles)', () => {
+  it('bao phủ đủ 45 vai trò qua nhiều đêm/ngày, không rò ID thô và tích lũy liên tục theo eventSeq', () => {
+    expect(ROLES.length).toBe(45);
 
     // Kịch bản A (16 người): tập trung Setup + Biến đổi + Sói mở rộng
     const rolesA = [
@@ -117,7 +118,7 @@ describe('Engine - Structured MatchEvent Log & Edge Cases (39 Roles)', () => {
     expect(actionTypesA.has('CASCADE_DEATH')).toBe(true);
     expect(actionTypesA.has('INSPECT')).toBe(true);
 
-    // Kịch bản B (16 người): Bao phủ các vai còn lại của 39 roles
+    // Kịch bản B (16 người): Bao phủ các vai còn lại của 45 roles
     const rolesB = [
       'seer',             // p1
       'apprentice_seer',  // p2
@@ -185,9 +186,41 @@ describe('Engine - Structured MatchEvent Log & Edge Cases (39 Roles)', () => {
       'cult_leader',  // p10
     ];
 
-    const coveredRoleIds = new Set([...rolesA, ...rolesB, ...rolesC]);
+    const rolesD = [
+      'arsonist',    // p1
+      'shadow_wolf', // p2
+      'medium',      // p3
+      'vigilante',   // p4
+      'priest',      // p5
+      'transporter', // p6
+    ];
+
+    const coveredRoleIds = new Set([...rolesA, ...rolesB, ...rolesC, ...rolesD]);
     for (const r of ROLES) {
       expect(coveredRoleIds.has(r.id)).toBe(true);
+    }
+    let stateD = createInitialGameState(makePlayers(6), rolesD);
+    const n1D = executeNightPhase(stateD, {
+      transporter: { target1: 'p1', target2: 'p6' },
+      arsonist: { mode: 'DOUSE', targetIds: ['p4'] },
+      vigilante: { targetId: 'p2' },
+    });
+    stateD = n1D.nextState;
+    expect(stateD.eventLog.some((e) => e.actionType === 'SWAP')).toBe(true);
+    expect(stateD.eventLog.some((e) => e.actionType === 'DOUSE')).toBe(true);
+    if (stateD.phase === 'DAY_DISCUSS') {
+      const holyRes = executePriestHolyWater(stateD, 'p5', 'p3');
+      stateD = holyRes.nextState;
+      expect(stateD.eventLog.some((e) => e.actionType === 'HOLY_WATER')).toBe(true);
+    }
+    if (stateD.phase !== 'GAME_OVER') {
+      stateD.roundNumber = 2;
+      stateD.phase = 'NIGHT';
+      const deadP = stateD.players.find((p) => !p.isAlive);
+      stateD = executeNightPhase(stateD, {
+        ...(deadP ? { medium: { targetId: deadP.id } } : {}),
+        arsonist: { mode: 'IGNITE' },
+      }).nextState;
     }
     let stateC = createInitialGameState(makePlayers(10), rolesC);
     const n1C = executeNightPhase(stateC, {
@@ -212,7 +245,7 @@ describe('Engine - Structured MatchEvent Log & Edge Cases (39 Roles)', () => {
     stateC = shotRes.nextState;
 
     // Thứ tự seq phải tăng đơn điệu và không rò ID thô kiểu [p1] / [p14]
-    for (const s of [stateA, stateB, stateC]) {
+    for (const s of [stateA, stateB, stateC, stateD]) {
       let prevSeq = 0;
       for (const evt of s.eventLog ?? []) {
         expect(evt.seq).toBeGreaterThan(prevSeq);

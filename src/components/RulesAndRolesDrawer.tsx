@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useGameSession } from '../adapters/useGameSession';
 import { PROJECT_CREDIT } from '../config/projectMeta';
+import { LUNAR_EVENT_CATALOG, type LunarEventDefinition } from '../engine/lunarEvents';
+import type { LunarEventCategory } from '../engine/types';
 import { gameRoles, type GameRole, type RoleSide } from '../screens/home/rolesData';
+import { removeVietnameseTones } from '../screens/lobby/lobbyValidation';
 import { GameIcon } from './GameIcons';
 import './rulesRolesDrawer.css';
 
@@ -22,6 +25,32 @@ const SIDE_SECTIONS: ReadonlyArray<{ side: RoleSide; title: string }> = [
   { side: 'wolf', title: 'PHE MA SÓI' },
   { side: 'third', title: 'PHE THỨ BA' },
 ];
+
+const LUNAR_CATEGORY_SECTIONS: ReadonlyArray<{
+  category: LunarEventCategory;
+  title: string;
+  upperTitle: string;
+  chipLabel: string;
+}> = [
+  { category: 'FULL_MOON', title: 'Trăng Tròn', upperTitle: 'TRĂNG TRÒN', chipLabel: 'Trăng Tròn' },
+  { category: 'CRESCENT', title: 'Trăng Lưỡi Liềm', upperTitle: 'TRĂNG LƯỠI LIỀM', chipLabel: 'Trăng Lưỡi Liềm' },
+  { category: 'NEW_MOON', title: 'Trăng Non', upperTitle: 'TRĂNG NON', chipLabel: 'Trăng Non' },
+  { category: 'SPIRITISM', title: 'Thuật Chiêu Hồn', upperTitle: 'THUẬT CHIÊU HỒN', chipLabel: 'Chiêu Hồn' },
+];
+
+const LUNAR_CATEGORY_UPPER: Record<LunarEventCategory, string> = {
+  FULL_MOON: 'TRĂNG TRÒN',
+  CRESCENT: 'TRĂNG LƯỠI LIỀM',
+  NEW_MOON: 'TRĂNG NON',
+  SPIRITISM: 'THUẬT CHIÊU HỒN',
+};
+
+const LUNAR_CATEGORY_COUNTS: Record<LunarEventCategory, number> = {
+  FULL_MOON: LUNAR_EVENT_CATALOG.filter((ev) => ev.category === 'FULL_MOON').length,
+  CRESCENT: LUNAR_EVENT_CATALOG.filter((ev) => ev.category === 'CRESCENT').length,
+  NEW_MOON: LUNAR_EVENT_CATALOG.filter((ev) => ev.category === 'NEW_MOON').length,
+  SPIRITISM: LUNAR_EVENT_CATALOG.filter((ev) => ev.category === 'SPIRITISM').length,
+};
 
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -65,6 +94,9 @@ export default function RulesAndRolesDrawer({ isOpen, onClose, initialTab = 'rol
   }, [filterSide, hasInGameDeck]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRole, setSelectedRole] = useState<GameRole | null>(null);
+  const [lunarCategoryFilter, setLunarCategoryFilter] = useState<'ALL' | LunarEventCategory>('ALL');
+  const [lunarSearchQuery, setLunarSearchQuery] = useState('');
+  const [selectedLunarEvent, setSelectedLunarEvent] = useState<LunarEventDefinition | null>(null);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -74,6 +106,10 @@ export default function RulesAndRolesDrawer({ isOpen, onClose, initialTab = 'rol
   const lightboxDialogRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const lastLightboxRoleIdRef = useRef<string | null>(null);
+  const activeLunarRowRef = useRef<HTMLButtonElement | null>(null);
+  const lunarRowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const lastLightboxLunarIdRef = useRef<string | null>(null);
+  const lastLunarOpenerSourceRef = useRef<'active' | 'list'>('list');
 
   const markImageFailed = useCallback((roleId: string) => {
     setFailedImages((prev) => (prev[roleId] ? prev : { ...prev, [roleId]: true }));
@@ -96,10 +132,13 @@ export default function RulesAndRolesDrawer({ isOpen, onClose, initialTab = 'rol
     if (isOpen) {
       setActiveTab(initialTab);
       setSelectedRole(null);
+      setSelectedLunarEvent(null);
       lastLightboxRoleIdRef.current = null;
+      lastLightboxLunarIdRef.current = null;
       closeButtonRef.current?.focus();
     } else {
       lastLightboxRoleIdRef.current = null;
+      lastLightboxLunarIdRef.current = null;
     }
   }, [isOpen, initialTab]);
 
@@ -122,6 +161,30 @@ export default function RulesAndRolesDrawer({ isOpen, onClose, initialTab = 'rol
       cardRefs.current[lastRoleId]?.focus();
     }
   }, [isOpen, selectedRole]);
+
+  // Manage Lunar Lightbox focus on open and restore focus to the originating lunar row on close
+  useEffect(() => {
+    if (!isOpen) return;
+
+    if (selectedLunarEvent) {
+      const wasClosed = lastLightboxLunarIdRef.current === null;
+      lastLightboxLunarIdRef.current = selectedLunarEvent.id;
+      if (wasClosed) {
+        lightboxCloseRef.current?.focus();
+      }
+      return;
+    }
+
+    const lastLunarId = lastLightboxLunarIdRef.current;
+    if (lastLunarId) {
+      lastLightboxLunarIdRef.current = null;
+      if (lastLunarOpenerSourceRef.current === 'active' && activeLunarRowRef.current) {
+        activeLunarRowRef.current.focus();
+      } else {
+        (lunarRowRefs.current[lastLunarId] ?? activeLunarRowRef.current)?.focus();
+      }
+    }
+  }, [isOpen, selectedLunarEvent]);
 
   const trimmedQuery = searchQuery.trim();
   const isSegmented = filterSide === 'all' && trimmedQuery === '';
@@ -180,6 +243,74 @@ export default function RulesAndRolesDrawer({ isOpen, onClose, initialTab = 'rol
     return { prevRole: prev, nextRole: next, selectedRoleIndex: idx };
   }, [selectedRole, navigableRoles]);
 
+  const activeLunarEventId = hasActiveRoom
+    ? state.publicView?.lunarView?.currentDayEvent?.eventId
+    : undefined;
+
+  const activeLunarEvent = useMemo(() => {
+    if (!activeLunarEventId) return null;
+    return LUNAR_EVENT_CATALOG.find((ev) => ev.id === activeLunarEventId) ?? null;
+  }, [activeLunarEventId]);
+
+  const normalizedLunarQuery = useMemo(
+    () => removeVietnameseTones(lunarSearchQuery),
+    [lunarSearchQuery],
+  );
+  const isLunarSegmented = lunarCategoryFilter === 'ALL' && normalizedLunarQuery === '';
+
+  const filteredLunarEvents = useMemo(() => {
+    return LUNAR_EVENT_CATALOG.filter((ev) => {
+      const matchCategory = lunarCategoryFilter === 'ALL' || ev.category === lunarCategoryFilter;
+      if (!matchCategory) return false;
+      if (!normalizedLunarQuery) return true;
+      return (
+        removeVietnameseTones(ev.titleVi).includes(normalizedLunarQuery) ||
+        removeVietnameseTones(ev.ruleGuideVi).includes(normalizedLunarQuery) ||
+        removeVietnameseTones(ev.conditionBadgeVi).includes(normalizedLunarQuery)
+      );
+    });
+  }, [lunarCategoryFilter, normalizedLunarQuery]);
+
+  const groupedLunarSections = useMemo(() => {
+    if (!isLunarSegmented) return [];
+    return LUNAR_CATEGORY_SECTIONS.map(({ category, title }) => ({
+      category,
+      title,
+      events: LUNAR_EVENT_CATALOG.filter((ev) => ev.category === category),
+    }));
+  }, [isLunarSegmented]);
+
+  const navigableLunarEvents = useMemo(() => {
+    if (isLunarSegmented) {
+      return groupedLunarSections.flatMap((section) => section.events);
+    }
+    return filteredLunarEvents;
+  }, [isLunarSegmented, groupedLunarSections, filteredLunarEvents]);
+
+  const canNavigateLunar = navigableLunarEvents.length > 1;
+
+  const { prevLunarEvent, nextLunarEvent, selectedLunarIndex } = useMemo(() => {
+    if (!selectedLunarEvent || navigableLunarEvents.length === 0) {
+      return { prevLunarEvent: null, nextLunarEvent: null, selectedLunarIndex: -1 };
+    }
+    const idx = navigableLunarEvents.findIndex((ev) => ev.id === selectedLunarEvent.id);
+    if (idx === -1) {
+      return { prevLunarEvent: null, nextLunarEvent: null, selectedLunarIndex: -1 };
+    }
+    if (navigableLunarEvents.length <= 1) {
+      return { prevLunarEvent: null, nextLunarEvent: null, selectedLunarIndex: idx };
+    }
+    const prev = navigableLunarEvents[(idx - 1 + navigableLunarEvents.length) % navigableLunarEvents.length];
+    const next = navigableLunarEvents[(idx + 1) % navigableLunarEvents.length];
+    return { prevLunarEvent: prev, nextLunarEvent: next, selectedLunarIndex: idx };
+  }, [selectedLunarEvent, navigableLunarEvents]);
+
+  const displayLunarIndex = useMemo(() => {
+    if (!selectedLunarEvent) return -1;
+    if (selectedLunarIndex >= 0) return selectedLunarIndex;
+    return LUNAR_EVENT_CATALOG.findIndex((ev) => ev.id === selectedLunarEvent.id);
+  }, [selectedLunarEvent, selectedLunarIndex]);
+
   // Keyboard handling: Escape, ArrowLeft/ArrowRight in Lightbox, Tab focus trap inside .lightbox-dialog
   useEffect(() => {
     if (!isOpen) return;
@@ -187,7 +318,9 @@ export default function RulesAndRolesDrawer({ isOpen, onClose, initialTab = 'rol
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        if (selectedRole) {
+        if (selectedLunarEvent) {
+          setSelectedLunarEvent(null);
+        } else if (selectedRole) {
           setSelectedRole(null);
         } else {
           onClose();
@@ -196,7 +329,8 @@ export default function RulesAndRolesDrawer({ isOpen, onClose, initialTab = 'rol
       }
 
       if (event.key === 'Tab') {
-        const trapContainer = selectedRole ? lightboxDialogRef.current : galleryShellRef.current;
+        const hasAnyLightbox = selectedRole !== null || selectedLunarEvent !== null;
+        const trapContainer = hasAnyLightbox ? lightboxDialogRef.current : galleryShellRef.current;
         if (!trapContainer) return;
         const focusables = getFocusableElements(trapContainer);
         if (focusables.length === 0) {
@@ -219,7 +353,7 @@ export default function RulesAndRolesDrawer({ isOpen, onClose, initialTab = 'rol
         return;
       }
 
-      if (!selectedRole) return;
+      if (!selectedRole && !selectedLunarEvent) return;
 
       if (
         (event.key === 'ArrowLeft' || event.key === 'ArrowRight') &&
@@ -234,6 +368,16 @@ export default function RulesAndRolesDrawer({ isOpen, onClose, initialTab = 'rol
         ) {
           return;
         }
+        if (selectedLunarEvent) {
+          if (!canNavigateLunar || selectedLunarIndex < 0) return;
+          event.preventDefault();
+          if (event.key === 'ArrowLeft' && prevLunarEvent) {
+            setSelectedLunarEvent(prevLunarEvent);
+          } else if (event.key === 'ArrowRight' && nextLunarEvent) {
+            setSelectedLunarEvent(nextLunarEvent);
+          }
+          return;
+        }
         if (!canNavigate) return;
         event.preventDefault();
         if (event.key === 'ArrowLeft' && prevRole) {
@@ -246,11 +390,23 @@ export default function RulesAndRolesDrawer({ isOpen, onClose, initialTab = 'rol
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, selectedRole, onClose, canNavigate, prevRole, nextRole]);
+  }, [
+    isOpen,
+    selectedRole,
+    selectedLunarEvent,
+    onClose,
+    canNavigate,
+    prevRole,
+    nextRole,
+    canNavigateLunar,
+    selectedLunarIndex,
+    prevLunarEvent,
+    nextLunarEvent,
+  ]);
 
   if (!isOpen) return null;
 
-  const isLightboxOpen = selectedRole !== null;
+  const isLightboxOpen = selectedRole !== null || selectedLunarEvent !== null;
 
   const renderRoleCard = (role: GameRole) => {
     const showImage = Boolean(role.image && !failedImages[role.id]);
@@ -290,13 +446,35 @@ export default function RulesAndRolesDrawer({ isOpen, onClose, initialTab = 'rol
     );
   };
 
+  const renderLunarRow = (ev: LunarEventDefinition) => (
+    <button
+      key={ev.id}
+      ref={(el) => {
+        lunarRowRefs.current[ev.id] = el;
+      }}
+      type="button"
+      className="masa-lunar-row"
+      onClick={() => {
+        lastLunarOpenerSourceRef.current = 'list';
+        setSelectedLunarEvent(ev);
+      }}
+    >
+      <span className="masa-lunar-dot" data-category={ev.category} aria-hidden="true" />
+      <span className="masa-lunar-row-title">{ev.titleVi}</span>
+      {ev.multiDeviceOnly && <span className="masa-lunar-multi-badge">Nhiều máy</span>}
+      <span className="masa-lunar-chevron" aria-hidden="true">›</span>
+    </button>
+  );
+
   return (
     <div
       className="roles-gallery-backdrop"
       role="presentation"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) {
-          if (selectedRole) {
+          if (selectedLunarEvent) {
+            setSelectedLunarEvent(null);
+          } else if (selectedRole) {
             setSelectedRole(null);
           } else {
             onClose();
@@ -320,7 +498,10 @@ export default function RulesAndRolesDrawer({ isOpen, onClose, initialTab = 'rol
                 role="tab"
                 aria-selected={activeTab === 'roles'}
                 className={`gallery-tab-btn ${activeTab === 'roles' ? 'active' : ''}`}
-                onClick={() => setActiveTab('roles')}
+                onClick={() => {
+                  setActiveTab('roles');
+                  setSelectedLunarEvent(null);
+                }}
               >
                 VAI TRÒ ({gameRoles.length})
               </button>
@@ -356,7 +537,7 @@ export default function RulesAndRolesDrawer({ isOpen, onClose, initialTab = 'rol
                 <div className="masa-rules-intro">
                   <h2 className="masa-editorial-title">Cách chơi một ván Ma Sói</h2>
                   <p className="masa-editorial-lede">
-                    Quản trò tự động dẫn truyện qua loa. Mọi người tập trung nói chuyện trực tiếp, không nhìn màn hình của nhau.
+                    Quản trò tự động gọi từng vai qua loa. Cả bàn nói chuyện trực tiếp với nhau, còn vai trò và thao tác bí mật thì giữ kín trên màn hình.
                   </p>
                 </div>
 
@@ -366,7 +547,7 @@ export default function RulesAndRolesDrawer({ isOpen, onClose, initialTab = 'rol
                     <div className="masa-step-content">
                       <h3>Đêm xuống</h3>
                       <p>
-                        Úp điện thoại xuống bàn và nhắm mắt. Khi loa gọi tới vai trò của mình, chỉ người đó mở mắt thao tác trên máy rồi nhắm lại ngay. Không chuyền tay điện thoại.
+                        Cả làng nhắm mắt. Nếu chơi nhiều máy, bạn úp điện thoại xuống bàn và chỉ cầm lên khi loa gọi đúng vai của mình. Nếu chơi một máy chung, đặt điện thoại ngửa giữa bàn để người đến lượt chạm màn hình rồi đặt lại ngay.
                       </p>
                     </div>
                   </article>
@@ -376,7 +557,7 @@ export default function RulesAndRolesDrawer({ isOpen, onClose, initialTab = 'rol
                     <div className="masa-step-content">
                       <h3>Trời sáng</h3>
                       <p>
-                        Cả làng mở mắt thảo luận. Nút bỏ phiếu sẽ khóa trong 60 giây đầu để mọi người tranh luận trực tiếp trước khi treo cổ.
+                        Loa báo tin đêm qua và mở giờ thảo luận. Hòm phiếu khóa trong phút đầu (tùy cài đặt phòng) để cả bàn kịp tranh luận trước khi treo cổ.
                       </p>
                     </div>
                   </article>
@@ -386,7 +567,7 @@ export default function RulesAndRolesDrawer({ isOpen, onClose, initialTab = 'rol
                     <div className="masa-step-content">
                       <h3>Lật bài</h3>
                       <p>
-                        Khi một phe thắng, toàn bộ vai trò thật và diễn biến từng đêm sẽ mở công khai để cả bàn cùng xem lại.
+                        Khi một phe đạt điều kiện thắng, ván đấu khép lại. Toàn bộ vai trò thật và diễn biến từng đêm được mở ra để cả bàn xem lại.
                       </p>
                     </div>
                   </article>
@@ -405,7 +586,7 @@ export default function RulesAndRolesDrawer({ isOpen, onClose, initialTab = 'rol
                       Sự kiện Tuần Trăng
                     </h3>
                     <p className="masa-editorial-lede">
-                      Thời điểm bốc: Sau khi công bố người chết mỗi sáng, bắt đầu từ Ngày 2 (theo nhịp phòng đã chọn).
+                      Khi phòng bật Sự kiện Tuần Trăng, hệ thống tự rút một lá ngẫu nhiên vào mỗi sáng từ Ngày 2 (hoặc cách ngày, tùy cài đặt phòng). Mỗi lá chỉ xuất hiện một lần cho đến khi hết vòng.
                     </p>
                   </div>
 
@@ -413,9 +594,9 @@ export default function RulesAndRolesDrawer({ isOpen, onClose, initialTab = 'rol
                     <article className="masa-rule-step">
                       <div className="masa-step-index" aria-hidden="true"><GameIcon name="moon" size={16} /></div>
                       <div className="masa-step-content">
-                        <h3>Trăng Tròn (Full Moon)</h3>
+                        <h3>Trăng Tròn ({LUNAR_CATEGORY_COUNTS.FULL_MOON} lá)</h3>
                         <p>
-                          Hiệu lực ngay trong buổi sáng/ngày hôm nay, hết tác dụng khi đêm xuống.
+                          Tác dụng ngay trong ngày hôm đó và hết hiệu lực khi trời tối.
                         </p>
                       </div>
                     </article>
@@ -423,9 +604,9 @@ export default function RulesAndRolesDrawer({ isOpen, onClose, initialTab = 'rol
                     <article className="masa-rule-step">
                       <div className="masa-step-index" aria-hidden="true"><GameIcon name="moon" size={16} /></div>
                       <div className="masa-step-content">
-                        <h3>Trăng Lưỡi Liềm (Crescent)</h3>
+                        <h3>Trăng Lưỡi Liềm ({LUNAR_CATEGORY_COUNTS.CRESCENT} lá)</h3>
                         <p>
-                          Chưa tác động ngay lúc mở, kích hoạt lúc chốt phiếu cuối ngày hoặc trong đêm kế tiếp (dùng 1 lần).
+                          Chưa đổi luật thảo luận ngay lúc sáng. Hiệu ứng sẽ chạy lúc chốt phiếu cuối ngày hoặc trong đêm kế tiếp, dùng đúng một lần.
                         </p>
                       </div>
                     </article>
@@ -433,9 +614,9 @@ export default function RulesAndRolesDrawer({ isOpen, onClose, initialTab = 'rol
                     <article className="masa-rule-step">
                       <div className="masa-step-index" aria-hidden="true"><GameIcon name="moon" size={16} /></div>
                       <div className="masa-step-content">
-                        <h3>Trăng Non (New Moon)</h3>
+                        <h3>Trăng Non ({LUNAR_CATEGORY_COUNTS.NEW_MOON} lá)</h3>
                         <p>
-                          Hiệu lực kéo dài từ lúc mở cho đến hết ván đấu, thay đổi một quy tắc chung của cả làng.
+                          Đổi một quy tắc chung từ lúc rút cho đến hết ván đấu.
                         </p>
                       </div>
                     </article>
@@ -443,13 +624,107 @@ export default function RulesAndRolesDrawer({ isOpen, onClose, initialTab = 'rol
                     <article className="masa-rule-step">
                       <div className="masa-step-index" aria-hidden="true"><GameIcon name="candle" size={16} /></div>
                       <div className="masa-step-content">
-                        <h3>Thuật Chiêu Hồn (Spiritism)</h3>
+                        <h3>Thuật Chiêu Hồn ({LUNAR_CATEGORY_COUNTS.SPIRITISM} lá)</h3>
                         <p>
-                          Phiên hỏi đáp 20 giây với người đã chết bằng câu hỏi chọn sẵn; người chết chỉ được trả lời &ldquo;Có&rdquo; hoặc &ldquo;Không&rdquo;.
+                          Gọi hồn người vừa chết lên trả lời một câu hỏi Có hoặc Không trong 20 giây. Chủ phòng có thể tắt nhóm này ở cài đặt.
                         </p>
                       </div>
                     </article>
                   </div>
+
+                  {activeLunarEvent && (
+                    <button
+                      ref={activeLunarRowRef}
+                      type="button"
+                      className="masa-lunar-active-row"
+                      onClick={() => {
+                        lastLunarOpenerSourceRef.current = 'active';
+                        setSelectedLunarEvent(activeLunarEvent);
+                      }}
+                    >
+                      <span className="masa-lunar-dot" data-category={activeLunarEvent.category} aria-hidden="true" />
+                      <span className="masa-lunar-active-text">
+                        Hôm nay đang bật: <strong>{activeLunarEvent.titleVi}</strong>
+                      </span>
+                      <span className="masa-lunar-chevron" aria-hidden="true">›</span>
+                    </button>
+                  )}
+
+                  <div className="masa-lunar-toolbar">
+                    <div
+                      className="masa-lunar-filter-pills"
+                      role="group"
+                      aria-label="Lọc sự kiện Tuần Trăng theo nhóm"
+                    >
+                      <button
+                        type="button"
+                        className={`gallery-filter-btn ${lunarCategoryFilter === 'ALL' ? 'active' : ''}`}
+                        onClick={() => setLunarCategoryFilter('ALL')}
+                      >
+                        Tất cả ({LUNAR_EVENT_CATALOG.length})
+                      </button>
+                      {LUNAR_CATEGORY_SECTIONS.map(({ category, chipLabel }) => (
+                        <button
+                          key={category}
+                          type="button"
+                          className={`gallery-filter-btn ${lunarCategoryFilter === category ? 'active' : ''}`}
+                          onClick={() => setLunarCategoryFilter(category)}
+                        >
+                          {chipLabel} ({LUNAR_CATEGORY_COUNTS[category]})
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="masa-lunar-search">
+                      <input
+                        type="text"
+                        placeholder="Tìm sự kiện Tuần Trăng..."
+                        value={lunarSearchQuery}
+                        onChange={(e) => setLunarSearchQuery(e.target.value)}
+                        className="gallery-search-input"
+                        aria-label="Tìm kiếm sự kiện Tuần Trăng"
+                      />
+                      {lunarSearchQuery && (
+                        <button
+                          type="button"
+                          className="gallery-search-clear"
+                          onClick={() => setLunarSearchQuery('')}
+                          aria-label="Xóa tìm kiếm sự kiện Tuần Trăng"
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {navigableLunarEvents.length === 0 ? (
+                    <div className="gallery-empty masa-lunar-empty">
+                      <p>Không có sự kiện Tuần Trăng nào khớp với từ khóa &ldquo;{lunarSearchQuery}&rdquo;.</p>
+                      <button
+                        type="button"
+                        className="gallery-reset-btn"
+                        onClick={() => {
+                          setLunarSearchQuery('');
+                          setLunarCategoryFilter('ALL');
+                        }}
+                      >
+                        Đặt lại tìm kiếm
+                      </button>
+                    </div>
+                  ) : isLunarSegmented ? (
+                    groupedLunarSections.map((section) => (
+                      <div key={section.category} className="masa-lunar-group">
+                        <h4 className="masa-lunar-group-label">{section.title}</h4>
+                        <div className="masa-lunar-list">
+                          {section.events.map(renderLunarRow)}
+                        </div>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="masa-lunar-list">
+                      {filteredLunarEvents.map(renderLunarRow)}
+                    </div>
+                  )}
                 </section>
 
                 {roomSettings && (
@@ -723,6 +998,102 @@ export default function RulesAndRolesDrawer({ isOpen, onClose, initialTab = 'rol
                 className="lightbox-nav-btn next"
                 onClick={() => setSelectedRole(nextRole)}
                 aria-label={`Vai trò tiếp theo: ${nextRole.name}`}
+              >
+                →
+              </button>
+            )}
+          </div>
+        )}
+
+        {selectedLunarEvent && (
+          <div
+            className="lightbox-backdrop"
+            role="presentation"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) {
+                setSelectedLunarEvent(null);
+              }
+            }}
+          >
+            {canNavigateLunar && selectedLunarIndex >= 0 && prevLunarEvent && (
+              <button
+                type="button"
+                className="lightbox-nav-btn prev"
+                onClick={() => setSelectedLunarEvent(prevLunarEvent)}
+                aria-label={`Sự kiện trước: ${prevLunarEvent.titleVi}`}
+              >
+                ←
+              </button>
+            )}
+
+            <div
+              ref={lightboxDialogRef}
+              className="lightbox-dialog is-lunar-compact"
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Chi tiết sự kiện ${selectedLunarEvent.titleVi}`}
+            >
+              <button
+                ref={lightboxCloseRef}
+                type="button"
+                className="lightbox-close-btn"
+                aria-label="Đóng chi tiết sự kiện Tuần Trăng"
+                onClick={() => setSelectedLunarEvent(null)}
+              >
+                ×
+              </button>
+
+              <div className="lightbox-lunar-content">
+                <span className="lightbox-eyebrow">
+                  {displayLunarIndex >= 0
+                    ? `NO. ${String(displayLunarIndex + 1).padStart(2, '0')} · ${LUNAR_CATEGORY_UPPER[selectedLunarEvent.category]}`
+                    : LUNAR_CATEGORY_UPPER[selectedLunarEvent.category]}
+                </span>
+                <h2 className="lightbox-title">{selectedLunarEvent.titleVi}</h2>
+                <p className="lightbox-desc">{selectedLunarEvent.ruleGuideVi}</p>
+
+                <dl className="lightbox-specs">
+                  <div className="lightbox-spec-row">
+                    <dt>Hiệu lực</dt>
+                    <dd>{selectedLunarEvent.durationBadgeVi}</dd>
+                  </div>
+                  <div className="lightbox-spec-row">
+                    <dt>Điều kiện</dt>
+                    <dd>{selectedLunarEvent.conditionBadgeVi}</dd>
+                  </div>
+                  <div className="lightbox-spec-row">
+                    <dt>Chế độ</dt>
+                    <dd>{selectedLunarEvent.multiDeviceOnly ? 'Chỉ Nhiều máy' : '1 máy & Nhiều máy'}</dd>
+                  </div>
+                </dl>
+
+                {canNavigateLunar && selectedLunarIndex >= 0 && prevLunarEvent && nextLunarEvent && (
+                  <div className="lightbox-mobile-pager">
+                    <button
+                      type="button"
+                      className="lightbox-mobile-btn"
+                      onClick={() => setSelectedLunarEvent(prevLunarEvent)}
+                    >
+                      ← Trước
+                    </button>
+                    <button
+                      type="button"
+                      className="lightbox-mobile-btn"
+                      onClick={() => setSelectedLunarEvent(nextLunarEvent)}
+                    >
+                      Tiếp →
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {canNavigateLunar && selectedLunarIndex >= 0 && nextLunarEvent && (
+              <button
+                type="button"
+                className="lightbox-nav-btn next"
+                onClick={() => setSelectedLunarEvent(nextLunarEvent)}
+                aria-label={`Sự kiện tiếp theo: ${nextLunarEvent.titleVi}`}
               >
                 →
               </button>

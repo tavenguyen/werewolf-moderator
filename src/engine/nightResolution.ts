@@ -53,6 +53,24 @@ export function getAuraSeerResult(
   return 'SPECIAL';
 }
 
+export function resolveTransportedTarget(
+  targetId: PlayerId,
+  transporter?: NightActions['transporter']
+): PlayerId {
+  if (
+    transporter &&
+    !transporter.isSkip &&
+    'target1' in transporter &&
+    transporter.target1 &&
+    transporter.target2 &&
+    transporter.target1 !== transporter.target2
+  ) {
+    if (targetId === transporter.target1) return transporter.target2;
+    if (targetId === transporter.target2) return transporter.target1;
+  }
+  return targetId;
+}
+
 /**
  * Helper xác định một người chơi có tính là Ma sói khi Con cáo (Fox) và Thám tử (P.I.) điều tra hay không.
  */
@@ -70,7 +88,13 @@ export function isWerewolfForInvestigation(
     ? (ROLES_BY_ID[effectiveRoleId]?.faction ?? player.faction)
     : player.faction;
 
-  if (effectiveRoleId === 'minion' || effectiveRoleId === 'sorcerer') return false;
+  if (
+    effectiveRoleId === 'minion' ||
+    effectiveRoleId === 'sorcerer' ||
+    effectiveRoleId === 'shadow_wolf'
+  ) {
+    return false;
+  }
   if (effectiveRoleId === 'lycan') return true;
   if (effectiveFaction === 'WEREWOLF' || effectiveRoleId === 'white_wolf') return true;
   return false;
@@ -279,33 +303,58 @@ export function getWitchVictimsPreview(
   actions: NightActions,
   randomSeed: number = 42
 ): PlayerId[] {
+  const transporterPlayer = state.players.find(
+    (p) => p.isAlive && p.roleId === 'transporter' && !isAbilitySilencedByMiracle(state, p.id)
+  );
+  const tr = actions.transporter;
+  const validTransporter =
+    transporterPlayer &&
+    !state.villagePowerStripped &&
+    tr &&
+    !tr.isSkip &&
+    'target1' in tr &&
+    tr.target1 &&
+    tr.target2 &&
+    tr.target1 !== tr.target2 &&
+    state.players.some((p) => p.id === tr.target1 && p.isAlive) &&
+    state.players.some((p) => p.id === tr.target2 && p.isAlive)
+      ? tr
+      : undefined;
+  const swap = (id: PlayerId): PlayerId => resolveTransportedTarget(id, validTransporter);
+
   const effectiveActions =
     state.settings.firstNightNoKill && state.roundNumber === 1
       ? { ...actions, wolfPack: undefined }
       : actions;
-  const rawTargets = getRawWolfTargets(state, effectiveActions, randomSeed);
+  const rawTargets = Array.from(
+    new Set(getRawWolfTargets(state, effectiveActions, randomSeed).map(swap))
+  );
 
   const bodyguardPlayer = state.players.find(
     (p) => p.isAlive && p.roleId === 'bodyguard' && !isAbilitySilencedByMiracle(state, p.id)
   );
+  const rawBgTargetId = actions.bodyguard?.targetId;
   const isBgSelfForbidden =
     Boolean(bodyguardPlayer) &&
-    actions.bodyguard?.targetId === bodyguardPlayer!.id &&
+    rawBgTargetId === bodyguardPlayer!.id &&
     state.settings.allowBodyguardSelfProtect === false;
   const silverShield = Boolean(state.lunarState?.silverShieldActiveTonight);
   const isProtectedValid =
     Boolean(bodyguardPlayer) &&
     !state.villagePowerStripped &&
     !isBgSelfForbidden &&
-    actions.bodyguard?.targetId &&
-    (silverShield || actions.bodyguard.targetId !== state.lastProtectedPlayerId);
-  const protectedId = isProtectedValid ? actions.bodyguard?.targetId : undefined;
+    Boolean(rawBgTargetId) &&
+    (silverShield || rawBgTargetId !== state.lastProtectedPlayerId);
+  const protectedId = isProtectedValid && rawBgTargetId ? swap(rawBgTargetId) : undefined;
 
   const accursedAlive = state.players.some(
     (p) => p.isAlive && p.roleId === 'wolf_accursed'
   );
   const isCurseValid = accursedAlive && !state.accursedWolfUsed;
-  const cursedId = isCurseValid ? actions.accursedWolf?.curseTargetId : undefined;
+  const cursedId =
+    isCurseValid && actions.accursedWolf?.curseTargetId
+      ? swap(actions.accursedWolf.curseTargetId)
+      : undefined;
 
   return rawTargets.filter((id) => {
     if (protectedId && id === protectedId) return false;
@@ -417,6 +466,29 @@ export function resolveNight(
         parentEventId: tgEvt.id,
       });
     }
+
+    if (p.isAlive && p.vigilanteGuiltPending) {
+      const pSnap = snapshotPlayer(p);
+      p.vigilanteGuiltPending = false;
+      nextState.historyLogs.push(
+        `Kẻ báo thù (${p.name}) tự sát vì dằn vặt sau khi bắn nhầm người phe Dân!`
+      );
+      const guiltEvt = appendMatchEvent(nextState, {
+        roundNumber: round,
+        stage: 'NIGHT',
+        actionType: 'ATTACK',
+        visibility: 'SECRET_NIGHT',
+        actor: pSnap,
+        targets: [pSnap],
+        outcome: 'SUCCESS',
+        metadata: { note: 'tự sát vì dằn vặt bắn nhầm người phe Dân' },
+      });
+      pendingDeaths.push({
+        playerId: p.id,
+        cause: 'VIGILANTE_GUILT',
+        parentEventId: guiltEvt.id,
+      });
+    }
   }
 
   // 1c. KẺ SAY RƯỢU TỈNH RƯỢU (Drunk - roundNumber >= 3)
@@ -432,6 +504,9 @@ export function resolveNight(
         }
         if (realRoleId === 'elder' && p.elderHp === undefined) {
           p.elderHp = 2;
+        }
+        if (realRoleId === 'vigilante' && p.vigilanteBulletsLeft === undefined) {
+          p.vigilanteBulletsLeft = 2;
         }
         nextState.historyLogs.push(
           `Kẻ say rượu (${p.name}) đã tỉnh rượu ở Đêm 3 và nhận thức được vai trò thật của mình: [${realRoleId}]!`
@@ -708,6 +783,62 @@ export function resolveNight(
   }
 
   // =========================================================================
+  // 2b. KẺ ĐỔI CHỖ (Transporter Swap) — hành động trước Bảo vệ, Sói, Soi, Phù thủy
+  // =========================================================================
+  let activeTransporter: { target1: PlayerId; target2: PlayerId } | undefined;
+  const transporterPlayer = nextState.players.find(
+    (p) => p.isAlive && p.roleId === 'transporter' && !isAbilitySilencedByMiracle(nextState, p.id)
+  );
+  const transporterAction = actions.transporter;
+  if (
+    transporterPlayer &&
+    !nextState.villagePowerStripped &&
+    transporterAction &&
+    !transporterAction.isSkip &&
+    'target1' in transporterAction &&
+    transporterAction.target1 &&
+    transporterAction.target2 &&
+    transporterAction.target1 !== transporterAction.target2
+  ) {
+    const t1 = nextState.players.find((p) => p.id === transporterAction.target1 && p.isAlive);
+    const t2 = nextState.players.find((p) => p.id === transporterAction.target2 && p.isAlive);
+    if (t1 && t2) {
+      activeTransporter = { target1: t1.id, target2: t2.id };
+      events.push({
+        type: 'TRANSPORTED',
+        sourceRole: 'transporter',
+        targetPlayerId: t1.id,
+        isPublic: false,
+        details: `Hoán đổi vị trí giữa ${t1.name} và ${t2.name}`,
+      });
+      appendMatchEvent(nextState, {
+        roundNumber: round,
+        stage: 'NIGHT',
+        actionType: 'SWAP',
+        visibility: 'SECRET_NIGHT',
+        actor: snapshotPlayer(transporterPlayer),
+        targets: [snapshotPlayer(t1), snapshotPlayer(t2)],
+        outcome: 'SUCCESS',
+      });
+    }
+  } else if (
+    transporterPlayer &&
+    !nextState.villagePowerStripped &&
+    transporterAction?.isSkip
+  ) {
+    appendMatchEvent(nextState, {
+      roundNumber: round,
+      stage: 'NIGHT',
+      actionType: 'SWAP',
+      visibility: 'SECRET_NIGHT',
+      actor: snapshotPlayer(transporterPlayer),
+      targets: [],
+      outcome: 'SKIPPED',
+    });
+  }
+  const swap = (id: PlayerId): PlayerId => resolveTransportedTarget(id, activeTransporter);
+
+  // =========================================================================
   // 3. KHIÊN BẢO VỆ (Bodyguard Shield) — check isAlive chống hành động sót khi bị trục xuất
   // =========================================================================
   let protectedPlayerId: PlayerId | null = null;
@@ -721,20 +852,20 @@ export function resolveNight(
   );
   if (bodyguardPlayer && actions.bodyguard?.targetId && !nextState.villagePowerStripped) {
     bodyguardSnap = snapshotPlayer(bodyguardPlayer);
-    const target = actions.bodyguard.targetId;
-    const isSelf = bodyguardPlayer.id === target;
+    const rawTarget = actions.bodyguard.targetId;
+    const isSelf = bodyguardPlayer.id === rawTarget;
 
     if (isSelf && nextState.settings.allowBodyguardSelfProtect === false) {
       nextState.historyLogs.push('Bảo vệ tự bảo vệ bản thân nhưng luật phòng cấm -> Khiên vô hiệu!');
       nextState.lastProtectedPlayerId = null;
       bodyguardFailedNote = 'tự bảo vệ bản thân nhưng luật phòng cấm (khiên vô hiệu).';
-    } else if (silverShield || target !== nextState.lastProtectedPlayerId) {
-      protectedPlayerId = target;
-      nextState.lastProtectedPlayerId = target;
+    } else if (silverShield || rawTarget !== nextState.lastProtectedPlayerId) {
+      protectedPlayerId = swap(rawTarget);
+      nextState.lastProtectedPlayerId = rawTarget;
       events.push({
         type: 'PROTECTED',
         sourceRole: 'bodyguard',
-        targetPlayerId: target,
+        targetPlayerId: protectedPlayerId,
         isPublic: false,
         details: 'Được Bảo vệ che chắn khỏi đòn cắn của bầy Sói',
       });
@@ -784,7 +915,7 @@ export function resolveNight(
     nextState.lunarState.wolfDoubleKillTonight = false;
   }
 
-  const deduplicatedTargets = Array.from(new Set(wolfVoteDetails.targets));
+  const deduplicatedTargets = Array.from(new Set(wolfVoteDetails.targets.map(swap)));
   const individualVotesMeta: NonNullable<
     NonNullable<MatchEvent['metadata']>['wolfPack']
   >['individualVotes'] = [];
@@ -848,7 +979,7 @@ export function resolveNight(
     !nextState.accursedWolfUsed &&
     actions.accursedWolf?.curseTargetId
   ) {
-    const curseTargetId = actions.accursedWolf.curseTargetId;
+    const curseTargetId = swap(actions.accursedWolf.curseTargetId);
     const curseTarget = nextState.players.find((p) => p.id === curseTargetId && p.isAlive);
     if (curseTarget) {
       cursedTargetPreSnap = snapshotPlayer(curseTarget);
@@ -865,6 +996,7 @@ export function resolveNight(
         wolfVictims = wolfVictims.filter((id) => id !== curseTargetId);
         const cursedWasPiedPiper = curseTarget.roleId === 'pied_piper';
         const cursedWasCultLeader = curseTarget.roleId === 'cult_leader';
+        const cursedWasArsonist = curseTarget.roleId === 'arsonist';
         curseTarget.faction = 'WEREWOLF';
         curseTarget.roleId = 'werewolf';
         if (
@@ -881,6 +1013,14 @@ export function resolveNight(
         ) {
           for (const p of nextState.players) {
             p.isCultMember = false;
+          }
+        }
+        if (
+          cursedWasArsonist &&
+          !nextState.players.some((p) => p.isAlive && p.roleId === 'arsonist')
+        ) {
+          for (const p of nextState.players) {
+            p.isDoused = false;
           }
         }
         events.push({
@@ -908,7 +1048,7 @@ export function resolveNight(
     !hasAnyBitingWolfDied(nextState) &&
     actions.bigBadWolf?.targetId
   ) {
-    const candId = actions.bigBadWolf.targetId;
+    const candId = swap(actions.bigBadWolf.targetId);
     const bbTarget = nextState.players.find((p) => p.id === candId && p.isAlive);
     if (bbTarget) {
       bbTargetId = bbTarget.id;
@@ -943,7 +1083,8 @@ export function resolveNight(
     !isAbilitySilencedByMiracle(nextState, whiteWolfPlayer.id) &&
     actions.whiteWolf?.targetId
   ) {
-    const target = nextState.players.find((p) => p.id === actions.whiteWolf!.targetId);
+    const swappedWwTargetId = swap(actions.whiteWolf.targetId);
+    const target = nextState.players.find((p) => p.id === swappedWwTargetId);
     if (target && target.isAlive) {
       whiteWolfVictim = target.id;
       events.push({
@@ -1073,14 +1214,15 @@ export function resolveNight(
     }
 
     if (actions.witch.poisonTargetId && !nextState.witchPoisonUsed) {
-      poisonRequestedTargetId = actions.witch.poisonTargetId;
+      const effectivePoisonTargetId = swap(actions.witch.poisonTargetId);
+      poisonRequestedTargetId = effectivePoisonTargetId;
       if (disallowBoth && healUsedThisNight) {
         poisonBlockedByBothRule = true;
         nextState.historyLogs.push(
           'Luật phòng cấm Phù thủy dùng 2 bình trong cùng 1 đêm -> Bình độc bị khóa lại!'
         );
       } else {
-        const pTarget = nextState.players.find((p) => p.id === actions.witch!.poisonTargetId);
+        const pTarget = nextState.players.find((p) => p.id === effectivePoisonTargetId);
         if (pTarget && pTarget.isAlive) {
           nextState.witchPoisonUsed = true;
           poisonVictim = pTarget.id;
@@ -1669,14 +1811,170 @@ export function resolveNight(
   }
 
   // =========================================================================
+  // 6b. KẺ PHÓNG HỎA (Arsonist) & KẺ BÁO THÙ (Vigilante)
+  // =========================================================================
+  let arsonistActivatedTonight = false;
+  const arsonistPlayer = nextState.players.find(
+    (p) => p.isAlive && p.roleId === 'arsonist' && !isAbilitySilencedByMiracle(nextState, p.id)
+  );
+  if (arsonistPlayer && actions.arsonist) {
+    const arAction = actions.arsonist;
+    if ('isSkip' in arAction && arAction.isSkip) {
+      appendMatchEvent(nextState, {
+        roundNumber: round,
+        stage: 'NIGHT',
+        actionType: 'DOUSE',
+        visibility: 'SECRET_NIGHT',
+        actor: snapshotPlayer(arsonistPlayer),
+        targets: [],
+        outcome: 'SKIPPED',
+      });
+    } else if ('mode' in arAction && arAction.mode === 'DOUSE') {
+      const dousedSnaps: EventParticipantSnapshot[] = [];
+      const seenDoused = new Set<PlayerId>();
+      for (const rawTid of arAction.targetIds.slice(0, 2)) {
+        const tid = swap(rawTid);
+        if (seenDoused.has(tid)) continue;
+        const target = nextState.players.find((p) => p.id === tid && p.isAlive);
+        if (target) {
+          seenDoused.add(tid);
+          target.isDoused = true;
+          dousedSnaps.push(snapshotPlayer(target));
+          events.push({
+            type: 'DOUSED',
+            sourceRole: 'arsonist',
+            targetPlayerId: target.id,
+            isPublic: false,
+            details: `Đã bị tẩm xăng bởi Kẻ phóng hỏa`,
+          });
+        }
+      }
+      if (dousedSnaps.length > 0) {
+        arsonistActivatedTonight = true;
+      }
+      appendMatchEvent(nextState, {
+        roundNumber: round,
+        stage: 'NIGHT',
+        actionType: 'DOUSE',
+        visibility: 'SECRET_NIGHT',
+        actor: snapshotPlayer(arsonistPlayer),
+        targets: dousedSnaps,
+        outcome: dousedSnaps.length > 0 ? 'SUCCESS' : 'NO_EFFECT',
+      });
+    } else if ('mode' in arAction && arAction.mode === 'IGNITE') {
+      const burnedPlayers = nextState.players.filter((p) => p.isAlive && p.isDoused === true);
+      for (const bp of burnedPlayers) {
+        bp.isDoused = false;
+      }
+      if (burnedPlayers.length > 0) {
+        arsonistActivatedTonight = true;
+      }
+      const igniteEvt = appendMatchEvent(nextState, {
+        roundNumber: round,
+        stage: 'NIGHT',
+        actionType: 'IGNITE',
+        visibility: 'SECRET_NIGHT',
+        actor: snapshotPlayer(arsonistPlayer),
+        targets: burnedPlayers.map((bp) => snapshotPlayer(bp)),
+        outcome: burnedPlayers.length > 0 ? 'SUCCESS' : 'NO_EFFECT',
+      });
+      for (const bp of burnedPlayers) {
+        events.push({
+          type: 'ARSONIST_IGNITE',
+          sourceRole: 'arsonist',
+          targetPlayerId: bp.id,
+          isPublic: false,
+          details: `Bị Kẻ phóng hỏa châm lửa thiêu cháy`,
+        });
+        if (!pendingDeaths.some((d) => d.playerId === bp.id)) {
+          pendingDeaths.push({
+            playerId: bp.id,
+            cause: 'ARSONIST_BURN',
+            parentEventId: igniteEvt.id,
+          });
+        }
+      }
+      if (burnedPlayers.length > 0) {
+        nextState.historyLogs.push('Ngọn lửa dữ bùng lên trong đêm, thiêu rụi những kẻ đã dính xăng!');
+      }
+    }
+  }
+
+  let vigilanteShotTonight = false;
+  const vigilantePlayer = nextState.players.find(
+    (p) =>
+      p.isAlive &&
+      p.roleId === 'vigilante' &&
+      !isAbilitySilencedByMiracle(nextState, p.id) &&
+      !pendingDeaths.some((d) => d.playerId === p.id && d.cause === 'VIGILANTE_GUILT')
+  );
+  if (vigilantePlayer && !nextState.villagePowerStripped && actions.vigilante) {
+    if (actions.vigilante.isSkip || !actions.vigilante.targetId) {
+      appendMatchEvent(nextState, {
+        roundNumber: round,
+        stage: 'NIGHT',
+        actionType: 'ATTACK',
+        visibility: 'SECRET_NIGHT',
+        actor: snapshotPlayer(vigilantePlayer),
+        targets: [],
+        outcome: 'SKIPPED',
+      });
+    } else if ((vigilantePlayer.vigilanteBulletsLeft ?? 2) > 0) {
+      const tid = swap(actions.vigilante.targetId);
+      const target = nextState.players.find((p) => p.id === tid && p.isAlive);
+      if (target) {
+        vigilantePlayer.vigilanteBulletsLeft = (vigilantePlayer.vigilanteBulletsLeft ?? 2) - 1;
+        vigilanteShotTonight = true;
+        if (target.faction === 'VILLAGER') {
+          vigilantePlayer.vigilanteGuiltPending = true;
+        }
+        events.push({
+          type: 'VIGILANTE_ATTACK',
+          sourceRole: 'vigilante',
+          targetPlayerId: target.id,
+          isPublic: false,
+          details: 'Bị Kẻ báo thù bắn hạ trong đêm',
+        });
+        if (pendingDeaths.some((d) => d.playerId === target.id)) {
+          appendMatchEvent(nextState, {
+            roundNumber: round,
+            stage: 'NIGHT',
+            actionType: 'ATTACK',
+            visibility: 'SECRET_NIGHT',
+            actor: snapshotPlayer(vigilantePlayer),
+            targets: [snapshotPlayer(target)],
+            outcome: 'NO_EFFECT',
+            metadata: { note: 'nạn nhân đã tử vong từ hiệu ứng trước đó trong đêm' },
+          });
+        } else {
+          const vigEvt = appendMatchEvent(nextState, {
+            roundNumber: round,
+            stage: 'NIGHT',
+            actionType: 'ATTACK',
+            visibility: 'SECRET_NIGHT',
+            actor: snapshotPlayer(vigilantePlayer),
+            targets: [snapshotPlayer(target)],
+            outcome: 'SUCCESS',
+          });
+          pendingDeaths.push({
+            playerId: target.id,
+            cause: 'VIGILANTE_SHOT',
+            parentEventId: vigEvt.id,
+          });
+        }
+      }
+    }
+  }
+
+  // =========================================================================
   // 7. CÁC VAI THU THẬP THÔNG TIN & CAN THIỆP
   // =========================================================================
   const mistyMoon = Boolean(nextState.lunarState?.mistyMoonActiveTonight);
   const mirrorMoon = Boolean(nextState.lunarState?.mirrorMoonActiveTonight);
 
   // 7a. Tiên tri (Seer) & Tiên tri tập sự (Apprentice Seer)
-  const seerTargetId = actions.seer?.targetId ?? actions.apprenticeSeer?.targetId;
-  if (seerTargetId && !nextState.villagePowerStripped) {
+  const rawSeerTargetId = actions.seer?.targetId ?? actions.apprenticeSeer?.targetId;
+  if (rawSeerTargetId && !nextState.villagePowerStripped) {
     const aliveSeer = nextState.players.find(
       (p) => p.isAlive && p.roleId === 'seer' && !isAbilitySilencedByMiracle(nextState, p.id)
     );
@@ -1687,7 +1985,8 @@ export function resolveNight(
         !isAbilitySilencedByMiracle(nextState, p.id)
     );
     if (aliveSeer || aliveApprentice) {
-      const target = state.players.find((p) => p.id === seerTargetId);
+      const effectiveSeerTargetId = swap(rawSeerTargetId);
+      const target = state.players.find((p) => p.id === effectiveSeerTargetId);
       if (target) {
         if (mirrorMoon && isWerewolfForInvestigation(target, round) && nextState.lunarState) {
           nextState.lunarState.mirrorMoonReflectedPending = true;
@@ -1700,11 +1999,18 @@ export function resolveNight(
           const neighbors = getAliveNeighbors(state.players, target.id);
           const group = neighbors ? neighbors.group : [target];
           const hasWerewolf = group.some((p) => isWerewolfForInvestigation(p, round));
-          const inspectedPlayerIds = group.map((p) => p.id);
+          const visibleNeighbors = getAliveNeighbors(state.players, rawSeerTargetId);
+          const visibleFallback = state.players.find((p) => p.id === rawSeerTargetId);
+          const visibleGroup = visibleNeighbors
+            ? visibleNeighbors.group
+            : visibleFallback
+              ? [visibleFallback]
+              : group;
+          const inspectedPlayerIds = visibleGroup.map((p) => p.id);
           const result: SeerResult = hasWerewolf ? 'WEREWOLF' : 'VILLAGER';
 
           infoResults.seerResult = {
-            targetId: target.id,
+            targetId: rawSeerTargetId,
             result,
             hasWerewolf,
             inspectedPlayerIds,
@@ -1712,7 +2018,7 @@ export function resolveNight(
           };
           if (!aliveSeer && aliveApprentice) {
             infoResults.apprenticeSeerResult = {
-              targetId: target.id,
+              targetId: rawSeerTargetId,
               result,
               hasWerewolf,
               inspectedPlayerIds,
@@ -1752,19 +2058,26 @@ export function resolveNight(
           let result: SeerResult | string = def?.seerResult ?? 'VILLAGER';
           const isExact = nextState.settings.seerRevealMode === 'EXACT_ROLE';
           if (isExact) {
-            result = effectiveRoleId;
+            if (effectiveRoleId === 'shadow_wolf') {
+              result = 'villager';
+            } else if (effectiveRoleId === 'lycan') {
+              result = 'werewolf';
+            } else {
+              result = effectiveRoleId;
+            }
           } else {
             if (effectiveRoleId === 'lycan') result = 'WEREWOLF';
             if (effectiveRoleId === 'minion') result = 'VILLAGER';
+            if (effectiveRoleId === 'shadow_wolf') result = 'VILLAGER';
           }
 
           infoResults.seerResult = {
-            targetId: target.id,
+            targetId: rawSeerTargetId,
             result,
           };
           if (!aliveSeer && aliveApprentice) {
             infoResults.apprenticeSeerResult = {
-              targetId: target.id,
+              targetId: rawSeerTargetId,
               result,
             };
           }
@@ -1802,17 +2115,26 @@ export function resolveNight(
     (p) => p.isAlive && p.roleId === 'sorcerer' && !isAbilitySilencedByMiracle(nextState, p.id)
   );
   if (aliveSorcerer && actions.sorcerer?.targetId) {
-    const target = state.players.find((p) => p.id === actions.sorcerer!.targetId);
-    const targetSnap = getStartOfNightSnapshot(state, actions.sorcerer.targetId);
+    const rawSorcTargetId = actions.sorcerer.targetId;
+    const effectiveSorcTargetId = swap(rawSorcTargetId);
+    const target = state.players.find((p) => p.id === effectiveSorcTargetId);
+    const targetSnap = getStartOfNightSnapshot(state, effectiveSorcTargetId);
 
     if (mistyMoon && target) {
       const neighbors = getAliveNeighbors(state.players, target.id);
       const group = neighbors ? neighbors.group : [target];
       const hasWerewolf = group.some((p) => isWerewolfForInvestigation(p, round));
-      const inspectedPlayerIds = group.map((p) => p.id);
+      const visibleNeighbors = getAliveNeighbors(state.players, rawSorcTargetId);
+      const visibleFallback = state.players.find((p) => p.id === rawSorcTargetId);
+      const visibleGroup = visibleNeighbors
+        ? visibleNeighbors.group
+        : visibleFallback
+          ? [visibleFallback]
+          : group;
+      const inspectedPlayerIds = visibleGroup.map((p) => p.id);
 
       infoResults.sorcererResult = {
-        targetId: target.id,
+        targetId: rawSorcTargetId,
         isSeer: false,
         hasWerewolf,
         inspectedPlayerIds,
@@ -1845,7 +2167,7 @@ export function resolveNight(
           : target?.roleId;
       const isSeer = effectiveRoleId === 'seer';
       infoResults.sorcererResult = {
-        targetId: actions.sorcerer.targetId,
+        targetId: rawSorcTargetId,
         isSeer,
       };
 
@@ -1876,11 +2198,13 @@ export function resolveNight(
       (p) => p.isAlive && p.roleId === 'aura_seer' && !isAbilitySilencedByMiracle(nextState, p.id)
     );
     if (aliveAuraSeer) {
-      const target = state.players.find((p) => p.id === actions.auraSeer!.targetId);
+      const rawAuraTargetId = actions.auraSeer.targetId;
+      const effectiveAuraTargetId = swap(rawAuraTargetId);
+      const target = state.players.find((p) => p.id === effectiveAuraTargetId);
       if (target) {
         const result = getAuraSeerResult(target, state.roundNumber);
         infoResults.auraResult = {
-          targetId: target.id,
+          targetId: rawAuraTargetId,
           result,
         };
         const targetSnap = getStartOfNightSnapshot(state, target.id);
@@ -1910,36 +2234,54 @@ export function resolveNight(
   const alivePi = nextState.players.find(
     (p) => p.isAlive && p.roleId === 'pi' && !isAbilitySilencedByMiracle(nextState, p.id)
   );
-  if (actions.pi?.targetId && !nextState.villagePowerStripped && !nextState.piUsed && alivePi) {
-    const target = nextState.players.find((p) => p.id === actions.pi!.targetId && p.isAlive);
-    if (target) {
-      nextState.piUsed = true;
-      const neighbors = getAliveNeighbors(nextState.players, target.id);
-      const group = neighbors ? neighbors.group : [target];
-      const hasWerewolf = group.some((p) => isWerewolfForInvestigation(p, round));
-      infoResults.piResult = {
-        targetId: target.id,
-        hasWerewolf,
-        inspectedPlayerIds: group.map((p) => p.id),
-      };
+  if (alivePi && !nextState.villagePowerStripped && !nextState.piUsed && actions.pi) {
+    if (actions.pi.isSkip || !actions.pi.targetId) {
+      nextState.piUsed = false;
       appendMatchEvent(nextState, {
         roundNumber: round,
         stage: 'NIGHT',
         actionType: 'INSPECT',
         visibility: 'SECRET_NIGHT',
         actor: snapshotPlayer(alivePi),
-        targets: [snapshotPlayer(target)],
-        outcome: 'SUCCESS',
-        metadata: {
-          investigation: {
-            kind: 'GROUP_HAS_WOLF',
-            resultLabel: hasWerewolf ? 'Có Ma Sói' : 'Không có Ma Sói',
-            rawValue: hasWerewolf,
-            inspectedPlayers: group.map((p) => snapshotPlayer(p)),
-            keptPower: false,
-          },
-        },
+        targets: [],
+        outcome: 'SKIPPED',
       });
+    } else {
+      const rawPiTargetId = actions.pi.targetId;
+      const rawTargetAlive = nextState.players.find((p) => p.id === rawPiTargetId && p.isAlive);
+      const effectivePiTargetId = swap(rawPiTargetId);
+      const target = nextState.players.find((p) => p.id === effectivePiTargetId && p.isAlive);
+      if (rawTargetAlive && target) {
+        nextState.piUsed = true;
+        const neighbors = getAliveNeighbors(nextState.players, target.id);
+        const group = neighbors ? neighbors.group : [target];
+        const visibleNeighbors = getAliveNeighbors(nextState.players, rawPiTargetId);
+        const visibleGroup = visibleNeighbors ? visibleNeighbors.group : [rawTargetAlive];
+        const hasWerewolf = group.some((p) => isWerewolfForInvestigation(p, round));
+        infoResults.piResult = {
+          targetId: rawPiTargetId,
+          hasWerewolf,
+          inspectedPlayerIds: visibleGroup.map((p) => p.id),
+        };
+        appendMatchEvent(nextState, {
+          roundNumber: round,
+          stage: 'NIGHT',
+          actionType: 'INSPECT',
+          visibility: 'SECRET_NIGHT',
+          actor: snapshotPlayer(alivePi),
+          targets: [snapshotPlayer(target)],
+          outcome: 'SUCCESS',
+          metadata: {
+            investigation: {
+              kind: 'GROUP_HAS_WOLF',
+              resultLabel: hasWerewolf ? 'Có Ma Sói' : 'Không có Ma Sói',
+              rawValue: hasWerewolf,
+              inspectedPlayers: group.map((p) => snapshotPlayer(p)),
+              keptPower: false,
+            },
+          },
+        });
+      }
     }
   }
 
@@ -1959,19 +2301,31 @@ export function resolveNight(
         outcome: 'SKIPPED',
       });
     } else if (actions.fox.targetId) {
-      const target = nextState.players.find((p) => p.id === actions.fox!.targetId && p.isAlive);
-      if (target) {
+      const rawFoxTargetId = actions.fox.targetId;
+      const rawTargetAlive = nextState.players.find((p) => p.id === rawFoxTargetId && p.isAlive);
+      const effectiveFoxTargetId = swap(rawFoxTargetId);
+      const target = nextState.players.find((p) => p.id === effectiveFoxTargetId && p.isAlive);
+      if (rawTargetAlive && target) {
         const neighbors = getAliveNeighbors(nextState.players, target.id);
         const group = neighbors ? neighbors.group : [target];
+        const visibleNeighbors = getAliveNeighbors(nextState.players, rawFoxTargetId);
+        const visibleGroup = visibleNeighbors ? visibleNeighbors.group : [rawTargetAlive];
         const hasWerewolf = group.some((p) => isWerewolfForInvestigation(p, round));
-        const keptPower = hasWerewolf || mistyMoon;
+        const hasShadowWolf = group.some((p) => {
+          const effRole =
+            p.roleId === 'drunk' && round >= 3 && p.drunkRealRoleId
+              ? p.drunkRealRoleId
+              : p.roleId;
+          return p.isAlive && effRole === 'shadow_wolf';
+        });
+        const keptPower = hasWerewolf || mistyMoon || hasShadowWolf;
         if (!keptPower) {
           nextState.foxLostPower = true;
         }
         infoResults.foxResult = {
-          targetId: target.id,
+          targetId: rawFoxTargetId,
           hasWerewolf,
-          inspectedPlayerIds: group.map((p) => p.id),
+          inspectedPlayerIds: visibleGroup.map((p) => p.id),
           ...(keptPower ? { keptPower: true } : {}),
         };
         appendMatchEvent(nextState, {
@@ -1990,6 +2344,60 @@ export function resolveNight(
               inspectedPlayers: group.map((p) => snapshotPlayer(p)),
               keptPower,
             },
+          },
+        });
+      }
+    }
+  }
+
+  // 7e2. Thầy đồng (Medium) — không bị Transporter tráo (chọn người đã chết)
+  const aliveMedium = nextState.players.find(
+    (p) => p.isAlive && p.roleId === 'medium' && !isAbilitySilencedByMiracle(nextState, p.id)
+  );
+  if (aliveMedium && !nextState.villagePowerStripped && round >= 2 && actions.medium) {
+    if (actions.medium.isSkip || !actions.medium.targetId) {
+      appendMatchEvent(nextState, {
+        roundNumber: round,
+        stage: 'NIGHT',
+        actionType: 'INSPECT',
+        visibility: 'SECRET_NIGHT',
+        actor: snapshotPlayer(aliveMedium),
+        targets: [],
+        outcome: 'SKIPPED',
+      });
+    } else {
+      const deadTarget = nextState.players.find(
+        (p) => p.id === actions.medium!.targetId && !p.isAlive
+      );
+      if (deadTarget) {
+        const roleName = ROLES_BY_ID[deadTarget.roleId]?.nameVi ?? deadTarget.roleId;
+        const factionName =
+          deadTarget.faction === 'WEREWOLF'
+            ? 'Phe Ma Sói'
+            : deadTarget.faction === 'THIRD_PARTY'
+              ? 'Phe Thứ Ba'
+              : 'Phe Dân Làng';
+        infoResults.mediumResult = {
+          targetId: deadTarget.id,
+          roleId: deadTarget.roleId,
+          faction: deadTarget.faction,
+        };
+        appendMatchEvent(nextState, {
+          roundNumber: round,
+          stage: 'NIGHT',
+          actionType: 'INSPECT',
+          visibility: 'SECRET_NIGHT',
+          actor: snapshotPlayer(aliveMedium),
+          targets: [snapshotPlayer(deadTarget)],
+          outcome: 'SUCCESS',
+          metadata: {
+            investigation: {
+              kind: 'MEDIUM',
+              resultLabel: `${roleName} (${factionName})`,
+              rawValue: deadTarget.roleId,
+            },
+            inspectedRoleId: deadTarget.roleId,
+            inspectedFaction: deadTarget.faction,
           },
         });
       }
@@ -2031,22 +2439,38 @@ export function resolveNight(
     invalidReason?: string;
   } | null = null;
 
-  if (actions.spellcaster?.targetId && !nextState.villagePowerStripped && aliveSpellcaster) {
-    const target = nextState.players.find((p) => p.id === actions.spellcaster!.targetId);
-    if (target && target.isAlive) {
-      if (target.id !== nextState.lastMutedPlayerId) {
-        nextState.lastMutedPlayerId = target.id;
-        chosenMuteTargetId = target.id;
-        spellcasterAttempt = {
-          actor: snapshotPlayer(aliveSpellcaster),
-          target: snapshotPlayer(target),
-        };
-      } else {
-        spellcasterAttempt = {
-          actor: snapshotPlayer(aliveSpellcaster),
-          target: snapshotPlayer(target),
-          invalidReason: 'chọn trùng mục tiêu đêm trước',
-        };
+  if (aliveSpellcaster && !nextState.villagePowerStripped && actions.spellcaster) {
+    if (actions.spellcaster.isSkip || !actions.spellcaster.targetId) {
+      nextState.lastMutedPlayerId = null;
+      appendMatchEvent(nextState, {
+        roundNumber: round,
+        stage: 'NIGHT',
+        actionType: 'SILENCE',
+        visibility: 'SECRET_NIGHT',
+        actor: snapshotPlayer(aliveSpellcaster),
+        targets: [],
+        outcome: 'SKIPPED',
+      });
+    } else {
+      const rawMuteTargetId = actions.spellcaster.targetId;
+      const rawMuteTarget = nextState.players.find((p) => p.id === rawMuteTargetId && p.isAlive);
+      const effectiveMuteTargetId = swap(rawMuteTargetId);
+      const target = nextState.players.find((p) => p.id === effectiveMuteTargetId);
+      if (rawMuteTarget && target && target.isAlive) {
+        if (rawMuteTargetId !== nextState.lastMutedPlayerId) {
+          nextState.lastMutedPlayerId = rawMuteTargetId;
+          chosenMuteTargetId = target.id;
+          spellcasterAttempt = {
+            actor: snapshotPlayer(aliveSpellcaster),
+            target: snapshotPlayer(target),
+          };
+        } else {
+          spellcasterAttempt = {
+            actor: snapshotPlayer(aliveSpellcaster),
+            target: snapshotPlayer(target),
+            invalidReason: 'chọn trùng mục tiêu đêm trước',
+          };
+        }
       }
     }
   }
@@ -2056,10 +2480,12 @@ export function resolveNight(
     (p) => p.isAlive && p.roleId === 'pied_piper'
   );
   if (alivePiedPiper) {
-    const requestedIds = actions.piedPiper?.targetIds ?? [];
+    const requestedIds = Array.from(new Set((actions.piedPiper?.targetIds ?? []).map(swap)));
     const newlyEnchanted: EventParticipantSnapshot[] = [];
     for (const tId of requestedIds) {
-      const target = nextState.players.find((p) => p.id === tId && p.isAlive);
+      const target = nextState.players.find(
+        (p) => p.id === tId && p.isAlive && p.id !== alivePiedPiper.id
+      );
       if (target && !target.isEnchanted) {
         target.isEnchanted = true;
         newlyEnchanted.push(snapshotPlayer(target));
@@ -2099,31 +2525,44 @@ export function resolveNight(
   const aliveCultLeader = nextState.players.find(
     (p) => p.isAlive && p.roleId === 'cult_leader' && !isAbilitySilencedByMiracle(nextState, p.id)
   );
-  if (actions.cultLeader?.targetId && aliveCultLeader) {
-    const target = nextState.players.find(
-      (p) =>
-        p.id === actions.cultLeader!.targetId &&
-        p.isAlive &&
-        p.id !== aliveCultLeader.id
-    );
-    if (target && !target.isCultMember) {
-      target.isCultMember = true;
-      events.push({
-        type: 'AWAKENED',
-        sourceRole: 'cult_leader',
-        targetPlayerId: target.id,
-        isPublic: false,
-        details: 'Đã gia nhập giáo phái của Trưởng giáo phái',
-      });
+  if (aliveCultLeader && actions.cultLeader) {
+    if (actions.cultLeader.isSkip || !actions.cultLeader.targetId) {
       appendMatchEvent(nextState, {
         roundNumber: round,
         stage: 'NIGHT',
         actionType: 'CONVERT_CULT',
         visibility: 'SECRET_NIGHT',
         actor: snapshotPlayer(aliveCultLeader),
-        targets: [snapshotPlayer(target)],
-        outcome: 'SUCCESS',
+        targets: [],
+        outcome: 'SKIPPED',
       });
+    } else {
+      const effectiveCultTargetId = swap(actions.cultLeader.targetId);
+      const target = nextState.players.find(
+        (p) =>
+          p.id === effectiveCultTargetId &&
+          p.isAlive &&
+          p.id !== aliveCultLeader.id
+      );
+      if (target && !target.isCultMember) {
+        target.isCultMember = true;
+        events.push({
+          type: 'AWAKENED',
+          sourceRole: 'cult_leader',
+          targetPlayerId: target.id,
+          isPublic: false,
+          details: 'Đã gia nhập giáo phái của Trưởng giáo phái',
+        });
+        appendMatchEvent(nextState, {
+          roundNumber: round,
+          stage: 'NIGHT',
+          actionType: 'CONVERT_CULT',
+          visibility: 'SECRET_NIGHT',
+          actor: snapshotPlayer(aliveCultLeader),
+          targets: [snapshotPlayer(target)],
+          outcome: 'SUCCESS',
+        });
+      }
     }
   }
 
@@ -2153,7 +2592,7 @@ export function resolveNight(
     alivePi &&
     !nextState.villagePowerStripped &&
     !nextState.piUsed &&
-    !actions.pi?.targetId
+    !actions.pi
   ) {
     idleNotes.push(`Thám tử ${alivePi.name} chưa dùng lượt soi`);
   }
@@ -2285,6 +2724,10 @@ export function resolveNight(
     if (infoResults.auraResult) activatedSkillCount++;
     if (infoResults.piResult) activatedSkillCount++;
     if (infoResults.foxResult) activatedSkillCount++;
+    if (infoResults.mediumResult) activatedSkillCount++;
+    if (activeTransporter) activatedSkillCount++;
+    if (arsonistActivatedTonight) activatedSkillCount++;
+    if (vigilanteShotTonight) activatedSkillCount++;
     if (!state.accursedWolfUsed && nextState.accursedWolfUsed) activatedSkillCount++;
     if (bigBadWolfPlayer && bbTargetId && !deduplicatedTargets.includes(bbTargetId)) {
       activatedSkillCount++;
@@ -2299,6 +2742,7 @@ export function resolveNight(
     }
     if (
       actions.cultLeader?.targetId &&
+      !actions.cultLeader?.isSkip &&
       aliveCultLeader &&
       events.some((e) => e.type === 'AWAKENED' && e.sourceRole === 'cult_leader')
     ) {

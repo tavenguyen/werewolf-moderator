@@ -33,7 +33,7 @@ function sanitizeNickname(raw: string): string {
 }
 
 export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, isRulesOpen }: Props) {
-  const { presence, actions, setDeviceMode, pendingResumePrompt } = useGameSession();
+  const { state, presence, actions, setDeviceMode, pendingResumePrompt } = useGameSession();
 
   const [activeModal, setActiveModal] = useState<'join' | 'create' | null>(null);
   const [fallbackDrawerOpen, setFallbackDrawerOpen] = useState(false);
@@ -444,6 +444,23 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
             Đêm xuống, ai là người còn sống?
           </p>
 
+          {state.roomClosedNotice && (
+            <div className="home-room-closed-banner" role="status" aria-live="polite">
+              <span className="home-room-closed-icon" aria-hidden="true">
+                <GameIcon name="alert" size={16} />
+              </span>
+              <span className="home-room-closed-text">{state.roomClosedNotice}</span>
+              <button
+                type="button"
+                className="home-room-closed-close"
+                onClick={() => actions.clearRoomClosedNotice()}
+                aria-label="Đóng thông báo"
+              >
+                ×
+              </button>
+            </div>
+          )}
+
           {/* Central Hero Actions */}
           <div className="home-hero-actions-container">
             {(pendingResumePrompt || hasRecoverable) && (
@@ -497,6 +514,7 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
                 onPointerMove={handleButtonPointerMove}
                 onClick={() => {
                   triggerHaptic();
+                  actions.clearRoomClosedNotice();
                   setActiveModal('join');
                   setNotice('');
                 }}
@@ -510,6 +528,7 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
                 onPointerMove={handleButtonPointerMove}
                 onClick={() => {
                   triggerHaptic();
+                  actions.clearRoomClosedNotice();
                   setActiveModal('create');
                   setNotice('');
                 }}
