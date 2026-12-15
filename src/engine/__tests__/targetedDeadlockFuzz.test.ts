@@ -161,6 +161,10 @@ describe('Engine - Targeted Combinatorial Fuzzing & Deadlock Checks', () => {
         host.emit('day:finalizePublicVote', { roomCode, token: hostToken }, r)
       );
       expect(finRes.ok).toBe(true);
+      expect(room.pendingDayVerdict?.isPendingNextNight).toBe(true);
+      await new Promise((r) =>
+        host.emit('host:proceedToNextNight', { roomCode, token: hostToken }, r)
+      );
       expect(room.gameState!.phase).toBe('NIGHT');
     } finally {
       const roomToClean = activeRoomCode ? roomService.getRoom(activeRoomCode) : undefined;

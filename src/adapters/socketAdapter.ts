@@ -700,6 +700,15 @@ export class SocketAdapter implements GameSessionAdapter {
     await this.emitWithAck('night:action', payload);
   }
 
+  public async sendWolfDraft(targetPlayerId: PlayerId | null): Promise<void> {
+    if (!this.token) throw new Error('Chưa xác thực');
+    await this.emitWithAck('night:wolfDraft', {
+      roomCode: this.state.roomCode,
+      token: this.token,
+      targetPlayerId,
+    });
+  }
+
   public async sendDayVote(targetPlayerId: PlayerId | null): Promise<void> {
     if (!this.token) throw new Error('Chưa xác thực');
     const payload: ClientDayVotePayload = {
@@ -856,6 +865,15 @@ export class SocketAdapter implements GameSessionAdapter {
     await this.emitWithAck('host:unlockVote', payload);
   }
 
+  public async hostSkipNightTurn(): Promise<void> {
+    if (!this.token) throw new Error('Chưa xác thực');
+    const payload: ClientHostControlPayload = {
+      roomCode: this.state.roomCode,
+      token: this.token,
+    };
+    await this.emitWithAck('host:skipNightTurn', payload);
+  }
+
   public async hostEmergencyEliminate(targetPlayerId: PlayerId): Promise<void> {
     if (!this.token) throw new Error('Chưa xác thực');
     const payload: ClientEmergencyEliminatePayload = {
@@ -882,6 +900,15 @@ export class SocketAdapter implements GameSessionAdapter {
       token: this.token,
     };
     await this.emitWithAck('host:abort_to_lobby', payload);
+  }
+
+  public async proceedToNextNight(): Promise<void> {
+    if (!this.token) throw new Error('Chưa xác thực');
+    const payload: ClientHostControlPayload = {
+      roomCode: this.state.roomCode,
+      token: this.token,
+    };
+    await this.emitWithAck('host:proceedToNextNight', payload);
   }
 
   public async endGameToSummary(): Promise<void> {

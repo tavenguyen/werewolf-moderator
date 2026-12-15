@@ -512,11 +512,15 @@ export class RoomService {
     room.nightTurnPlan = [];
     room.nightActionsAccumulator = {};
     room.nightActionAcks.clear();
+    room.wolfPackDraftTargets = {};
     room.currentNightSeed = undefined;
     room.roleRevealAcks.clear();
     room.nightIntroUntil = null;
     room.nightIntroRemainingMs = null;
     room.currentNightTurnStartedAt = null;
+    room.pendingDayVerdict = null;
+    room.pendingDayVerdictDraft = null;
+    room.pendingNextNightRound = null;
     room.forcedEndReason = null;
     room.lastVoteTally = undefined;
     room.publicHistoryLogs = [];

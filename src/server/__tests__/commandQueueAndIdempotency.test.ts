@@ -163,7 +163,7 @@ describe('Realtime Backend - Command Queue & Idempotency', () => {
     expect(res2.error.code).toBe('ALREADY_ACTED');
   });
 
-  it('từ chối gửi đúp phiếu bầu biểu quyết ban ngày (ALREADY_VOTED)', async () => {
+  it('cho phép đổi phiếu biểu quyết ban ngày khi hòm phiếu đang mở', async () => {
     const { roomCode, players } = await setupSixPlayerGame();
     const room = roomService.getRoom(roomCode)!;
 
@@ -189,8 +189,9 @@ describe('Realtime Backend - Command Queue & Idempotency', () => {
       );
     });
     expect(res1.ok).toBe(true);
+    expect(room.gameState?.dayState?.ballots[voter.id]).toBe(candidate.id);
 
-    // Gửi vote lần 2 -> Bị từ chối ALREADY_VOTED (luật không cho đổi phiếu)
+    // Gửi vote lần 2 -> Cập nhật sang ứng viên mới thành công
     const res2: any = await new Promise((resolve) => {
       voter.client.emit(
         'day:vote',
@@ -202,7 +203,7 @@ describe('Realtime Backend - Command Queue & Idempotency', () => {
         resolve
       );
     });
-    expect(res2.ok).toBe(false);
-    expect(res2.error.code).toBe('ALREADY_VOTED');
+    expect(res2.ok).toBe(true);
+    expect(room.gameState?.dayState?.ballots[voter.id]).toBe(players[2].id);
   });
 });

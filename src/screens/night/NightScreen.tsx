@@ -664,7 +664,16 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
     publicView?.gameGeneration,
   ]);
 
-  // Multi-device: Tự động chuyển giữa màn hình ngủ và màn hình hành động
+  const [multiTurnUnlocked, setMultiTurnUnlocked] = useState(false);
+
+  useEffect(() => {
+    setMultiTurnUnlocked(false);
+    if (!isSingleDevice && canAct && !showingResult) {
+      navigator.vibrate?.(120);
+    }
+  }, [isSingleDevice, canAct, showingResult, currentTurnInfo?.turnIndex, privateView?.turnKey, publicView?.roundNumber]);
+
+  // Multi-device: Tự động giữ màn hình tối (Low-Glow) cho đến khi người chơi chạm mở lượt của mình
   // Single-device: Luôn giữ Sleep Overlay cho đến khi người chơi chủ động chạm "Chạm để thực hiện lượt"
   useEffect(() => {
     if (isSingleDevice) {
@@ -676,7 +685,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
       return;
     }
 
-    if (canAct || showingResult) {
+    if (showingResult || (canAct && multiTurnUnlocked)) {
       if (submitSleepTimerRef.current !== null) {
         window.clearTimeout(submitSleepTimerRef.current);
         submitSleepTimerRef.current = null;
@@ -685,7 +694,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
     } else {
       setMode('sleep');
     }
-  }, [isSingleDevice, canAct, showingResult]);
+  }, [isSingleDevice, canAct, showingResult, multiTurnUnlocked]);
 
   // Single-device Smart Fake Delay & Anti-timing-leak: giữ phân phối thời gian đồng đều giữa lượt thật và lượt giả
   useEffect(() => {
@@ -1399,7 +1408,11 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
         return [prev[0], tId];
       });
     } else {
-      setSelectedTargetId((prev) => (prev === tId ? null : tId));
+      const nextTarget = selectedTargetId === tId ? null : tId;
+      setSelectedTargetId(nextTarget);
+      if (!isSingleDevice && isWolfPack && !isWolfDoubleKill) {
+        void actions.sendWolfDraft?.(nextTarget).catch(() => undefined);
+      }
     }
   };
 
@@ -1717,7 +1730,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
         </div>
       )}
 
-      {isSingleDevice && wakeLockBlocked && !wakeLockDismissed && (
+      {wakeLockBlocked && !wakeLockDismissed && (
         <div className="wake-lock-warning-banner" role="status">
           <span>
             Trình duyệt không giữ sáng màn hình (có thể do Tiết kiệm pin iOS). Hãy giữ màn hình sáng để loa không bị ngắt.
@@ -1753,11 +1766,23 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
             <p className="night-calling-hint">
               {isSingleDevice
                 ? 'Hãy nhắm mắt và lắng nghe lời quản trò.'
+                : privateView?.isAlive === false
+                ? `Bạn đã rời cuộc chơi · Đang theo dõi ban đêm (còn ${(publicView?.players ?? []).filter((p) => p.isAlive).length} người sống)`
                 : canAct
                 ? 'Đến lượt bạn thức giấc!'
                 : 'Hãy nhắm mắt và lắng nghe lời quản trò.'}
             </p>
           </div>
+
+          {!isSingleDevice && canAct && !multiTurnUnlocked && (
+            <button
+              type="button"
+              className="jump-to-action-btn neutral-tap-btn"
+              onClick={() => setMultiTurnUnlocked(true)}
+            >
+              <span>Chạm để mở lượt của bạn</span>
+            </button>
+          )}
 
           {isSingleDevice ? (
             <>
@@ -2825,6 +2850,32 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                   <strong>{renderInvestigationResult(privateView.investigationResult)}</strong>
                 </div>
               )}
+
+              {!isSingleDevice && isWolfPack && privateView?.skills?.wolfPackDrafts && (() => {
+                const draftEntries = Object.entries(privateView.skills.wolfPackDrafts).filter(
+                  ([wolfId]) => wolfId !== privateView.playerId
+                );
+                if (draftEntries.length === 0) return null;
+                const confirmedSet = new Set(privateView.skills.wolfPackConfirmedIds ?? []);
+                return (
+                  <div className="witch-used-note" role="status">
+                    <span>
+                      <GameIcon name="wolf" size={14} /> Đồng đội đang chọn:{' '}
+                      {draftEntries
+                        .map(([wolfId, targetId]) => {
+                          const wolf = publicView?.players.find((p) => p.id === wolfId);
+                          const target = targetId
+                            ? publicView?.players.find((p) => p.id === targetId)
+                            : null;
+                          const wolfName = wolf ? wolf.name : 'Sói';
+                          const targetName = target ? `#${target.seatIndex} ${target.name}` : 'Chưa chọn';
+                          return `${wolfName} → ${targetName}${confirmedSet.has(wolfId) ? ' (Đã chốt)' : ''}`;
+                        })
+                        .join(' · ')}
+                    </span>
+                  </div>
+                );
+              })()}
 
               <div className="role-actions">
                 {!isWitch && !(isFox && privateView?.skills?.foxLostPower) && validTargets.length === 0 ? (

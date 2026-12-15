@@ -498,6 +498,11 @@ describe('Server & Adapter - Seeded Fuzzing (Disconnect, Reconnect, Timeout & Se
             }
             gateway.executeFinalizeDayVote(room);
             checkProjectionInvariants(`R${gs.roundNumber}:PostDayTally`);
+            if (room.pendingDayVerdict?.isPendingNextNight) {
+              await new Promise((resolve) => {
+                hostSocket.emit('host:proceedToNextNight', { roomCode, token: hostToken }, resolve);
+              });
+            }
           } else if (gs.phase === 'DAY_RUNOFF') {
             openBallotActiveForLastTally = Boolean(gs.lunarState?.openBallotActiveToday);
             const cands = gs.dayState?.runoffCandidates ?? [];
@@ -516,6 +521,11 @@ describe('Server & Adapter - Seeded Fuzzing (Disconnect, Reconnect, Timeout & Se
             }
             gateway.executeFinalizeRunoffVote(room);
             checkProjectionInvariants(`R${gs.roundNumber}:PostRunoffTally`);
+            if (room.pendingDayVerdict?.isPendingNextNight) {
+              await new Promise((resolve) => {
+                hostSocket.emit('host:proceedToNextNight', { roomCode, token: hostToken }, resolve);
+              });
+            }
           }
         }
 

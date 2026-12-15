@@ -104,11 +104,15 @@ export interface RoomState {
   nightTurnPlan: NightTurnPlanItem[];
   nightActionsAccumulator: NightActions;
   nightActionAcks: Set<PlayerId>;
+  wolfPackDraftTargets?: Record<PlayerId, PlayerId | null>;
   currentNightSeed?: number;
   roleRevealAcks: Set<PlayerId>;
   nightIntroUntil?: number | null;
   nightIntroRemainingMs?: number | null;
   currentNightTurnStartedAt?: number | null;
+  pendingDayVerdict?: PublicRoomView['dayVerdict'];
+  pendingDayVerdictDraft?: PublicRoomView['dayVerdict'];
+  pendingNextNightRound?: number | null;
   forcedEndReason?: 'HOST_ENDED' | null;
 
   // Timers
@@ -298,6 +302,8 @@ export interface PlayerPrivateView {
     companionId?: PlayerId | null;
     hoodlumTargetIds?: [PlayerId, PlayerId] | null;
     wolfPackVictimId?: PlayerId | null;
+    wolfPackDrafts?: Record<PlayerId, PlayerId | null>;
+    wolfPackConfirmedIds?: PlayerId[];
     accursedWolfUsed?: boolean;
     isMuted?: boolean;
     foxLostPower?: boolean;
