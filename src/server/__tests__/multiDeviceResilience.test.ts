@@ -288,4 +288,66 @@ describe('Realtime Backend - Multi-Device Resilience, Grace Timers & Secrecy', (
     expect(room.timers.deadlineAt).toBe(fakeNow + 15_000);
     expect(gateway).toBeDefined();
   });
+
+  it('broadcasts wolf pack drafts only to living wolves and allows changing draft before lock-in', async () => {
+    const { roomCode, hostToken, hostSocket, players } = await createStarted6PlayerRoom({
+      minNightDelaySec: 0,
+      maxNightDelaySec: 0,
+      nightIntroDurationMs: 0,
+      customRoles: ['werewolf', 'werewolf', 'seer', 'villager', 'villager', 'villager'],
+    });
+    const room = roomService.getRoom(roomCode)!;
+    await emitAck(hostSocket, 'host:startFirstNight', { roomCode, token: hostToken });
+
+    // Advance past seer/wolf_pack depending on turn order until wolf_pack turn
+    while (room.nightTurnPlan[room.currentNightTurnIndex]?.turnKey !== 'wolf_pack') {
+      const t = room.nightTurnPlan[room.currentNightTurnIndex];
+      const actor = players.find((p) => p.id === t.activePlayerIds[0])!;
+      await emitAck(actor.socket, 'night:action', {
+        roomCode,
+        token: actor.token,
+        roleId: t.turnKey,
+        action: { targetId: players[3].id },
+      });
+      await new Promise((r) => setTimeout(r, 2200));
+    }
+
+    const wolves = room.gameState!.players.filter((p) => p.roleId === 'werewolf');
+    const wolf0 = players.find((p) => p.id === wolves[0].id)!;
+    const wolf1 = players.find((p) => p.id === wolves[1].id)!;
+    const villager = room.gameState!.players.find((p) => p.roleId === 'villager')!;
+    const seer = room.gameState!.players.find((p) => p.roleId === 'seer')!;
+
+    const draftRes = await emitAck<any>(wolf0.socket, 'night:wolfDraft', {
+      roomCode,
+      token: wolf0.token,
+      targetPlayerId: villager.id,
+    });
+    expect(draftRes.ok).toBe(true);
+
+    const { createPlayerPrivateView } = await import('../projections');
+    const wolf1View = createPlayerPrivateView(room, wolf1.id)!;
+    const villagerView = createPlayerPrivateView(room, villager.id)!;
+    expect(wolf1View.skills.wolfPackDrafts?.[wolf0.id]).toBe(villager.id);
+    expect(villagerView.skills.wolfPackDrafts).toBeUndefined();
+    expect(JSON.stringify(createPublicRoomView(room))).not.toContain('wolfPackDrafts');
+
+    // Wolf0 confirms, then changes draft before Wolf1 confirms
+    await emitAck(wolf0.socket, 'night:action', {
+      roomCode,
+      token: wolf0.token,
+      roleId: 'wolf_pack',
+      action: { targetId: villager.id },
+    });
+    expect(room.nightActionAcks.has(wolf0.id)).toBe(true);
+
+    const redraftRes = await emitAck<any>(wolf0.socket, 'night:wolfDraft', {
+      roomCode,
+      token: wolf0.token,
+      targetPlayerId: seer.id,
+    });
+    expect(redraftRes.ok).toBe(true);
+    expect(room.nightActionAcks.has(wolf0.id)).toBe(false);
+    expect(createPlayerPrivateView(room, wolf1.id)!.skills.wolfPackDrafts?.[wolf0.id]).toBe(seer.id);
+  });
 });

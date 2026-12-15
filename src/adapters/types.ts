@@ -68,6 +68,7 @@ export interface GameSessionAdapter {
   startFirstNight?(): Promise<void>;
 
   sendNightAction(roleId: string, action: NightActionInput): Promise<void>;
+  sendWolfDraft?(targetPlayerId: PlayerId | null): Promise<void>;
   sendDayVote(targetPlayerId: PlayerId | null): Promise<void>;
   sendPriestAction?(
     targetPlayerId: PlayerId,

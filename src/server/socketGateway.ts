@@ -471,17 +471,35 @@ export class SocketGateway {
             };
           }
 
-          // Idempotency: Kiểm tra người chơi đã gửi action trong lượt này chưa
-          if (room.nightActionAcks.has(player.id)) {
+          const isWolfPackTurn =
+            currentTurn.turnKey === 'wolf_pack' || currentTurn.turnKey === 'night_wolf_pack';
+
+          // Idempotency: Cho phép Bầy Sói đổi chốt khi lượt chưa bắt đầu đếm lùi sang vai tiếp theo
+          if (room.nightActionAcks.has(player.id) && (!isWolfPackTurn || room.timers.timerId !== null)) {
             throw { code: 'ALREADY_ACTED', message: 'Bạn đã thực hiện hành động lượt này.' };
           }
 
           // Ghi nhận hành động vào accumulator
           this.applyNightAction(room, player.id, currentTurn.turnKey, typedPayload.action);
           room.nightActionAcks.add(player.id);
+          if (isWolfPackTurn) {
+            if (!room.wolfPackDraftTargets) {
+              room.wolfPackDraftTargets = {};
+            }
+            room.wolfPackDraftTargets[player.id] = typedPayload.action?.targetId ?? null;
+          }
 
-          // Cập nhật lại snapshot cho riêng player để khóa nút ngay lập tức
-          this.sendPrivateView(room, player);
+          // Cập nhật lại snapshot cho riêng player (và đồng đội Sói nếu là wolf_pack)
+          if (isWolfPackTurn) {
+            for (const wolfId of currentTurn.activePlayerIds) {
+              const wolfPlayer = room.players.get(wolfId);
+              if (wolfPlayer) {
+                this.sendPrivateView(room, wolfPlayer);
+              }
+            }
+          } else {
+            this.sendPrivateView(room, player);
+          }
 
           // Chỉ chuyển lượt sau khi tất cả người chơi hợp lệ của lượt hiện tại đã hoàn thành
           this.timerManager.clearNightDisconnectGraceTimer(room.roomCode);
@@ -493,6 +511,68 @@ export class SocketGateway {
         });
       }
     );
+
+    // 6b. Nháp mục tiêu Bầy Sói theo thời gian thực (chỉ phát cho Sói cùng lượt)
+    socket.on('night:wolfDraft', (payload: unknown, cb?: (res: ServerResponse) => void) => {
+      if (
+        !isPlainObject(payload) ||
+        typeof payload.roomCode !== 'string' ||
+        typeof payload.token !== 'string'
+      ) {
+        this.sendError(cb, 'INVALID_PAYLOAD', 'Dữ liệu nháp Bầy Sói không hợp lệ.');
+        return;
+      }
+      const roomCode = payload.roomCode;
+      const token = payload.token;
+      const targetPlayerId =
+        typeof payload.targetPlayerId === 'string'
+          ? payload.targetPlayerId
+          : payload.targetPlayerId === null
+            ? null
+            : undefined;
+      if (targetPlayerId === undefined) {
+        this.sendError(cb, 'INVALID_TARGET', 'Mục tiêu nháp không hợp lệ.');
+        return;
+      }
+
+      this.runInQueue(roomCode, cb, async (room) => {
+        const player = this.findPlayerByToken(room, token);
+        if (!player) {
+          throw { code: 'INVALID_TOKEN', message: 'Người chơi không hợp lệ.' };
+        }
+        if (!room.gameState || room.gameState.phase !== 'NIGHT' || room.nightIntroUntil != null) {
+          throw { code: 'INVALID_PHASE', message: 'Hiện không ở pha hành động ban đêm.' };
+        }
+        this.assertNotPaused(room, 'night:wolfDraft');
+
+        const currentTurn = room.nightTurnPlan[room.currentNightTurnIndex];
+        const isWolfPackTurn =
+          currentTurn &&
+          (currentTurn.turnKey === 'wolf_pack' || currentTurn.turnKey === 'night_wolf_pack');
+        if (!isWolfPackTurn || !currentTurn.activePlayerIds.includes(player.id) || !currentTurn.canAct) {
+          throw { code: 'NOT_YOUR_TURN', message: 'Không phải lượt Bầy Sói.' };
+        }
+
+        if (room.timers.timerId !== null) {
+          throw { code: 'ALREADY_ACTED', message: 'Bầy Sói đã chốt mục tiêu cho đêm nay.' };
+        }
+
+        if (!room.wolfPackDraftTargets) {
+          room.wolfPackDraftTargets = {};
+        }
+        room.wolfPackDraftTargets[player.id] = targetPlayerId;
+        room.nightActionAcks.delete(player.id);
+
+        for (const wolfId of currentTurn.activePlayerIds) {
+          const wolfPlayer = room.players.get(wolfId);
+          if (wolfPlayer) {
+            this.sendPrivateView(room, wolfPlayer);
+          }
+        }
+
+        return { drafted: true };
+      });
+    });
 
     // 7. Bỏ phiếu Biểu quyết Ban Ngày (Day Vote)
     socket.on('day:vote', (payload: unknown, cb?: (res: ServerResponse) => void) => {
@@ -525,25 +605,12 @@ export class SocketGateway {
             throw { code: 'VOTE_LOCKED', message: 'Hòm phiếu đang bị khóa trong 60s đầu.' };
           }
 
-          if (Object.prototype.hasOwnProperty.call(gameState.dayState?.ballots ?? {}, player.id)) {
-            throw { code: 'ALREADY_VOTED', message: 'Bạn đã gửi phiếu biểu quyết kín.' };
-          }
-
           room.gameState = castDayVote(gameState, player.id, typedPayload.targetPlayerId);
           this.broadcastRoom(room);
           return { voted: true };
         }
 
         if (gameState.phase === 'DAY_RUNOFF') {
-          if (
-            Object.prototype.hasOwnProperty.call(
-              gameState.dayState?.runoffBallots ?? {},
-              player.id
-            )
-          ) {
-            throw { code: 'ALREADY_VOTED', message: 'Bạn đã gửi phiếu Runoff.' };
-          }
-
           room.gameState = castRunoffVote(gameState, player.id, typedPayload.targetPlayerId);
           this.broadcastRoom(room);
           return { voted: true };
@@ -671,15 +738,6 @@ export class SocketGateway {
 
           if (!this.timerManager.isWithinGracePeriod(room)) {
             throw { code: 'VOTE_LOCKED', message: 'Hết thời gian bầu cử.' };
-          }
-
-          if (
-            Object.prototype.hasOwnProperty.call(
-              room.gameState.dayState?.mayorBallots ?? {},
-              player.id
-            )
-          ) {
-            throw { code: 'ALREADY_VOTED', message: 'Bạn đã bỏ phiếu bầu Trưởng làng.' };
           }
 
           room.gameState = castMayorBallot(room.gameState, player.id, payload.candidateId);
@@ -1460,6 +1518,7 @@ export class SocketGateway {
       const currentTurn = room.nightTurnPlan[room.currentNightTurnIndex];
       if (currentTurn?.turnKey === 'wolf_pack') {
         this.tallyWolfPackCandidate(room);
+        room.wolfPackDraftTargets = {};
       }
 
       room.currentNightTurnIndex += 1;

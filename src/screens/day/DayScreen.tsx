@@ -265,14 +265,22 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
     };
   }, [isPeekingRole]);
 
+  const [isChangingVote, setIsChangingVote] = useState(false);
+
+  useEffect(() => {
+    setIsChangingVote(false);
+  }, [publicView?.roundNumber, publicView?.phase]);
+
   const effectiveVoteSubmitted =
     voteSubmitted ||
     (!isSingleDevice &&
       (isMayorElectionPhase || isRunoffPhase || publicView?.phase === 'DAY_DISCUSS') &&
       privateView?.canActCurrentTurn === false);
 
+  const isVoteLockedAfterSubmit = effectiveVoteSubmitted && !isChangingVote;
+
   const handleCastVote = async () => {
-    if (effectiveVoteSubmitted || effectiveVoteLocked || cannotVoteReason) return;
+    if (isVoteLockedAfterSubmit || effectiveVoteLocked || cannotVoteReason) return;
     if (!isSingleDevice && !state.isConnected) {
       setNotice('Mất kết nối máy chủ. Đang chờ kết nối lại...');
       return;
@@ -285,6 +293,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
         await actions.sendDayVote(selectedPlayerId);
       }
       setVoteSubmitted(true);
+      setIsChangingVote(false);
       const targetName = selectedPlayerId
         ? players.find((p) => p.id === selectedPlayerId)?.name
         : 'phiếu trắng';
@@ -1816,7 +1825,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                 );
               }
 
-              const isVoteDisabled = Boolean(cannotVoteReason) || effectiveVoteLocked || effectiveVoteSubmitted;
+              const isVoteDisabled = Boolean(cannotVoteReason) || effectiveVoteLocked || isVoteLockedAfterSubmit;
 
               return (
                 <>
@@ -1898,24 +1907,39 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                   </div>
 
                   {!effectiveVoteLocked && !cannotVoteReason && (
-                    <button
-                      type="button"
-                      disabled={effectiveVoteSubmitted || (!isSingleDevice && !state.isConnected)}
-                      className={`cast-vote-button ${effectiveVoteSubmitted ? 'is-submitted' : ''}`}
-                      onClick={handleCastVote}
-                    >
-                      <span>
-                        {effectiveVoteSubmitted
-                          ? <><GameIcon name="check" size={14} /> ĐÃ BỎ PHIẾU XONG</>
-                          : isMayorElectionPhase
-                          ? selectedPlayerId
-                            ? `BẦU TRƯỞNG LÀNG: ${players.find((p) => p.id === selectedPlayerId)?.name}`
-                            : 'BỎ PHIẾU TRẮNG'
-                          : selectedPlayerId
-                          ? `BỎ PHIẾU TREO CỔ: ${players.find((p) => p.id === selectedPlayerId)?.name}`
-                          : 'BỎ PHIẾU TRẮNG'}
-                      </span>
-                    </button>
+                    <div className="day-vote-submit-row">
+                      <button
+                        type="button"
+                        disabled={isVoteLockedAfterSubmit || (!isSingleDevice && !state.isConnected)}
+                        className={`cast-vote-button ${isVoteLockedAfterSubmit ? 'is-submitted' : ''}`}
+                        onClick={handleCastVote}
+                      >
+                        <span>
+                          {isVoteLockedAfterSubmit
+                            ? <><GameIcon name="check" size={14} /> ĐÃ BỎ PHIẾU XONG</>
+                            : isMayorElectionPhase
+                            ? selectedPlayerId
+                              ? `BẦU TRƯỞNG LÀNG: ${players.find((p) => p.id === selectedPlayerId)?.name}`
+                              : 'BỎ PHIẾU TRẮNG'
+                            : selectedPlayerId
+                            ? `BỎ PHIẾU TREO CỔ: ${players.find((p) => p.id === selectedPlayerId)?.name}`
+                            : 'BỎ PHIẾU TRẮNG'}
+                        </span>
+                      </button>
+                      {!isSingleDevice && isVoteLockedAfterSubmit && (
+                        <button
+                          type="button"
+                          className="ghost-btn"
+                          disabled={!state.isConnected}
+                          onClick={() => {
+                            setIsChangingVote(true);
+                            setNotice('');
+                          }}
+                        >
+                          Đổi phiếu
+                        </button>
+                      )}
+                    </div>
                   )}
                 </>
               );

@@ -1399,7 +1399,11 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
         return [prev[0], tId];
       });
     } else {
-      setSelectedTargetId((prev) => (prev === tId ? null : tId));
+      const nextTarget = selectedTargetId === tId ? null : tId;
+      setSelectedTargetId(nextTarget);
+      if (!isSingleDevice && isWolfPack && !isWolfDoubleKill) {
+        void actions.sendWolfDraft?.(nextTarget).catch(() => undefined);
+      }
     }
   };
 
@@ -2825,6 +2829,32 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                   <strong>{renderInvestigationResult(privateView.investigationResult)}</strong>
                 </div>
               )}
+
+              {!isSingleDevice && isWolfPack && privateView?.skills?.wolfPackDrafts && (() => {
+                const draftEntries = Object.entries(privateView.skills.wolfPackDrafts).filter(
+                  ([wolfId]) => wolfId !== privateView.playerId
+                );
+                if (draftEntries.length === 0) return null;
+                const confirmedSet = new Set(privateView.skills.wolfPackConfirmedIds ?? []);
+                return (
+                  <div className="witch-used-note" role="status">
+                    <span>
+                      <GameIcon name="wolf" size={14} /> Đồng đội đang chọn:{' '}
+                      {draftEntries
+                        .map(([wolfId, targetId]) => {
+                          const wolf = publicView?.players.find((p) => p.id === wolfId);
+                          const target = targetId
+                            ? publicView?.players.find((p) => p.id === targetId)
+                            : null;
+                          const wolfName = wolf ? wolf.name : 'Sói';
+                          const targetName = target ? `#${target.seatIndex} ${target.name}` : 'Chưa chọn';
+                          return `${wolfName} → ${targetName}${confirmedSet.has(wolfId) ? ' (Đã chốt)' : ''}`;
+                        })
+                        .join(' · ')}
+                    </span>
+                  </div>
+                );
+              })()}
 
               <div className="role-actions">
                 {!isWitch && !(isFox && privateView?.skills?.foxLostPower) && validTargets.length === 0 ? (

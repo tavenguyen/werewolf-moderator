@@ -558,8 +558,8 @@ export function createPlayerPrivateView(
       gameState.dayState?.ballots ?? {},
       playerId
     );
-    if (pState.isAlive && pState.voteWeight > 0 && !isLocked && !alreadyVoted) {
-      canActCurrentTurn = true;
+    if (pState.isAlive && pState.voteWeight > 0 && !isLocked) {
+      canActCurrentTurn = !alreadyVoted;
       turnKey = 'day_vote';
       validTargets = gameState.players
         .filter((p) => p.isAlive && p.id !== playerId)
@@ -571,8 +571,8 @@ export function createPlayerPrivateView(
       gameState.dayState?.runoffBallots ?? {},
       playerId
     );
-    if (pState.isAlive && pState.voteWeight > 0 && !alreadyVoted) {
-      canActCurrentTurn = true;
+    if (pState.isAlive && pState.voteWeight > 0) {
+      canActCurrentTurn = !alreadyVoted;
       turnKey = 'runoff_vote';
       validTargets = candidates;
     }
@@ -684,6 +684,24 @@ export function createPlayerPrivateView(
           });
         }
       }
+    }
+  }
+
+  if (
+    gameState.phase === 'NIGHT' &&
+    room.nightIntroUntil == null &&
+    pState.isAlive
+  ) {
+    const currentTurn = room.nightTurnPlan[room.currentNightTurnIndex];
+    if (
+      currentTurn &&
+      (currentTurn.turnKey === 'wolf_pack' || currentTurn.turnKey === 'night_wolf_pack') &&
+      currentTurn.activePlayerIds.includes(playerId)
+    ) {
+      skills.wolfPackDrafts = { ...(room.wolfPackDraftTargets ?? {}) };
+      skills.wolfPackConfirmedIds = currentTurn.activePlayerIds.filter((id) =>
+        room.nightActionAcks.has(id)
+      );
     }
   }
 

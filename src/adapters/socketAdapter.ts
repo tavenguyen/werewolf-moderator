@@ -700,6 +700,15 @@ export class SocketAdapter implements GameSessionAdapter {
     await this.emitWithAck('night:action', payload);
   }
 
+  public async sendWolfDraft(targetPlayerId: PlayerId | null): Promise<void> {
+    if (!this.token) throw new Error('Chưa xác thực');
+    await this.emitWithAck('night:wolfDraft', {
+      roomCode: this.state.roomCode,
+      token: this.token,
+      targetPlayerId,
+    });
+  }
+
   public async sendDayVote(targetPlayerId: PlayerId | null): Promise<void> {
     if (!this.token) throw new Error('Chưa xác thực');
     const payload: ClientDayVotePayload = {

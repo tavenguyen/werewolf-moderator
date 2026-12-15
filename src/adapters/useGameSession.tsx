@@ -83,6 +83,7 @@ export interface GameSessionContextValue {
     sendSeancePickQuestion: (questionId: SeanceQuestionId) => Promise<void>;
     sendSeanceAnswer: (answer: 'YES' | 'NO') => Promise<void>;
     sendLastEchoTarget: (targetPlayerId: PlayerId | null) => Promise<void>;
+    sendWolfDraft: (targetPlayerId: PlayerId | null) => Promise<void>;
     sendRetributionPickTarget: (targetPlayerId: PlayerId) => Promise<void>;
     sendRetributionGuarantee: (guarantorPlayerId?: PlayerId) => Promise<void>;
     sendNightmarePoint: (targetPlayerId: PlayerId | null) => Promise<void>;
@@ -673,6 +674,11 @@ export function GameSessionProvider({
       },
       sendDayVote: async (targetPlayerId: PlayerId | null) => {
         return activeAdapter.sendDayVote(targetPlayerId);
+      },
+      sendWolfDraft: async (targetPlayerId: PlayerId | null) => {
+        if (activeAdapter.sendWolfDraft) {
+          return activeAdapter.sendWolfDraft(targetPlayerId);
+        }
       },
       sendPriestAction: async (targetPlayerId: PlayerId, claimedActorId?: PlayerId) => {
         if (!activeAdapter.sendPriestAction) {

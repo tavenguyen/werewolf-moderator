@@ -104,6 +104,7 @@ export interface RoomState {
   nightTurnPlan: NightTurnPlanItem[];
   nightActionsAccumulator: NightActions;
   nightActionAcks: Set<PlayerId>;
+  wolfPackDraftTargets?: Record<PlayerId, PlayerId | null>;
   currentNightSeed?: number;
   roleRevealAcks: Set<PlayerId>;
   nightIntroUntil?: number | null;
@@ -298,6 +299,8 @@ export interface PlayerPrivateView {
     companionId?: PlayerId | null;
     hoodlumTargetIds?: [PlayerId, PlayerId] | null;
     wolfPackVictimId?: PlayerId | null;
+    wolfPackDrafts?: Record<PlayerId, PlayerId | null>;
+    wolfPackConfirmedIds?: PlayerId[];
     accursedWolfUsed?: boolean;
     isMuted?: boolean;
     foxLostPower?: boolean;
