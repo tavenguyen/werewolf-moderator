@@ -180,7 +180,8 @@ function isValidRecommendedDeck(
   playerCount: number,
   theme: PresetTheme,
   isSingleDevice: boolean,
-  maxAllowedReactive: number
+  maxAllowedReactive: number,
+  allowSeedDefenseTriplet: boolean
 ): { valid: boolean; branchingScore: number; balanceScore: number } {
   if (roles.length !== playerCount) {
     return { valid: false, branchingScore: -999, balanceScore: 999 };
@@ -264,12 +265,18 @@ function isValidRecommendedDeck(
     return { valid: false, branchingScore: -999, balanceScore: balanceScore };
   }
 
-  // Anti-linear constraints (allowing soft local relaxation ONLY if seedRoles forced extra reactive roles)
+  // Anti-linear constraints (allowing soft local relaxation ONLY if seedRoles forced extra reactive roles or defense triplet)
   const rawViolations = validateAntiLinearConstraints(roles, playerCount, theme);
   const effectiveViolations = rawViolations.filter((v) => {
     if (v.includes('REACTIVE_REVEAL')) {
       const reactiveCount = roles.filter(isReactiveRole).length;
       return reactiveCount > maxAllowedReactive;
+    }
+    if (
+      allowSeedDefenseTriplet &&
+      (v.includes('Tiên tri + Phù thủy + Bảo vệ') || v.includes('cả Phù thủy và Bảo vệ'))
+    ) {
+      return false;
     }
     return true;
   });
@@ -349,7 +356,8 @@ function canAppendRoleToDraft(
   playerCount: number,
   theme: PresetTheme,
   isSingleDevice: boolean,
-  maxAllowedReactive: number
+  maxAllowedReactive: number,
+  allowSeedDefenseTriplet = false
 ): boolean {
   const def = ROLES_BY_ID[candidate];
   if (!def || !def.implementedInEngine) return false;
@@ -364,8 +372,11 @@ function canAppendRoleToDraft(
     return false;
   }
 
-  // Defense cap: seer + witch + bodyguard
-  if (candidate === 'seer' || candidate === 'witch' || candidate === 'bodyguard') {
+  // Defense cap: seer + witch + bodyguard (unless user explicitly seeded all 3)
+  if (
+    !allowSeedDefenseTriplet &&
+    (candidate === 'seer' || candidate === 'witch' || candidate === 'bodyguard')
+  ) {
     const restricted = playerCount <= 9 || (theme !== 'CLASSIC' && playerCount <= 11);
     if (restricted) {
       const hasSeer = candidate === 'seer' || draft.includes('seer');
@@ -416,7 +427,8 @@ function repairDeckBalance(
   playerCount: number,
   theme: PresetTheme,
   isSingleDevice: boolean,
-  maxAllowedReactive: number
+  maxAllowedReactive: number,
+  allowSeedDefenseTriplet: boolean
 ): void {
   const minVil = getMinVillagers(playerCount);
   const maxWolves = getMaxBitingWolves(playerCount);
@@ -464,7 +476,7 @@ function repairDeckBalance(
         const nextDist = Math.abs(nextBal);
         if (nextDist >= bestDistance && !(nextBal >= -2 && nextBal <= 2)) continue;
 
-        if (!canAppendRoleToDraft(withoutIdx, cand, playerCount, theme, isSingleDevice, maxAllowedReactive)) {
+        if (!canAppendRoleToDraft(withoutIdx, cand, playerCount, theme, isSingleDevice, maxAllowedReactive, allowSeedDefenseTriplet)) {
           continue;
         }
         const nextWolves = remainingWolves + (isNightHuntingWolf(cand) ? 1 : 0);
@@ -476,9 +488,18 @@ function repairDeckBalance(
         }
         if (requiresWolfPackPartner(nextDeck) && nextWolves < 2) continue;
 
-        const nextViolations = validateAntiLinearConstraints(nextDeck, playerCount, theme).filter((v) =>
-          v.includes('REACTIVE_REVEAL') ? nextDeck.filter(isReactiveRole).length > maxAllowedReactive : true
-        );
+        const nextViolations = validateAntiLinearConstraints(nextDeck, playerCount, theme).filter((v) => {
+          if (v.includes('REACTIVE_REVEAL')) {
+            return nextDeck.filter(isReactiveRole).length > maxAllowedReactive;
+          }
+          if (
+            allowSeedDefenseTriplet &&
+            (v.includes('Tiên tri + Phù thủy + Bảo vệ') || v.includes('cả Phù thủy và Bảo vệ'))
+          ) {
+            return false;
+          }
+          return true;
+        });
         if (nextViolations.length > 0) continue;
 
         bestDistance = nextDist;
@@ -560,13 +581,32 @@ function runRecommendInternal(
     };
   }
 
-  if (rawSeeds.length === 0 || rawSeeds.length > 2) {
+  if (rawSeeds.length === 0) {
     return {
       status: 'INVALID_INPUT',
-      messageVi: 'Vui lòng chọn từ 1 đến 2 vai trò hạt giống để gợi ý bộ bài.',
+      messageVi: 'Vui lòng chọn ít nhất 1 vai trò hạt giống để gợi ý bộ bài.',
     };
   }
 
+  if (rawSeeds.length > 16) {
+    return {
+      status: 'INVALID_INPUT',
+      messageVi: 'Tối đa 16 vai trò trong một bộ bài.',
+    };
+  }
+
+  if (rawSeeds.length > playerCount) {
+    const suggested = allowInfeasibleProbe
+      ? findSuggestedMinPlayers(rawSeeds, Math.max(playerCount, rawSeeds.length - 1), deviceMode)
+      : null;
+    return {
+      status: 'INFEASIBLE_FOR_PLAYER_COUNT',
+      suggestedMinPlayers: suggested ?? Math.min(16, rawSeeds.length),
+      messageVi: `Bạn đang chọn ${rawSeeds.length} vai trò, vượt quá bàn ${playerCount} người.`,
+    };
+  }
+
+  const seedCounts = new Map<string, number>();
   for (const id of rawSeeds) {
     const def = ROLES_BY_ID[id];
     if (!def || !def.implementedInEngine) {
@@ -575,14 +615,14 @@ function runRecommendInternal(
         messageVi: `Vai trò "${id}" không hợp lệ hoặc chưa được hỗ trợ.`,
       };
     }
-  }
-
-  if (rawSeeds.length === 2 && rawSeeds[0] === rawSeeds[1] && !REPEATABLE_ROLES.has(rawSeeds[0])) {
-    const name = ROLES_BY_ID[rawSeeds[0]]?.nameVi ?? rawSeeds[0];
-    return {
-      status: 'INVALID_INPUT',
-      messageVi: `Vai ${name} chỉ có tối đa 1 lá trong một bộ bài.`,
-    };
+    const nextCount = (seedCounts.get(id) ?? 0) + 1;
+    seedCounts.set(id, nextCount);
+    if (nextCount > 1 && !REPEATABLE_ROLES.has(id)) {
+      return {
+        status: 'INVALID_INPUT',
+        messageVi: `Vai ${def.nameVi} chỉ có tối đa 1 lá trong một bộ bài.`,
+      };
+    }
   }
 
   const isSingleDevice = deviceMode === 'SINGLE_DEVICE';
@@ -608,14 +648,18 @@ function runRecommendInternal(
     }
   }
 
-  // Guard 2: Direct conflicts between seeds
-  if (rawSeeds.length === 2 && areRolesConflicting(rawSeeds[0], rawSeeds[1])) {
-    const n1 = ROLES_BY_ID[rawSeeds[0]]?.nameVi ?? rawSeeds[0];
-    const n2 = ROLES_BY_ID[rawSeeds[1]]?.nameVi ?? rawSeeds[1];
-    return {
-      status: 'CONFLICTING_SEEDS',
-      messageVi: `${n1} và ${n2} xung khắc cơ chế, không thể đi chung một bàn.`,
-    };
+  // Guard 2: Direct pairwise conflicts across all seeds
+  for (let i = 0; i < rawSeeds.length; i++) {
+    for (let j = i + 1; j < rawSeeds.length; j++) {
+      if (areRolesConflicting(rawSeeds[i], rawSeeds[j])) {
+        const n1 = ROLES_BY_ID[rawSeeds[i]]?.nameVi ?? rawSeeds[i];
+        const n2 = ROLES_BY_ID[rawSeeds[j]]?.nameVi ?? rawSeeds[j];
+        return {
+          status: 'CONFLICTING_SEEDS',
+          messageVi: `${n1} và ${n2} xung khắc cơ chế, không thể đi chung một bàn.`,
+        };
+      }
+    }
   }
 
   // Guard 3: Non-additive dual heavy 3P (w <= -7) blocked below N=14
@@ -654,6 +698,10 @@ function runRecommendInternal(
 
   const seedReactiveCount = lockedPrefix.filter(isReactiveRole).length;
   const maxAllowedReactive = Math.max(effectiveMaxReactive, seedReactiveCount);
+  const allowSeedDefenseTriplet =
+    lockedPrefix.includes('seer') &&
+    lockedPrefix.includes('witch') &&
+    lockedPrefix.includes('bodyguard');
 
   // Step 1: Scan verified catalog presets
   const matchingPresets = ROLE_PRESETS.filter((preset) => {
@@ -668,7 +716,8 @@ function runRecommendInternal(
       playerCount,
       preset.theme,
       isSingleDevice,
-      maxAllowedReactive
+      maxAllowedReactive,
+      allowSeedDefenseTriplet
     );
     return check.valid;
   });
@@ -727,8 +776,9 @@ function runRecommendInternal(
 
   const rng = createRng(hashSeedKey(rawSeeds, playerCount, deviceMode, variationSeed));
 
-  // Step 2: Fast weighted iterations (early stop once enough diverse candidates exist)
-  const maxIterations = 30;
+  // Step 2: Fast weighted iterations (or direct evaluation if all slots are already locked)
+  const freeSlots = Math.max(0, playerCount - lockedPrefix.length);
+  const maxIterations = freeSlots === 0 ? 1 : 30;
   for (let iter = 0; iter < maxIterations; iter++) {
     if (candidateMap.size >= 5 && iter >= 10) break;
     const roles = [...lockedPrefix];
@@ -741,7 +791,15 @@ function runRecommendInternal(
       if (roles.length >= playerCount) break;
 
       const eligibleReq = reqAny.filter((cand) =>
-        canAppendRoleToDraft(roles, cand, playerCount, targetTheme, isSingleDevice, maxAllowedReactive)
+        canAppendRoleToDraft(
+          roles,
+          cand,
+          playerCount,
+          targetTheme,
+          isSingleDevice,
+          maxAllowedReactive,
+          allowSeedDefenseTriplet
+        )
       );
       const picked = pickWeighted(
         eligibleReq,
@@ -802,7 +860,8 @@ function runRecommendInternal(
           playerCount,
           targetTheme,
           isSingleDevice,
-          maxAllowedReactive
+          maxAllowedReactive,
+          allowSeedDefenseTriplet
         );
       });
       const pickedWolf = pickWeighted(
@@ -841,7 +900,15 @@ function runRecommendInternal(
           cand === 'mason' &&
           remaining >= 2 &&
           !roles.includes('mason') &&
-          canAppendRoleToDraft(roles, 'villager', playerCount, targetTheme, isSingleDevice, maxAllowedReactive)
+          canAppendRoleToDraft(
+            roles,
+            'villager',
+            playerCount,
+            targetTheme,
+            isSingleDevice,
+            maxAllowedReactive,
+            allowSeedDefenseTriplet
+          )
         ) {
           return true;
         }
@@ -849,7 +916,15 @@ function runRecommendInternal(
           (cand === 'apprentice_seer' || cand === 'sorcerer') &&
           !roles.includes('seer') &&
           remaining >= 2 &&
-          canAppendRoleToDraft(roles, 'seer', playerCount, targetTheme, isSingleDevice, maxAllowedReactive)
+          canAppendRoleToDraft(
+            roles,
+            'seer',
+            playerCount,
+            targetTheme,
+            isSingleDevice,
+            maxAllowedReactive,
+            allowSeedDefenseTriplet
+          )
         ) {
           return true;
         }
@@ -859,7 +934,8 @@ function runRecommendInternal(
           playerCount,
           targetTheme,
           isSingleDevice,
-          maxAllowedReactive
+          maxAllowedReactive,
+          allowSeedDefenseTriplet
         );
       });
 
@@ -919,7 +995,8 @@ function runRecommendInternal(
       playerCount,
       targetTheme,
       isSingleDevice,
-      maxAllowedReactive
+      maxAllowedReactive,
+      allowSeedDefenseTriplet
     );
 
     const check = isValidRecommendedDeck(
@@ -928,7 +1005,8 @@ function runRecommendInternal(
       playerCount,
       targetTheme,
       isSingleDevice,
-      maxAllowedReactive
+      maxAllowedReactive,
+      allowSeedDefenseTriplet
     );
     if (!check.valid) continue;
 
@@ -962,6 +1040,7 @@ function runRecommendInternal(
       targetTheme,
       isSingleDevice,
       maxAllowedReactive,
+      allowSeedDefenseTriplet,
       availablePool
     );
     for (const deck of fallbackDecks) {
@@ -1024,8 +1103,8 @@ function runRecommendInternal(
     }
   };
 
-  pickWithMinDiff(2);
-  if (selected.length < Math.min(2, maxResults) && playerCount <= 7) {
+  pickWithMinDiff(freeSlots >= 4 ? 2 : 1);
+  if (selected.length < Math.min(2, maxResults) && (playerCount <= 7 || freeSlots < 4)) {
     pickWithMinDiff(1);
   }
 
@@ -1034,7 +1113,9 @@ function runRecommendInternal(
     badgeVi:
       deck.source === 'PRESET'
         ? 'Chuẩn cân bằng'
-        : `Gợi ý #${idx + 1}`,
+        : freeSlots === 0
+          ? 'Đã khớp đủ ghế'
+          : `Gợi ý #${idx + 1}`,
   }));
 
   return {
@@ -1050,6 +1131,7 @@ function findDeterministicFallbackDecks(
   theme: PresetTheme,
   isSingleDevice: boolean,
   maxAllowedReactive: number,
+  allowSeedDefenseTriplet: boolean,
   availablePool: readonly string[]
 ): string[][] {
   const results: string[][] = [];
@@ -1091,7 +1173,15 @@ function findDeterministicFallbackDecks(
         wolfSeqIdx++;
         if (
           nextWolf !== 'werewolf' &&
-          !canAppendRoleToDraft(draft, nextWolf, playerCount, theme, isSingleDevice, maxAllowedReactive)
+          !canAppendRoleToDraft(
+            draft,
+            nextWolf,
+            playerCount,
+            theme,
+            isSingleDevice,
+            maxAllowedReactive,
+            allowSeedDefenseTriplet
+          )
         ) {
           draft.push('werewolf');
         } else {
@@ -1101,7 +1191,17 @@ function findDeterministicFallbackDecks(
       while (draft.length < playerCount) {
         const bal = calculateBalanceScore(draft);
         const cand = prioritizedPool.find((id) => {
-          if (!canAppendRoleToDraft(draft, id, playerCount, theme, isSingleDevice, maxAllowedReactive)) {
+          if (
+            !canAppendRoleToDraft(
+              draft,
+              id,
+              playerCount,
+              theme,
+              isSingleDevice,
+              maxAllowedReactive,
+              allowSeedDefenseTriplet
+            )
+          ) {
             return false;
           }
           const w = ROLES_BY_ID[id]?.balanceWeight ?? 0;
@@ -1118,7 +1218,8 @@ function findDeterministicFallbackDecks(
         playerCount,
         theme,
         isSingleDevice,
-        maxAllowedReactive
+        maxAllowedReactive,
+        allowSeedDefenseTriplet
       );
 
       if (
@@ -1128,7 +1229,8 @@ function findDeterministicFallbackDecks(
           playerCount,
           theme,
           isSingleDevice,
-          maxAllowedReactive
+          maxAllowedReactive,
+          allowSeedDefenseTriplet
         ).valid
       ) {
         results.push(draft);
