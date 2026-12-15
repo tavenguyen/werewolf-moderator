@@ -272,9 +272,11 @@ describe('Realtime Backend - Secret Voting & Tally Secrecy', () => {
       )
     ).toBe(true);
 
-    // Vòng 2: cả làng tha bổng -> sang NIGHT mà không có log "Trời đã sáng"
+    // Vòng 2: cả làng tha bổng -> vào Dusk Verdict rồi sang NIGHT mà không có log "Trời đã sáng"
     (gateway as any).finalizeRunoffVote(room);
     await new Promise((r) => setTimeout(r, 20));
+    expect(room.pendingDayVerdict?.isPendingNextNight).toBe(true);
+    (gateway as any).proceedFromDuskToNight(room);
 
     expect(room.gameState!.phase).toBe('NIGHT');
     const pubView = createPublicRoomView(room);
@@ -365,11 +367,15 @@ describe('Realtime Backend - Secret Voting & Tally Secrecy', () => {
     gateway.executeFinalizeRunoffVote(room, room.gameGeneration - 1);
     expect(room.gameState!.phase).toBe('DAY_RUNOFF');
 
-    // Host chốt DAY_RUNOFF qua day:finalizePublicVote (không double-enqueue) -> chuyển sang NIGHT
+    // Host chốt DAY_RUNOFF qua day:finalizePublicVote (không double-enqueue) -> Dusk Verdict -> chuyển sang NIGHT
     const runoffRes: any = await new Promise((resolve) => {
       hostClient.emit('day:finalizePublicVote', { roomCode, token: hostToken }, resolve);
     });
     expect(runoffRes.ok).toBe(true);
+    expect(room.pendingDayVerdict?.isPendingNextNight).toBe(true);
+    await new Promise((resolve) => {
+      hostClient.emit('host:proceedToNextNight', { roomCode, token: hostToken }, resolve);
+    });
     expect(room.gameState!.phase).toBe('NIGHT');
 
     // Stale advanceNightTurn với generation cũ hoặc turnIndex cũ không tăng currentNightTurnIndex
@@ -592,8 +598,12 @@ describe('Realtime Backend - Secret Voting & Tally Secrecy', () => {
     expect(pubDuringDay1.publicTimeline).toEqual([]);
     expect(pubDuringDay1.publicLogs).toEqual(['Quản trò đã mở hòm phiếu sớm!']);
 
-    // Chốt vote để sang NIGHT -> thông báo mở phiếu sớm của Ngày 1 phải bị dọn sạch
+    // Chốt vote để vào Dusk Verdict -> thông báo mở phiếu sớm của Ngày 1 phải bị dọn sạch, rồi Host sang Đêm
     gateway.executeFinalizeDayVote(room);
+    expect(room.pendingDayVerdict?.isPendingNextNight).toBe(true);
+    await new Promise((resolve) => {
+      hostClient.emit('host:proceedToNextNight', { roomCode, token: hostToken }, resolve);
+    });
     expect(room.gameState!.phase).toBe('NIGHT');
     expect(room.publicHistoryLogs).not.toContain('Quản trò đã mở hòm phiếu sớm!');
     expect(createPublicRoomView(room).publicLogs).not.toContain('Quản trò đã mở hòm phiếu sớm!');

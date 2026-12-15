@@ -16,11 +16,13 @@ export const FLASH_TRIAL_DISCUSS_SEC = 90;
 export const FLASH_TRIAL_VOTE_LOCK_SEC = 15;
 
 export const DEFAULT_NIGHT_INTRO_MS = 10_000;
+export const DEFAULT_DUSK_VERDICT_MS = 10_000;
 
 export interface TimerOptions {
   minNightDelaySec?: number;
   maxNightDelaySec?: number;
   nightIntroDurationMs?: number;
+  duskVerdictDurationMs?: number;
   nowFn?: () => number;
 }
 
@@ -28,6 +30,7 @@ export class TimerManager {
   private minNightDelaySec: number;
   private maxNightDelaySec: number;
   private nightIntroDurationMs: number;
+  private duskVerdictDurationMs: number;
   private nowFn: () => number;
   private voteUnlockTimers = new Map<string, NodeJS.Timeout>();
   private nightDisconnectGraceTimers = new Map<string, NodeJS.Timeout>();
@@ -36,6 +39,7 @@ export class TimerManager {
     this.minNightDelaySec = options.minNightDelaySec ?? 7;
     this.maxNightDelaySec = options.maxNightDelaySec ?? 14;
     this.nightIntroDurationMs = options.nightIntroDurationMs ?? DEFAULT_NIGHT_INTRO_MS;
+    this.duskVerdictDurationMs = options.duskVerdictDurationMs ?? DEFAULT_DUSK_VERDICT_MS;
     this.nowFn = options.nowFn ?? (() => Date.now());
   }
 
@@ -45,6 +49,10 @@ export class TimerManager {
 
   public getNightIntroDurationMs(): number {
     return this.nightIntroDurationMs;
+  }
+
+  public getDuskVerdictDurationMs(): number {
+    return this.duskVerdictDurationMs;
   }
 
   public getNightDelayRangeSec(): { minSec: number; maxSec: number } {
@@ -368,6 +376,33 @@ export class TimerManager {
     const serverCutoffAt = deadlineAt + GRACE_PERIOD_MS;
 
     room.timers.phase = 'LAST_ECHO_MARK';
+    room.timers.deadlineAt = deadlineAt;
+    room.timers.serverCutoffAt = serverCutoffAt;
+    room.timers.isPaused = false;
+
+    const timeoutDelay = Math.max(0, serverCutoffAt - now);
+    room.timers.timerId = setTimeout(() => {
+      room.timers.timerId = null;
+      if (room.gameGeneration !== expectedGeneration) return;
+      onTimeout();
+    }, timeoutDelay);
+
+    return { deadlineAt, serverCutoffAt };
+  }
+
+  public startDuskVerdictTimer(
+    room: RoomState,
+    onTimeout: () => void,
+    durationMs: number = this.duskVerdictDurationMs
+  ): { deadlineAt: number; serverCutoffAt: number } {
+    this.clearRoomTimer(room);
+
+    const expectedGeneration = room.gameGeneration;
+    const now = this.getNow();
+    const deadlineAt = now + durationMs;
+    const serverCutoffAt = deadlineAt + GRACE_PERIOD_MS;
+
+    room.timers.phase = 'DAY_DISCUSS';
     room.timers.deadlineAt = deadlineAt;
     room.timers.serverCutoffAt = serverCutoffAt;
     room.timers.isPaused = false;

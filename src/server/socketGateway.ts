@@ -35,6 +35,7 @@ import {
   submitNightmarePoint,
   submitRetributionGuarantee,
 } from '../engine/lunarEvents';
+import { ROLES_BY_ID } from '../engine/roles';
 import { getRawWolfTargets } from '../engine/nightResolution';
 import {
   createHostBoardView,
@@ -63,10 +64,12 @@ import type {
   ClientStartGamePayload,
   ClientUpdateSettingsPayload,
   PresenceUpdatePayload,
+  PublicRoomView,
   RoomPlayer,
   RoomState,
   ServerErrorCode,
   ServerResponse,
+  VoteRevealCard,
 } from './types';
 import type { PlayerId } from '../engine/types';
 
@@ -601,6 +604,9 @@ export class SocketGateway {
         }
 
         if (gameState.phase === 'DAY_DISCUSS') {
+          if (room.pendingDayVerdict?.isPendingNextNight) {
+            throw { code: 'INVALID_PHASE', message: 'Đã chốt kết quả ban ngày, đang chuẩn bị vào Đêm.' };
+          }
           if (gameState.dayState?.voteLocked) {
             throw { code: 'VOTE_LOCKED', message: 'Hòm phiếu đang bị khóa trong 60s đầu.' };
           }
@@ -644,6 +650,10 @@ export class SocketGateway {
             return { finalized: true };
           }
 
+          if (phase === 'DAY_DISCUSS' && room.pendingDayVerdict?.isPendingNextNight) {
+            throw { code: 'INVALID_PHASE', message: 'Đã chốt kết quả ban ngày, đang chuẩn bị vào Đêm.' };
+          }
+
           if (phase === 'DAY_RUNOFF') {
             this.executeFinalizeRunoffVote(room);
             return { finalized: true };
@@ -682,7 +692,7 @@ export class SocketGateway {
             throw { code: 'INVALID_TOKEN', message: 'Người chơi không hợp lệ.' };
           }
 
-          if (!room.gameState || room.gameState.phase !== 'DAY_DISCUSS') {
+          if (!room.gameState || room.gameState.phase !== 'DAY_DISCUSS' || room.pendingDayVerdict?.isPendingNextNight) {
             throw {
               code: 'INVALID_PHASE',
               message: 'Chỉ có thể dùng Nước Thánh trong giờ thảo luận ban ngày.',
@@ -1196,6 +1206,24 @@ export class SocketGateway {
           this.timerManager.clearNightDisconnectGraceTimer(room.roomCode);
           this.schedulePostActionNightAdvance(room);
           return { skipped: true };
+        });
+      }
+    );
+
+    socket.on(
+      'host:proceedToNextNight',
+      (payload: ClientHostControlPayload, cb?: (res: ServerResponse) => void) => {
+        this.runInQueueWithPayload(payload, cb, async (room) => {
+          const token = (payload as { token?: unknown }).token;
+          if (typeof token !== 'string' || room.host.hostToken !== token) {
+            throw { code: 'NOT_HOST', message: 'Chỉ Host mới có quyền chuyển sang Ban Đêm.' };
+          }
+          if (!room.gameState || !room.pendingDayVerdict?.isPendingNextNight) {
+            throw { code: 'INVALID_PHASE', message: 'Hiện không ở màn hình tổng kết trước khi vào Đêm.' };
+          }
+          this.assertNotPaused(room, 'host:proceedToNextNight');
+          this.proceedFromDuskToNight(room);
+          return { proceeded: true };
         });
       }
     );
@@ -1753,12 +1781,23 @@ export class SocketGateway {
     );
     room.gameState = nextState;
 
+    const executedList = Array.isArray(targetsToExecute)
+      ? targetsToExecute
+      : targetsToExecute
+        ? [targetsToExecute]
+        : [];
+    const verdictDraft = this.buildDayVerdictPayload(room, executedList);
+
     if (winOutcome) {
+      room.pendingDayVerdictDraft = null;
+      room.pendingDayVerdict = null;
       room.gameState.phase = 'GAME_OVER';
       this.timerManager.clearRoomTimer(room);
       this.broadcastRoom(room);
       return;
     }
+
+    room.pendingDayVerdictDraft = verdictDraft;
 
     const postVoteGen = room.gameGeneration;
     if (room.gameState.phase === 'HUNTER_SHOT') {
@@ -1786,7 +1825,7 @@ export class SocketGateway {
     }
 
     if (room.gameState.phase === 'NIGHT') {
-      this.startNewNight(room);
+      this.enterDuskVerdictBuffer(room, verdictDraft);
       return;
     }
 
@@ -1836,12 +1875,19 @@ export class SocketGateway {
     );
     room.gameState = nextState;
 
+    const executedList = executeTargetId ? [executeTargetId] : [];
+    const verdictDraft = this.buildDayVerdictPayload(room, executedList);
+
     if (winOutcome) {
+      room.pendingDayVerdictDraft = null;
+      room.pendingDayVerdict = null;
       room.gameState.phase = 'GAME_OVER';
       this.timerManager.clearRoomTimer(room);
       this.broadcastRoom(room);
       return;
     }
+
+    room.pendingDayVerdictDraft = verdictDraft;
 
     const postRunoffGen = room.gameGeneration;
     if (room.gameState.phase === 'LAST_ECHO_MARK') {
@@ -1869,7 +1915,7 @@ export class SocketGateway {
     }
 
     if (room.gameState.phase === 'NIGHT') {
-      this.startNewNight(room);
+      this.enterDuskVerdictBuffer(room, verdictDraft);
       return;
     }
 
@@ -1931,8 +1977,123 @@ export class SocketGateway {
    */
   private startNewNight(room: RoomState): void {
     if (!room.gameState) return;
+    room.pendingDayVerdict = null;
+    room.pendingDayVerdictDraft = null;
+    room.pendingNextNightRound = null;
     room.gameState.dayState = undefined;
     this.enterFirstNightWithIntro(room);
+  }
+
+  private buildDayVerdictPayload(
+    room: RoomState,
+    targetsToExecute: PlayerId[]
+  ): NonNullable<PublicRoomView['dayVerdict']> {
+    const gameState = room.gameState!;
+    if (targetsToExecute.length === 0) {
+      return {
+        headline: 'Không ai bị treo cổ',
+        detail: '',
+        isPendingNextNight: true,
+      };
+    }
+
+    const deadParts: string[] = [];
+    const revealParts: string[] = [];
+    const revealCards: VoteRevealCard[] = [];
+
+    for (const tId of targetsToExecute) {
+      const p = gameState.players.find((pl) => pl.id === tId);
+      if (!p) continue;
+      if (!p.isAlive) {
+        const roleName = ROLES_BY_ID[p.roleId]?.nameVi ?? p.roleId;
+        deadParts.push(room.settings.revealOnDeath ? `${p.name} (${roleName})` : p.name);
+      } else if (p.roleId === 'prince') {
+        revealParts.push(`${p.name} lật bài Hoàng tử thoát chết!`);
+        revealCards.push({
+          playerId: p.id,
+          playerName: p.name,
+          seatIndex: p.seatIndex,
+          roleId: 'prince',
+          losesVote: false,
+          roundNumber: Math.max(1, gameState.roundNumber - 1),
+        });
+      } else if (p.roleId === 'village_idiot') {
+        revealParts.push(`${p.name} lật bài Thằng ngốc thoát chết nhưng mất quyền bỏ phiếu!`);
+        revealCards.push({
+          playerId: p.id,
+          playerName: p.name,
+          seatIndex: p.seatIndex,
+          roleId: 'village_idiot',
+          losesVote: true,
+          roundNumber: Math.max(1, gameState.roundNumber - 1),
+        });
+      }
+    }
+
+    const headline =
+      deadParts.length > 0
+        ? `${deadParts.join(', ')} đã bị treo cổ`
+        : revealParts.length > 0
+          ? 'Lật bài thoát chết!'
+          : 'Không ai bị treo cổ';
+
+    return {
+      headline,
+      detail: revealParts.join(' '),
+      isPendingNextNight: true,
+      ...(revealCards.length > 0 ? { reveals: revealCards } : {}),
+    };
+  }
+
+  private enterDuskVerdictBuffer(
+    room: RoomState,
+    verdictOverride?: PublicRoomView['dayVerdict'] | null
+  ): void {
+    if (!room.gameState) return;
+    if (this.timerManager.getDuskVerdictDurationMs() <= 0) {
+      this.startNewNight(room);
+      return;
+    }
+
+    const targetNightRound = room.gameState.roundNumber;
+    const verdict = verdictOverride ??
+      room.pendingDayVerdictDraft ?? {
+        headline: 'Kết thúc ban ngày',
+        detail: '',
+        isPendingNextNight: true,
+      };
+    room.pendingDayVerdictDraft = null;
+    room.pendingNextNightRound = targetNightRound;
+    room.pendingDayVerdict = verdict;
+    room.gameState.roundNumber = Math.max(1, targetNightRound - 1);
+    room.gameState.phase = 'DAY_DISCUSS';
+
+    const expectedGeneration = room.gameGeneration;
+    this.timerManager.startDuskVerdictTimer(room, () => {
+      this.handleDuskVerdictTimeout(room, expectedGeneration);
+    });
+    this.broadcastRoom(room);
+  }
+
+  private handleDuskVerdictTimeout(room: RoomState, expectedGeneration: number): void {
+    const queue = this.roomService.getCommandQueue(room.roomCode);
+    void queue.enqueue(async () => {
+      if (!room.gameState || !room.pendingDayVerdict?.isPendingNextNight) return;
+      if (room.gameGeneration !== expectedGeneration) return;
+      this.proceedFromDuskToNight(room);
+    });
+  }
+
+  private proceedFromDuskToNight(room: RoomState): void {
+    if (!room.gameState) return;
+    const targetNightRound =
+      room.pendingNextNightRound ?? room.gameState.roundNumber + 1;
+    room.pendingDayVerdict = null;
+    room.pendingDayVerdictDraft = null;
+    room.pendingNextNightRound = null;
+    room.gameState.roundNumber = targetNightRound;
+    room.gameState.phase = 'NIGHT';
+    this.startNewNight(room);
   }
 
   /**
@@ -2025,7 +2186,7 @@ export class SocketGateway {
     }
 
     if (room.gameState.phase === 'NIGHT') {
-      this.startNewNight(room);
+      this.enterDuskVerdictBuffer(room);
       return;
     }
 
@@ -2160,7 +2321,7 @@ export class SocketGateway {
           this.resolveNightAndTransition(room);
         }
       } else {
-        this.startNewNight(room);
+        this.enterDuskVerdictBuffer(room);
       }
       return;
     }
@@ -2236,7 +2397,7 @@ export class SocketGateway {
           this.resolveNightAndTransition(room);
         }
       } else {
-        this.startNewNight(room);
+        this.enterDuskVerdictBuffer(room);
       }
       return;
     }

@@ -350,4 +350,62 @@ describe('Realtime Backend - Multi-Device Resilience, Grace Timers & Secrecy', (
     expect(room.nightActionAcks.has(wolf0.id)).toBe(false);
     expect(createPlayerPrivateView(room, wolf1.id)!.skills.wolfPackDrafts?.[wolf0.id]).toBe(seer.id);
   });
+
+  it('holds Dusk Verdict buffer for 10s after day tally and lets Host proceed early', async () => {
+    const { roomCode, hostToken, hostSocket, players } = await createStarted6PlayerRoom({
+      minNightDelaySec: 0,
+      maxNightDelaySec: 0,
+      nightIntroDurationMs: 0,
+    });
+    const room = roomService.getRoom(roomCode)!;
+    room.gameState!.phase = 'DAY_DISCUSS';
+    room.gameState!.roundNumber = 1;
+    room.gameState!.dayState = {
+      discussionSecondsRemaining: 180,
+      voteLockRemainingSeconds: 0,
+      voteLocked: false,
+      extensionsUsed: 0,
+      isPaused: false,
+      mayorBallots: {},
+      ballots: {},
+      runoffBallots: {},
+      runoffCandidates: [],
+    };
+
+    for (const p of players) {
+      await emitAck(p.socket, 'day:vote', {
+        roomCode,
+        token: p.token,
+        targetPlayerId: null,
+      });
+    }
+
+    const tallyRes = await emitAck<any>(hostSocket, 'day:finalizePublicVote', {
+      roomCode,
+      token: hostToken,
+    });
+    expect(tallyRes.ok).toBe(true);
+    expect(room.gameState?.phase).toBe('DAY_DISCUSS');
+    expect(room.gameState?.roundNumber).toBe(1);
+    expect(room.pendingDayVerdict?.isPendingNextNight).toBe(true);
+    expect(room.timers.deadlineAt).toBe(fakeNow + 10_000);
+
+    // Voting is blocked during Dusk Verdict
+    const lateVote = await emitAck<any>(players[0].socket, 'day:vote', {
+      roomCode,
+      token: players[0].token,
+      targetPlayerId: players[1].id,
+    });
+    expect(lateVote.ok).toBe(false);
+
+    // Host advances early
+    const proceedRes = await emitAck<any>(hostSocket, 'host:proceedToNextNight', {
+      roomCode,
+      token: hostToken,
+    });
+    expect(proceedRes.ok).toBe(true);
+    expect(room.gameState?.phase).toBe('NIGHT');
+    expect(room.gameState?.roundNumber).toBe(2);
+    expect(room.pendingDayVerdict).toBeNull();
+  });
 });

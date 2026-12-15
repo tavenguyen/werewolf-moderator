@@ -110,6 +110,9 @@ export interface RoomState {
   nightIntroUntil?: number | null;
   nightIntroRemainingMs?: number | null;
   currentNightTurnStartedAt?: number | null;
+  pendingDayVerdict?: PublicRoomView['dayVerdict'];
+  pendingDayVerdictDraft?: PublicRoomView['dayVerdict'];
+  pendingNextNightRound?: number | null;
   forcedEndReason?: 'HOST_ENDED' | null;
 
   // Timers

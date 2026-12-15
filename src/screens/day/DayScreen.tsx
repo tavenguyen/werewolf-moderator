@@ -103,7 +103,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
 
   const phase = publicView?.phase ?? 'DAY_DISCUSS';
   const dayVerdict = publicView?.dayVerdict;
-  const isVerdictPendingNextNight = Boolean(isSingleDevice && dayVerdict?.isPendingNextNight);
+  const isVerdictPendingNextNight = Boolean(dayVerdict?.isPendingNextNight);
   const isHunterShotPhase = phase === 'HUNTER_SHOT';
   const isMayorSuccessionPhase = phase === 'MAYOR_SUCCESSION';
   const isLunarSeancePhase = phase === 'LUNAR_SEANCE';
@@ -1056,7 +1056,16 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
               </div>
             )}
             {dayVerdict.detail && <p className="day-verdict-detail">{dayVerdict.detail}</p>}
-            {state.isHost && (
+            {!isSingleDevice && (
+              <p className="day-verdict-detail">
+                {publicView?.isPaused
+                  ? 'Đã tạm dừng trước khi vào Đêm.'
+                  : remainingSec > 0
+                    ? `Tự động vào Đêm ${(publicView?.roundNumber || 1) + 1} sau ${remainingSec}s`
+                    : `Đang chuyển sang Đêm ${(publicView?.roundNumber || 1) + 1}...`}
+              </p>
+            )}
+            {(isSingleDevice || state.isHost) && (
               <button
                 type="button"
                 className="day-verdict-next-btn"

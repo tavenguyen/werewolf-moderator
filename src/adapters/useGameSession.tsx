@@ -30,6 +30,7 @@ function getGameOverAudioKey(winner: WinOutcome['winner'] | undefined): string |
     case 'WEREWOLF':
       return 'game_over_werewolf';
     case 'TANNER':
+      return 'tanner_win_reveal';
     case 'COUPLE':
     case 'WHITE_WOLF':
     case 'PIED_PIPER':
@@ -128,11 +129,15 @@ export function GameSessionProvider({
     phase?: GamePhase;
     voteLocked?: boolean;
     playedRevealKeys: Set<string>;
+    playedEventAudioKeys: Set<string>;
     playedGameOverGen?: number;
     playedNightIntroKey?: string;
     playedBearGrowlRound?: number;
+    playedMorningRound?: number;
+    playedDuskVerdictRound?: number;
   }>({
     playedRevealKeys: new Set(),
+    playedEventAudioKeys: new Set(),
   });
 
   // Khởi tạo 2 adapter đơn nhất
@@ -297,9 +302,12 @@ export function GameSessionProvider({
 
     if (prev.gameGeneration !== gameGeneration) {
       prev.playedRevealKeys.clear();
+      prev.playedEventAudioKeys.clear();
       prev.playedGameOverGen = undefined;
       prev.playedNightIntroKey = undefined;
       prev.playedBearGrowlRound = undefined;
+      prev.playedMorningRound = undefined;
+      prev.playedDuskVerdictRound = undefined;
     }
 
     const prevPhase = prev.phase;
@@ -315,17 +323,15 @@ export function GameSessionProvider({
       return true;
     });
 
-    const playRevealSequence = (cards: VoteRevealCard[], onFinished?: () => void) => {
-      const keys = cards
-        .map((c) => VOTE_REVEAL_AUDIO_KEYS[c.roleId])
-        .filter((k): k is string => Boolean(k));
+    const playNarrationQueue = (keys: string[], onFinished?: () => void) => {
+      const validKeys = keys.filter((k) => Boolean(NARRATION_PROMPTS[k]));
       const playAt = (idx: number) => {
-        if (idx >= keys.length) {
+        if (idx >= validKeys.length) {
           onFinished?.();
           return;
         }
         audioController.playTurnNarration(
-          keys[idx],
+          validKeys[idx],
           () => {
             if (prevHostAudioRef.current.gameGeneration !== gameGeneration) return;
             playAt(idx + 1);
@@ -335,6 +341,27 @@ export function GameSessionProvider({
       };
       playAt(0);
     };
+
+    const playRevealSequence = (cards: VoteRevealCard[], onFinished?: () => void) => {
+      const keys = cards
+        .map((c) => VOTE_REVEAL_AUDIO_KEYS[c.roleId])
+        .filter((k): k is string => Boolean(k));
+      playNarrationQueue(keys, onFinished);
+    };
+
+    // Kiểm tra âm thanh Mục Sư ban ngày (tạt trúng Sói / tạt nhầm)
+    const priestEvents = (publicView.publicTimeline ?? []).filter(
+      (ev) => ev.actionType === 'PRIEST_HOLY_WATER'
+    );
+    for (const ev of priestEvents) {
+      const key = `${gameGeneration}-priest-${ev.id}`;
+      if (!prev.playedEventAudioKeys.has(key)) {
+        prev.playedEventAudioKeys.add(key);
+        const priestAudioKey =
+          ev.outcome === 'SUCCESS' ? 'day_priest_hit' : 'day_priest_backfire';
+        audioController.playTurnNarration(priestAudioKey, undefined, true);
+      }
+    }
 
     if (phase === 'FIRST_NIGHT_SETUP') {
       if (prevPhase !== 'FIRST_NIGHT_SETUP') {
@@ -437,41 +464,70 @@ export function GameSessionProvider({
 
     if (phase === 'DAY_DISCUSS') {
       audioController.stopNightBGM();
-      const playBearThenDiscuss = () => {
-        if (
-          prevHostAudioRef.current.gameGeneration !== gameGeneration ||
-          prevHostAudioRef.current.phase !== 'DAY_DISCUSS'
-        ) {
-          return;
-        }
-        const shouldPlayBear =
-          Boolean(publicView.bearGrowled) &&
-          Boolean(NARRATION_PROMPTS.day_bear_growl) &&
-          prevHostAudioRef.current.playedBearGrowlRound !== roundNumber;
 
-        if (shouldPlayBear) {
-          prevHostAudioRef.current.playedBearGrowlRound = roundNumber;
-          audioController.playTurnNarration('day_bear_growl', () => {
-            if (
-              prevHostAudioRef.current.gameGeneration === gameGeneration &&
-              prevHostAudioRef.current.phase === 'DAY_DISCUSS'
-            ) {
-              audioController.playTurnNarration('day_discuss');
-            }
-          });
-        } else {
-          audioController.playTurnNarration('day_discuss');
+      // Dusk Verdict Buffer (MULTI_DEVICE): phát kết quả treo cổ / không ai chết
+      if (
+        publicView.dayVerdict?.isPendingNextNight &&
+        prev.playedDuskVerdictRound !== roundNumber
+      ) {
+        prev.playedDuskVerdictRound = roundNumber;
+        const verdictKeys: string[] = [];
+        for (const c of newRevealCards) {
+          const rk = VOTE_REVEAL_AUDIO_KEYS[c.roleId];
+          if (rk) verdictKeys.push(rk);
         }
-      };
+        if (publicView.dayVerdict.headline.includes('đã bị treo cổ')) {
+          verdictKeys.push('day_execution');
+        } else if (publicView.dayVerdict.headline.includes('Không ai bị treo cổ')) {
+          verdictKeys.push('day_no_execution');
+        }
+        if (verdictKeys.length > 0) {
+          playNarrationQueue(verdictKeys);
+        }
+        return;
+      }
 
       if (newRevealCards.length > 0) {
         playRevealSequence(newRevealCards);
       } else if (prevPhase !== 'DAY_DISCUSS') {
-        if (prevPhase === 'DAY_MAYOR_ELECTION') {
-          playBearThenDiscuss();
+        if (prevPhase === 'DAY_MAYOR_ELECTION' || prev.playedMorningRound === roundNumber) {
+          const discussQueue: string[] = [];
+          if (
+            Boolean(publicView.bearGrowled) &&
+            prev.playedBearGrowlRound !== roundNumber
+          ) {
+            prev.playedBearGrowlRound = roundNumber;
+            discussQueue.push('day_bear_growl');
+          }
+          discussQueue.push('day_discuss');
+          playNarrationQueue(discussQueue);
         } else {
-          // Hiệu lệnh sáng dậy và thảo luận
-          audioController.playTurnNarration('night_end', playBearThenDiscuss);
+          prev.playedMorningRound = roundNumber;
+          const morningQueue: string[] = ['night_end'];
+          const hasNightDeaths = (publicView.deaths ?? []).some(
+            (d) => d.roundNumber === roundNumber
+          );
+          morningQueue.push(hasNightDeaths ? 'night_casualties' : 'night_peaceful');
+
+          const announcements = publicView.morningAnnouncements ?? [];
+          if (announcements.some((a) => a.actionType === 'COUPLE_HEARTBREAK')) {
+            morningQueue.push('lovers_heartbreak');
+          }
+          if (announcements.some((a) => a.actionType === 'RUSTY_KNIGHT_CURSE')) {
+            morningQueue.push('rusty_knight_curse');
+          }
+          if (publicView.lunarView?.currentDayEvent) {
+            morningQueue.push('day_lunar_event');
+          }
+          if (
+            Boolean(publicView.bearGrowled) &&
+            prev.playedBearGrowlRound !== roundNumber
+          ) {
+            prev.playedBearGrowlRound = roundNumber;
+            morningQueue.push('day_bear_growl');
+          }
+          morningQueue.push('day_discuss');
+          playNarrationQueue(morningQueue);
         }
       } else if (prevVoteLocked === true && voteLocked === false) {
         audioController.playTurnNarration('day_vote', undefined, true);
@@ -507,6 +563,12 @@ export function GameSessionProvider({
     state.publicView?.bearGrowled,
     state.publicView?.voteLocked,
     state.publicView?.voteRevealCards,
+    state.publicView?.dayVerdict?.isPendingNextNight,
+    state.publicView?.dayVerdict?.headline,
+    state.publicView?.publicTimeline,
+    state.publicView?.morningAnnouncements,
+    state.publicView?.lunarView?.currentDayEvent,
+    state.publicView?.deaths,
     state.publicView?.currentTurnInfo?.turnKey,
     state.postGameView?.winOutcome?.winner,
   ]);

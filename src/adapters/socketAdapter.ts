@@ -902,6 +902,15 @@ export class SocketAdapter implements GameSessionAdapter {
     await this.emitWithAck('host:abort_to_lobby', payload);
   }
 
+  public async proceedToNextNight(): Promise<void> {
+    if (!this.token) throw new Error('Chưa xác thực');
+    const payload: ClientHostControlPayload = {
+      roomCode: this.state.roomCode,
+      token: this.token,
+    };
+    await this.emitWithAck('host:proceedToNextNight', payload);
+  }
+
   public async endGameToSummary(): Promise<void> {
     if (!this.token) throw new Error('Chưa xác thực');
     const payload: ClientHostControlPayload = {

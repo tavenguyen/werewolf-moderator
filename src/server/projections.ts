@@ -111,6 +111,7 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
   let voteProgress: PublicRoomView['voteProgress'] = null;
   if (
     gameState &&
+    !room.pendingDayVerdict?.isPendingNextNight &&
     (gameState.phase === 'DAY_DISCUSS' ||
       gameState.phase === 'DAY_RUNOFF' ||
       gameState.phase === 'DAY_MAYOR_ELECTION')
@@ -231,6 +232,7 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
     morningAnnouncements,
     currentTurnInfo,
     lastVoteTally: room.lastVoteTally,
+    dayVerdict: room.pendingDayVerdict ?? null,
     bearGrowled: gameState?.players.some((p) => p.roleId === 'bear_tamer')
       ? gameState.bearGrowled
       : undefined,
@@ -280,6 +282,7 @@ export function createHostBoardView(room: RoomState): HostBoardView {
   );
   const canTallyEarlyCheck = Boolean(
     gameState &&
+      !room.pendingDayVerdict?.isPendingNextNight &&
       gameState.phase === 'DAY_DISCUSS' &&
       !gameState.dayState?.voteLocked &&
       canHostTallyEarly(gameState, hostLeftRoomIds)
@@ -552,7 +555,7 @@ export function createPlayerPrivateView(
       turnKey = 'mayor_election';
       validTargets = gameState.players.filter((p) => p.isAlive).map((p) => p.id);
     }
-  } else if (gameState.phase === 'DAY_DISCUSS') {
+  } else if (gameState.phase === 'DAY_DISCUSS' && !room.pendingDayVerdict?.isPendingNextNight) {
     const isLocked = gameState.dayState?.voteLocked ?? true;
     const alreadyVoted = Object.prototype.hasOwnProperty.call(
       gameState.dayState?.ballots ?? {},
