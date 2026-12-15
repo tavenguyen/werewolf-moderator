@@ -12,6 +12,7 @@ type Props = {
   isOpen: boolean;
   onClose: () => void;
   initialTab?: 'rules' | 'roles';
+  onRecommendRole?: (roleId: string) => void;
 };
 
 type RoleSection = {
@@ -67,9 +68,18 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
   );
 }
 
-export default function RulesAndRolesDrawer({ isOpen, onClose, initialTab = 'roles' }: Props) {
+export default function RulesAndRolesDrawer({
+  isOpen,
+  onClose,
+  initialTab = 'roles',
+  onRecommendRole,
+}: Props) {
   const { state } = useGameSession();
   const hasActiveRoom = Boolean(state.roomCode && state.publicView);
+  const canRecommendInLobby =
+    Boolean(onRecommendRole) &&
+    state.isHost &&
+    (!state.publicView || state.publicView.phase === 'LOBBY');
   const roomSettings = hasActiveRoom ? state.publicView?.settings : undefined;
   const knownRoleIds = useMemo(() => new Set(gameRoles.map((r) => r.id)), []);
   const inGameRoleIds = useMemo(() => {
@@ -969,6 +979,25 @@ export default function RulesAndRolesDrawer({ isOpen, onClose, initialTab = 'rol
                   )}
 
                   <p className="lightbox-note">{selectedRole.roomRuleNote}</p>
+
+                  {canRecommendInLobby &&
+                    selectedRole.id !== 'villager' &&
+                    selectedRole.id !== 'werewolf' && (
+                      <div className="lightbox-recommend-row">
+                        <button
+                          type="button"
+                          className="lightbox-recommend-btn"
+                          onClick={() => {
+                            const targetId = selectedRole.id;
+                            setSelectedRole(null);
+                            onClose();
+                            onRecommendRole?.(targetId);
+                          }}
+                        >
+                          Gợi ý bộ bài có vai này
+                        </button>
+                      </div>
+                    )}
 
                   {canNavigate && prevRole && nextRole && (
                     <div className="lightbox-mobile-pager">

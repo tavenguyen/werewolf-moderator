@@ -14,7 +14,7 @@ import {
   type InfoScoreStatus,
 } from './balanceModel';
 
-export type PresetTheme = 'CLASSIC' | 'DEDUCTION' | 'CHAOS' | 'WOLVES';
+export type PresetTheme = 'CLASSIC' | 'DEDUCTION' | 'CHAOS' | 'WOLVES' | 'THIRD_PARTY';
 
 export interface RolePreset {
   id: string;
@@ -467,6 +467,134 @@ const RAW_PRESETS: RawPresetDef[] = [
     descriptionVi: 'Quân đoàn ma sói 5 con hùng mạnh càn quét ngôi làng đông đúc.',
     branchingNotesVi: 'Quân đoàn 5 Sói đối đầu Tiên tri, Thám tử và Hào quang; Sói nguyền làm thông tin Đêm 1 hết hạn',
   },
+
+  // ------------------ PHE THỨ 3 CHUYÊN BIỆT (8–16 NGƯỜI) ------------------
+  {
+    id: '8_third_party',
+    nameVi: 'Ngọn Lửa Đêm Đen',
+    theme: 'THIRD_PARTY',
+    playerCount: 8,
+    roles: ['shadow_wolf', 'dire_wolf', 'arsonist', 'seer', 'witch', 'priest', 'hunter', 'villager'],
+    descriptionVi: 'Kẻ phóng hỏa đe dọa cả bàn cùng Sói ẩn mình, Sói tuyết và Mục sư.',
+    branchingNotesVi: 'Phóng hỏa đan xen Sói tuyết, Độc và Thợ săn tạo đêm đa xác; Mục sư khắc chế Sói ẩn mình',
+  },
+  {
+    id: '9_third_party',
+    nameVi: 'Thiên Sứ & Du Côn',
+    theme: 'THIRD_PARTY',
+    playerCount: 9,
+    roles: ['werewolf', 'dream_wolf', 'angel', 'hoodlum', 'seer', 'pi', 'bodyguard', 'villager', 'villager'],
+    descriptionVi: 'Thiên sứ tạo bẫy treo cổ Ngày 1 trong lúc Du côn âm thầm chọn 2 mục tiêu.',
+    branchingNotesVi: 'Bẫy treo cổ Thiên sứ Ngày 1; Du côn săn 2 mục tiêu giữa trục Tiên tri – Thám tử',
+  },
+  {
+    id: '10_third_party',
+    nameVi: 'Phóng Hỏa & Đổi Chỗ',
+    theme: 'THIRD_PARTY',
+    playerCount: 10,
+    roles: ['dire_wolf', 'shadow_wolf', 'arsonist', 'seer', 'witch', 'medium', 'vigilante', 'transporter', 'villager', 'villager'],
+    descriptionVi: 'Kẻ đổi chỗ làm nhiễu cả hướng tưới xăng, cắn đêm lẫn soi vai.',
+    branchingNotesVi: 'Kẻ đổi chỗ đảo hướng xăng, cắn và soi; Tiên tri cùng Thầy đồng kiểm chứng hai chiều',
+  },
+  {
+    id: '11_third_party',
+    nameVi: 'Du Côn & Sói Trắng',
+    theme: 'THIRD_PARTY',
+    playerCount: 11,
+    roles: ['werewolf', 'wolf_cub', 'white_wolf', 'hoodlum', 'bear_tamer', 'pi', 'witch', 'priest', 'bodyguard', 'villager', 'villager'],
+    descriptionVi: 'Không có Tiên tri; Thuần gấu và Thám tử truy tìm Sói trắng phản bội đồng loại.',
+    branchingNotesVi: 'Bỏ Tiên tri; Thuần gấu và Thám tử truy Sói trắng trong lúc Du côn âm thầm thanh toán mục tiêu',
+  },
+  {
+    id: '12_third_party',
+    nameVi: 'Hỏa Ngục Không Tiên Tri',
+    theme: 'THIRD_PARTY',
+    playerCount: 12,
+    roles: ['dream_wolf', 'shadow_wolf', 'dire_wolf', 'arsonist', 'bear_tamer', 'fox', 'medium', 'witch', 'vigilante', 'priest', 'villager', 'villager'],
+    descriptionVi: 'Bỏ Tiên tri; Thuần gấu, Cáo và Thầy đồng ghép mảnh trước ngọn lửa Phóng hỏa.',
+    branchingNotesVi: 'Bỏ Tiên tri; Thuần gấu, Cáo và Thầy đồng đối chiếu chéo để chặn Phóng hỏa và Sói ẩn mình',
+  },
+  {
+    id: '12_third_party_duo',
+    nameVi: 'Nhân Bản & Giáo Phái',
+    theme: 'THIRD_PARTY',
+    playerCount: 12,
+    roles: ['werewolf', 'dream_wolf', 'dire_wolf', 'cult_leader', 'doppelganger', 'seer', 'witch', 'pi', 'bodyguard', 'vigilante', 'villager', 'villager'],
+    descriptionVi: 'Nhân bản đổi phe giữa ván làm lệch kèo Trưởng giáo phái và bầy Sói.',
+    branchingNotesVi: 'Nhân bản đổi phe làm lệch cục diện Giáo phái và Sói; Tiên tri cùng Thám tử đối chiếu chéo',
+  },
+  {
+    id: '13_third_party',
+    nameVi: 'Đêm Lửa & Bẫy Treo Cổ',
+    theme: 'THIRD_PARTY',
+    playerCount: 13,
+    roles: ['dream_wolf', 'shadow_wolf', 'dire_wolf', 'arsonist', 'tanner', 'seer', 'bear_tamer', 'witch', 'priest', 'hunter', 'bodyguard', 'villager', 'villager'],
+    descriptionVi: 'Phóng hỏa và Chán đời tạo thế kiềng bốn phe trên bàn 13 người chơi mượt cả 1 máy.',
+    branchingNotesVi: 'Tiên tri, Thuần gấu và Mục sư truy Phóng hỏa nhưng phải né bẫy treo cổ Chán đời',
+  },
+  {
+    id: '13_third_party_duo',
+    nameVi: 'Tiếng Sáo & Nhân Bản',
+    theme: 'THIRD_PARTY',
+    playerCount: 13,
+    roles: ['werewolf', 'shadow_wolf', 'dire_wolf', 'pied_piper', 'doppelganger', 'seer', 'bear_tamer', 'witch', 'pi', 'vigilante', 'transporter', 'villager', 'villager'],
+    descriptionVi: 'Kẻ đổi chỗ làm chệch hướng thôi miên và Sói cắn trong ván đấu nhiều biến số.',
+    branchingNotesVi: 'Kẻ đổi chỗ đảo hướng thôi miên và Sói cắn; Báo thù và Thám tử ép tốc độ trước Thổi sáo',
+  },
+  {
+    id: '14_third_party',
+    nameVi: 'Song Sát Trăng Máu',
+    theme: 'THIRD_PARTY',
+    playerCount: 14,
+    roles: ['wolf_cub', 'shadow_wolf', 'white_wolf', 'arsonist', 'seer', 'bear_tamer', 'witch', 'priest', 'vigilante', 'bodyguard', 'hunter', 'villager', 'villager', 'villager'],
+    descriptionVi: 'Sói trắng và Kẻ phóng hỏa cùng săn độc lập, tạo đêm đa xác khó lường.',
+    branchingNotesVi: 'Song sát độc lập Sói trắng và Phóng hỏa; đêm đa xác có tới 4 lời giải khác nhau',
+  },
+  {
+    id: '14_third_party_duo',
+    nameVi: 'Giáo Phái & Sói Nguyền',
+    theme: 'THIRD_PARTY',
+    playerCount: 14,
+    roles: ['werewolf', 'wolf_accursed', 'dire_wolf', 'cult_leader', 'hoodlum', 'seer', 'fox', 'witch', 'hunter', 'priest', 'pi', 'bodyguard', 'villager', 'villager'],
+    descriptionVi: 'Trưởng giáo phái và Du côn tranh nhịp giữa lúc Sói nguyền làm mờ thông tin soi.',
+    branchingNotesVi: 'Giáo phái và Du côn chạy đua hai nhịp thắng khác nhau; Sói nguyền làm thông tin Đêm 1 hết hạn',
+  },
+  {
+    id: '15_third_party',
+    nameVi: 'Tam Giác Lửa, Chán Đời & Du Côn',
+    theme: 'THIRD_PARTY',
+    playerCount: 15,
+    roles: ['werewolf', 'shadow_wolf', 'dire_wolf', 'arsonist', 'hoodlum', 'tanner', 'seer', 'bear_tamer', 'witch', 'priest', 'vigilante', 'medium', 'bodyguard', 'villager', 'villager'],
+    descriptionVi: 'Bàn 15 người cho 1 máy với Phóng hỏa, Du côn và Chán đời đan xen nhiều lớp.',
+    branchingNotesVi: 'Ba nhịp Phe Thứ 3 (Phóng hỏa, Du côn, Chán đời) đan xen trục kiểm chứng Tiên tri – Thầy đồng',
+  },
+  {
+    id: '15_third_party_duo',
+    nameVi: 'Nhân Bản, Thổi Sáo & Nguyền',
+    theme: 'THIRD_PARTY',
+    playerCount: 15,
+    roles: ['werewolf', 'wolf_accursed', 'shadow_wolf', 'pied_piper', 'doppelganger', 'seer', 'aura_seer', 'witch', 'hunter', 'medium', 'pi', 'apprentice_seer', 'transporter', 'villager', 'villager'],
+    descriptionVi: 'Sói nguyền, Nhân bản và Kẻ đổi chỗ liên tục đảo lộn bản đồ phe phái.',
+    branchingNotesVi: 'Sói nguyền, Nhân bản và Đổi chỗ làm mới bảng phe liên tục trước áp lực Thổi sáo',
+  },
+  {
+    id: '16_third_party',
+    nameVi: 'Đại Chiến Bốn Thế Lực',
+    theme: 'THIRD_PARTY',
+    playerCount: 16,
+    roles: ['big_bad_wolf', 'shadow_wolf', 'dire_wolf', 'white_wolf', 'arsonist', 'seer', 'bear_tamer', 'transporter', 'witch', 'priest', 'vigilante', 'medium', 'bodyguard', 'hunter', 'villager', 'villager'],
+    descriptionVi: 'Bàn 16 người chơi 1 máy đỉnh cao với Sói trắng, Phóng hỏa, Đổi chỗ và Sói đại ca.',
+    branchingNotesVi: 'Song sát Sói trắng – Phóng hỏa đối đầu Đổi chỗ, Thuần gấu và Thầy đồng giữa đêm đa xác',
+  },
+  {
+    id: '16_third_party_duo',
+    nameVi: 'Giáo Phái, Nhân Bản & Du Côn',
+    theme: 'THIRD_PARTY',
+    playerCount: 16,
+    roles: ['werewolf', 'wolf_accursed', 'shadow_wolf', 'cult_leader', 'doppelganger', 'hoodlum', 'seer', 'bear_tamer', 'fox', 'witch', 'aura_seer', 'priest', 'bodyguard', 'transporter', 'villager', 'villager'],
+    descriptionVi: 'Đại chiến 16 người Nhiều máy với Giáo phái, Nhân bản, Du côn và Sói nguyền.',
+    branchingNotesVi: 'Giáo phái, Nhân bản và Du côn tạo 3 tuyến thắng cạnh tranh trước Sói nguyền và Sói ẩn mình',
+  },
 ];
 
 export const ROLE_PRESETS: RolePreset[] = RAW_PRESETS.map((preset) => {
@@ -800,9 +928,37 @@ export function generateDynamicBalancedDeck(options: DeckGeneratorOptions): Role
       'lycan',
       'villager',
     ],
+    THIRD_PARTY: [
+      'werewolf',
+      'shadow_wolf',
+      'dire_wolf',
+      'wolf_cub',
+      'arsonist',
+      'white_wolf',
+      'hoodlum',
+      'tanner',
+      'angel',
+      'cult_leader',
+      'pied_piper',
+      'doppelganger',
+      'seer',
+      'bear_tamer',
+      'fox',
+      'pi',
+      'medium',
+      'priest',
+      'vigilante',
+      'witch',
+      'bodyguard',
+      'hunter',
+      'transporter',
+      'villager',
+    ],
   };
 
-  const selectedTheme = theme ?? 'CLASSIC';
+  const rawSelectedTheme = theme ?? 'CLASSIC';
+  const selectedTheme: PresetTheme =
+    rawSelectedTheme === 'THIRD_PARTY' && playerCount < 8 ? 'CHAOS' : rawSelectedTheme;
   const rawThemePool = themeRolePools[selectedTheme] ?? themeRolePools.CLASSIC;
   const filteredThemePool = rawThemePool.filter((id) => {
     if (isSingleDevice && ROLES_BY_ID[id]?.multiDeviceOnly) return false;

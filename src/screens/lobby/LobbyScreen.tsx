@@ -25,6 +25,8 @@ import './lobby.css';
 type Props = {
   onNavigate?: (screen: ScreenName) => void;
   onOpenRules?: (tab?: 'rules' | 'roles') => void;
+  pendingRecommendedRoleId?: string | null;
+  onConsumeRecommendedRole?: () => void;
 };
 
 // Các vai trò đã sẵn sàng hiển thị trên giao diện (playableInUI)
@@ -34,7 +36,12 @@ const ADVANCED_ROLES = SUPPORTED_ROLES.filter((r) => r.tier === 'advanced');
 
 type FactionFilter = 'ALL' | 'WEREWOLF' | 'VILLAGER' | 'THIRD_PARTY';
 
-export default function LobbyScreen({ onNavigate, onOpenRules }: Props) {
+export default function LobbyScreen({
+  onNavigate,
+  onOpenRules,
+  pendingRecommendedRoleId,
+  onConsumeRecommendedRole,
+}: Props) {
   const { state, actions, deviceMode } = useGameSession();
 
   const roomCode = state.roomCode || '7290';
@@ -54,6 +61,7 @@ export default function LobbyScreen({ onNavigate, onOpenRules }: Props) {
 
   // Preset Selector Modal State
   const [presetModalOpen, setPresetModalOpen] = useState(false);
+  const [presetSeedRoles, setPresetSeedRoles] = useState<string[]>([]);
 
   // Inline Info expansion (shows 1-line description below role name)
   const [expandedRoleId, setExpandedRoleId] = useState<string | null>(null);
@@ -145,6 +153,21 @@ export default function LobbyScreen({ onNavigate, onOpenRules }: Props) {
       };
     }
   }, [advancedModalOpen]);
+
+  useEffect(() => {
+    if (!pendingRecommendedRoleId) return;
+    setAdvancedModalOpen(false);
+    setPresetSeedRoles([pendingRecommendedRoleId]);
+    setPresetModalOpen(true);
+    onConsumeRecommendedRole?.();
+  }, [pendingRecommendedRoleId, onConsumeRecommendedRole]);
+
+  const handleOpenRecommenderForRole = (roleId: string) => {
+    if (!isHost) return;
+    setAdvancedModalOpen(false);
+    setPresetSeedRoles([roleId]);
+    setPresetModalOpen(true);
+  };
 
   // Metrics computation
   const metrics = computeDeckMetrics(selectedRoles, players, isHostPlayer);
@@ -724,8 +747,11 @@ export default function LobbyScreen({ onNavigate, onOpenRules }: Props) {
                     type="button"
                     className="quick-action-text-btn"
                     disabled={!isHost}
-                    onClick={() => setPresetModalOpen(true)}
-                    title="Mở bảng chọn mẫu bài và phong cách chơi (44 bộ bài chuẩn)"
+                    onClick={() => {
+                      setPresetSeedRoles([]);
+                      setPresetModalOpen(true);
+                    }}
+                    title="Mở bảng chọn mẫu bài và gợi ý theo vai (58 bộ bài chuẩn)"
                   >
                     Gợi ý bài
                   </button>
@@ -824,6 +850,18 @@ export default function LobbyScreen({ onNavigate, onOpenRules }: Props) {
                   </div>
                 );
               })()}
+
+              {/* Mẹo xung đột nhẹ với Luật phòng (không tự ý đổi cài đặt Host) */}
+              {isHost &&
+                ((selectedRoles.medium ?? 0) > 0 && currentSettings.revealOnDeath ? (
+                  <p className="lobby-rule-tip" role="status">
+                    Mẹo: Bộ bài có Thầy đồng — nên tắt &quot;Lộ vai khi chết&quot; trong Luật phòng.
+                  </p>
+                ) : (selectedRoles.angel ?? 0) > 0 && currentSettings.firstNightNoKill ? (
+                  <p className="lobby-rule-tip" role="status">
+                    Mẹo: Bộ bài có Thiên sứ — nên tắt &quot;Đêm đầu bình yên&quot; trong Luật phòng.
+                  </p>
+                ) : null)}
 
               {/* Tóm tắt luật phòng cho khách (non-host) */}
               {!isHost && (
@@ -956,7 +994,16 @@ export default function LobbyScreen({ onNavigate, onOpenRules }: Props) {
                       {/* Xem nhanh kỹ năng tại chỗ (Inline Info) */}
                       {isExpanded && (
                         <div className="role-inline-desc">
-                          {role.shortDesc}
+                          <span>{role.shortDesc}</span>
+                          {isHost && role.id !== 'villager' && role.id !== 'werewolf' && (
+                            <button
+                              type="button"
+                              className="role-inline-recommend-btn"
+                              onClick={() => handleOpenRecommenderForRole(role.id)}
+                            >
+                              Gợi ý bộ bài có vai này
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -1177,7 +1224,16 @@ export default function LobbyScreen({ onNavigate, onOpenRules }: Props) {
                         {/* Xem nhanh kỹ năng tại chỗ (Inline Info) */}
                         {isExpanded && (
                           <div className="role-inline-desc">
-                            {role.shortDesc}
+                            <span>{role.shortDesc}</span>
+                            {isHost && (
+                              <button
+                                type="button"
+                                className="role-inline-recommend-btn"
+                                onClick={() => handleOpenRecommenderForRole(role.id)}
+                              >
+                                Gợi ý bộ bài có vai này
+                              </button>
+                            )}
                           </div>
                         )}
                       </div>
@@ -1266,13 +1322,19 @@ export default function LobbyScreen({ onNavigate, onOpenRules }: Props) {
         </div>
       )}
 
-      {/* Preset / Game Style Selector Modal */}
+      {/* Preset / Game Style & Role Recommender Modal */}
       <PresetSelectorModal
         isOpen={presetModalOpen}
         onClose={() => setPresetModalOpen(false)}
         onSelectPreset={handleSelectPresetFromModal}
-        playerCount={metrics.realPlayersCount}
+        playerCount={
+          metrics.realPlayersCount >= 6
+            ? metrics.realPlayersCount
+            : Math.max(6, Math.min(16, metrics.totalCards))
+        }
+        realPlayersCount={metrics.realPlayersCount}
         isSingleDevice={isSingleDevice}
+        initialSeedRoles={presetSeedRoles}
       />
 
       {/* Room Rules & Settings Modal */}

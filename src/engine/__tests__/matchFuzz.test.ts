@@ -72,7 +72,7 @@ describe('Engine - Fuzzing & Property-Based Testing (10.000 Headless Games)', ()
   }, 360_000);
 });
 
-describe('Engine - 44 Presets & No-Seer Headless Termination Fuzzing', () => {
+describe('Engine - 58 Presets & No-Seer Headless Termination Fuzzing', () => {
   const SETTING_VARIANTS: ReadonlyArray<Partial<RoomSettings>> = [
     {},
     {},
@@ -81,8 +81,8 @@ describe('Engine - 44 Presets & No-Seer Headless Termination Fuzzing', () => {
     { lunarEventsEnabled: true, lunarEventCadence: 'EVERY_DAY', lunarAllowSpiritism: true },
   ];
 
-  it('tất cả 44 presets (bao gồm các preset No-Seer) kết thúc sạch trong giới hạn vòng đấu với 0 deadlock và 0 lỗi', () => {
-    expect(PRESETS.length).toBe(44);
+  it('tất cả 58 presets (bao gồm các preset No-Seer và THIRD_PARTY) kết thúc sạch trong giới hạn vòng đấu với 0 deadlock và 0 lỗi', () => {
+    expect(PRESETS.length).toBe(58);
 
     for (let pIdx = 0; pIdx < PRESETS.length; pIdx++) {
       const preset = PRESETS[pIdx];

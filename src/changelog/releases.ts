@@ -1,8 +1,31 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.5.0' as const;
+export const APP_VERSION = 'v3.6.0' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.6.0',
+    releaseType: 'minor',
+    date: '2026-12-15',
+    title: 'Gợi ý bộ bài theo vai trò & 14 mẫu Phe Thứ 3 (từ 8–16 người)',
+    items: [
+      {
+        id: 'v360-role-deck-recommender',
+        tag: 'update',
+        summary: 'Chọn 1–2 vai muốn chơi ngay trong Mẫu bộ bài hoặc khi xem mô tả vai để nhận 2–3 bộ bài cân bằng kèm lý do ghép vai',
+      },
+      {
+        id: 'v360-third-party-presets',
+        tag: 'balance',
+        summary: 'Thêm 14 bộ bài mẫu chuyên biệt Phe Thứ 3 từ 8–16 người (hỗ trợ cả 1 máy lẫn Nhiều máy, giữ gọn 4 mẫu cho bàn 6–7 người)',
+      },
+      {
+        id: 'v360-recommender-safety',
+        tag: 'ux',
+        summary: 'Tự báo rõ khi vai cần chế độ Nhiều máy, gợi ý cỡ bàn tối thiểu nếu cặp vai quá tải và nhắc nhẹ khi lệch Luật phòng',
+      },
+    ],
+  },
   {
     version: 'v3.5.0',
     releaseType: 'minor',

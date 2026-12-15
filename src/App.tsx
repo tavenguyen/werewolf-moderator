@@ -28,6 +28,7 @@ function AppContent() {
   const [screen, setScreen] = useState<ScreenName>('home');
   const [rulesDrawerOpen, setRulesDrawerOpen] = useState(false);
   const [rulesDrawerTab, setRulesDrawerTab] = useState<'rules' | 'roles'>('rules');
+  const [pendingRecommendedRoleId, setPendingRecommendedRoleId] = useState<string | null>(null);
   const isDevMode = useMemo(
     () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('dev') === '1',
     []
@@ -187,6 +188,8 @@ function AppContent() {
           <LobbyScreen
             onNavigate={navigate}
             onOpenRules={handleOpenRules}
+            pendingRecommendedRoleId={pendingRecommendedRoleId}
+            onConsumeRecommendedRole={() => setPendingRecommendedRoleId(null)}
           />
         )}
         {screen === 'reveal' && (
@@ -210,6 +213,10 @@ function AppContent() {
         isOpen={rulesDrawerOpen}
         onClose={() => setRulesDrawerOpen(false)}
         initialTab={rulesDrawerTab}
+        onRecommendRole={(roleId) => {
+          setPendingRecommendedRoleId(roleId);
+          setScreen('lobby');
+        }}
       />
     </>
   );
