@@ -664,7 +664,16 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
     publicView?.gameGeneration,
   ]);
 
-  // Multi-device: Tự động chuyển giữa màn hình ngủ và màn hình hành động
+  const [multiTurnUnlocked, setMultiTurnUnlocked] = useState(false);
+
+  useEffect(() => {
+    setMultiTurnUnlocked(false);
+    if (!isSingleDevice && canAct && !showingResult) {
+      navigator.vibrate?.(120);
+    }
+  }, [isSingleDevice, canAct, showingResult, currentTurnInfo?.turnIndex, privateView?.turnKey, publicView?.roundNumber]);
+
+  // Multi-device: Tự động giữ màn hình tối (Low-Glow) cho đến khi người chơi chạm mở lượt của mình
   // Single-device: Luôn giữ Sleep Overlay cho đến khi người chơi chủ động chạm "Chạm để thực hiện lượt"
   useEffect(() => {
     if (isSingleDevice) {
@@ -676,7 +685,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
       return;
     }
 
-    if (canAct || showingResult) {
+    if (showingResult || (canAct && multiTurnUnlocked)) {
       if (submitSleepTimerRef.current !== null) {
         window.clearTimeout(submitSleepTimerRef.current);
         submitSleepTimerRef.current = null;
@@ -685,7 +694,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
     } else {
       setMode('sleep');
     }
-  }, [isSingleDevice, canAct, showingResult]);
+  }, [isSingleDevice, canAct, showingResult, multiTurnUnlocked]);
 
   // Single-device Smart Fake Delay & Anti-timing-leak: giữ phân phối thời gian đồng đều giữa lượt thật và lượt giả
   useEffect(() => {
@@ -1721,7 +1730,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
         </div>
       )}
 
-      {isSingleDevice && wakeLockBlocked && !wakeLockDismissed && (
+      {wakeLockBlocked && !wakeLockDismissed && (
         <div className="wake-lock-warning-banner" role="status">
           <span>
             Trình duyệt không giữ sáng màn hình (có thể do Tiết kiệm pin iOS). Hãy giữ màn hình sáng để loa không bị ngắt.
@@ -1757,11 +1766,23 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
             <p className="night-calling-hint">
               {isSingleDevice
                 ? 'Hãy nhắm mắt và lắng nghe lời quản trò.'
+                : privateView?.isAlive === false
+                ? `Bạn đã rời cuộc chơi · Đang theo dõi ban đêm (còn ${(publicView?.players ?? []).filter((p) => p.isAlive).length} người sống)`
                 : canAct
                 ? 'Đến lượt bạn thức giấc!'
                 : 'Hãy nhắm mắt và lắng nghe lời quản trò.'}
             </p>
           </div>
+
+          {!isSingleDevice && canAct && !multiTurnUnlocked && (
+            <button
+              type="button"
+              className="jump-to-action-btn neutral-tap-btn"
+              onClick={() => setMultiTurnUnlocked(true)}
+            >
+              <span>Chạm để mở lượt của bạn</span>
+            </button>
+          )}
 
           {isSingleDevice ? (
             <>

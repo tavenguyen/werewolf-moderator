@@ -1,8 +1,51 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.6.1' as const;
+export const APP_VERSION = 'v3.7.0' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.7.0',
+    releaseType: 'minor',
+    date: '2026-12-15',
+    title: 'Đồng bộ trải nghiệm Nhiều máy: chống kẹt phòng, phối hợp Bầy Sói & âm thanh đầy đủ',
+    items: [
+      {
+        id: 'v370-wolf-draft',
+        tag: 'update',
+        summary: 'Bầy Ma Sói ở nhiều máy có thể thấy mục tiêu nháp của đồng đội theo thời gian thực và đổi lựa chọn trước khi cả bầy chốt',
+      },
+      {
+        id: 'v370-dusk-verdict',
+        tag: 'update',
+        summary: 'Bổ sung màn tổng kết cuối ngày 10 giây trước khi vào Đêm để cả bàn xem kết quả treo cổ / lật bài và Host có thể bấm Sang Đêm ngay',
+      },
+      {
+        id: 'v370-audio-parity',
+        tag: 'audio',
+        summary: 'Đồng bộ đủ giọng đọc Quản trò cho Nhiều máy (đêm yên bình/có người chết, Nước Thánh Mục Sư, Tuần Trăng, Tình nhân, Kỵ sĩ rỉ sét, kết quả treo cổ)',
+      },
+      {
+        id: 'v370-day-vote-change',
+        tag: 'ux',
+        summary: 'Cho phép người chơi bấm Đổi phiếu khi hòm phiếu ban ngày hoặc bầu Trưởng làng vẫn đang mở',
+      },
+      {
+        id: 'v370-stealth-night-ui',
+        tag: 'ux',
+        summary: 'Thêm bước chạm mở lượt kèm rung nhẹ ở Ban Đêm Nhiều máy để tránh lóe sáng màn hình và hiện cảnh báo giữ sáng màn hình trên điện thoại',
+      },
+      {
+        id: 'v370-disconnect-grace-and-skip',
+        tag: 'fix',
+        summary: 'Chống kẹt ván khi người chơi rời phòng hoặc rớt mạng (tự đếm 30 giây chờ kết nối lại và thêm nút Bỏ qua lượt đêm cho Quản trò)',
+      },
+      {
+        id: 'v370-lunar-timers-and-secrecy',
+        tag: 'fix',
+        summary: 'Bổ sung đồng hồ 15 giây cho Oan Hồn Chỉ Mặt / Bóng Ma Đêm Đen, giữ sàn thời gian lượt đêm tối thiểu và khóa rò rỉ thông tin Mục Sư ở chế độ Nhiều máy',
+      },
+    ],
+  },
   {
     version: 'v3.6.1',
     releaseType: 'patch',

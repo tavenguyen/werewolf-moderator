@@ -278,10 +278,25 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
   };
 
   const handleTogglePause = async () => {
+    void audioController.unlockAudio();
     if (isPaused) {
       await actions.hostResume();
     } else {
       await actions.hostPause();
+    }
+  };
+
+  const handleSkipNightTurn = async () => {
+    if (isLifecycleBusy) return;
+    setIsLifecycleBusy(true);
+    try {
+      await actions.hostSkipNightTurn();
+      setAnnouncement('Đã bỏ qua lượt đêm hiện tại.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Không thể bỏ qua lượt đêm lúc này.';
+      setAnnouncement(msg);
+    } finally {
+      setIsLifecycleBusy(false);
     }
   };
 
@@ -718,6 +733,17 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
                   <span aria-hidden="true"><GameIcon name="pause" size={14} /></span>
                   <span>TẠM DỪNG VÁN ĐẤU</span>
                 </button>
+                {isNightPhase && !hasNightIntro && (
+                  <button
+                    type="button"
+                    className="host-button host-control"
+                    disabled={isLifecycleBusy}
+                    onClick={() => void handleSkipNightTurn()}
+                  >
+                    <span aria-hidden="true">⏭</span>
+                    <span>BỎ QUA LƯỢT ĐÊM</span>
+                  </button>
+                )}
               </div>
             </div>
           )}

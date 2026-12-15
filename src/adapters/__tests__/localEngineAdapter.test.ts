@@ -1890,6 +1890,9 @@ describe('LocalEngineAdapter - 100% Offline Single Device Mode', () => {
       await new Promise((r) =>
         s1.hostClient.emit('day:finalizePublicVote', { roomCode: s1.roomCode, token: s1.hostToken }, r)
       );
+      await new Promise((r) =>
+        s1.hostClient.emit('host:proceedToNextNight', { roomCode: s1.roomCode, token: s1.hostToken }, r)
+      );
 
       s1.adapter.setLocalActivePlayer(lp[2].id);
       await s1.adapter.sendDayVote(lp[0].id);
@@ -1999,6 +2002,9 @@ describe('LocalEngineAdapter - 100% Offline Single Device Mode', () => {
         s2.hostClient.emit('day:finalizePublicVote', { roomCode: s2.roomCode, token: s2.hostToken }, r)
       );
       expect(d1FinRes.ok).toBe(true);
+      await new Promise((r) =>
+        s2.hostClient.emit('host:proceedToNextNight', { roomCode: s2.roomCode, token: s2.hostToken }, r)
+      );
       await s2.adapter.finalizePublicVote();
       await s2.adapter.proceedToNextNight();
 
