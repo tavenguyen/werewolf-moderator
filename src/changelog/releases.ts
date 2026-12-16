@@ -1,8 +1,21 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.7.0' as const;
+export const APP_VERSION = 'v3.7.1' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.7.1',
+    releaseType: 'patch',
+    date: '2026-12-16',
+    title: 'Bổ sung giọng đọc Quản trò cho 6 vai trò mới',
+    items: [
+      {
+        id: 'v371-new-roles-voice',
+        tag: 'audio',
+        summary: 'Thêm giọng đọc gọi lượt ban đêm cho Kẻ đổi chỗ, Thầy đồng, Kẻ phóng hỏa, Kẻ báo thù và thông báo Nước Thánh của Mục sư kèm phụ đề đồng bộ thời lượng',
+      },
+    ],
+  },
   {
     version: 'v3.7.0',
     releaseType: 'minor',
