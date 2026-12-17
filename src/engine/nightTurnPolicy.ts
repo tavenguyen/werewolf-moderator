@@ -1,5 +1,24 @@
 import type { RoomSettings } from './types';
 
+export const DEFAULT_WOLF_NIGHT_TURN_SEC = 120;
+export const DEFAULT_ROLE_NIGHT_TURN_SEC = 30;
+export const MIN_NIGHT_TURN_SEC = 15;
+export const MAX_NIGHT_TURN_SEC = 300;
+
+export function getNightTurnDurationSeconds(
+  turnKey: string,
+  settings?: Pick<RoomSettings, 'nightWolfTurnSeconds' | 'nightRoleTurnSeconds'>
+): number {
+  const isWolfPack =
+    turnKey === 'wolf_pack' || turnKey === 'werewolf' || turnKey === 'night_wolf_pack';
+  const raw = isWolfPack ? settings?.nightWolfTurnSeconds : settings?.nightRoleTurnSeconds;
+  const fallback = isWolfPack ? DEFAULT_WOLF_NIGHT_TURN_SEC : DEFAULT_ROLE_NIGHT_TURN_SEC;
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) {
+    return fallback;
+  }
+  return Math.max(MIN_NIGHT_TURN_SEC, Math.min(MAX_NIGHT_TURN_SEC, Math.round(raw)));
+}
+
 export interface NightTurnSkipPolicy {
   readonly canSkip: boolean;
   readonly hasDedicatedSkipUi: boolean;

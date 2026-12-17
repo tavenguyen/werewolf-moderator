@@ -111,6 +111,7 @@ export interface RoomState {
   nightIntroUntil?: number | null;
   nightIntroRemainingMs?: number | null;
   currentNightTurnStartedAt?: number | null;
+  nightPostActionPending?: boolean;
   pendingDayVerdict?: PublicRoomView['dayVerdict'];
   pendingDayVerdictDraft?: PublicRoomView['dayVerdict'];
   pendingNextNightRound?: number | null;

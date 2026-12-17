@@ -323,6 +323,8 @@ export interface RoomSettings {
   allowCupidSelfMatch?: boolean;
 
   // Variant rules - Day & Timing
+  nightWolfTurnSeconds?: number;
+  nightRoleTurnSeconds?: number;
   dayDiscussionSeconds?: number;
   dayVoteLockSeconds?: number;
   revealVoterIdentities?: boolean;

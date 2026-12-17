@@ -10,7 +10,10 @@ import {
   executePriestHolyWater,
 } from '../engine/gameEngine';
 import { applyAndValidateNightAction } from '../engine/nightActionValidator';
-import { computeWhiteWolfNoTargetFloorMs } from '../engine/nightTurnPolicy';
+import {
+  computeWhiteWolfNoTargetFloorMs,
+  getNightTurnDurationSeconds,
+} from '../engine/nightTurnPolicy';
 import { generateNightTurnPlan } from '../engine/turnPlan';
 import {
   buildVoteMetadata,
@@ -342,6 +345,7 @@ export class SocketGateway {
           room.nightIntroUntil = null;
           room.nightIntroRemainingMs = null;
           room.currentNightTurnStartedAt = null;
+    room.nightPostActionPending = false;
           room.forcedEndReason = null;
 
           this.timerManager.clearRoomTimer(room);
@@ -485,7 +489,10 @@ export class SocketGateway {
             currentTurn.turnKey === 'wolf_pack' || currentTurn.turnKey === 'night_wolf_pack';
 
           // Idempotency: Cho phép Bầy Sói đổi chốt khi lượt chưa bắt đầu đếm lùi sang vai tiếp theo
-          if (room.nightActionAcks.has(player.id) && (!isWolfPackTurn || room.timers.timerId !== null)) {
+          if (
+            room.nightActionAcks.has(player.id) &&
+            (!isWolfPackTurn || Boolean(room.nightPostActionPending))
+          ) {
             throw { code: 'ALREADY_ACTED', message: 'Bạn đã thực hiện hành động lượt này.' };
           }
 
@@ -497,6 +504,12 @@ export class SocketGateway {
               room.wolfPackDraftTargets = {};
             }
             room.wolfPackDraftTargets[player.id] = typedPayload.action?.targetId ?? null;
+          }
+
+          // Chỉ chuyển lượt sau khi tất cả người chơi hợp lệ của lượt hiện tại đã hoàn thành
+          this.timerManager.clearNightDisconnectGraceTimer(room.roomCode);
+          if (this.areAllActiveNightActorsDone(room)) {
+            this.schedulePostActionNightAdvance(room);
           }
 
           // Cập nhật lại snapshot cho riêng player (và đồng đội Sói nếu là wolf_pack)
@@ -511,10 +524,8 @@ export class SocketGateway {
             this.sendPrivateView(room, player);
           }
 
-          // Chỉ chuyển lượt sau khi tất cả người chơi hợp lệ của lượt hiện tại đã hoàn thành
-          this.timerManager.clearNightDisconnectGraceTimer(room.roomCode);
-          if (this.areAllActiveNightActorsDone(room)) {
-            this.schedulePostActionNightAdvance(room);
+          if (room.nightPostActionPending) {
+            this.broadcastRoom(room);
           }
 
           return { ack: true };
@@ -563,7 +574,7 @@ export class SocketGateway {
           throw { code: 'NOT_YOUR_TURN', message: 'Không phải lượt Bầy Sói.' };
         }
 
-        if (room.timers.timerId !== null) {
+        if (room.nightPostActionPending) {
           throw { code: 'ALREADY_ACTED', message: 'Bầy Sói đã chốt mục tiêu cho đêm nay.' };
         }
 
@@ -1212,6 +1223,7 @@ export class SocketGateway {
 
           this.timerManager.clearNightDisconnectGraceTimer(room.roomCode);
           this.schedulePostActionNightAdvance(room);
+          this.broadcastRoom(room);
           return { skipped: true };
         });
       }
@@ -1409,7 +1421,7 @@ export class SocketGateway {
     ) {
       return;
     }
-    if (room.timers.isPaused || room.timers.timerId) {
+    if (room.timers.isPaused || room.nightPostActionPending) {
       return;
     }
 
@@ -1449,7 +1461,7 @@ export class SocketGateway {
       if (!room.gameState || room.gameState.phase !== 'NIGHT') return;
       if (room.gameGeneration !== expectedGeneration) return;
       if (room.currentNightTurnIndex !== expectedTurnIndex) return;
-      if (room.timers.isPaused || room.timers.timerId) return;
+      if (room.timers.isPaused || room.nightPostActionPending) return;
 
       const currentTurn = room.nightTurnPlan[room.currentNightTurnIndex];
       if (!currentTurn || !this.isRealNightTurn(currentTurn)) return;
@@ -1474,6 +1486,7 @@ export class SocketGateway {
   private schedulePostActionNightAdvance(room: RoomState): void {
     const currentTurn = room.nightTurnPlan[room.currentNightTurnIndex];
     if (!currentTurn) return;
+    room.nightPostActionPending = true;
     this.timerManager.clearNightDisconnectGraceTimer(room.roomCode);
     const expectedGeneration = room.gameGeneration;
     const expectedTurnIndex = room.currentNightTurnIndex;
@@ -1526,27 +1539,46 @@ export class SocketGateway {
 
   /**
    * Điều phối timer lượt đêm:
-   * - Lượt thật (có người sống cần hành động): chờ vô thời hạn, không tự động skip.
+   * - Lượt thật (có người sống cần hành động): chạy đồng hồ cố định theo vai (Sói 120s, vai khác 30s) để tránh treo.
    * - Lượt giả (vai đã chết): giữ fake delay 7–14s để tránh lộ thông tin và không treo ván.
    */
   private startCurrentNightTurnTimer(room: RoomState): void {
+    room.nightPostActionPending = false;
     const currentTurn = room.nightTurnPlan[room.currentNightTurnIndex];
-    if (!currentTurn) return;
+    if (!currentTurn) {
+      this.resolveNightAndTransition(room);
+      return;
+    }
 
     room.currentNightTurnStartedAt = this.timerManager.getNow();
+    const expectedGeneration = room.gameGeneration;
+    const expectedTurnIndex = room.currentNightTurnIndex;
 
     if (this.isRealNightTurn(currentTurn) && !this.areAllActiveNightActorsDone(room)) {
-      this.timerManager.clearRoomTimer(room);
-      room.timers.phase = 'NIGHT';
+      const turnDurationSec = getNightTurnDurationSeconds(currentTurn.turnKey, room.settings);
+      this.timerManager.startNightTurnTimer(
+        room,
+        () => {
+          this.handleNightTurnTimeout(room, expectedGeneration, expectedTurnIndex);
+        },
+        turnDurationSec
+      );
       this.evaluateNightTurnProgress(room);
       return;
     }
 
-    const expectedGeneration = room.gameGeneration;
-    const expectedTurnIndex = room.currentNightTurnIndex;
+    room.nightPostActionPending = true;
     this.timerManager.startNightTurnTimer(room, () => {
       this.advanceNightTurn(room, expectedGeneration, expectedTurnIndex);
     });
+  }
+
+  private handleNightTurnTimeout(
+    room: RoomState,
+    expectedGeneration: number,
+    expectedTurnIndex: number
+  ): void {
+    this.advanceNightTurn(room, expectedGeneration, expectedTurnIndex);
   }
 
   /**
@@ -1564,6 +1596,10 @@ export class SocketGateway {
       if (expectedTurnIndex !== undefined && room.currentNightTurnIndex !== expectedTurnIndex) {
         return;
       }
+      if (room.timers.isPaused) return;
+
+      this.timerManager.clearNightDisconnectGraceTimer(room.roomCode);
+      room.nightPostActionPending = false;
 
       const currentTurn = room.nightTurnPlan[room.currentNightTurnIndex];
       if (currentTurn?.turnKey === 'wolf_pack') {
@@ -1965,6 +2001,7 @@ export class SocketGateway {
     room.piInvestigationResult = undefined;
     room.mediumInvestigationResult = undefined;
     room.currentNightTurnStartedAt = null;
+    room.nightPostActionPending = false;
 
     if (this.timerManager.getNightIntroDurationMs() > 0) {
       const expectedGeneration = room.gameGeneration;

@@ -74,6 +74,8 @@ export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
   firstNightNoKill: false,
   seerRevealMode: 'FACTION',
   allowCupidSelfMatch: true,
+  nightWolfTurnSeconds: 120,
+  nightRoleTurnSeconds: 30,
   dayDiscussionSeconds: 180,
   dayVoteLockSeconds: 60,
   revealVoterIdentities: false,

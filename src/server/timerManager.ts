@@ -15,7 +15,7 @@ export const DEFAULT_NIGHT_DISCONNECT_GRACE_SEC = 30;
 export const FLASH_TRIAL_DISCUSS_SEC = 90;
 export const FLASH_TRIAL_VOTE_LOCK_SEC = 15;
 
-export const DEFAULT_NIGHT_INTRO_MS = 10_000;
+export const DEFAULT_NIGHT_INTRO_MS = 7_000;
 export const DEFAULT_DUSK_VERDICT_MS = 10_000;
 
 export interface TimerOptions {

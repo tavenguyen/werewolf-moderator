@@ -28,6 +28,8 @@ export const DEFAULT_CONFIGURABLE_SETTINGS: Partial<RoomSettings> = {
   hunterShootsOnPoison: true,
   allowHunterSkipShot: true,
   hasMayor: false,
+  nightWolfTurnSeconds: 120,
+  nightRoleTurnSeconds: 30,
   dayDiscussionSeconds: 180,
   dayVoteLockSeconds: 60,
   revealVoterIdentities: false,
@@ -83,6 +85,10 @@ export function getModifiedRulesCount(
     if (settings.hunterShootsOnPoison === false) count++;
     if (settings.allowHunterSkipShot === false) count++;
   }
+
+  // Ban đêm
+  if (settings.nightWolfTurnSeconds !== undefined && settings.nightWolfTurnSeconds !== 120) count++;
+  if (settings.nightRoleTurnSeconds !== undefined && settings.nightRoleTurnSeconds !== 30) count++;
 
   // Ban ngày
   if (settings.hasMayor === true) count++;
@@ -607,6 +613,62 @@ export default function RoomSettingsModal({
               </div>
             </section>
           )}
+
+          {/* Nhóm 6b: Thời Gian Ban Đêm (Luôn hiển thị) */}
+          <section className="settings-modal-group" aria-labelledby="group-night-timing-title">
+            <div className="settings-group-header-row">
+              <span id="group-night-timing-title" className="settings-group-label">Thời Gian Ban Đêm</span>
+            </div>
+            <div className="settings-group-list">
+              <div className={`settings-row-item ${!isHost ? 'disabled' : ''}`}>
+                <div className="settings-item-info">
+                  <span className="settings-item-name">Thời gian lượt Bầy Ma Sói</span>
+                  <span className="settings-item-desc">
+                    Hết giờ hệ thống tự chốt mục tiêu (đa số thắng, hòa chọn ngẫu nhiên) để tránh treo đêm.
+                  </span>
+                </div>
+                <div className="settings-segmented-control" role="group" aria-label="Thời gian lượt Bầy Ma Sói">
+                  {[60, 90, 120, 180].map((sec) => (
+                    <button
+                      key={sec}
+                      type="button"
+                      disabled={!isHost}
+                      className={`settings-segmented-button ${
+                        (currentSettings.nightWolfTurnSeconds ?? 120) === sec ? 'active' : ''
+                      }`}
+                      onClick={() => handleSegmentChange('nightWolfTurnSeconds', sec)}
+                    >
+                      {sec === 120 ? '2p (120s)' : `${sec}s`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className={`settings-row-item ${!isHost ? 'disabled' : ''}`}>
+                <div className="settings-item-info">
+                  <span className="settings-item-name">Thời gian lượt các vai khác</span>
+                  <span className="settings-item-desc">
+                    Áp dụng cho Bảo vệ, Tiên tri, Phù thủy và các vai đêm khác; cảnh báo đỏ ở 10 giây cuối.
+                  </span>
+                </div>
+                <div className="settings-segmented-control" role="group" aria-label="Thời gian lượt các vai khác">
+                  {[20, 30, 45, 60].map((sec) => (
+                    <button
+                      key={sec}
+                      type="button"
+                      disabled={!isHost}
+                      className={`settings-segmented-button ${
+                        (currentSettings.nightRoleTurnSeconds ?? 30) === sec ? 'active' : ''
+                      }`}
+                      onClick={() => handleSegmentChange('nightRoleTurnSeconds', sec)}
+                    >
+                      {sec}s
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </section>
 
           {/* Nhóm 7: Ban Ngày & Biểu Quyết (Luôn hiển thị) */}
           <section className="settings-modal-group" aria-labelledby="group-day-title">

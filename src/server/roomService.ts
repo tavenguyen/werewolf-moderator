@@ -158,6 +158,7 @@ export class RoomService {
       nightIntroUntil: null,
       nightIntroRemainingMs: null,
       currentNightTurnStartedAt: null,
+      nightPostActionPending: false,
       forcedEndReason: null,
       publicHistoryLogs: [],
       timers: {
@@ -448,6 +449,19 @@ export class RoomService {
     if (room.host.hostToken !== hostToken) throw new Error('Chỉ Host mới có quyền thay đổi cài đặt.');
     if (room.gameState !== null) throw new Error('Không thể thay đổi cài đặt khi ván chơi đã bắt đầu.');
 
+    if (settings.nightWolfTurnSeconds !== undefined) {
+      const v = settings.nightWolfTurnSeconds;
+      if (typeof v !== 'number' || !Number.isFinite(v) || !Number.isInteger(v) || v < 15 || v > 300) {
+        throw new Error('Thời gian lượt Bầy Ma Sói phải là số nguyên từ 15 đến 300 giây.');
+      }
+    }
+    if (settings.nightRoleTurnSeconds !== undefined) {
+      const v = settings.nightRoleTurnSeconds;
+      if (typeof v !== 'number' || !Number.isFinite(v) || !Number.isInteger(v) || v < 15 || v > 300) {
+        throw new Error('Thời gian lượt các vai đêm khác phải là số nguyên từ 15 đến 300 giây.');
+      }
+    }
+
     room.settings = { ...room.settings, ...settings };
     this.touchRoom(roomCode);
     return room.settings;
@@ -518,6 +532,7 @@ export class RoomService {
     room.nightIntroUntil = null;
     room.nightIntroRemainingMs = null;
     room.currentNightTurnStartedAt = null;
+    room.nightPostActionPending = false;
     room.pendingDayVerdict = null;
     room.pendingDayVerdictDraft = null;
     room.pendingNextNightRound = null;
