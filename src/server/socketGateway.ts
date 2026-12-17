@@ -2109,6 +2109,7 @@ export class SocketGateway {
     room.pendingDayVerdict = null;
     room.pendingDayVerdictDraft = null;
     room.pendingNextNightRound = null;
+    room.lastVoteTally = undefined;
     room.gameState.dayState = undefined;
     this.enterFirstNightWithIntro(room);
   }

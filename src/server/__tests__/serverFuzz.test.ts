@@ -197,6 +197,13 @@ describe('Server & Adapter - Seeded Fuzzing (Disconnect, Reconnect, Timeout & Se
           const gs = room.gameState;
           const forceProgress = roundGuard > config.playerCount + 1;
 
+          if (room.pendingDayVerdict?.isPendingNextNight) {
+            await new Promise((resolve) => {
+              hostSocket.emit('host:proceedToNextNight', { roomCode, token: hostToken }, resolve);
+            });
+            continue;
+          }
+
           // Ngẫu nhiên disconnect và room:resume một vài người chơi
           for (const pInfo of playersInfo) {
             if (!pInfo.disconnected && rng.chance(0.1)) {
