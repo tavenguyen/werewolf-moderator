@@ -39,6 +39,11 @@ export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
         tag: 'ux',
         summary: 'Tự chốt kết quả ngay khi người cuối bỏ phiếu ở Nhiều máy; rút gọn bỏ phiếu 1 máy thành chọn trực tiếp người cần vote hoặc bỏ qua',
       },
+      {
+        id: 'v372-role-descriptions',
+        tag: 'ux',
+        summary: 'Viết lại mô tả 45 vai trò ngắn gọn, rõ nghĩa hơn (như Kẻ phóng hỏa, Thám tử...) và hiển thị đủ câu trên thẻ xem vai',
+      },
     ],
   },
   {
