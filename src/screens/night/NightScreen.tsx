@@ -19,6 +19,7 @@ import GamePausedOverlay from '../../components/GamePausedOverlay';
 import LeaveOrCloseRoomModal from '../../components/LeaveOrCloseRoomModal';
 import QuickEndGameModal from '../../components/QuickEndGameModal';
 import SpeakerAmplifierControl from '../../components/SpeakerAmplifierControl';
+import { formatTime } from '../../utils/formatTime';
 import type { PlayerId } from '../../engine/types';
 import './night.css';
 
@@ -31,12 +32,16 @@ type CircularSeatPlayer = {
   id: PlayerId;
   name: string;
   seatIndex: number;
+  isAlive?: boolean;
 };
 
 type CircularSeatMapProps = {
   targets: PlayerId[];
   players: CircularSeatPlayer[];
   selectedIds: PlayerId[];
+  myPlayerId?: PlayerId | null;
+  dousedPlayerIds?: PlayerId[];
+  isSingleDevice?: boolean;
   showOrderBadge?: boolean;
   centerIcon: ReactNode;
   ariaLabel: string;
@@ -46,13 +51,17 @@ type CircularSeatMapProps = {
 };
 
 /**
- * Sơ đồ ghế vòng tròn cho chế độ Một máy: tự động chia 2 vòng so le khi có >= 12 mục tiêu
- * và hiển thị badge thứ tự #1 / #2 cho các vai chọn nhiều người.
+ * Sơ đồ ghế vòng tròn đầy đủ cả bàn theo thứ tự seatIndex:
+ * tự động chia 2 vòng so le khi >= 12 ghế, làm mờ/khóa ghế không hợp lệ hoặc đã chết,
+ * gắn nhãn "Bạn" (Nhiều máy) và biểu tượng 🔥 cho người dính xăng (Kẻ phóng hỏa).
  */
 function CircularSeatMap({
   targets,
   players,
   selectedIds,
+  myPlayerId = null,
+  dousedPlayerIds = [],
+  isSingleDevice = false,
   showOrderBadge = false,
   centerIcon,
   ariaLabel,
@@ -60,10 +69,13 @@ function CircularSeatMap({
   variant = 'default',
   onSelect,
 }: CircularSeatMapProps) {
+  const sortedPlayers = [...players].sort((a, b) => a.seatIndex - b.seatIndex);
+  const validTargetSet = new Set(targets);
+  const dousedSet = new Set(dousedPlayerIds);
   const [isRotated, setIsRotated] = useState(false);
-  const isDense = targets.length >= 12;
-  const [preferGrid, setPreferGrid] = useState(isDense);
-  const showGrid = isDense ? preferGrid : !preferGrid && false;
+  const isDense = sortedPlayers.length >= 12;
+  const [preferGrid, setPreferGrid] = useState(false);
+  const showGrid = isDense && preferGrid;
 
   return (
     <div className="circular-seat-map-wrap">
@@ -91,9 +103,12 @@ function CircularSeatMap({
       </div>
       {showGrid ? (
         <div className="target-grid" role="group" aria-label={ariaLabel}>
-          {targets.map((tId) => {
-            const targetP = players.find((p) => p.id === tId);
-            if (!targetP) return null;
+          {sortedPlayers.map((targetP) => {
+            const tId = targetP.id;
+            const isDead = targetP.isAlive === false;
+            const isAvailable = validTargetSet.has(tId);
+            const isSelf = Boolean(!isSingleDevice && myPlayerId && tId === myPlayerId);
+            const isDoused = dousedSet.has(tId);
             const orderIdx = selectedIds.indexOf(tId);
             const isSelected = orderIdx !== -1;
             const variantClass =
@@ -103,18 +118,24 @@ function CircularSeatMap({
               <button
                 type="button"
                 key={`${variant}-grid-${tId}`}
-                disabled={disabled}
+                disabled={disabled || !isAvailable}
                 aria-pressed={isSelected}
-                aria-label={`Ghế #${targetP.seatIndex} ${targetP.name}${orderLabel}`}
-                onClick={() => onSelect(tId)}
-                className={`target-card ${isSelected ? 'selected' : ''} ${variantClass}`}
+                aria-label={`Ghế #${targetP.seatIndex} ${targetP.name}${isSelf ? ' (Bạn)' : ''}${isDead ? ' (Đã chết)' : ''}${orderLabel}`}
+                onClick={() => {
+                  if (isAvailable) onSelect(tId);
+                }}
+                className={`target-card ${isSelected ? 'selected' : ''} ${variantClass} ${isDead ? 'is-dead' : ''} ${!isAvailable ? 'is-unavailable' : ''} ${isSelf ? 'is-self' : ''}`}
               >
                 <div className="target-meta">
                   <span className="target-num">#{String(targetP.seatIndex).padStart(2, '0')}</span>
-                  <span className="target-name">{targetP.name}</span>
+                  <span className="target-name">
+                    {targetP.name}
+                    {isSelf && <small className="circular-seat-self-tag"> · Bạn</small>}
+                    {isDoused && <small className="arsonist-doused-tag"> · 🔥</small>}
+                  </span>
                 </div>
                 <span className="target-crosshair" aria-hidden="true">
-                  {showOrderBadge && isSelected ? `#${orderIdx + 1}` : isSelected ? '⦿' : '○'}
+                  {isDead ? '✕' : !isAvailable ? '—' : showOrderBadge && isSelected ? `#${orderIdx + 1}` : isSelected ? '⦿' : '○'}
                 </span>
               </button>
             );
@@ -123,27 +144,30 @@ function CircularSeatMap({
       ) : (
       <div
         className={`circular-seat-map ${isDense ? 'is-dense' : ''}`}
-        data-count={targets.length}
+        data-count={sortedPlayers.length}
         role="group"
         aria-label={ariaLabel}
       >
         <div className="circular-seat-center" aria-hidden="true">
           <span>{centerIcon}</span>
-          <small>{targets.length} mục tiêu</small>
+          <small>{targets.length} hợp lệ</small>
         </div>
-        {targets.map((tId, idx) => {
-          const targetP = players.find((p) => p.id === tId);
-          if (!targetP) return null;
+        {sortedPlayers.map((targetP, idx) => {
+          const tId = targetP.id;
+          const isDead = targetP.isAlive === false;
+          const isAvailable = validTargetSet.has(tId);
+          const isSelf = Boolean(!isSingleDevice && myPlayerId && tId === myPlayerId);
+          const isDoused = dousedSet.has(tId);
 
           const orderIdx = selectedIds.indexOf(tId);
           const isSelected = orderIdx !== -1;
-          const baseAngle = (idx / Math.max(1, targets.length)) * 2 * Math.PI - Math.PI / 2;
+          const baseAngle = (idx / Math.max(1, sortedPlayers.length)) * 2 * Math.PI - Math.PI / 2;
           const angle = isRotated ? baseAngle + Math.PI : baseAngle;
           const radiusPct = isDense
             ? idx % 2 === 0
               ? 44
               : 31
-            : targets.length > 10
+            : sortedPlayers.length > 10
             ? 40
             : 37;
           const leftPct = 50 + Math.cos(angle) * radiusPct;
@@ -157,16 +181,33 @@ function CircularSeatMap({
             <button
               type="button"
               key={`${variant}-${tId}`}
-              disabled={disabled}
+              disabled={disabled || !isAvailable}
               aria-pressed={isSelected}
-              aria-label={`Ghế #${targetP.seatIndex} ${targetP.name}${orderLabel}`}
-              onClick={() => onSelect(tId)}
+              aria-label={`Ghế #${targetP.seatIndex} ${targetP.name}${isSelf ? ' (Bạn)' : ''}${isDead ? ' (Đã chết)' : ''}${orderLabel}`}
+              onClick={() => {
+                if (isAvailable) onSelect(tId);
+              }}
               style={{ left: `${leftPct.toFixed(2)}%`, top: `${topPct.toFixed(2)}%` }}
-              className={`circular-seat-node ${isSelected ? 'selected' : ''} ${variantClass}`}
+              className={`circular-seat-node ${isSelected ? 'selected' : ''} ${variantClass} ${isDead ? 'is-dead' : ''} ${!isAvailable ? 'is-unavailable' : ''} ${isSelf ? 'is-self' : ''}`}
             >
               {showOrderBadge && isSelected && (
                 <span className="circular-seat-order-badge" aria-hidden="true">
                   #{orderIdx + 1}
+                </span>
+              )}
+              {isDoused && (
+                <span className="circular-seat-doused-tag" aria-hidden="true">
+                  🔥
+                </span>
+              )}
+              {isSelf && (
+                <span className="circular-seat-self-badge" aria-hidden="true">
+                  Bạn
+                </span>
+              )}
+              {isDead && (
+                <span className="circular-seat-dead-badge" aria-hidden="true">
+                  ✕
                 </span>
               )}
               <span className="circular-seat-num">#{String(targetP.seatIndex).padStart(2, '0')}</span>
@@ -278,6 +319,26 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
   const isArsonist = currentTurnKey === 'arsonist' || currentTurnKey === 'night_arsonist';
   const isVigilante = currentTurnKey === 'vigilante' || currentTurnKey === 'night_vigilante';
   const isWitch = currentTurnKey === 'witch';
+  const isWolfWaitingTeammates = Boolean(
+    !isSingleDevice &&
+      isWolfPack &&
+      privateView?.isAlive &&
+      privateView?.skills?.wolfPackLocked === false &&
+      (hasSubmitted ||
+        (privateView.skills?.wolfPackConfirmedIds ?? []).includes(privateView.playerId))
+  );
+  const showNightActionWorkspace = canAct || showingResult || isWolfWaitingTeammates;
+  const effectiveWolfChoices: Record<PlayerId, PlayerId | null> = {
+    ...(privateView?.skills?.wolfPackDrafts ?? {}),
+    ...(privateView?.playerId && canAct && (selectedTargetId !== null || wolfTargets.length > 0)
+      ? { [privateView.playerId]: selectedTargetId ?? wolfTargets[0] ?? null }
+      : {}),
+  };
+  const distinctWolfTargets = new Set(
+    Object.values(effectiveWolfChoices).filter((id): id is PlayerId => Boolean(id))
+  );
+  const hasWolfDisagreement = distinctWolfTargets.size >= 2;
+  const wolfPackConfirmedSet = new Set(privateView?.skills?.wolfPackConfirmedIds ?? []);
   const dousedPlayerIds = privateView?.skills?.dousedPlayerIds ?? [];
   const vigilanteBulletsLeft = privateView?.skills?.vigilanteBulletsLeft ?? 2;
 
@@ -582,6 +643,47 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
     (publicView?.nightIntroUntil != null ||
       (isPaused && publicView?.nightIntroPausedRemainingMs != null));
 
+  const [nightTurnSecondsLeft, setNightTurnSecondsLeft] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (publicView?.phase !== 'NIGHT' || isNightIntroActive) {
+      setNightTurnSecondsLeft(null);
+      return;
+    }
+    if (isPaused) {
+      if (publicView?.pausedRemainingSeconds != null) {
+        setNightTurnSecondsLeft(Math.max(0, Math.ceil(publicView.pausedRemainingSeconds)));
+      }
+      return;
+    }
+    const deadlineAt = publicView?.deadlineAt;
+    if (deadlineAt == null) {
+      setNightTurnSecondsLeft(null);
+      return;
+    }
+
+    const updateTurnTimer = () => {
+      const remainingMs = deadlineAt - Date.now();
+      setNightTurnSecondsLeft(Math.max(0, Math.ceil(remainingMs / 1000)));
+      return remainingMs > 0;
+    };
+
+    if (!updateTurnTimer()) return;
+    const interval = window.setInterval(() => {
+      if (!updateTurnTimer()) {
+        window.clearInterval(interval);
+      }
+    }, 250);
+
+    return () => window.clearInterval(interval);
+  }, [
+    publicView?.phase,
+    publicView?.deadlineAt,
+    publicView?.pausedRemainingSeconds,
+    isPaused,
+    isNightIntroActive,
+  ]);
+
   // Đặt lại mốc thời gian lượt 1 ngay khi Night Intro vừa kết thúc để không tính gộp thời gian intro vào sàn chờ
   useEffect(() => {
     const wasActive = prevNightIntroActiveRef.current;
@@ -667,13 +769,25 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
   const [multiTurnUnlocked, setMultiTurnUnlocked] = useState(false);
 
   useEffect(() => {
-    setMultiTurnUnlocked(false);
-    if (!isSingleDevice && canAct && !showingResult) {
-      navigator.vibrate?.(120);
+    if (!isSingleDevice && (canAct || isWolfWaitingTeammates) && !showingResult) {
+      setMultiTurnUnlocked(true);
+      if (canAct) {
+        navigator.vibrate?.(120);
+      }
+    } else {
+      setMultiTurnUnlocked(false);
     }
-  }, [isSingleDevice, canAct, showingResult, currentTurnInfo?.turnIndex, privateView?.turnKey, publicView?.roundNumber]);
+  }, [
+    isSingleDevice,
+    canAct,
+    isWolfWaitingTeammates,
+    showingResult,
+    currentTurnInfo?.turnIndex,
+    privateView?.turnKey,
+    publicView?.roundNumber,
+  ]);
 
-  // Multi-device: Tự động giữ màn hình tối (Low-Glow) cho đến khi người chơi chạm mở lượt của mình
+  // Multi-device: Mở thẳng màn hình chức năng khi đến lượt hoặc đang chờ đồng đội Sói thống nhất
   // Single-device: Luôn giữ Sleep Overlay cho đến khi người chơi chủ động chạm "Chạm để thực hiện lượt"
   useEffect(() => {
     if (isSingleDevice) {
@@ -685,7 +799,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
       return;
     }
 
-    if (showingResult || (canAct && multiTurnUnlocked)) {
+    if (showingResult || isWolfWaitingTeammates || (canAct && multiTurnUnlocked)) {
       if (submitSleepTimerRef.current !== null) {
         window.clearTimeout(submitSleepTimerRef.current);
         submitSleepTimerRef.current = null;
@@ -694,7 +808,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
     } else {
       setMode('sleep');
     }
-  }, [isSingleDevice, canAct, showingResult, multiTurnUnlocked]);
+  }, [isSingleDevice, canAct, showingResult, isWolfWaitingTeammates, multiTurnUnlocked]);
 
   // Single-device Smart Fake Delay & Anti-timing-leak: giữ phân phối thời gian đồng đều giữa lượt thật và lượt giả
   useEffect(() => {
@@ -1243,7 +1357,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
           finishSingleDeviceTurn();
           setMode('sleep');
           setNotice('');
-        } else {
+        } else if (!isWolfPack) {
           submitSleepTimerRef.current = window.setTimeout(() => {
             submitSleepTimerRef.current = null;
             setMode('sleep');
@@ -1823,16 +1937,6 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
             </>
           ) : (
             <>
-              {canAct && (
-                <button
-                  type="button"
-                  className="jump-to-action-btn"
-                  onClick={() => setMode('action')}
-                >
-                  <GameIcon name="bolt" /> Thức giấc để hành động ➔
-                </button>
-              )}
-
               {privateView?.roleId && (
                 <div className="night-role-peek-wrap">
                   <button
@@ -1972,7 +2076,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
       })()}
 
       {/* 3. Lượt Hành Động Bí Mật Trong Đêm */}
-      {mode === 'action' && (canAct || showingResult) && (
+      {mode === 'action' && showNightActionWorkspace && (
         <section className="night-content role-content" aria-live="polite">
           <div className="role-heading">
             <div className="role-caller">
@@ -1994,26 +2098,37 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                 <small>HÃY HÀNH ĐỘNG TRONG YÊN LẶNG</small>
               </div>
             </div>
-            {onOpenRules && (
-              <button
-                type="button"
-                className="night-rules-quick-btn"
-                onClick={() => onOpenRules('roles')}
-                title="Tra cứu luật & vai trò"
-                style={{
-                  marginLeft: 'auto',
-                  background: 'rgba(255,255,255,0.06)',
-                  border: '1px solid rgba(255,255,255,0.16)',
-                  color: '#e2e8f0',
-                  borderRadius: '6px',
-                  padding: '6px 10px',
-                  fontSize: '12px',
-                  cursor: 'pointer',
-                }}
-              >
-                <GameIcon name="scroll" size={14} /> Luật
-              </button>
-            )}
+            <div className="role-heading-controls">
+              {nightTurnSecondsLeft !== null && (
+                <span
+                  className={`timer-chip night-turn-timer-chip ${nightTurnSecondsLeft <= 10 ? 'is-urgent' : ''}`}
+                  aria-live="off"
+                  title="Thời gian còn lại của lượt đêm"
+                >
+                  <span className="timer-pulse-ember" aria-hidden="true" />
+                  <span>{formatTime(nightTurnSecondsLeft)}</span>
+                </span>
+              )}
+              {onOpenRules && (
+                <button
+                  type="button"
+                  className="night-rules-quick-btn"
+                  onClick={() => onOpenRules('roles')}
+                  title="Tra cứu luật & vai trò"
+                  style={{
+                    background: 'rgba(255,255,255,0.06)',
+                    border: '1px solid rgba(255,255,255,0.16)',
+                    color: '#e2e8f0',
+                    borderRadius: '6px',
+                    padding: '6px 10px',
+                    fontSize: '12px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <GameIcon name="scroll" size={14} /> Luật
+                </button>
+              )}
+            </div>
           </div>
 
           {showingResult ? (
@@ -2033,6 +2148,87 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                   onClick={handleDismissResult}
                 >
                   <span>{isSingleDevice ? 'Đã nhớ · Nhắm mắt lại' : 'Đã nhớ · Úp màn hình'}</span>
+                </button>
+              </div>
+            </div>
+          ) : isWolfWaitingTeammates ? (
+            <div className="wolf-waiting-panel">
+              <div className="wolf-waiting-header">
+                <strong>✓ Đã ghi nhận lựa chọn của bạn</strong>
+                <p>Đang chờ Sói đồng đội bấm chốt. Bạn vẫn có thể quay lại chọn lại nếu cần.</p>
+              </div>
+
+              <div className="wolf-pack-draft-list" role="status">
+                {(() => {
+                  const wolfIds = Array.from(
+                    new Set([
+                      privateView!.playerId,
+                      ...(privateView?.teammates ?? []).map((t) => t.id),
+                      ...Object.keys(privateView?.skills?.wolfPackDrafts ?? {}),
+                    ])
+                  );
+                  return wolfIds.map((wId) => {
+                    const wolfPlayer = publicView?.players.find((p) => p.id === wId);
+                    if (wolfPlayer && wolfPlayer.isAlive === false) return null;
+                    const draftTargetId = privateView?.skills?.wolfPackDrafts?.[wId] ?? null;
+                    const targetPlayer = draftTargetId
+                      ? publicView?.players.find((p) => p.id === draftTargetId)
+                      : null;
+                    const isSelfWolf = wId === privateView?.playerId;
+                    const isLocked = wolfPackConfirmedSet.has(wId);
+                    return (
+                      <div key={wId} className={`wolf-pack-draft-row ${isLocked ? 'is-confirmed' : ''}`}>
+                        <span>
+                          <GameIcon name="wolf" size={14} />{' '}
+                          <strong>{wolfPlayer?.name ?? 'Sói'}{isSelfWolf ? ' (Bạn)' : ''}</strong>
+                        </span>
+                        <span className="wolf-pack-draft-choice">
+                          {targetPlayer ? `#${targetPlayer.seatIndex} ${targetPlayer.name}` : 'Chưa chọn'}
+                          <em className={`wolf-pack-status-tag ${isLocked ? 'is-locked' : ''}`}>
+                            {isLocked ? 'Đã chốt' : 'Đang chọn'}
+                          </em>
+                        </span>
+                      </div>
+                    );
+                  });
+                })()}
+              </div>
+
+              {hasWolfDisagreement && (
+                <div className="wolf-disagreement-warning" role="alert">
+                  <strong>⚠️ Bầy Sói đang chọn khác mục tiêu nhau</strong>
+                  <p>
+                    Nếu chốt đủ mà chưa thống nhất, hệ thống tính theo <b>đa số thắng</b> và <b>chọn ngẫu nhiên nếu hòa</b>.
+                  </p>
+                </div>
+              )}
+
+              <div className="role-actions">
+                <button
+                  type="button"
+                  className="secondary-button wolf-undo-btn"
+                  disabled={isSubmitting || !state.isConnected}
+                  onClick={async () => {
+                    const currentPick =
+                      selectedTargetId ??
+                      privateView?.skills?.wolfPackDrafts?.[privateView.playerId] ??
+                      null;
+                    setIsSubmitting(true);
+                    try {
+                      await actions.sendWolfDraft?.(currentPick);
+                      hasSubmittedRef.current = false;
+                      setHasSubmitted(false);
+                      setNotice('');
+                    } catch (err) {
+                      setNotice(
+                        err instanceof Error ? err.message : 'Không thể quay lại chọn lại lúc này.'
+                      );
+                    } finally {
+                      setIsSubmitting(false);
+                    }
+                  }}
+                >
+                  ↩ Quay lại chọn lại
                 </button>
               </div>
             </div>
@@ -2654,10 +2850,13 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                       : 'Không còn người chơi phù hợp để chọn cho kỹ năng này. Hãy xác nhận bỏ qua lượt để tiếp tục.'}
                   </p>
                 </div>
-              ) : isSingleDevice ? (
+              ) : (
                 <CircularSeatMap
                   targets={validTargets}
                   players={publicView?.players ?? []}
+                  myPlayerId={isSingleDevice ? null : privateView?.playerId ?? null}
+                  dousedPlayerIds={isArsonist ? dousedPlayerIds : []}
+                  isSingleDevice={isSingleDevice}
                   selectedIds={
                     isWolfDoubleKill
                       ? wolfTargets
@@ -2695,92 +2894,6 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                   }
                   onSelect={handleSelectTarget}
                 />
-              ) : (
-                <div className="target-grid">
-                  {validTargets.map((tId) => {
-                    const targetP = publicView?.players.find((p) => p.id === tId);
-                    if (!targetP) return null;
-                    const isSelected = isWolfDoubleKill
-                      ? wolfTargets.includes(tId)
-                      : isCupid
-                      ? cupidTargets.includes(tId)
-                      : isHoodlum
-                      ? hoodlumTargets.includes(tId)
-                      : isTransporter
-                      ? transporterTargets.includes(tId)
-                      : isArsonist
-                      ? arsonistTargets.includes(tId)
-                      : isPiedPiper
-                      ? piedPiperTargets.includes(tId)
-                      : selectedTargetId === tId;
-                    const wolfIdx = wolfTargets.indexOf(tId);
-                    const cupidIdx = cupidTargets.indexOf(tId);
-                    const hoodlumIdx = hoodlumTargets.indexOf(tId);
-                    const transporterIdx = transporterTargets.indexOf(tId);
-                    const arsonistIdx = arsonistTargets.indexOf(tId);
-                    const piedPiperIdx = piedPiperTargets.indexOf(tId);
-                    const orderIdx = isWolfDoubleKill
-                      ? wolfIdx
-                      : isCupid
-                      ? cupidIdx
-                      : isHoodlum
-                      ? hoodlumIdx
-                      : isTransporter
-                      ? transporterIdx
-                      : isArsonist
-                      ? arsonistIdx
-                      : isPiedPiper
-                      ? piedPiperIdx
-                      : -1;
-                    const showOrder =
-                      isWolfDoubleKill ||
-                      isCupid ||
-                      isHoodlum ||
-                      isTransporter ||
-                      isArsonist ||
-                      isPiedPiper;
-                    const isAlreadyDoused = isArsonist && dousedPlayerIds.includes(tId);
-                    const orderLabel = showOrder && isSelected && orderIdx !== -1 ? `, đã chọn #${orderIdx + 1}` : '';
-
-                    return (
-                      <button
-                        type="button"
-                        key={tId}
-                        aria-pressed={isSelected}
-                        aria-label={`Ghế #${targetP.seatIndex} ${targetP.name}${orderLabel}`}
-                        onClick={() => handleSelectTarget(tId)}
-                        className={`target-card ${isSelected ? 'selected' : ''} ${(isCupid || isHoodlum) && isSelected ? 'hoodlum-selected' : ''} ${isPiedPiper && isSelected ? 'piedpiper-selected' : ''}`}
-                      >
-                        <div className="target-meta">
-                          <span className="target-num">#{String(targetP.seatIndex).padStart(2, '0')}</span>
-                          <span className="target-name">
-                            {targetP.name}
-                            {isAlreadyDoused && (
-                              <small className="arsonist-doused-tag"> · 🔥 Đã dính xăng</small>
-                            )}
-                          </span>
-                        </div>
-                        <span className="target-crosshair" aria-hidden="true">
-                          {isCupid
-                            ? isSelected
-                              ? <><GameIcon name="heart" size={14} /> #{cupidIdx + 1}</>
-                              : '○'
-                            : isHoodlum
-                            ? isSelected
-                              ? <><GameIcon name="target" size={14} /> #{hoodlumIdx + 1}</>
-                              : '○'
-                            : isPiedPiper
-                            ? isSelected
-                              ? <><GameIcon name="music" size={14} /> #{piedPiperIdx + 1}</>
-                              : '○'
-                            : isSelected
-                            ? '⦿'
-                            : '○'}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
               )}
                 </>
               )}
@@ -2798,41 +2911,20 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                         Đã chọn dùng Bình Cứu — luật phòng không cho dùng thêm Bình Độc trong cùng đêm.
                       </p>
                     )}
-                    {isSingleDevice ? (
-                      <CircularSeatMap
-                        targets={validTargets}
-                        players={publicView?.players ?? []}
-                        selectedIds={witchPoisonTargetId ? [witchPoisonTargetId] : []}
-                        centerIcon={<GameIcon name="skull" size={20} />}
-                        ariaLabel="Chọn mục tiêu đầu độc"
-                        disabled={isPoisonBlockedByHeal}
-                        variant="poison"
-                        onSelect={(tId) =>
-                          setWitchPoisonTargetId((prev) => (prev === tId ? null : tId))
-                        }
-                      />
-                    ) : (
-                      <div className="target-grid">
-                        {validTargets.map((tId) => {
-                          const targetP = publicView?.players.find((p) => p.id === tId);
-                          if (!targetP) return null;
-                          const isPoisoned = witchPoisonTargetId === tId;
-                          return (
-                            <button
-                              type="button"
-                              key={`poison-${tId}`}
-                              disabled={isPoisonBlockedByHeal}
-                              aria-pressed={isPoisoned}
-                              onClick={() => setWitchPoisonTargetId(isPoisoned ? null : tId)}
-                              className={`target-card ${isPoisoned ? 'selected poison-selected' : ''}`}
-                            >
-                              <span className="target-name">Đầu độc #{targetP.seatIndex} {targetP.name}</span>
-                              <span aria-hidden="true">{isPoisoned ? <GameIcon name="skull" size={14} /> : '○'}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
+                    <CircularSeatMap
+                      targets={validTargets}
+                      players={publicView?.players ?? []}
+                      myPlayerId={isSingleDevice ? null : privateView?.playerId ?? null}
+                      isSingleDevice={isSingleDevice}
+                      selectedIds={witchPoisonTargetId ? [witchPoisonTargetId] : []}
+                      centerIcon={<GameIcon name="skull" size={20} />}
+                      ariaLabel="Chọn mục tiêu đầu độc"
+                      disabled={isPoisonBlockedByHeal}
+                      variant="poison"
+                      onSelect={(tId) =>
+                        setWitchPoisonTargetId((prev) => (prev === tId ? null : tId))
+                      }
+                    />
                   </div>
                 );
               })()}
@@ -2855,25 +2947,37 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                 const draftEntries = Object.entries(privateView.skills.wolfPackDrafts).filter(
                   ([wolfId]) => wolfId !== privateView.playerId
                 );
-                if (draftEntries.length === 0) return null;
+                if (draftEntries.length === 0 && !hasWolfDisagreement) return null;
                 const confirmedSet = new Set(privateView.skills.wolfPackConfirmedIds ?? []);
                 return (
-                  <div className="witch-used-note" role="status">
-                    <span>
-                      <GameIcon name="wolf" size={14} /> Đồng đội đang chọn:{' '}
-                      {draftEntries
-                        .map(([wolfId, targetId]) => {
-                          const wolf = publicView?.players.find((p) => p.id === wolfId);
-                          const target = targetId
-                            ? publicView?.players.find((p) => p.id === targetId)
-                            : null;
-                          const wolfName = wolf ? wolf.name : 'Sói';
-                          const targetName = target ? `#${target.seatIndex} ${target.name}` : 'Chưa chọn';
-                          return `${wolfName} → ${targetName}${confirmedSet.has(wolfId) ? ' (Đã chốt)' : ''}`;
-                        })
-                        .join(' · ')}
-                    </span>
-                  </div>
+                  <>
+                    {draftEntries.length > 0 && (
+                      <div className="witch-used-note" role="status">
+                        <span>
+                          <GameIcon name="wolf" size={14} /> Đồng đội đang chọn:{' '}
+                          {draftEntries
+                            .map(([wolfId, targetId]) => {
+                              const wolf = publicView?.players.find((p) => p.id === wolfId);
+                              const target = targetId
+                                ? publicView?.players.find((p) => p.id === targetId)
+                                : null;
+                              const wolfName = wolf ? wolf.name : 'Sói';
+                              const targetName = target ? `#${target.seatIndex} ${target.name}` : 'Chưa chọn';
+                              return `${wolfName} → ${targetName}${confirmedSet.has(wolfId) ? ' (Đã chốt)' : ''}`;
+                            })
+                            .join(' · ')}
+                        </span>
+                      </div>
+                    )}
+                    {hasWolfDisagreement && (
+                      <div className="wolf-disagreement-warning" role="alert">
+                        <strong>⚠️ Bầy Sói đang chọn khác mục tiêu nhau</strong>
+                        <p>
+                          Nếu chốt ngay mà không thống nhất, kết quả tính theo <b>đa số thắng</b> và <b>chọn ngẫu nhiên nếu hòa</b>.
+                        </p>
+                      </div>
+                    )}
+                  </>
                 );
               })()}
 

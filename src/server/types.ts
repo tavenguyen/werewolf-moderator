@@ -306,6 +306,7 @@ export interface PlayerPrivateView {
     wolfPackVictimId?: PlayerId | null;
     wolfPackDrafts?: Record<PlayerId, PlayerId | null>;
     wolfPackConfirmedIds?: PlayerId[];
+    wolfPackLocked?: boolean;
     accursedWolfUsed?: boolean;
     isMuted?: boolean;
     foxLostPower?: boolean;

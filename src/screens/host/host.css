@@ -379,6 +379,12 @@
   letter-spacing: 0.08em;
   color: var(--parchment);
   text-shadow: 0 0 30px rgba(201, 134, 56, 0.2);
+  font-variant-numeric: tabular-nums;
+}
+
+.host-clock.is-urgent {
+  color: #f87171;
+  text-shadow: 0 0 28px rgba(239, 68, 68, 0.45);
 }
 
 .host-lock {

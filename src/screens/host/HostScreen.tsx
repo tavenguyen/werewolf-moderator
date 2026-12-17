@@ -573,9 +573,14 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
 
           {isNightPhase ? (
             <div className="host-clock-block">
-              <div className="host-clock" aria-live="polite">
+              <div
+                className={`host-clock ${!hasNightIntro && publicView?.deadlineAt != null && remainingTime <= 10 ? 'is-urgent' : ''}`}
+                aria-live="polite"
+              >
                 {hasNightIntro
                   ? `${nightIntroSecondsLeft}s`
+                  : publicView?.deadlineAt != null || publicView?.pausedRemainingSeconds != null
+                  ? formatTime(remainingTime)
                   : `${publicView?.currentTurnInfo?.turnIndex ?? 0}/${publicView?.currentTurnInfo?.totalTurns ?? 0}`}
               </div>
               <div className="host-lock locked">
@@ -584,7 +589,7 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
                   {hasNightIntro
                     ? 'CẢ LÀNG ĐANG NHẮM MẮT ĐI NGỦ'
                     : publicView?.currentTurnInfo?.titleVi
-                    ? `LƯỢT HIỆN TẠI: ${publicView.currentTurnInfo.titleVi.toUpperCase()}`
+                    ? `LƯỢT ${publicView.currentTurnInfo.turnIndex}/${publicView.currentTurnInfo.totalTurns}: ${publicView.currentTurnInfo.titleVi.toUpperCase()}`
                     : 'ĐANG GỌI CÁC VAI TRÒ BAN ĐÊM'}
                 </span>
               </div>

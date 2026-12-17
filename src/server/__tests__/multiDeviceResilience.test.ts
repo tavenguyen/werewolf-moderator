@@ -338,7 +338,7 @@ describe('Realtime Backend - Multi-Device Resilience, Grace Timers & Secrecy', (
     expect(villagerView.skills.wolfPackDrafts).toBeUndefined();
     expect(JSON.stringify(createPublicRoomView(room))).not.toContain('wolfPackDrafts');
 
-    // Wolf0 confirms, then changes draft before Wolf1 confirms
+    // Wolf0 confirms, sees wolfPackLocked = false, then undoes via night:wolfDraft before Wolf1 confirms
     await emitAck(wolf0.socket, 'night:action', {
       roomCode,
       token: wolf0.token,
@@ -346,6 +346,9 @@ describe('Realtime Backend - Multi-Device Resilience, Grace Timers & Secrecy', (
       action: { targetId: villager.id },
     });
     expect(room.nightActionAcks.has(wolf0.id)).toBe(true);
+    const wolf0WaitingView = createPlayerPrivateView(room, wolf0.id)!;
+    expect(wolf0WaitingView.canActCurrentTurn).toBe(false);
+    expect(wolf0WaitingView.skills.wolfPackLocked).toBe(false);
 
     const redraftRes = await emitAck<any>(wolf0.socket, 'night:wolfDraft', {
       roomCode,
@@ -354,7 +357,31 @@ describe('Realtime Backend - Multi-Device Resilience, Grace Timers & Secrecy', (
     });
     expect(redraftRes.ok).toBe(true);
     expect(room.nightActionAcks.has(wolf0.id)).toBe(false);
+    const wolf0ReopenedView = createPlayerPrivateView(room, wolf0.id)!;
+    expect(wolf0ReopenedView.canActCurrentTurn).toBe(true);
     expect(createPlayerPrivateView(room, wolf1.id)!.skills.wolfPackDrafts?.[wolf0.id]).toBe(seer.id);
+
+    // Both wolves confirm -> wolfPackLocked becomes true and further drafts reject ALREADY_ACTED
+    await emitAck(wolf0.socket, 'night:action', {
+      roomCode,
+      token: wolf0.token,
+      roleId: 'wolf_pack',
+      action: { targetId: seer.id },
+    });
+    await emitAck(wolf1.socket, 'night:action', {
+      roomCode,
+      token: wolf1.token,
+      roleId: 'wolf_pack',
+      action: { targetId: villager.id },
+    });
+    expect(createPlayerPrivateView(room, wolf0.id)!.skills.wolfPackLocked).toBe(true);
+    const lockedDraftRes = await emitAck<any>(wolf0.socket, 'night:wolfDraft', {
+      roomCode,
+      token: wolf0.token,
+      targetPlayerId: villager.id,
+    });
+    expect(lockedDraftRes.ok).toBe(false);
+    expect(lockedDraftRes.error.code).toBe('ALREADY_ACTED');
   });
 
   it('holds Dusk Verdict buffer for 10s after day tally and lets Host proceed early', async () => {
