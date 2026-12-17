@@ -285,7 +285,9 @@ export class SocketGateway {
             ) {
               this.evaluateNightTurnProgress(updatedRoom);
             }
-            this.broadcastRoom(updatedRoom);
+            if (!this.maybeAutoFinalizeVote(updatedRoom)) {
+              this.broadcastRoom(updatedRoom);
+            }
           }
         }
         return { left: ok };
@@ -621,7 +623,13 @@ export class SocketGateway {
           throw { code: 'VOTE_LOCKED', message: 'Thời gian bỏ phiếu đã kết thúc.' };
         }
 
-        if (gameState.phase === 'DAY_DISCUSS') {
+        const isDayVoteOpenPhase =
+          gameState.phase === 'DAY_DISCUSS' ||
+          (gameState.phase === 'DAY_VOTE' &&
+            !gameState.lunarState?.retributionState &&
+            !gameState.lunarState?.nightmareState);
+
+        if (isDayVoteOpenPhase) {
           if (room.pendingDayVerdict?.isPendingNextNight) {
             throw { code: 'INVALID_PHASE', message: 'Đã chốt kết quả ban ngày, đang chuẩn bị vào Đêm.' };
           }
@@ -630,13 +638,17 @@ export class SocketGateway {
           }
 
           room.gameState = castDayVote(gameState, player.id, typedPayload.targetPlayerId);
-          this.broadcastRoom(room);
+          if (!this.maybeAutoFinalizeVote(room)) {
+            this.broadcastRoom(room);
+          }
           return { voted: true };
         }
 
         if (gameState.phase === 'DAY_RUNOFF') {
           room.gameState = castRunoffVote(gameState, player.id, typedPayload.targetPlayerId);
-          this.broadcastRoom(room);
+          if (!this.maybeAutoFinalizeVote(room)) {
+            this.broadcastRoom(room);
+          }
           return { voted: true };
         }
 
@@ -769,7 +781,9 @@ export class SocketGateway {
           }
 
           room.gameState = castMayorBallot(room.gameState, player.id, payload.candidateId);
-          this.broadcastRoom(room);
+          if (!this.maybeAutoFinalizeVote(room)) {
+            this.broadcastRoom(room);
+          }
           return { voted: true };
         });
       }
@@ -1094,7 +1108,7 @@ export class SocketGateway {
           if (room.host.hostToken !== payload.token) {
             throw { code: 'NOT_HOST', message: 'Chỉ Host mới có quyền gia hạn thời gian.' };
           }
-          if (!room.gameState || room.gameState.phase !== 'DAY_DISCUSS') {
+          if (!room.gameState || room.gameState.phase !== 'DAY_DISCUSS' || room.pendingDayVerdict?.isPendingNextNight) {
             throw {
               code: 'INVALID_PHASE',
               message: 'Chỉ có thể gia hạn thời gian trong pha thảo luận ngày.',
@@ -1123,7 +1137,7 @@ export class SocketGateway {
           if (room.host.hostToken !== payload.token) {
             throw { code: 'NOT_HOST', message: 'Chỉ Host mới có quyền mở hòm phiếu sớm.' };
           }
-          if (!room.gameState || room.gameState.phase !== 'DAY_DISCUSS') {
+          if (!room.gameState || room.gameState.phase !== 'DAY_DISCUSS' || room.pendingDayVerdict?.isPendingNextNight) {
             throw { code: 'INVALID_PHASE', message: 'Chỉ có thể mở khóa phiếu trong pha thảo luận ngày.' };
           }
           this.assertNotPaused(room, 'host:unlockVote');
@@ -1196,6 +1210,8 @@ export class SocketGateway {
               if (this.maybeCompleteRoleReveal(room)) {
                 return { eliminated: true };
               }
+            } else if (this.maybeAutoFinalizeVote(room)) {
+              return { eliminated: true };
             }
           }
 
@@ -1738,6 +1754,59 @@ export class SocketGateway {
     );
   }
 
+  private maybeAutoFinalizeVote(room: RoomState): boolean {
+    const gameState = room.gameState;
+    if (!gameState || !gameState.dayState || room.pendingDayVerdict?.isPendingNextNight || room.timers.isPaused) {
+      return false;
+    }
+
+    const excluded = this.getLeftRoomPlayerIds(room);
+
+    if (gameState.phase === 'DAY_MAYOR_ELECTION') {
+      const eligible = gameState.players.filter((p) => p.isAlive && !excluded.has(p.id));
+      const ballots = gameState.dayState.mayorBallots ?? {};
+      if (
+        eligible.length > 0 &&
+        eligible.every((p) => Object.prototype.hasOwnProperty.call(ballots, p.id))
+      ) {
+        this.executeFinalizeMayorElection(room);
+        return true;
+      }
+      return false;
+    }
+
+    if (
+      gameState.phase === 'DAY_DISCUSS' ||
+      (gameState.phase === 'DAY_VOTE' &&
+        !gameState.lunarState?.retributionState &&
+        !gameState.lunarState?.nightmareState)
+    ) {
+      if (gameState.dayState.voteLocked) return false;
+      if (canHostTallyEarly(gameState, excluded)) {
+        this.executeFinalizeDayVote(room);
+        return true;
+      }
+      return false;
+    }
+
+    if (gameState.phase === 'DAY_RUNOFF') {
+      const eligible = gameState.players.filter(
+        (p) => p.isAlive && getEffectiveVoterWeight(gameState, p) > 0 && !excluded.has(p.id)
+      );
+      const ballots = gameState.dayState.runoffBallots ?? {};
+      if (
+        eligible.length > 0 &&
+        eligible.every((p) => Object.prototype.hasOwnProperty.call(ballots, p.id))
+      ) {
+        this.executeFinalizeRunoffVote(room);
+        return true;
+      }
+      return false;
+    }
+
+    return false;
+  }
+
   /**
    * Chốt kết quả Bầu cử Trưởng làng Ngày 1.
    */
@@ -1780,6 +1849,7 @@ export class SocketGateway {
   public executeFinalizeDayVote(room: RoomState, expectedGeneration?: number): void {
     if (!room.gameState) return;
     if (expectedGeneration !== undefined && room.gameGeneration !== expectedGeneration) return;
+    if (room.pendingDayVerdict?.isPendingNextNight) return;
     if (room.gameState.phase !== 'DAY_DISCUSS' && room.gameState.phase !== 'DAY_VOTE') return;
 
     // Tally vote kín: chỉ công bố map số phiếu + abstainCount, nếu bật revealVoterIdentities thì bổ sung voterDetails

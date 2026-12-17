@@ -721,7 +721,7 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
             {isStartingNight
               ? 'Đang bắt đầu Đêm 1...'
               : remainingToReady > 0
-                ? `Chờ đủ người xác nhận (${readyCount}/${totalTargets})`
+                ? `Chờ đủ người xác nhận (${confirmedCount}/${progressTotalCount})`
                 : 'Bắt đầu Đêm 1 ngay'}
           </button>
           {remainingToReady > 0 && (
@@ -1024,7 +1024,7 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
                 {isStartingNight
                   ? 'Đang bắt đầu Đêm 1...'
                   : remainingToReady > 0
-                    ? `Chờ đủ xác nhận (${readyCount}/${totalTargets})`
+                    ? `Chờ đủ xác nhận (${confirmedCount}/${progressTotalCount})`
                     : 'Bắt đầu Đêm 1 ngay'}
               </button>
               {remainingToReady > 0 && (

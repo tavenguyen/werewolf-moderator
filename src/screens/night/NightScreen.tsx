@@ -2196,7 +2196,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
 
               {hasWolfDisagreement && (
                 <div className="wolf-disagreement-warning" role="alert">
-                  <strong>⚠️ Bầy Sói đang chọn khác mục tiêu nhau</strong>
+                  <strong><GameIcon name="alert" size={14} /> Bầy Sói đang chọn khác mục tiêu nhau</strong>
                   <p>
                     Nếu chốt đủ mà chưa thống nhất, hệ thống tính theo <b>đa số thắng</b> và <b>chọn ngẫu nhiên nếu hòa</b>.
                   </p>
@@ -2971,7 +2971,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                     )}
                     {hasWolfDisagreement && (
                       <div className="wolf-disagreement-warning" role="alert">
-                        <strong>⚠️ Bầy Sói đang chọn khác mục tiêu nhau</strong>
+                        <strong><GameIcon name="alert" size={14} /> Bầy Sói đang chọn khác mục tiêu nhau</strong>
                         <p>
                           Nếu chốt ngay mà không thống nhất, kết quả tính theo <b>đa số thắng</b> và <b>chọn ngẫu nhiên nếu hòa</b>.
                         </p>

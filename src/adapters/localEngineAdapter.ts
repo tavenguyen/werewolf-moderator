@@ -27,7 +27,6 @@ import {
   drawLunarEventIfNeeded,
   pickRetributionTarget,
   resolveLastEchoTimeout,
-  resolveRetributionTimeout,
   resolveSeanceTimeout,
   submitNightmarePoint,
   submitRetributionGuarantee,
@@ -61,7 +60,7 @@ import type {
   WinOutcome,
 } from '../engine/types';
 import type { RoomPlayer, RoomState, VoteRevealCard } from '../server/types';
-import { audioController, NARRATION_PROMPTS } from '../audio/audioController';
+import { audioController } from '../audio/audioController';
 
 const LOCAL_STORAGE_KEY = 'werewolf_local_game_session';
 
