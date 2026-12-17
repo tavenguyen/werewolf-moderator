@@ -204,7 +204,7 @@ const HUMANIZED_ROLE_DATA: Record<string, RoleTextData> = {
     ],
   },
   dream_wolf: {
-    desc: 'Bạn thuộc phe Sói nhưng ban đầu không thức dậy đi cắn và không biết mặt đồng đội. Khi có ít nhất một con Sói khác chết, bạn mới thức dậy đi cắn cùng bầy từ đêm sau.',
+    desc: 'Thuộc phe Sói nhưng ban đầu ngủ say, không đi cắn và không biết đồng đội. Ngay khi có một con Sói ngã xuống, bạn thức tỉnh đi cắn cùng bầy từ đêm sau.',
     ruleNote: 'Khi còn ngủ, Tiên tri soi vào bạn vẫn thấy Ma sói. Các con Sói khác vẫn biết bạn là ai qua danh sách đồng đội.',
     winCond: 'Số Sói bằng hoặc nhiều hơn số Dân',
     edgeCases: [
@@ -265,7 +265,7 @@ const HUMANIZED_ROLE_DATA: Record<string, RoleTextData> = {
     ],
   },
   pi: {
-    desc: 'Bạn có một lần trong cả ván để chọn một người. Hệ thống sẽ báo xem trong ba người (người đó và hai người còn sống ngồi cạnh) có con Sói nào không.',
+    desc: 'Dùng 1 lần duy nhất trong ván: chọn 1 người để kiểm tra bộ ba (người đó và 2 người sống ngồi cạnh) có Ma Sói không — chỉ báo Có hoặc Không.',
     ruleNote: 'Dùng xong một lần kỹ năng sẽ khóa lại. Hãy chọn lúc có nhiều người đáng ngờ ngồi cạnh nhau để soi.',
     winCond: 'Tiêu diệt hết Ma sói',
     edgeCases: [
@@ -276,7 +276,7 @@ const HUMANIZED_ROLE_DATA: Record<string, RoleTextData> = {
     ],
   },
   fox: {
-    desc: 'Mỗi đêm bạn chọn một nhóm ba người còn sống ngồi cạnh nhau để soi. Nếu có ít nhất một Sói, bạn được soi tiếp đêm sau; nếu cả ba đều là Dân, bạn mất khả năng soi đến hết ván.',
+    desc: 'Mỗi đêm chọn 1 người để soi bộ ba gồm người đó và 2 người sống ngồi cạnh có Sói không. Có Sói thì giữ phép; cả 3 đều là Dân thì mất phép vĩnh viễn.',
     ruleNote: 'Nếu chưa chắc chắn, bạn có thể chọn bỏ qua không soi đêm đó để giữ an toàn cho kỹ năng.',
     winCond: 'Tiêu diệt hết Ma sói',
     edgeCases: [
@@ -413,7 +413,7 @@ const HUMANIZED_ROLE_DATA: Record<string, RoleTextData> = {
     ],
   },
   troublemaker: {
-    desc: 'Bạn có một lần trong cả ván bấm kích hoạt vào ban đêm. Ngày hôm sau cả làng sẽ phải bỏ phiếu treo cổ hai lần liên tiếp.',
+    desc: 'Dùng 1 lần vào ban đêm để kích hoạt: ngày hôm sau làng sẽ treo cổ tới 2 người có số phiếu cao nhất thay vì 1.',
     ruleNote: 'Hãy dùng quyền năng này khi làng đang nghi ngờ nhiều người và cần xử lý nhanh.',
     winCond: 'Tiêu diệt hết Ma sói',
     edgeCases: [
@@ -494,7 +494,7 @@ const HUMANIZED_ROLE_DATA: Record<string, RoleTextData> = {
     ],
   },
   arsonist: {
-    desc: 'Mỗi đêm bạn chọn một trong hai cách: tưới xăng bí mật lên một đến hai người còn sống, hoặc châm lửa thiêu chết cùng lúc toàn bộ những người đang dính xăng.',
+    desc: 'Phe Thứ 3: mỗi đêm chọn tẩm xăng bí mật 1–2 người sống (chưa gây hại ngay), hoặc châm lửa đốt cháy cùng lúc toàn bộ người đã dính xăng để thắng một mình.',
     ruleNote: 'Nạn nhân không biết mình bị tưới xăng. Lửa bùng lên xuyên qua cả khiên Bảo vệ, bình cứu Phù thủy và giáp Già làng.',
     winCond: 'Là người sống sót duy nhất (hoặc thắng 1v1 cuối ván)',
     edgeCases: [

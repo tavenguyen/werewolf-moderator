@@ -2106,9 +2106,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
             : faction === 'THIRD_PARTY'
             ? 'PHE THỨ BA'
             : 'PHE DÂN LÀNG';
-        const shortReminder = myRoleDef.shortDesc
-          ? `${myRoleDef.shortDesc.split('.')[0]}.`
-          : 'Giữ kín vai trò của bạn.';
+        const shortReminder = myRoleDef.shortDesc || 'Giữ kín vai trò của bạn.';
         const loverPlayer = privateView.loverId
           ? players.find((p) => p.id === privateView.loverId)
           : null;

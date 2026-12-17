@@ -1986,9 +1986,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
             : faction === 'THIRD_PARTY'
             ? 'PHE THỨ BA'
             : 'PHE DÂN LÀNG';
-        const shortReminder = roleDef.shortDesc
-          ? `${roleDef.shortDesc.split('.')[0]}.`
-          : 'Giữ kín vai trò của bạn.';
+        const shortReminder = roleDef.shortDesc || 'Giữ kín vai trò của bạn.';
         const loverPlayer = privateView.loverId
           ? publicView?.players.find((p) => p.id === privateView.loverId)
           : null;
@@ -2694,9 +2692,9 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                       : isAuraSeer
                       ? 'Xem người đó là thường dân / Sói thường hay mang Hào quang đặc biệt'
                       : isFox
-                      ? 'Đánh hơi người này và 2 người bên cạnh xem có Sói không (có thể chọn chính mình)'
+                      ? 'Kiểm tra người này + 2 người sống ngồi cạnh xem có Sói không (cả 3 là Dân sẽ mất phép)'
                       : isPi
-                      ? 'Điều tra người này và 2 người bên cạnh xem có Sói không (chỉ dùng 1 lần)'
+                      ? 'Dùng 1 lần trong ván: kiểm tra người này + 2 người sống ngồi cạnh có Sói không (chỉ báo Có/Không)'
                       : isSpellcaster
                       ? 'Người này sẽ bị câm lặng hoàn toàn vào ngày mai (không chọn người đêm trước)'
                       : isDoppelganger
@@ -2710,7 +2708,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                       : isMedium
                       ? 'Chọn 1 người đã ngã xuống để gọi hồn và nhìn thấy vai trò cùng phe thật của họ'
                       : isArsonist
-                      ? 'Chọn tưới xăng 1–2 người còn sống, hoặc châm lửa thiêu toàn bộ người đang dính xăng'
+                      ? 'Tưới xăng 1–2 người sống (chưa hại ngay) hoặc chuyển tab Châm lửa đốt toàn bộ người đã dính xăng'
                       : isVigilante
                       ? `Còn ${vigilanteBulletsLeft}/2 viên đạn · Xuyên Bảo vệ, bắn nhầm phe Dân sẽ tự sát đêm sau`
                       : 'Chọn người chơi theo luật'}

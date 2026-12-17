@@ -248,8 +248,8 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
       })
     : null;
 
-  // Lấy câu mô tả kỹ năng ngắn gọn (1 dòng)
-  const conciseDesc = roleDef ? roleDef.shortDesc.split('.')[0] + '.' : '';
+  // Hiển thị mô tả kỹ năng ngắn gọn đầy đủ (không cắt cụt câu)
+  const conciseDesc = roleDef ? roleDef.shortDesc : '';
   const isCardLocked = isSingleDevice
     ? handoffStage !== 'idle' || !isConfirmedReady || !isRoleReady
     : !isRoleReady || isPaused;
