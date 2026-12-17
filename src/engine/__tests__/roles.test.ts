@@ -105,4 +105,19 @@ describe('Engine - Role Registry & Single-Source Helpers (45 Roles)', () => {
     expect(isThirdPartyKillerRole('werewolf')).toBe(false);
     expect(isThirdPartyKillerRole('vigilante')).toBe(false);
   });
+
+  it('provides concise, non-empty shortDesc for every role including pi and arsonist', () => {
+    for (const role of ROLES) {
+      const text = role.shortDesc.trim();
+      expect(text.length, `${role.id} shortDesc too short or empty`).toBeGreaterThanOrEqual(20);
+      expect(text.length, `${role.id} shortDesc exceeds 160 chars: ${text}`).toBeLessThanOrEqual(160);
+    }
+
+    const pi = ROLES_BY_ID['pi'];
+    const arsonist = ROLES_BY_ID['arsonist'];
+    expect(pi?.shortDesc).toMatch(/1 lần|duy nhất/i);
+    expect(pi?.shortDesc).toMatch(/Ma Sói|phe Sói/i);
+    expect(arsonist?.shortDesc).toMatch(/tẩm dầu|tưới xăng/i);
+    expect(arsonist?.shortDesc).toMatch(/châm lửa|thiêu/i);
+  });
 });

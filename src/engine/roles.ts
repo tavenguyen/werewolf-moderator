@@ -101,7 +101,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'NEVER',
     wakePriority: null,
     audioKey: null,
-    shortDesc: 'Không có kỹ năng ban đêm. Ban ngày, bạn cùng cả làng tranh luận, vạch trần sơ hở và bỏ phiếu treo cổ Ma Sói.',
+    shortDesc: 'Không có kỹ năng ban đêm. Ban ngày cùng làng tranh luận, tìm sơ hở và bỏ phiếu treo cổ Ma Sói.',
     edgeCases: [
       'Ban đêm màn hình luôn tắt, bạn chỉ mở mắt khi trời sáng.',
       'Nếu bị ghép đôi với Ma Sói hoặc Phe thứ ba, bạn đổi sang phe người yêu nhưng ban đêm vẫn không thức dậy.',
@@ -121,7 +121,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'EVERY_NIGHT',
     wakePriority: 30,
     audioKey: 'night_werewolf',
-    shortDesc: 'Ban ngày ẩn mình giữa dân làng, ban đêm thức dậy cùng đồng đội để chọn một người cắn chết.',
+    shortDesc: 'Ban ngày ẩn mình như Dân làng; ban đêm thức dậy cùng đồng đội chọn một người để cắn chết.',
     edgeCases: [
       'Nếu bầy Sói hòa phiếu, hệ thống sẽ chọn ngẫu nhiên một trong các mục tiêu được chọn.',
       'Khi phòng bật luật bỏ cắn, bầy Sói có thể không cắn ai để tạo đêm bình yên giả, đánh lừa Phù thủy và Bảo vệ.',
@@ -145,7 +145,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'EVERY_NIGHT',
     wakePriority: 40,
     audioKey: 'night_seer',
-    shortDesc: 'Mỗi đêm soi một người để biết họ thuộc phe Dân hay Sói. Hãy khéo léo dẫn dắt dân làng mà không để lộ thân phận trước bầy Sói.',
+    shortDesc: 'Mỗi đêm soi 1 người để biết họ thuộc phe Dân hay Sói. Khéo léo dẫn dắt làng mà đừng lộ danh tính.',
     edgeCases: [
       'Người lai sói (Lycan) và Sói trắng soi ra Sói; Kẻ phản bội (Minion) soi ra Dân.',
       'Đêm bị cắn, bạn vẫn nhận kết quả soi bình thường trước khi trời sáng.',
@@ -166,7 +166,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'EVERY_NIGHT',
     wakePriority: 20,
     audioKey: 'night_bodyguard',
-    shortDesc: 'Mỗi đêm chọn một người để che chở (có thể tự chọn mình). Người được bảo vệ sẽ bình an vô sự nếu bị Sói cắn đêm đó.',
+    shortDesc: 'Mỗi đêm bảo vệ 1 người (có thể tự chọn mình) khỏi bị Sói cắn; không bảo vệ trùng 2 đêm liên tiếp.',
     edgeCases: [
       'Khiên chỉ chặn được vết cắn của bầy Sói, không chặn được bình độc Phù thủy hay đòn ám sát của Sói trắng.',
       'Đỡ trúng Kẻ bị nguyền khi bị cắn sẽ chặn hoàn toàn vết thương, ngăn người này biến thành Sói.',
@@ -187,7 +187,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'EVERY_NIGHT',
     wakePriority: 50,
     audioKey: 'night_witch',
-    shortDesc: 'Sở hữu hai bình thuốc dùng một lần suốt ván: một bình Cứu giải vết cắn của Sói và một bình Độc tiễn một người rời ván đấu.',
+    shortDesc: 'Có 2 bình dùng một lần cả ván: bình Cứu giải vết cắn của Sói và bình Độc giết một người bất kỳ.',
     edgeCases: [
       'Khi bật luật cứu diện rộng, bình cứu giải cứu toàn bộ nạn nhân bị bầy Sói cắn trong đêm.',
       'Bình độc luôn đè bình cứu: dùng cả hai bình lên cùng một người thì mục tiêu vẫn chết vì trúng độc.',
@@ -209,7 +209,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'ON_DEATH',
     wakePriority: null,
     audioKey: 'day_hunter_shoot',
-    shortDesc: 'Khi ngã xuống (bị cắn, treo cổ hoặc trúng độc), bạn được bắn thêm một người kéo theo cùng rời ván đấu.',
+    shortDesc: 'Khi chết (bị cắn, treo cổ hay trúng độc), bạn có 15 giây buổi sáng để bắn chết thêm 1 người kéo theo.',
     edgeCases: [
       'Buổi sáng có 15 giây để bạn chọn mục tiêu nổ súng. Hết giờ không chọn ai coi như bắn trượt.',
       'Chết chùm theo người yêu Cupid vẫn kích hoạt 15 giây để bạn nổ súng.',
@@ -231,7 +231,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'FIRST_NIGHT_ONLY',
     wakePriority: 10,
     audioKey: 'night_cupid',
-    shortDesc: 'Trong Đêm đầu tiên, ghép đôi hai người bất kỳ. Khi một người ngã xuống, người kia sẽ chết chùm theo ngay lập tức.',
+    shortDesc: 'Đêm 1 ghép đôi 2 người bất kỳ: 1 người chết thì người kia chết theo ngay; ghép Dân + Sói sẽ thành Phe Thứ 3.',
     edgeCases: [
       'Ghép đôi một người Dân và một người Sói sẽ tạo thành cặp đôi khác phe (Phe thứ ba), chỉ thắng khi là hai người sống sót cuối cùng.',
       'Một người chết vì bất kỳ lý do nào thì người kia chết theo ngay; nếu người chết theo là Thợ săn, phát súng vẫn được kích hoạt.',
@@ -252,7 +252,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'NEVER',
     wakePriority: null,
     audioKey: null,
-    shortDesc: 'Bị Sói cắn trong đêm không chết ngay mà vẫn sống tiếp qua ngày hôm sau để tranh luận. Bạn chỉ thực sự ngã xuống vào cuối đêm tiếp theo.',
+    shortDesc: 'Bị Sói cắn không chết ngay mà vẫn sống qua ngày hôm sau để tranh luận, rồi mới chết vào cuối đêm kế tiếp.',
     edgeCases: [
       'Bị cắn trong đêm, sáng hôm sau bạn vẫn sống và làng có một đêm bình yên giả, trước khi bạn thực sự ngã xuống vào cuối đêm kế tiếp.',
       'Nếu bị treo cổ vào ban ngày, bạn ngã xuống ngay lập tức do án phạt chứ không đợi đến đêm.',
@@ -273,7 +273,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'NEVER',
     wakePriority: null,
     audioKey: 'day_prince_reveal',
-    shortDesc: 'Lần đầu tiên bị cả làng biểu quyết treo cổ, tự động lật bài để thoát chết. Khác với Thằng ngốc, bạn vẫn giữ nguyên quyền bỏ phiếu ở các ngày tiếp theo.',
+    shortDesc: 'Lần đầu bị treo cổ ban ngày, tự lật bài thoát chết và vẫn giữ nguyên quyền bỏ phiếu các ngày sau.',
     edgeCases: [
       'Khác với Thằng ngốc bị tước quyền vote sau khi lật bài, Hoàng tử thoát chết vẫn được bỏ phiếu bình thường.',
       'Chỉ thoát chết đúng một lần; nếu những ngày sau tiếp tục bị treo cổ, bạn sẽ ngã xuống thật sự.',
@@ -298,7 +298,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'EVERY_NIGHT',
     wakePriority: 30,
     audioKey: 'night_werewolf',
-    shortDesc: 'Thức dậy săn mồi cùng bầy Sói mỗi đêm. Nếu Sói con ngã xuống vì bất kỳ lý do nào, đêm kế tiếp bầy Sói được cắn hai người.',
+    shortDesc: 'Đi săn cùng bầy Sói mỗi đêm. Nếu bạn chết vì bất kỳ lý do gì, đêm kế tiếp bầy Sói được cắn 2 người.',
     edgeCases: [
       'Quyền cắn hai người kích hoạt ở đêm kế tiếp dù bạn chết do treo cổ, trúng độc, bị bắn hay bị đồng đội cắn nhầm.',
       'Nếu là con Sói cuối cùng và bị treo cổ, phe Dân thắng ngay do đàn Sói không còn ai để cắn tiếp.',
@@ -320,7 +320,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'CONDITIONAL',
     wakePriority: 30,
     audioKey: 'night_werewolf',
-    shortDesc: 'Thuộc phe Sói nhưng ban đầu ngủ say, không đi cắn và không biết mặt đồng đội. Khi có ít nhất một con Sói ngã xuống, bạn mới thức tỉnh để săn mồi cùng đàn từ đêm sau.',
+    shortDesc: 'Phe Sói nhưng ban đầu ngủ say và không biết đồng đội; khi có 1 Sói ngã xuống, bạn thức tỉnh đi cắn từ đêm sau.',
     edgeCases: [
       'Khi chưa thức tỉnh, ban đêm màn hình luôn tối đen như một dân làng bình thường.',
       'Ngay khi một con Sói trong đàn bị tiêu diệt, từ đêm tiếp theo bạn sẽ thức dậy đi cắn cùng bầy.',
@@ -344,7 +344,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'NEVER',
     wakePriority: null,
     audioKey: null,
-    shortDesc: 'Thuộc phe Dân làng nhưng mang dòng máu sói. Tiên tri soi vào bạn sẽ nhận kết quả là Ma Sói.',
+    shortDesc: 'Thuộc phe Dân làng nhưng mang dòng máu sói: Tiên tri soi vào bạn sẽ nhận kết quả là Ma Sói.',
     edgeCases: [
       'Giành chiến thắng cùng phe Dân khi toàn bộ bầy Sói bị tiêu diệt.',
       'Bầy Sói không biết danh tính của bạn và vẫn có thể cắn bạn như một dân làng bình thường.',
@@ -364,7 +364,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'FIRST_NIGHT_ONLY',
     wakePriority: 15,
     audioKey: 'night_minion',
-    shortDesc: 'Thuộc phe Sói. Đêm đầu tiên mở mắt nhận diện bầy Sói để ban ngày tìm cách bao che, nhưng Tiên tri soi vào vẫn ra Dân làng.',
+    shortDesc: 'Phe Sói: Đêm 1 biết mặt bầy Sói để bao che ban ngày, không đi cắn và Tiên tri soi vẫn ra Dân làng.',
     edgeCases: [
       'Chỉ thức dậy ở Đêm 1 để biết mặt đàn Sói; các đêm sau ngủ suốt đêm và không tham gia cắn người.',
       'Không có răng nanh và không tính là Sói cắn: nếu toàn bộ Sói thật chết hết, phe Dân thắng ngay dù bạn vẫn còn sống.',
@@ -384,7 +384,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'EVERY_NIGHT',
     wakePriority: 45,
     audioKey: 'night_sorcerer',
-    shortDesc: 'Thuộc phe Sói. Mỗi đêm thức dậy riêng để lùng tìm Tiên tri thật của ngôi làng.',
+    shortDesc: 'Phe Sói: mỗi đêm soi 1 người để tìm đúng Tiên tri thật (không tham gia cắn người cùng bầy Sói).',
     edgeCases: [
       'Hệ thống chỉ trả lời đúng hoặc không phải Tiên tri; soi vào bất kỳ ai khác đều báo không phải.',
       'Khi Tiên tri thật đã ngã xuống, soi vào bất kỳ ai cũng đều ra kết quả không phải.',
@@ -404,7 +404,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'NEVER',
     wakePriority: null,
     audioKey: null,
-    shortDesc: 'Ban đầu là Dân làng. Nếu bị Sói cắn trong đêm, bạn không ngã xuống mà sẽ biến thành Ma Sói từ đêm tiếp theo.',
+    shortDesc: 'Ban đầu là Dân làng; nếu bị Sói cắn (không được cứu/đỡ), bạn không chết mà hóa Ma Sói từ đêm sau.',
     edgeCases: [
       'Được Bảo vệ che chắn hoặc Phù thủy cứu khi bị cắn sẽ vô hiệu hóa vết thương, ngăn bạn hóa Sói.',
       'Đêm bị cắn, Tiên tri soi vẫn thấy Dân; chỉ từ đêm sau khi đã hóa Sói mới soi ra Sói.',
@@ -426,7 +426,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'NEVER',
     wakePriority: null,
     audioKey: null,
-    shortDesc: 'Thuộc Phe thứ ba, chỉ giành chiến thắng khi bị cả làng biểu quyết treo cổ vào ban ngày.',
+    shortDesc: 'Phe Thứ 3: chỉ giành chiến thắng độc tôn ngay lập tức khi bị cả làng bỏ phiếu treo cổ vào ban ngày.',
     edgeCases: [
       'Ngay khi bị biểu quyết treo cổ, ván đấu lập tức kết thúc với chiến thắng độc tôn cho bạn; cả Dân và Sói đều thua.',
       'Nếu ngã xuống do Sói cắn, trúng độc, bị bắn hoặc chết chùm theo người yêu, bạn thất bại và ván đấu vẫn tiếp diễn.',
@@ -446,7 +446,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'CONDITIONAL',
     wakePriority: 42,
     audioKey: 'night_pi',
-    shortDesc: 'Có một lượt duy nhất trong cả ván để chọn một người. Hệ thống sẽ báo xem trong bộ ba (người đó và hai người còn sống ngồi cạnh) có Ma Sói hay không.',
+    shortDesc: 'Dùng 1 lần trong ván: chọn 1 người để kiểm tra người đó và 2 người sống ngồi cạnh có Ma Sói không (chỉ báo Có/Không).',
     edgeCases: [
       'Hai người ngồi cạnh tính theo những người còn sống quanh vòng tròn, tự động bỏ qua người đã rời ván đấu.',
       'Khi bàn chỉ còn ba người sống, kỹ năng kiểm tra toàn bộ những người còn lại.',
@@ -468,7 +468,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'EVERY_NIGHT',
     wakePriority: 43,
     audioKey: 'night_fox',
-    shortDesc: 'Mỗi đêm chọn một người để kiểm tra bộ ba ngồi cạnh nhau. Nếu có ít nhất một Sói thì giữ được năng lực, nếu cả ba đều là Dân thì mất phép vĩnh viễn.',
+    shortDesc: 'Mỗi đêm soi 1 người cùng 2 người sống ngồi cạnh xem có Sói không; nếu cả 3 đều là Dân, bạn mất phép vĩnh viễn.',
     edgeCases: [
       'Hai người hai bên chỉ tính trên những người còn sống quanh bàn, tự động bỏ qua người đã ngã xuống.',
       'Soi trúng bộ ba toàn Dân khiến bạn mất năng lực từ đêm kế tiếp; hệ thống vẫn gọi giả vờ để giữ kín bí mật.',
@@ -489,7 +489,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'NEVER',
     wakePriority: null,
     audioKey: 'day_bear_growl',
-    shortDesc: 'Vào đầu mỗi buổi sáng, tiếng gấu sẽ gầm vang nếu có ít nhất một Ma Sói còn sống ngồi cạnh bạn.',
+    shortDesc: 'Đầu mỗi sáng, tiếng gấu sẽ gầm vang nếu có ít nhất một Ma Sói còn sống ngồi ngay cạnh bạn.',
     edgeCases: [
       'Tiếng gầm kích hoạt sau khi đã giải quyết người chết đêm; nếu người bên cạnh vừa chết đêm qua, gấu sẽ kiểm tra người sống tiếp theo kế bên.',
       'Nếu bạn ngã xuống trong đêm, tiếng gấu sẽ hoàn toàn im lặng vào sáng hôm sau.',
@@ -510,7 +510,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'EVERY_NIGHT',
     wakePriority: 41,
     audioKey: 'night_aura_seer',
-    shortDesc: 'Mỗi đêm soi một người để biết họ là Người thường (Dân thường, Sói thường) hay mang năng lực đặc biệt.',
+    shortDesc: 'Mỗi đêm soi 1 người để phân biệt họ là Người thường (Dân thường, Sói thường) hay có vai trò Đặc biệt.',
     edgeCases: [
       'Hệ thống chỉ báo Người thường cho Dân thường và Sói thường; mọi vai trò còn lại đều báo Đặc biệt.',
       'Soi Kẻ say rượu ở hai đêm đầu sẽ ra Người thường; chỉ từ Đêm 3 khi tỉnh rượu nhận vai mới báo Đặc biệt (nếu vai đó đặc biệt).',
@@ -531,7 +531,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'CONDITIONAL',
     wakePriority: 40,
     audioKey: 'night_seer',
-    shortDesc: 'Ban đầu ngủ như dân làng. Chỉ khi Tiên tri thật ngã xuống, từ đêm kế tiếp bạn mới kế thừa năng lực soi tìm Sói.',
+    shortDesc: 'Ban đầu ngủ như Dân thường; khi Tiên tri thật ngã xuống, bạn kế thừa quyền soi tìm Sói từ đêm kế tiếp.',
     edgeCases: [
       'Khi Tiên tri thật còn sống, bạn ngủ suốt đêm như một dân làng.',
       'Từ đêm kế tiếp sau khi Tiên tri thật ngã xuống, bạn sẽ thức dậy ở đúng lượt Tiên tri để soi người.',
@@ -552,7 +552,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'FIRST_NIGHT_ONLY',
     wakePriority: 14,
     audioKey: 'night_mason',
-    shortDesc: 'Thường gồm 2-3 người. Đêm đầu tiên cùng mở mắt nhận diện nhau để xác nhận chắc chắn những người đồng hội đều là Dân làng.',
+    shortDesc: 'Gồm 2–3 người phe Dân cùng thức dậy Đêm 1 để nhận diện chắc chắn nhau là Dân làng; các đêm sau ngủ suốt đêm.',
     edgeCases: [
       'Chỉ thức dậy cùng nhau ở Đêm 1; từ Đêm 2 trở đi ngủ suốt đêm như dân làng thường.',
       'Nếu một thành viên bị Sói nguyền hóa Sói, những người còn lại trong hội sẽ không nhận được thông báo.',
@@ -572,7 +572,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'NEVER',
     wakePriority: null,
     audioKey: null,
-    shortDesc: 'Nếu bị Sói cắn chết trong đêm, kiếm gỉ sẽ lây nhiễm khiến con Sói còn sống ngồi gần bạn nhất về bên trái phải bỏ mạng vào cuối đêm kế tiếp.',
+    shortDesc: 'Nếu bị Sói cắn chết trong đêm, con Sói còn sống ngồi gần nhất bên trái bạn sẽ nhiễm bệnh và chết cuối đêm sau.',
     edgeCases: [
       'Lời nguyền chỉ phát tác khi chết vì Sói cắn; nếu chết do treo cổ, trúng độc hay bị bắn, kiếm gỉ không lây nhiễm cho ai.',
       'Được Phù thủy cứu sống khi bị cắn, vết thương lành lặn và không con Sói nào bị lây nhiễm.',
@@ -593,7 +593,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'EVERY_NIGHT',
     wakePriority: 30,
     audioKey: 'night_werewolf',
-    shortDesc: 'Đi săn cùng bầy Sói mỗi đêm. Bạn chỉ giành chiến thắng khi phe Sói thắng và bạn là kẻ duy nhất còn sống sót trên bàn.',
+    shortDesc: 'Đi săn cùng bầy Sói mỗi đêm, nhưng chỉ thắng khi phe Sói thắng và chỉ còn duy nhất một mình bạn sống sót.',
     edgeCases: [
       'Khi phe Sói thắng mà vẫn còn Sói khác sống cùng, bạn không đạt được mục tiêu độc tôn.',
       'Tiên tri soi ra Ma Sói; Tiên tri hào quang soi ra Người thường như một Sói thường.',
@@ -619,7 +619,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'EVERY_OTHER_NIGHT',
     wakePriority: 35,
     audioKey: 'night_white_wolf',
-    shortDesc: 'Đi săn cùng bầy Sói mỗi đêm. Vào các đêm chẵn, thức dậy riêng để ám sát một con Sói khác và chỉ thắng khi là kẻ sống sót duy nhất.',
+    shortDesc: 'Đi săn cùng bầy Sói mỗi đêm; các đêm chẵn thức riêng để ám sát 1 Sói khác và thắng nếu là người sống sót cuối cùng.',
     edgeCases: [
       'Ở lượt thức dậy riêng, chỉ được chọn mục tiêu thuộc phe Sói hoặc bấm bỏ qua.',
       'Nạn nhân bị Sói trắng ám sát riêng không thể cứu bằng bình Phù thủy và Bảo vệ cũng không đỡ được.',
@@ -642,7 +642,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'NEVER',
     wakePriority: null,
     audioKey: null,
-    shortDesc: 'Có hai sinh mệnh trước nanh vuốt của bầy Sói. Nhưng nếu Già làng ngã xuống do dân làng treo cổ, trúng độc hay Thợ săn bắn, phe Dân sẽ mất sạch năng lực.',
+    shortDesc: 'Chịu được 2 lần Sói cắn, nhưng nếu bị treo cổ, trúng độc hay Thợ săn bắn thì cả phe Dân mất hết kỹ năng.',
     edgeCases: [
       'Bị Sói cắn lần đầu chỉ trừ một điểm giáp, sáng hôm sau làng vẫn bình yên; dính vết cắn thứ hai mới thực sự ngã xuống.',
       'Bị treo cổ, trúng độc hoặc Thợ săn bắn sẽ khiến bạn ngã xuống ngay lập tức, đồng thời tước sạch năng lực của toàn bộ phe Dân.',
@@ -662,7 +662,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'NEVER',
     wakePriority: null,
     audioKey: null,
-    shortDesc: 'Nếu bị cả làng biểu quyết treo cổ, tự động lật bài để thoát chết. Sau khi lật bài, bạn mất quyền bỏ phiếu trong các buổi sáng tiếp theo.',
+    shortDesc: 'Khi bị treo cổ ban ngày, tự lật bài thoát chết và không bị treo cổ lại, nhưng mất quyền bỏ phiếu các ngày sau.',
     edgeCases: [
       'Chỉ thoát chết khi bị biểu quyết treo cổ ban ngày; nếu bị Sói cắn, trúng độc hay bị bắn, bạn vẫn ngã xuống như thường.',
       'Sau khi đã lật bài thoát chết, dân làng không thể biểu quyết treo cổ bạn thêm lần nào nữa.',
@@ -682,7 +682,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'FIRST_NIGHT_ONLY',
     wakePriority: 12,
     audioKey: 'night_wild_child',
-    shortDesc: 'Đêm đầu tiên chọn một người làm thần tượng. Khi thần tượng còn sống, bạn là Dân làng; nếu thần tượng ngã xuống, bạn hóa Ma Sói từ đêm tiếp theo.',
+    shortDesc: 'Đêm 1 chọn 1 người làm thần tượng: họ còn sống bạn là Dân, nếu họ chết bạn hóa Ma Sói đi cắn từ đêm sau.',
     edgeCases: [
       'Không được tự chọn chính mình làm thần tượng.',
       'Bất kể thần tượng ngã xuống vì lý do gì (bị cắn, treo cổ hay trúng độc), bạn lập tức gia nhập phe Sói và đi săn cùng bầy từ đêm sau.',
@@ -704,7 +704,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'NEVER',
     wakePriority: null,
     audioKey: null,
-    shortDesc: 'Giành chiến thắng ngay nếu bị Sói cắn ở Đêm 1 hoặc bị treo cổ ở Ngày 1. Nếu sống sót qua Ngày 1, bạn trở thành một Dân làng bình thường.',
+    shortDesc: 'Thắng ngay nếu bị Sói cắn ở Đêm 1 hoặc treo cổ ở Ngày 1; nếu sống qua Ngày 1, bạn thành Dân thường.',
     edgeCases: [
       'Chỉ giành chiến thắng chớp nhoáng ở chu kỳ đầu (Đêm 1 hoặc Ngày 1); nếu vẫn sống sau giờ biểu quyết Ngày 1, bạn thành Dân làng thường đến hết ván.',
       'Từ Đêm 2 trở đi, nếu ngã xuống thì chỉ tính như một dân làng bình thường rời ván đấu.',
@@ -724,7 +724,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'EVERY_NIGHT',
     wakePriority: 60,
     audioKey: 'night_pied_piper',
-    shortDesc: 'Mỗi đêm chọn thôi miên hai người còn sống. Giành chiến thắng độc tôn ngay khi tất cả người còn sống trên bàn đều đã dính bùa thôi miên.',
+    shortDesc: 'Phe Thứ 3: mỗi đêm thôi miên 2 người sống; thắng độc tôn ngay khi mọi người còn sống đều đã dính bùa.',
     edgeCases: [
       'Người dính bùa nhận thông báo kín trên thiết bị nhưng vẫn giữ nguyên chức năng ban đêm.',
       'Điều kiện thắng kiểm tra sau mỗi cái chết: nếu những người chưa bị thôi miên đều ngã xuống, bạn giành chiến thắng ngay.',
@@ -746,7 +746,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'EVERY_NIGHT',
     wakePriority: 55,
     audioKey: 'night_spellcaster',
-    shortDesc: 'Mỗi đêm phù phép khiến một người bị cấm nói vào ngày hôm sau. Người dính phép chỉ được ra hiệu bằng tay nhưng vẫn giữ quyền bỏ phiếu.',
+    shortDesc: 'Mỗi đêm phù phép cấm nói 1 người vào ngày hôm sau (chỉ được ra hiệu bằng tay, vẫn được bỏ phiếu).',
     edgeCases: [
       'Sáng hôm sau loa sẽ xướng tên người bị cấm nói; người này tuyệt đối không được lên tiếng suốt phiên thảo luận.',
       'Người dính phép cấm nói vẫn được biểu quyết treo cổ bình thường.',
@@ -767,7 +767,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'CONDITIONAL',
     wakePriority: 58,
     audioKey: 'night_troublemaker',
-    shortDesc: 'Có một lượt kích hoạt duy nhất trong ván vào ban đêm. Ngày hôm sau, cả làng sẽ phải trải qua hai lượt biểu quyết treo cổ liên tiếp.',
+    shortDesc: 'Dùng 1 lần vào ban đêm để kích hoạt ngày hôm sau làng phải treo cổ tới 2 người thay vì 1.',
     edgeCases: [
       'Sáng hôm sau chia làm hai vòng biểu quyết riêng biệt: thảo luận và chốt treo cổ người thứ nhất xong mới bước vào vòng hai.',
       'Nếu vòng một treo cổ trúng Kẻ chán đời (Tanner), ván đấu dừng lại ngay với chiến thắng cho Tanner, vòng hai bị hủy.',
@@ -788,7 +788,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'EVERY_NIGHT',
     wakePriority: 32,
     audioKey: 'night_wolf_accursed',
-    shortDesc: 'Săn mồi cùng bầy Sói mỗi đêm. Có một cơ hội duy nhất trong ván để truyền nọc độc biến nạn nhân vừa bị cắn thành Ma Sói thay vì giết chết họ.',
+    shortDesc: 'Đi săn cùng bầy Sói mỗi đêm; có 1 lần trong ván biến nạn nhân vừa bị cắn thành Ma Sói thay vì giết chết họ.',
     edgeCases: [
       'Sau khi bầy Sói chốt mục tiêu cắn, màn hình sẽ hỏi bạn có muốn truyền nọc độc nguyền rủa người đó hay không.',
       'Nếu nạn nhân đã được Bảo vệ che chở, nọc nguyền bị chặn hoàn toàn: bạn mất lượt nguyền và mục tiêu không hóa Sói.',
@@ -812,7 +812,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'EVERY_NIGHT',
     wakePriority: 33,
     audioKey: 'night_big_bad_wolf',
-    shortDesc: 'Săn mồi cùng đàn mỗi đêm. Chừng nào chưa có con Sói nào ngã xuống, bạn được thức dậy thêm một lượt riêng để cắn thêm một người nữa.',
+    shortDesc: 'Đi săn cùng đàn mỗi đêm; chừng nào chưa có Sói nào chết, bạn thức dậy thêm lượt riêng để cắn thêm 1 người.',
     edgeCases: [
       'Ngay khi có một con Sói trong bầy ngã xuống (do treo cổ, trúng độc hay bị bắn), bạn mất vĩnh viễn lượt cắn riêng này.',
       'Ở lượt cắn riêng, không được chọn trùng với mục tiêu mà cả bầy vừa cắn.',
@@ -835,7 +835,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'EVERY_NIGHT',
     wakePriority: 16,
     audioKey: 'night_dire_wolf',
-    shortDesc: 'Đêm đầu tiên bí mật chọn một người làm bạn đồng hành. Nếu bạn đồng hành ngã xuống, bạn sẽ chết chùm theo ngay lập tức.',
+    shortDesc: 'Đêm 1 bí mật chọn 1 bạn đồng hành và đi săn cùng đàn mỗi đêm; nếu bạn đồng hành chết, bạn cũng chết theo ngay.',
     edgeCases: [
       'Bạn đồng hành chết thì bạn chết theo, nhưng nếu bạn ngã xuống trước thì bạn đồng hành không bị ảnh hưởng.',
       'Người được chọn hoàn toàn không biết mình đang là bạn đồng hành của Sói tuyết.',
@@ -858,7 +858,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'FIRST_NIGHT_ONLY',
     wakePriority: 11,
     audioKey: 'night_doppelganger',
-    shortDesc: 'Đêm đầu tiên chọn một người để sao chép. Khi người đó còn sống, bạn là Dân thường; ngay khi họ ngã xuống, bạn sẽ kế thừa trọn vẹn vai trò và năng lực của họ.',
+    shortDesc: 'Đêm 1 chọn 1 người để sao chép: khi họ còn sống bạn là Dân thường, ngay khi họ chết bạn kế thừa trọn vai trò của họ.',
     edgeCases: [
       'Chừng nào mục tiêu còn sống, bạn vẫn là một dân làng bình thường.',
       'Ngay khi mục tiêu ngã xuống, bạn nhận vai của họ từ thời điểm tiếp theo: nếu họ là Sói, bạn đi cắn đêm cùng bầy; nếu là Phù thủy, bạn thừa hưởng số bình thuốc chưa dùng.',
@@ -880,7 +880,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'EVERY_NIGHT',
     wakePriority: 62,
     audioKey: 'night_cult_leader',
-    shortDesc: 'Mỗi đêm kết nạp một người vào giáo phái. Giành chiến thắng độc tôn ngay khi toàn bộ người còn sống trên bàn đều đã gia nhập giáo phái.',
+    shortDesc: 'Phe Thứ 3: mỗi đêm kết nạp 1 người vào giáo phái; thắng độc tôn ngay khi toàn bộ người sống đều là tín đồ.',
     edgeCases: [
       'Thành viên giáo phái vẫn giữ nguyên vai trò và năng lực ban đêm, chỉ mang thêm dấu ấn giáo phái trên thiết bị.',
       'Điều kiện thắng kiểm tra sau mỗi cái chết: nếu bầy Sói cắn chết những người ngoài giáo phái khiến bàn chỉ còn lại tín đồ, bạn thắng ngay.',
@@ -902,7 +902,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'FIRST_NIGHT_ONLY',
     wakePriority: 13,
     audioKey: 'night_hoodlum',
-    shortDesc: 'Đêm đầu tiên bí mật chọn hai kẻ thù cần loại bỏ. Khi ván đấu kết thúc, nếu cả hai mục tiêu đều đã ngã xuống và bạn vẫn còn sống, bạn giành chiến thắng cùng phe thắng cuộc.',
+    shortDesc: 'Đêm 1 bí mật chọn 2 kẻ thù; khi ván kết thúc, nếu cả hai đều đã chết và bạn còn sống thì bạn thắng cùng phe thắng cuộc.',
     edgeCases: [
       'Không có vũ khí ban đêm, bạn cần khéo léo điều hướng thảo luận ban ngày để làng treo cổ hoặc để bầy Sói cắn trúng hai kẻ thù.',
       'Khi ván đấu kết thúc theo phe Dân, Sói hay Cặp đôi, nếu cả hai kẻ thù đều đã chết và bạn còn sống, bạn sẽ cùng thắng trận.',
@@ -923,7 +923,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'CONDITIONAL',
     wakePriority: 18,
     audioKey: 'night_drunk',
-    shortDesc: 'Ban đầu lầm tưởng mình là Dân làng. Đến đầu Đêm 3 bạn mới tỉnh cơn say và thức tỉnh vai trò thực sự của mình.',
+    shortDesc: 'Ban đầu là Dân thường không kỹ năng; đến đầu Đêm 3 mới tỉnh rượu và nhận vai trò thật sự ngẫu nhiên.',
     edgeCases: [
       'Khi có Kẻ say rượu, hệ thống để thừa một lá bài úp ngầm làm thân phận thực sự cho bạn.',
       'Ở hai đêm và hai ngày đầu tiên, bạn hoàn toàn là Dân làng; Tiên tri soi vào cũng thấy Dân làng.',
@@ -949,7 +949,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'EVERY_NIGHT',
     wakePriority: 52,
     audioKey: 'night_arsonist',
-    shortDesc: 'Phe thứ ba độc lập. Mỗi đêm chọn tẩm xăng vào mục tiêu hoặc châm lửa đốt cháy toàn bộ những người đã dính xăng để giành chiến thắng độc tôn.',
+    shortDesc: 'Phe Thứ 3: mỗi đêm tưới xăng 1–2 người (chưa hại ngay) hoặc châm lửa đốt cháy hết người dính xăng để thắng một mình.',
     edgeCases: [
       'Lửa cháy bỏ qua khiên Bảo vệ và bình cứu Phù thủy.',
       'Tẩm xăng không gây sát thương ngay nên không làm lộ nạn nhân vào sáng hôm sau.',
@@ -973,7 +973,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'EVERY_NIGHT',
     wakePriority: 30,
     audioKey: 'night_wolf',
-    shortDesc: 'Thuộc chủng tộc Ma Sói và thức dậy săn mồi cùng đàn mỗi đêm, nhưng mang hào quang giả đánh lừa Tiên tri soi ra kết quả Dân làng.',
+    shortDesc: 'Là Ma Sói thật đi săn cùng đàn mỗi đêm, nhưng mang hào quang giả khiến Tiên tri soi vẫn ra Dân làng.',
     edgeCases: [
       'Tiên tri và Tiên tri tập sự soi vào bạn luôn nhận kết quả Dân làng.',
       'Tiên tri hào quang vẫn phân biệt được bạn mang năng lực Đặc biệt, và Người thuần gấu vẫn đánh hơi thấy mùi Sói.',
@@ -997,7 +997,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'CONDITIONAL',
     wakePriority: 44,
     audioKey: 'night_medium',
-    shortDesc: 'Mỗi đêm khi đã có người chết, bạn có thể triệu hồi linh hồn một người đã ngã xuống để xác minh phe thật sự của họ.',
+    shortDesc: 'Khi đã có người chết, mỗi đêm gọi hồn 1 người đã ngã xuống để nhìn thấy phe và vai trò thật của họ.',
     edgeCases: [
       'Chỉ thức dậy khi trong nghĩa địa có ít nhất một người chơi đã chết.',
       'Soi được thân phận thật của người đã chết, giúp bóc trần các vai ngụy trang như Sói ẩn mình hoặc Kẻ say rượu.',
@@ -1019,7 +1019,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'EVERY_NIGHT',
     wakePriority: 53,
     audioKey: 'night_vigilante',
-    shortDesc: 'Thuộc phe Dân làng, sở hữu số đạn giới hạn để âm thầm bắn hạ kẻ tình nghi vào ban đêm. Nếu bắn nhầm người phe Dân, bạn sẽ tự sát vì dằn vặt ở đêm sau.',
+    shortDesc: 'Phe Dân giữ 2 viên đạn cả ván để bắn hạ nghi phạm ban đêm; nếu bắn nhầm người phe Dân bạn sẽ tự sát đêm sau.',
     edgeCases: [
       'Có thể bỏ qua ở bất kỳ đêm nào để giữ đạn.',
       'Nếu bắn chết người thuộc phe Dân, bạn tự kết liễu vào đêm kế tiếp (trừ khi phe Dân đã thắng ngay sáng hôm đó).',
@@ -1041,7 +1041,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'NEVER',
     wakePriority: null,
     audioKey: null,
-    shortDesc: 'Sở hữu một bình Nước Thánh dùng một lần vào ban ngày để thanh tẩy nghi phạm. Ném trúng phe Sói sẽ tiêu diệt Sói ngay; ném trượt người không phải Sói sẽ khiến bạn tử nạn ngược.',
+    shortDesc: 'Dùng 1 lần vào ban ngày để ném Nước Thánh: trúng Sói thì Sói chết ngay, ném nhầm người không phải Sói chính bạn tử nạn.',
     edgeCases: [
       'Nước Thánh dùng công khai trong pha Thảo luận ban ngày trước khi biểu quyết kết thúc.',
       'Nếu mục tiêu không phải phe Sói, Mục sư chết ngược ngay lập tức và người bị ném vẫn bình an.',
@@ -1063,7 +1063,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'EVERY_NIGHT',
     wakePriority: 19,
     audioKey: 'night_transporter',
-    shortDesc: 'Hành động trước các lượt cắn và soi mỗi đêm để hoán đổi vị trí hai người chơi, khiến mọi kỹ năng đêm nhắm vào người này bị chuyển hướng sang người kia.',
+    shortDesc: 'Đầu mỗi đêm đổi chỗ 2 người còn sống: mọi kỹ năng đơn mục tiêu nhắm vào người này sẽ dội sang người kia.',
     edgeCases: [
       'Thức dậy ở priority 19, trước Bảo vệ, bầy Sói, Tiên tri và Phù thủy.',
       'Mọi kỹ năng ban đêm nhắm vào mục tiêu A sẽ tác động lên mục tiêu B và ngược lại.',
