@@ -71,11 +71,13 @@ describe('Realtime Backend - Unlimited Night Turn (No Auto-Skip)', () => {
     });
     expect(startRes.ok).toBe(true);
 
-    const nightRes = await emitAck(hostClient, 'host:startFirstNight', {
-      roomCode,
-      token: hostToken,
-    });
-    expect(nightRes.ok).toBe(true);
+    for (const p of players) {
+      const revealRes = await emitAck(p.client, 'reveal:confirm', {
+        roomCode,
+        token: p.token,
+      });
+      expect(revealRes.ok).toBe(true);
+    }
 
     const room = roomService.getRoom(roomCode)!;
     return { roomCode, hostToken, hostClient, players, room };

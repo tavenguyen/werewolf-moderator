@@ -257,11 +257,15 @@ describe('Realtime Backend - Room Lifecycle & Authentication', () => {
     const { roomCode, hostToken, playerId } = createRes.data;
 
     // Thêm 5 người chơi nữa cho đủ 6 người
+    const joinedPlayers: Array<{ client: MockClientSocket; token: string }> = [
+      { client: hostClient1, token: hostToken },
+    ];
     for (let i = 2; i <= 6; i++) {
       const c = createClient();
-      await new Promise((resolve) => {
+      const joinRes: any = await new Promise((resolve) => {
         c.emit('room:join', { roomCode, username: `Player ${i}` }, resolve);
       });
+      joinedPlayers.push({ client: c, token: joinRes.data.playerToken });
     }
 
     await new Promise((resolve) => {
@@ -275,9 +279,11 @@ describe('Realtime Backend - Room Lifecycle & Authentication', () => {
         resolve
       );
     });
-    await new Promise((resolve) => {
-      hostClient1.emit('host:startFirstNight', { roomCode, token: hostToken }, resolve);
-    });
+    for (const p of joinedPlayers) {
+      await new Promise((resolve) => {
+        p.client.emit('reveal:confirm', { roomCode, token: p.token }, resolve);
+      });
+    }
 
     const room = roomService.getRoom(roomCode)!;
     expect(room.players.get(playerId)?.isConnected).toBe(true);

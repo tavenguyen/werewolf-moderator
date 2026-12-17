@@ -157,7 +157,9 @@ describe('Realtime Backend - Multi-Device Resilience, Grace Timers & Secrecy', (
     });
     const room = roomService.getRoom(roomCode)!;
 
-    await emitAck(hostSocket, 'host:startFirstNight', { roomCode, token: hostToken });
+    for (const p of players) {
+      await emitAck(p.socket, 'reveal:confirm', { roomCode, token: p.token });
+    }
     expect(room.gameState?.phase).toBe('NIGHT');
 
     const firstTurn = room.nightTurnPlan[room.currentNightTurnIndex];
@@ -199,7 +201,9 @@ describe('Realtime Backend - Multi-Device Resilience, Grace Timers & Secrecy', (
       customRoles: ['bodyguard', 'seer', 'werewolf', 'werewolf', 'villager', 'villager'],
     });
     const room = roomService.getRoom(roomCode)!;
-    await emitAck(hostSocket, 'host:startFirstNight', { roomCode, token: hostToken });
+    for (const p of players) {
+      await emitAck(p.socket, 'reveal:confirm', { roomCode, token: p.token });
+    }
 
     const firstTurn = room.nightTurnPlan[room.currentNightTurnIndex];
     const actor = players.find((p) => p.id === firstTurn.activePlayerIds[0])!;
@@ -297,7 +301,9 @@ describe('Realtime Backend - Multi-Device Resilience, Grace Timers & Secrecy', (
       customRoles: ['werewolf', 'werewolf', 'seer', 'villager', 'villager', 'villager'],
     });
     const room = roomService.getRoom(roomCode)!;
-    await emitAck(hostSocket, 'host:startFirstNight', { roomCode, token: hostToken });
+    for (const p of players) {
+      await emitAck(p.socket, 'reveal:confirm', { roomCode, token: p.token });
+    }
 
     // Advance past seer/wolf_pack depending on turn order until wolf_pack turn
     while (room.nightTurnPlan[room.currentNightTurnIndex]?.turnKey !== 'wolf_pack') {

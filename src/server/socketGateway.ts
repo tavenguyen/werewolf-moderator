@@ -409,6 +409,13 @@ export class SocketGateway {
           }
 
           this.assertNotPaused(room, 'host:startFirstNight');
+          const revealStatus = this.getRoleRevealStatus(room);
+          if (!revealStatus.allConfirmed) {
+            throw {
+              code: 'CANNOT_START_YET',
+              message: `Cần tất cả người chơi xác nhận đã xem vai (${revealStatus.confirmedCount}/${revealStatus.totalCount}) trước khi bắt đầu Đêm 1.`,
+            };
+          }
           this.enterFirstNightWithIntro(room);
           return { startedNight: true };
         });
@@ -1342,17 +1349,32 @@ export class SocketGateway {
     return ids;
   }
 
-  private maybeCompleteRoleReveal(room: RoomState): boolean {
+  private getRoleRevealStatus(room: RoomState): {
+    totalCount: number;
+    confirmedCount: number;
+    allConfirmed: boolean;
+  } {
     if (!room.gameState || room.gameState.phase !== 'FIRST_NIGHT_SETUP') {
-      return false;
+      return { totalCount: 0, confirmedCount: 0, allConfirmed: false };
     }
     const activeAlive = room.gameState.players.filter(
       (p) => p.isAlive && !room.players.get(p.id)?.leftRoom
     );
     const alivePlayers =
       activeAlive.length > 0 ? activeAlive : room.gameState.players.filter((p) => p.isAlive);
-    const allConfirmed =
-      alivePlayers.length > 0 && alivePlayers.every((p) => room.roleRevealAcks.has(p.id));
+    const confirmedCount = alivePlayers.filter((p) => room.roleRevealAcks.has(p.id)).length;
+    return {
+      totalCount: alivePlayers.length,
+      confirmedCount,
+      allConfirmed: alivePlayers.length > 0 && confirmedCount === alivePlayers.length,
+    };
+  }
+
+  private maybeCompleteRoleReveal(room: RoomState): boolean {
+    if (!room.gameState || room.gameState.phase !== 'FIRST_NIGHT_SETUP') {
+      return false;
+    }
+    const { allConfirmed } = this.getRoleRevealStatus(room);
     if (allConfirmed) {
       this.enterFirstNightWithIntro(room);
       return true;

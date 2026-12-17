@@ -120,11 +120,14 @@ describe('Realtime Backend - Universal Pause & Resume across all active phases',
 
   it('pause/resume pha NIGHT: chặn night:action với GAME_PAUSED, ẩn canActCurrentTurn và giữ expectedTurnIndex an toàn', async () => {
     const { roomCode, hostToken, hostClient, players, room } = await setupStartedRoom();
-    const startNightRes = await emitAck<any>(hostClient, 'host:startFirstNight', {
-      roomCode,
-      token: hostToken,
-    });
-    expect(startNightRes.ok).toBe(true);
+    for (const p of players) {
+      const revealRes = await emitAck<any>(p.client, 'reveal:confirm', {
+        roomCode,
+        token: p.playerToken,
+      });
+      expect(revealRes.ok).toBe(true);
+    }
+    expect(room.gameState?.phase).toBe('NIGHT');
 
     // Thiết lập turn đầu tiên là werewolf còn sống
     const wolf = room.gameState!.players.find((p) => p.roleId === 'werewolf')!;

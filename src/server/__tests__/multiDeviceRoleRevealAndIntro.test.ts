@@ -269,12 +269,22 @@ describe('Realtime Backend - Multi-Device Role Reveal, Night Intro Buffer & Whit
     expect(nonHostStart.ok).toBe(false);
     expect(nonHostStart.error.code).toBe('NOT_HOST');
 
-    // Host bấm bắt đầu Đêm 1 dù chưa ai confirm reveal
-    const hostStart = await emitAck<any>(hostClient, 'host:startFirstNight', {
+    // Host bấm bắt đầu Đêm 1 khi chưa ai confirm -> bị từ chối CANNOT_START_YET
+    const hostStartEarly = await emitAck<any>(hostClient, 'host:startFirstNight', {
       roomCode,
       token: hostToken,
     });
-    expect(hostStart.ok).toBe(true);
+    expect(hostStartEarly.ok).toBe(false);
+    expect(hostStartEarly.error.code).toBe('CANNOT_START_YET');
+
+    // Cho tất cả người chơi xác nhận đã xem vai -> tự động bắt đầu Đêm 1 + Intro Buffer
+    for (const p of players) {
+      const res = await emitAck<any>(p.client, 'reveal:confirm', {
+        roomCode,
+        token: p.token,
+      });
+      expect(res.ok).toBe(true);
+    }
     expect(room.gameState?.phase).toBe('NIGHT');
     expect(room.nightIntroUntil).toBe(fakeNow + 60);
 
@@ -365,7 +375,9 @@ describe('Realtime Backend - Multi-Device Role Reveal, Night Intro Buffer & Whit
       'villager',
     ]);
 
-    await emitAck<any>(hostClient, 'host:startFirstNight', { roomCode, token: hostToken });
+    for (const p of players) {
+      await emitAck<any>(p.client, 'reveal:confirm', { roomCode, token: p.token });
+    }
 
     const whiteWolfState = room.gameState!.players.find((p) => p.roleId === 'white_wolf')!;
     const regularWolfState = room.gameState!.players.find((p) => p.roleId === 'werewolf')!;
@@ -430,7 +442,9 @@ describe('Realtime Backend - Multi-Device Role Reveal, Night Intro Buffer & Whit
       'villager',
     ]);
 
-    await emitAck<any>(hostClient, 'host:startFirstNight', { roomCode, token: hostToken });
+    for (const p of players) {
+      await emitAck<any>(p.client, 'reveal:confirm', { roomCode, token: p.token });
+    }
 
     const whiteWolfState = room.gameState!.players.find((p) => p.roleId === 'white_wolf')!;
     const regularWolfState = room.gameState!.players.find((p) => p.roleId === 'werewolf')!;

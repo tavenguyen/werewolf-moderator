@@ -83,11 +83,13 @@ describe('Realtime Backend - Multi-Device Lifecycle (Leave, Abort, End Summary &
     });
     expect(startRes.ok).toBe(true);
 
-    const nightRes = await emitAck<any>(hostClient, 'host:startFirstNight', {
-      roomCode,
-      token: hostToken,
-    });
-    expect(nightRes.ok).toBe(true);
+    for (const p of players) {
+      const revealRes = await emitAck<any>(p.client, 'reveal:confirm', {
+        roomCode,
+        token: p.token,
+      });
+      expect(revealRes.ok).toBe(true);
+    }
 
     const room = roomService.getRoom(roomCode)!;
     return { roomCode, hostToken, hostClient, players, room };

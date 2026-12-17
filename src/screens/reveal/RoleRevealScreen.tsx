@@ -715,14 +715,18 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
           <button
             type="button"
             className="ritual-pass-btn is-final"
-            disabled={isStartingNight}
+            disabled={isStartingNight || remainingToReady > 0}
             onClick={() => void handleMultiStartFirstNight()}
           >
-            {isStartingNight ? 'Đang bắt đầu Đêm 1...' : 'Bắt đầu Đêm 1 ngay'}
+            {isStartingNight
+              ? 'Đang bắt đầu Đêm 1...'
+              : remainingToReady > 0
+                ? `Chờ đủ người xác nhận (${readyCount}/${totalTargets})`
+                : 'Bắt đầu Đêm 1 ngay'}
           </button>
           {remainingToReady > 0 && (
             <div className="ritual-bottom-hint">
-              Còn {remainingToReady} người chơi chưa bấm sẵn sàng
+              Còn {remainingToReady} người chơi chưa xác nhận đã xem vai. Đêm 1 sẽ tự bắt đầu khi đủ 100%.
             </div>
           )}
         </div>
@@ -1014,14 +1018,18 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
               <button
                 type="button"
                 className="ritual-host-fallback-btn"
-                disabled={isStartingNight}
+                disabled={isStartingNight || remainingToReady > 0}
                 onClick={() => void handleMultiStartFirstNight()}
               >
-                {isStartingNight ? 'Đang bắt đầu Đêm 1...' : 'Bắt đầu Đêm 1 ngay'}
+                {isStartingNight
+                  ? 'Đang bắt đầu Đêm 1...'
+                  : remainingToReady > 0
+                    ? `Chờ đủ xác nhận (${readyCount}/${totalTargets})`
+                    : 'Bắt đầu Đêm 1 ngay'}
               </button>
               {remainingToReady > 0 && (
                 <span className="ritual-host-fallback-note">
-                  (Còn {remainingToReady} người chưa bấm sẵn sàng)
+                  (Còn {remainingToReady} người chưa xác nhận đã xem vai)
                 </span>
               )}
             </div>

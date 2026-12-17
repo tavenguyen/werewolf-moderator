@@ -1660,9 +1660,11 @@ describe('LocalEngineAdapter - 100% Offline Single Device Mode', () => {
       await new Promise((resolve) => {
         hostClient.emit('lobby:start', { roomCode, token: hostToken, customRoleIds: roles }, resolve);
       });
-      await new Promise((resolve) => {
-        hostClient.emit('host:startFirstNight', { roomCode, token: hostToken }, resolve);
-      });
+      for (const p of socketPlayers) {
+        await new Promise((resolve) => {
+          p.client.emit('reveal:confirm', { roomCode, token: p.token }, resolve);
+        });
+      }
 
       await adapter.updateSettings(settings);
       await adapter.startGame(roles);

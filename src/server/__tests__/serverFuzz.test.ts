@@ -97,9 +97,11 @@ describe('Server & Adapter - Seeded Fuzzing (Disconnect, Reconnect, Timeout & Se
             resolve
           );
         });
-        await new Promise((resolve) => {
-          hostSocket.emit('host:startFirstNight', { roomCode, token: hostToken }, resolve);
-        });
+        for (const p of playersInfo) {
+          await new Promise((resolve) => {
+            p.client.emit('reveal:confirm', { roomCode, token: p.token }, resolve);
+          });
+        }
 
         const room = roomService.getRoom(roomCode)!;
         let roundGuard = 0;

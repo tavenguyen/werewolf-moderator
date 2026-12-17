@@ -81,10 +81,12 @@ describe('Realtime Backend - Projection Secrecy & Information Hiding', () => {
     });
     expect(startRes.ok).toBe(true);
 
-    const nightRes: any = await new Promise((resolve) => {
-      hostClient.emit('host:startFirstNight', { roomCode, token: hostToken }, resolve);
-    });
-    expect(nightRes.ok).toBe(true);
+    for (const p of players) {
+      const revealRes: any = await new Promise((resolve) => {
+        p.client.emit('reveal:confirm', { roomCode, token: p.token }, resolve);
+      });
+      expect(revealRes.ok).toBe(true);
+    }
 
     return { hostClient, roomCode, hostToken, players };
   };
