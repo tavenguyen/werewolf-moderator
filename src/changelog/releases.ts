@@ -1,8 +1,46 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.7.1' as const;
+export const APP_VERSION = 'v3.7.2' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.7.2',
+    releaseType: 'patch',
+    date: '2026-12-18',
+    title: 'Sửa lỗi sau bỏ phiếu, bàn tròn Nhiều máy & hẹn giờ lượt đêm',
+    items: [
+      {
+        id: 'v372-post-vote-fix',
+        tag: 'fix',
+        summary: 'Sửa lỗi treo màn hình sau khi bỏ phiếu ban ngày và hiển thị đúng thẻ chờ sang Đêm cho cả Quản trò lẫn người chơi',
+      },
+      {
+        id: 'v372-role-reveal-gate',
+        tag: 'fix',
+        summary: 'Bắt buộc đủ 100% người chơi xác nhận đã xem vai trước khi vào Đêm 1 để Quản trò không bấm bắt đầu sớm',
+      },
+      {
+        id: 'v372-night-timers',
+        tag: 'fix',
+        summary: 'Thêm đồng hồ cố định cho từng lượt đêm (Sói 2 phút, vai khác 30 giây, báo đỏ 10 giây cuối, tùy chỉnh được trong Cài đặt phòng) và giảm chờ nhắm mắt đầu đêm xuống 7 giây',
+      },
+      {
+        id: 'v372-multi-night-ux',
+        tag: 'ux',
+        summary: 'Ở Nhiều máy: tự mở thẳng chức năng khi đến lượt, bỏ nút bấm thừa và hiển thị sơ đồ bàn tròn đầy đủ ghế',
+      },
+      {
+        id: 'v372-wolf-undo',
+        tag: 'ux',
+        summary: 'Bầy Ma Sói có nút "Quay lại chọn lại" khi chưa chốt đủ bầy và hiện cảnh báo nếu các Sói chọn khác mục tiêu (đa số thắng, hòa chọn ngẫu nhiên)',
+      },
+      {
+        id: 'v372-vote-flow',
+        tag: 'ux',
+        summary: 'Tự chốt kết quả ngay khi người cuối bỏ phiếu ở Nhiều máy; rút gọn bỏ phiếu 1 máy thành chọn trực tiếp người cần vote hoặc bỏ qua',
+      },
+    ],
+  },
   {
     version: 'v3.7.1',
     releaseType: 'patch',
