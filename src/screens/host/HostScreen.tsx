@@ -55,6 +55,7 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
   const [endGameModalOpen, setEndGameModalOpen] = useState(false);
   const [closeRoomModalOpen, setCloseRoomModalOpen] = useState(false);
   const [isLifecycleBusy, setIsLifecycleBusy] = useState(false);
+  const [isProceedingNextNight, setIsProceedingNextNight] = useState(false);
   const [nightIntroSecondsLeft, setNightIntroSecondsLeft] = useState(0);
 
   const qrTrigger = useRef<HTMLButtonElement>(null);
@@ -63,6 +64,8 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
   const confirmCancelRef = useRef<HTMLButtonElement>(null);
 
   const phase = publicView?.phase ?? 'DAY_DISCUSS';
+  const dayVerdict = publicView?.dayVerdict;
+  const isVerdictPendingNextNight = Boolean(dayVerdict?.isPendingNextNight);
   const isNightPhase = phase === 'NIGHT';
   const isMayorElectionPhase = phase === 'DAY_MAYOR_ELECTION';
   const isRunoffPhase = phase === 'DAY_RUNOFF';
@@ -75,7 +78,8 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
     (publicView?.nightIntroUntil != null || publicView?.nightIntroPausedRemainingMs != null);
   const canPausePhase = isPausablePhase(phase);
   const isTimedDayPhase =
-    phase === 'DAY_DISCUSS' || isMayorElectionPhase || isRunoffPhase;
+    !isVerdictPendingNextNight &&
+    (phase === 'DAY_DISCUSS' || isMayorElectionPhase || isRunoffPhase);
   const effectiveVoteLocked =
     isMayorElectionPhase || isRunoffPhase ? false : voteLocked;
 
@@ -162,7 +166,8 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
     setConfirmFinalizeOpen(false);
     setIsSubmittingFinalize(false);
     setEmergencyOpen(false);
-  }, [publicView?.phase, publicView?.roundNumber]);
+    setIsProceedingNextNight(false);
+  }, [publicView?.phase, publicView?.roundNumber, isVerdictPendingNextNight]);
 
   useEffect(() => {
     if (!isNightPhase) {
@@ -573,9 +578,14 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
 
           {isNightPhase ? (
             <div className="host-clock-block">
-              <div className="host-clock" aria-live="polite">
+              <div
+                className={`host-clock ${!hasNightIntro && publicView?.deadlineAt != null && remainingTime <= 10 ? 'is-urgent' : ''}`}
+                aria-live="polite"
+              >
                 {hasNightIntro
                   ? `${nightIntroSecondsLeft}s`
+                  : publicView?.deadlineAt != null || publicView?.pausedRemainingSeconds != null
+                  ? formatTime(remainingTime)
                   : `${publicView?.currentTurnInfo?.turnIndex ?? 0}/${publicView?.currentTurnInfo?.totalTurns ?? 0}`}
               </div>
               <div className="host-lock locked">
@@ -584,7 +594,7 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
                   {hasNightIntro
                     ? 'CẢ LÀNG ĐANG NHẮM MẮT ĐI NGỦ'
                     : publicView?.currentTurnInfo?.titleVi
-                    ? `LƯỢT HIỆN TẠI: ${publicView.currentTurnInfo.titleVi.toUpperCase()}`
+                    ? `LƯỢT ${publicView.currentTurnInfo.turnIndex}/${publicView.currentTurnInfo.totalTurns}: ${publicView.currentTurnInfo.titleVi.toUpperCase()}`
                     : 'ĐANG GỌI CÁC VAI TRÒ BAN ĐÊM'}
                 </span>
               </div>
@@ -595,6 +605,26 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
               <div className="host-lock unlocked">
                 <span aria-hidden="true"><GameIcon name="trophy" size={14} /></span>
                 <span>VÁN ĐẤU ĐÃ KẾT THÚC · MỜI XEM BẢNG TỔNG KẾT</span>
+              </div>
+            </div>
+          ) : isVerdictPendingNextNight && dayVerdict ? (
+            <div className="host-clock-block">
+              <div className="host-clock" aria-live="off">
+                {isPaused ? 'TẠM DỪNG' : remainingTime > 0 ? formatTime(remainingTime) : 'ĐÃ CHỐT'}
+              </div>
+              <div className="host-lock unlocked">
+                <span aria-hidden="true"><GameIcon name="scale" size={14} /></span>
+                <span>
+                  <b className="unlocked-highlight">{dayVerdict.headline}</b>
+                  {dayVerdict.detail ? ` · ${dayVerdict.detail}` : ''}
+                </span>
+              </div>
+              <div style={{ marginTop: '10px', fontSize: '13px', color: '#cbd5e1' }}>
+                {isPaused
+                  ? 'Đồng hồ đang tạm dừng trước khi vào Đêm.'
+                  : remainingTime > 0
+                    ? `Tự động vào Đêm ${(publicView?.roundNumber || 1) + 1} sau ${remainingTime}s`
+                    : `Đang chuyển sang Đêm ${(publicView?.roundNumber || 1) + 1}...`}
               </div>
             </div>
           ) : isHunterShotPhase || isMayorSuccessionPhase ? (
@@ -733,6 +763,26 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
                   <span aria-hidden="true"><GameIcon name="pause" size={14} /></span>
                   <span>TẠM DỪNG VÁN ĐẤU</span>
                 </button>
+                {isVerdictPendingNextNight && (
+                  <button
+                    type="button"
+                    className="host-finalize"
+                    disabled={isProceedingNextNight}
+                    onClick={() => {
+                      if (isProceedingNextNight) return;
+                      setIsProceedingNextNight(true);
+                      void actions.proceedToNextNight?.().catch(() => {
+                        setIsProceedingNextNight(false);
+                      });
+                    }}
+                  >
+                    <span>
+                      {isProceedingNextNight
+                        ? 'ĐANG CHUYỂN...'
+                        : `SANG ĐÊM ${(publicView?.roundNumber || 1) + 1}`}
+                    </span>
+                  </button>
+                )}
                 {isNightPhase && !hasNightIntro && (
                   <button
                     type="button"

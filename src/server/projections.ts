@@ -705,6 +705,7 @@ export function createPlayerPrivateView(
       skills.wolfPackConfirmedIds = currentTurn.activePlayerIds.filter((id) =>
         room.nightActionAcks.has(id)
       );
+      skills.wolfPackLocked = Boolean(room.nightPostActionPending);
     }
   }
 

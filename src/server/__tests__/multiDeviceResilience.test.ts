@@ -128,7 +128,7 @@ describe('Realtime Backend - Multi-Device Resilience, Grace Timers & Secrecy', (
       runoffCandidates: [],
     };
 
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 4; i++) {
       const voteRes = await emitAck<any>(players[i].socket, 'day:vote', {
         roomCode,
         token: players[i].token,
@@ -138,14 +138,18 @@ describe('Realtime Backend - Multi-Device Resilience, Grace Timers & Secrecy', (
       expect(voteRes.ok).toBe(true);
     }
 
-    const pub = createPublicRoomView(room);
-    expect(pub.voteProgress).toEqual({ submitted: 5, total: 5 });
+    const pubMid = createPublicRoomView(room);
+    expect(pubMid.voteProgress).toEqual({ submitted: 4, total: 5 });
 
-    const finalizeRes = await emitAck<any>(hostSocket, 'day:finalizePublicVote', {
+    // 5th active voter auto-finalizes without needing host:finalizePublicVote
+    const lastVoteRes = await emitAck<any>(players[4].socket, 'day:vote', {
       roomCode,
-      token: hostToken,
+      token: players[4].token,
+      targetPlayerId: players[0].id,
     });
-    expect(finalizeRes.ok).toBe(true);
+    expect(lastVoteRes.ok).toBe(true);
+    expect(room.lastVoteTally?.tallies[players[0].id]).toBe(5);
+    expect(room.pendingDayVerdict?.isPendingNextNight || room.gameState?.phase === 'GAME_OVER').toBe(true);
   });
 
   it('starts 30s reconnect grace timer when night actor disconnects, and host:skipNightTurn advances stuck turn', async () => {
@@ -157,7 +161,9 @@ describe('Realtime Backend - Multi-Device Resilience, Grace Timers & Secrecy', (
     });
     const room = roomService.getRoom(roomCode)!;
 
-    await emitAck(hostSocket, 'host:startFirstNight', { roomCode, token: hostToken });
+    for (const p of players) {
+      await emitAck(p.socket, 'reveal:confirm', { roomCode, token: p.token });
+    }
     expect(room.gameState?.phase).toBe('NIGHT');
 
     const firstTurn = room.nightTurnPlan[room.currentNightTurnIndex];
@@ -199,7 +205,9 @@ describe('Realtime Backend - Multi-Device Resilience, Grace Timers & Secrecy', (
       customRoles: ['bodyguard', 'seer', 'werewolf', 'werewolf', 'villager', 'villager'],
     });
     const room = roomService.getRoom(roomCode)!;
-    await emitAck(hostSocket, 'host:startFirstNight', { roomCode, token: hostToken });
+    for (const p of players) {
+      await emitAck(p.socket, 'reveal:confirm', { roomCode, token: p.token });
+    }
 
     const firstTurn = room.nightTurnPlan[room.currentNightTurnIndex];
     const actor = players.find((p) => p.id === firstTurn.activePlayerIds[0])!;
@@ -297,7 +305,9 @@ describe('Realtime Backend - Multi-Device Resilience, Grace Timers & Secrecy', (
       customRoles: ['werewolf', 'werewolf', 'seer', 'villager', 'villager', 'villager'],
     });
     const room = roomService.getRoom(roomCode)!;
-    await emitAck(hostSocket, 'host:startFirstNight', { roomCode, token: hostToken });
+    for (const p of players) {
+      await emitAck(p.socket, 'reveal:confirm', { roomCode, token: p.token });
+    }
 
     // Advance past seer/wolf_pack depending on turn order until wolf_pack turn
     while (room.nightTurnPlan[room.currentNightTurnIndex]?.turnKey !== 'wolf_pack') {
@@ -332,7 +342,7 @@ describe('Realtime Backend - Multi-Device Resilience, Grace Timers & Secrecy', (
     expect(villagerView.skills.wolfPackDrafts).toBeUndefined();
     expect(JSON.stringify(createPublicRoomView(room))).not.toContain('wolfPackDrafts');
 
-    // Wolf0 confirms, then changes draft before Wolf1 confirms
+    // Wolf0 confirms, sees wolfPackLocked = false, then undoes via night:wolfDraft before Wolf1 confirms
     await emitAck(wolf0.socket, 'night:action', {
       roomCode,
       token: wolf0.token,
@@ -340,6 +350,9 @@ describe('Realtime Backend - Multi-Device Resilience, Grace Timers & Secrecy', (
       action: { targetId: villager.id },
     });
     expect(room.nightActionAcks.has(wolf0.id)).toBe(true);
+    const wolf0WaitingView = createPlayerPrivateView(room, wolf0.id)!;
+    expect(wolf0WaitingView.canActCurrentTurn).toBe(false);
+    expect(wolf0WaitingView.skills.wolfPackLocked).toBe(false);
 
     const redraftRes = await emitAck<any>(wolf0.socket, 'night:wolfDraft', {
       roomCode,
@@ -348,7 +361,31 @@ describe('Realtime Backend - Multi-Device Resilience, Grace Timers & Secrecy', (
     });
     expect(redraftRes.ok).toBe(true);
     expect(room.nightActionAcks.has(wolf0.id)).toBe(false);
+    const wolf0ReopenedView = createPlayerPrivateView(room, wolf0.id)!;
+    expect(wolf0ReopenedView.canActCurrentTurn).toBe(true);
     expect(createPlayerPrivateView(room, wolf1.id)!.skills.wolfPackDrafts?.[wolf0.id]).toBe(seer.id);
+
+    // Both wolves confirm -> wolfPackLocked becomes true and further drafts reject ALREADY_ACTED
+    await emitAck(wolf0.socket, 'night:action', {
+      roomCode,
+      token: wolf0.token,
+      roleId: 'wolf_pack',
+      action: { targetId: seer.id },
+    });
+    await emitAck(wolf1.socket, 'night:action', {
+      roomCode,
+      token: wolf1.token,
+      roleId: 'wolf_pack',
+      action: { targetId: villager.id },
+    });
+    expect(createPlayerPrivateView(room, wolf0.id)!.skills.wolfPackLocked).toBe(true);
+    const lockedDraftRes = await emitAck<any>(wolf0.socket, 'night:wolfDraft', {
+      roomCode,
+      token: wolf0.token,
+      targetPlayerId: villager.id,
+    });
+    expect(lockedDraftRes.ok).toBe(false);
+    expect(lockedDraftRes.error.code).toBe('ALREADY_ACTED');
   });
 
   it('holds Dusk Verdict buffer for 10s after day tally and lets Host proceed early', async () => {
@@ -372,23 +409,34 @@ describe('Realtime Backend - Multi-Device Resilience, Grace Timers & Secrecy', (
       runoffCandidates: [],
     };
 
+    // Last player voting auto-finalizes into Dusk Verdict
     for (const p of players) {
-      await emitAck(p.socket, 'day:vote', {
+      const voteRes = await emitAck<any>(p.socket, 'day:vote', {
         roomCode,
         token: p.token,
         targetPlayerId: null,
       });
+      expect(voteRes.ok).toBe(true);
     }
 
-    const tallyRes = await emitAck<any>(hostSocket, 'day:finalizePublicVote', {
-      roomCode,
-      token: hostToken,
-    });
-    expect(tallyRes.ok).toBe(true);
     expect(room.gameState?.phase).toBe('DAY_DISCUSS');
     expect(room.gameState?.roundNumber).toBe(1);
     expect(room.pendingDayVerdict?.isPendingNextNight).toBe(true);
     expect(room.timers.deadlineAt).toBe(fakeNow + 10_000);
+
+    // Extend time, unlock vote, and voting are blocked during Dusk Verdict
+    const extendDuringVerdict = await emitAck<any>(hostSocket, 'host:extendTime', {
+      roomCode,
+      token: hostToken,
+    });
+    expect(extendDuringVerdict.ok).toBe(false);
+    expect(extendDuringVerdict.error.code).toBe('INVALID_PHASE');
+    const unlockDuringVerdict = await emitAck<any>(hostSocket, 'host:unlockVote', {
+      roomCode,
+      token: hostToken,
+    });
+    expect(unlockDuringVerdict.ok).toBe(false);
+    expect(unlockDuringVerdict.error.code).toBe('INVALID_PHASE');
 
     // Voting is blocked during Dusk Verdict
     const lateVote = await emitAck<any>(players[0].socket, 'day:vote', {

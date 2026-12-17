@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { RoomService } from '../roomService';
-import { GRACE_PERIOD_MS, TimerManager } from '../timerManager';
+import { DEFAULT_NIGHT_INTRO_MS, GRACE_PERIOD_MS, TimerManager } from '../timerManager';
 import { SocketGateway } from '../socketGateway';
 import { createPlayerPrivateView, createPublicRoomView } from '../projections';
 import { createMockIoServer, type MockClientSocket, type MockSocketIOServer } from './mockSocket';
@@ -34,7 +34,7 @@ describe('Realtime Backend - Multi-Device Role Reveal, Night Intro Buffer & Whit
     timerManager = new TimerManager({
       minNightDelaySec: options.minNightDelaySec ?? 7,
       maxNightDelaySec: options.maxNightDelaySec ?? 14,
-      nightIntroDurationMs: options.nightIntroDurationMs ?? 10_000,
+      nightIntroDurationMs: options.nightIntroDurationMs ?? DEFAULT_NIGHT_INTRO_MS,
       nowFn: () => fakeNow,
     });
     gateway = new SocketGateway(mockIo as any, roomService, timerManager);
@@ -185,10 +185,11 @@ describe('Realtime Backend - Multi-Device Role Reveal, Night Intro Buffer & Whit
     expect(confirmLast.ok).toBe(true);
     expect(confirmLast.data.allConfirmed).toBe(true);
 
+    expect(DEFAULT_NIGHT_INTRO_MS).toBe(7_000);
     expect(room.gameState?.phase).toBe('NIGHT');
     expect(room.timers.phase).toBe('NIGHT');
-    expect(room.nightIntroUntil).toBe(fakeNow + 10_000);
-    expect(room.timers.deadlineAt).toBe(fakeNow + 10_000);
+    expect(room.nightIntroUntil).toBe(fakeNow + 7_000);
+    expect(room.timers.deadlineAt).toBe(fakeNow + 7_000);
 
     // Khi đã sang NIGHT -> reveal:confirm bị từ chối INVALID_PHASE
     const lateConfirm = await emitAck<any>(players[0].client, 'reveal:confirm', {
@@ -229,8 +230,9 @@ describe('Realtime Backend - Multi-Device Role Reveal, Night Intro Buffer & Whit
     });
     expect(elimRes.ok).toBe(true);
     expect(room.roleRevealAcks.has(villagerState.id)).toBe(false);
+    expect(DEFAULT_NIGHT_INTRO_MS).toBe(7_000);
     expect(room.gameState?.phase).toBe('NIGHT');
-    expect(room.nightIntroUntil).toBe(fakeNow + 10_000);
+    expect(room.nightIntroUntil).toBe(fakeNow + 7_000);
   });
 
   it('Night Intro Buffer ẩn Turn 1 ở PublicRoomView, TimerSnapshot và PlayerPrivateView; chặn night:action và hỗ trợ Pause/Resume', async () => {
@@ -269,12 +271,23 @@ describe('Realtime Backend - Multi-Device Role Reveal, Night Intro Buffer & Whit
     expect(nonHostStart.ok).toBe(false);
     expect(nonHostStart.error.code).toBe('NOT_HOST');
 
-    // Host bấm bắt đầu Đêm 1 dù chưa ai confirm reveal
-    const hostStart = await emitAck<any>(hostClient, 'host:startFirstNight', {
+    // Host bấm bắt đầu Đêm 1 khi chưa ai confirm -> bị từ chối CANNOT_START_YET
+    const hostStartEarly = await emitAck<any>(hostClient, 'host:startFirstNight', {
       roomCode,
       token: hostToken,
     });
-    expect(hostStart.ok).toBe(true);
+    expect(hostStartEarly.ok).toBe(false);
+    expect(hostStartEarly.error.code).toBe('CANNOT_START_YET');
+
+    // Cho tất cả người chơi xác nhận đã xem vai -> tự động bắt đầu Đêm 1 + Intro Buffer
+    for (const p of players) {
+      const res = await emitAck<any>(p.client, 'reveal:confirm', {
+        roomCode,
+        token: p.token,
+      });
+      expect(res.ok).toBe(true);
+    }
+    expect(DEFAULT_NIGHT_INTRO_MS).toBe(7_000);
     expect(room.gameState?.phase).toBe('NIGHT');
     expect(room.nightIntroUntil).toBe(fakeNow + 60);
 
@@ -365,7 +378,9 @@ describe('Realtime Backend - Multi-Device Role Reveal, Night Intro Buffer & Whit
       'villager',
     ]);
 
-    await emitAck<any>(hostClient, 'host:startFirstNight', { roomCode, token: hostToken });
+    for (const p of players) {
+      await emitAck<any>(p.client, 'reveal:confirm', { roomCode, token: p.token });
+    }
 
     const whiteWolfState = room.gameState!.players.find((p) => p.roleId === 'white_wolf')!;
     const regularWolfState = room.gameState!.players.find((p) => p.roleId === 'werewolf')!;
@@ -430,7 +445,9 @@ describe('Realtime Backend - Multi-Device Role Reveal, Night Intro Buffer & Whit
       'villager',
     ]);
 
-    await emitAck<any>(hostClient, 'host:startFirstNight', { roomCode, token: hostToken });
+    for (const p of players) {
+      await emitAck<any>(p.client, 'reveal:confirm', { roomCode, token: p.token });
+    }
 
     const whiteWolfState = room.gameState!.players.find((p) => p.roleId === 'white_wolf')!;
     const regularWolfState = room.gameState!.players.find((p) => p.roleId === 'werewolf')!;

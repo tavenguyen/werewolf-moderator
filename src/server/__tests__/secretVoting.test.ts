@@ -86,14 +86,13 @@ describe('Realtime Backend - Secret Voting & Tally Secrecy', () => {
     return { hostClient, roomCode, hostToken, players, room };
   };
 
-  it('chốt sớm khi mọi người đã gửi phiếu (kể cả phiếu trắng), tally chỉ có số phiếu và số phiếu trắng', async () => {
+  it('tự động chốt khi người chơi hợp lệ cuối cùng gửi phiếu (kể cả phiếu trắng), tally chỉ có số phiếu và số phiếu trắng', async () => {
     const { hostClient, roomCode, hostToken, players, room } = await setupDayGame();
 
     // Player 0 vote cho Player 2
     // Player 1 vote cho Player 2
     // Player 2 vote cho Player 3
-    // Player 3 bỏ phiếu trắng (null)
-    // Player 4 và Player 5 bỏ phiếu trắng (null)
+    // Player 3, 4 và 5 bỏ phiếu trắng (null)
 
     await new Promise((resolve) => {
       players[0].client.emit(
@@ -135,22 +134,27 @@ describe('Realtime Backend - Secret Voting & Tally Secrecy', () => {
       );
     });
 
-    await new Promise((resolve) => {
+    // Chưa đủ 6 người -> chưa tự chốt và Host chốt tay bị chặn CANNOT_TALLY_YET
+    expect(room.lastVoteTally).toBeUndefined();
+    const earlyHostRes: any = await new Promise((resolve) => {
+      hostClient.emit('day:finalizePublicVote', { roomCode, token: hostToken }, resolve);
+    });
+    expect(earlyHostRes.ok).toBe(false);
+    expect(earlyHostRes.error.code).toBe('CANNOT_TALLY_YET');
+
+    // Người chơi cuối cùng (players[5]) gửi phiếu -> tự động chốt kết quả ngay!
+    const lastVoteRes: any = await new Promise((resolve) => {
       players[5].client.emit(
         'day:vote',
         { roomCode, token: players[5].token, targetPlayerId: null },
         resolve
       );
     });
-
-    // Mọi người đã gửi phiếu -> Host chốt sớm thành công
-    const tallyRes: any = await new Promise((resolve) => {
-      hostClient.emit('day:finalizePublicVote', { roomCode, token: hostToken }, resolve);
-    });
-    expect(tallyRes.ok).toBe(true);
+    expect(lastVoteRes.ok).toBe(true);
 
     const tally = room.lastVoteTally;
     expect(tally).toBeDefined();
+    expect(room.pendingDayVerdict?.isPendingNextNight).toBe(true);
 
     // Player 2 nhận 2 phiếu (từ player 0 và 1)
     expect(tally!.tallies[players[2].id]).toBe(2);
@@ -627,5 +631,61 @@ describe('Realtime Backend - Secret Voting & Tally Secrecy', () => {
     expect(room.gameState!.phase).toBe('GAME_OVER');
     expect(room.publicHistoryLogs).not.toContain('Quản trò đã mở hòm phiếu sớm!');
     expect(createPublicRoomView(room).publicLogs).not.toContain('Quản trò đã mở hòm phiếu sớm!');
+  });
+
+  it('tự động chốt DAY_MAYOR_ELECTION và DAY_RUNOFF ngay khi người chơi hợp lệ cuối cùng gửi phiếu', async () => {
+    const { roomCode, players, room } = await setupDayGame();
+    room.gameState!.phase = 'DAY_MAYOR_ELECTION';
+    room.gameState!.dayState = createInitialDayState();
+
+    for (let i = 0; i < players.length - 1; i++) {
+      const res: any = await new Promise((resolve) =>
+        players[i].client.emit(
+          'mayor:elect',
+          { roomCode, token: players[i].token, candidateId: players[1].id },
+          resolve
+        )
+      );
+      expect(res.ok).toBe(true);
+    }
+    expect(room.gameState!.phase).toBe('DAY_MAYOR_ELECTION');
+
+    const lastMayorVote: any = await new Promise((resolve) =>
+      players[players.length - 1].client.emit(
+        'mayor:elect',
+        { roomCode, token: players[players.length - 1].token, candidateId: players[1].id },
+        resolve
+      )
+    );
+    expect(lastMayorVote.ok).toBe(true);
+    expect(room.gameState!.phase).toBe('DAY_DISCUSS');
+    expect(room.gameState!.mayorId).toBe(players[1].id);
+
+    // Chuyển sang DAY_RUNOFF giữa player 0 và player 2 -> người cuối cùng gửi phiếu tự chốt ngay
+    room.gameState!.phase = 'DAY_RUNOFF';
+    room.gameState!.dayState = createInitialDayState();
+    room.gameState!.dayState.voteLocked = false;
+    room.gameState!.dayState.runoffCandidates = [players[0].id, players[2].id];
+
+    for (let i = 0; i < players.length - 1; i++) {
+      await new Promise((resolve) =>
+        players[i].client.emit(
+          'day:vote',
+          { roomCode, token: players[i].token, targetPlayerId: players[2].id },
+          resolve
+        )
+      );
+    }
+    expect(room.gameState!.phase).toBe('DAY_RUNOFF');
+
+    const lastRunoffVote: any = await new Promise((resolve) =>
+      players[players.length - 1].client.emit(
+        'day:vote',
+        { roomCode, token: players[players.length - 1].token, targetPlayerId: players[2].id },
+        resolve
+      )
+    );
+    expect(lastRunoffVote.ok).toBe(true);
+    expect(room.pendingDayVerdict?.isPendingNextNight).toBe(true);
   });
 });

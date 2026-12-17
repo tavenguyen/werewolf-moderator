@@ -44,7 +44,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
 
   const [mode, setMode] = useState<'shared' | 'player'>('player');
   const [selectedPlayerId, setSelectedPlayerId] = useState<PlayerId | null>(null);
-  const [handVotes, setHandVotes] = useState<Record<PlayerId, number>>({});
+  const [selectedSingleTargets, setSelectedSingleTargets] = useState<PlayerId[]>([]);
   const [voteSubmitted, setVoteSubmitted] = useState(false);
   const [isSubmittingSpecial, setIsSubmittingSpecial] = useState(false);
   const [showConfirmFinalize, setShowConfirmFinalize] = useState(false);
@@ -102,6 +102,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
   };
 
   const phase = publicView?.phase ?? 'DAY_DISCUSS';
+  const lunarView = publicView?.lunarView ?? null;
   const dayVerdict = publicView?.dayVerdict;
   const isVerdictPendingNextNight = Boolean(dayVerdict?.isPendingNextNight);
   const isHunterShotPhase = phase === 'HUNTER_SHOT';
@@ -234,9 +235,9 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
     };
   }, [showHeaderMenu]);
 
-  // Reset bảng đếm phiếu giơ tay khi sang ngày mới hoặc đổi phase
+  // Reset lựa chọn bỏ phiếu khi sang ngày mới hoặc đổi phase
   useEffect(() => {
-    setHandVotes({});
+    setSelectedSingleTargets([]);
   }, [publicView?.roundNumber, publicView?.phase]);
 
   // Đóng thẻ xem vai khi đổi người chơi/pha hoặc mất focus
@@ -382,23 +383,50 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
     }
   };
 
-  const handleAdjustHandVote = (playerId: PlayerId, delta: number) => {
+  const maxSingleTargets =
+    !isMayorElectionPhase && !isRunoffPhase && Boolean(publicView?.doubleVoteDay) ? 2 : 1;
+
+  const handleToggleSingleTarget = (playerId: PlayerId) => {
     if (effectiveVoteLocked || isSubmittingFinalize) return;
-    setHandVotes((prev) => {
-      const current = prev[playerId] ?? 0;
-      const next = Math.max(0, current + delta);
-      return { ...prev, [playerId]: next };
+    setSelectedSingleTargets((prev) => {
+      if (prev.includes(playerId)) {
+        return prev.filter((id) => id !== playerId);
+      }
+      if (maxSingleTargets === 1) {
+        return [playerId];
+      }
+      if (prev.length < maxSingleTargets) {
+        return [...prev, playerId];
+      }
+      return [prev[0], playerId];
     });
     setNotice('');
   };
 
-  const handleConfirmFinalizeVote = async () => {
+  const buildSingleDeviceTallies = (targets: PlayerId[]): Record<PlayerId, number> => {
+    if (targets.length === 0) return {};
+    const maxPenalty = Object.values(todayPenaltyVotes).reduce(
+      (maxVal, count) => Math.max(maxVal, count),
+      0
+    );
+    const primaryWeight = Math.max(2, livingPlayers.length + maxPenalty + 2);
+    if (targets.length === 1) {
+      return { [targets[0]]: primaryWeight };
+    }
+    return {
+      [targets[0]]: primaryWeight,
+      [targets[1]]: Math.max(1, primaryWeight - 1),
+    };
+  };
+
+  const handleConfirmFinalizeVote = async (overrideSkip = false) => {
     if (isSubmittingFinalize) return;
     setIsSubmittingFinalize(true);
     setNotice('');
     try {
       if (isSingleDevice && adapter.submitPublicHandVotes) {
-        await adapter.submitPublicHandVotes(handVotes);
+        const targetsToSubmit = overrideSkip ? [] : selectedSingleTargets;
+        await adapter.submitPublicHandVotes(buildSingleDeviceTallies(targetsToSubmit));
       } else {
         await actions.finalizePublicVote();
       }
@@ -455,7 +483,6 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
     }
   };
 
-  const lunarView = publicView?.lunarView ?? null;
   const neighborsFurySet = new Set(lunarView?.neighborsFuryPlayerIds ?? []);
   const todayPenaltyVotes = lunarView?.todayPenaltyVotes ?? {};
 
@@ -473,43 +500,17 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
     }
   };
 
-  const maxPossibleVotes = isMayorElectionPhase
-    ? livingPlayers.length
-    : livingPlayers.reduce((sum, p) => {
-        const baseWeight = p.voteWeight ?? 1;
-        if (baseWeight === 0) return sum;
-        return sum + (neighborsFurySet.has(p.id) ? Math.max(baseWeight, 2) : baseWeight);
-      }, 0);
-
-  const handVoteSummary = (() => {
-    const rawRunoffIds =
-      isRunoffPhase && publicView?.runoffCandidates && publicView.runoffCandidates.length > 0
-        ? publicView.runoffCandidates
-        : isRunoffPhase && privateView?.validTargets && privateView.validTargets.length > 0
-        ? privateView.validTargets
-        : null;
-    const runoffCandidateIds = rawRunoffIds ? new Set(rawRunoffIds) : null;
-    const candidates = (runoffCandidateIds
-      ? players.filter((p) => runoffCandidateIds.has(p.id))
-      : players
-    ).filter((p) => p.isAlive);
-
-    const totalRecordedVotes = candidates.reduce((sum, p) => sum + (handVotes[p.id] ?? 0), 0);
-    const sortedLeaders = candidates
-      .map((p) => ({ player: p, count: handVotes[p.id] ?? 0 }))
-      .filter((item) => item.count > 0)
-      .sort((a, b) => b.count - a.count);
-    const topCount = sortedLeaders[0]?.count ?? 0;
-    const leaders = sortedLeaders.filter((item) => item.count === topCount);
+  const singleVoteSummary = (() => {
+    const pickedPlayers = selectedSingleTargets
+      .map((id) => players.find((p) => p.id === id))
+      .filter((p): p is NonNullable<typeof p> => Boolean(p && p.isAlive));
 
     const leaderText =
-      leaders.length === 0
-        ? 'Hòa phiếu / Chưa có phiếu'
-        : leaders.length === 1
-        ? `Đang dẫn đầu: #${leaders[0].player.seatIndex} ${leaders[0].player.name} (${leaders[0].count} phiếu)`
-        : `Đang hòa phiếu (${leaders.length} người · ${topCount} phiếu)`;
+      pickedPlayers.length === 0
+        ? 'Bỏ qua / Không chọn ai'
+        : `Đã chọn: ${pickedPlayers.map((p) => `#${p.seatIndex} ${p.name}`).join(' & ')}`;
 
-    return { totalRecordedVotes, topCount, leaders, leaderText };
+    return { pickedPlayers, leaderText };
   })();
 
   const isUrgent = remainingTime <= 30;
@@ -1060,8 +1061,8 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
               <p className="day-verdict-detail">
                 {publicView?.isPaused
                   ? 'Đã tạm dừng trước khi vào Đêm.'
-                  : remainingSec > 0
-                    ? `Tự động vào Đêm ${(publicView?.roundNumber || 1) + 1} sau ${remainingSec}s`
+                  : remainingTime > 0
+                    ? `Tự động vào Đêm ${(publicView?.roundNumber || 1) + 1} sau ${remainingTime}s`
                     : `Đang chuyển sang Đêm ${(publicView?.roundNumber || 1) + 1}...`}
               </p>
             )}
@@ -1682,7 +1683,9 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                 </strong>
                 {isSingleDevice && (
                   <span className="day-heading-count">
-                    · {handVoteSummary.totalRecordedVotes}/{maxPossibleVotes}
+                    {maxSingleTargets > 1
+                      ? `· Chọn tối đa ${maxSingleTargets} người (${singleVoteSummary.pickedPlayers.length}/${maxSingleTargets})`
+                      : '· Chọn người hoặc bỏ qua'}
                   </span>
                 )}
               </div>
@@ -1700,14 +1703,14 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                       </button>
                     )}
                   </span>
-                ) : isSingleDevice && handVoteSummary.totalRecordedVotes > 0 ? (
+                ) : isSingleDevice && singleVoteSummary.pickedPlayers.length > 0 ? (
                   <button
                     type="button"
                     className="hand-vote-reset-btn"
                     disabled={isSubmittingFinalize}
-                    onClick={() => setHandVotes({})}
+                    onClick={() => setSelectedSingleTargets([])}
                   >
-                    Đặt lại
+                    Bỏ chọn
                   </button>
                 ) : (
                   <span className="unlocked-label">Đang mở phiếu</span>
@@ -1748,26 +1751,55 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                 : players;
 
               if (isSingleDevice) {
-                const { topCount } = handVoteSummary;
                 const sortedCandidates = [...voteCandidates].sort(
                   (a, b) => Number(b.isAlive) - Number(a.isAlive) || a.seatIndex - b.seatIndex
                 );
 
                 return (
                   <div className={`public-hand-vote-board ${effectiveVoteLocked ? 'is-vote-locked' : ''}`}>
-                    <div className="hand-vote-list">
+                    <div className="day-vote-grid">
+                      <button
+                        type="button"
+                        className={`day-vote-card abstain-card ${selectedSingleTargets.length === 0 ? 'selected' : ''}`}
+                        disabled={effectiveVoteLocked || isSubmittingFinalize}
+                        aria-pressed={selectedSingleTargets.length === 0}
+                        onClick={() => setSelectedSingleTargets([])}
+                      >
+                        <div className="vote-card-header">
+                          <span className="vote-seat">—</span>
+                          <span className="vote-name">Bỏ qua / Không chọn ai</span>
+                          <span className="vote-check" aria-hidden="true">
+                            {selectedSingleTargets.length === 0 ? '✓' : '○'}
+                          </span>
+                        </div>
+                        <small className="abstain-badge">Không loại ai trong lượt này</small>
+                      </button>
+
                       {sortedCandidates.map((player) =>
                         player.isAlive ? (
-                          <div
-                            key={player.id}
-                            className={`hand-vote-row ${
-                              topCount > 0 && (handVotes[player.id] ?? 0) === topCount ? 'is-leading' : ''
-                            }`}
-                          >
-                            <div className="hand-vote-player-info">
-                              <span className="vote-seat">#{String(player.seatIndex).padStart(2, '0')}</span>
-                              <div className="hand-vote-name-wrap">
-                                <span className="vote-name">{player.name}</span>
+                          (() => {
+                            const orderIdx = selectedSingleTargets.indexOf(player.id);
+                            const isSelected = orderIdx !== -1;
+                            return (
+                              <button
+                                type="button"
+                                key={player.id}
+                                disabled={effectiveVoteLocked || isSubmittingFinalize}
+                                aria-pressed={isSelected}
+                                onClick={() => handleToggleSingleTarget(player.id)}
+                                className={`day-vote-card ${isSelected ? 'selected' : ''}`}
+                              >
+                                <div className="vote-card-header">
+                                  <span className="vote-seat">#{String(player.seatIndex).padStart(2, '0')}</span>
+                                  <span className="vote-name">{player.name}</span>
+                                  <span className="vote-check" aria-hidden="true">
+                                    {isSelected
+                                      ? maxSingleTargets > 1
+                                        ? `#${orderIdx + 1}`
+                                        : '✓'
+                                      : '○'}
+                                  </span>
+                                </div>
                                 {(player.isMayor ||
                                   player.voteWeight === 0 ||
                                   neighborsFurySet.has(player.id) ||
@@ -1792,36 +1824,12 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                                     )}
                                   </div>
                                 )}
-                              </div>
-                            </div>
-
-                            <div className="hand-vote-stepper">
-                              <button
-                                type="button"
-                                className="hand-vote-step-btn"
-                                aria-label={`Giảm phiếu cho ${player.name}`}
-                                disabled={(handVotes[player.id] ?? 0) <= 0 || effectiveVoteLocked || isSubmittingFinalize}
-                                onClick={() => handleAdjustHandVote(player.id, -1)}
-                              >
-                                −
                               </button>
-                              <span className="hand-vote-count" aria-live="polite">
-                                {handVotes[player.id] ?? 0}
-                              </span>
-                              <button
-                                type="button"
-                                className="hand-vote-step-btn"
-                                aria-label={`Tăng phiếu cho ${player.name}`}
-                                disabled={effectiveVoteLocked || isSubmittingFinalize || handVoteSummary.totalRecordedVotes >= maxPossibleVotes}
-                                onClick={() => handleAdjustHandVote(player.id, 1)}
-                              >
-                                ＋
-                              </button>
-                            </div>
-                          </div>
+                            );
+                          })()
                         ) : (
-                          <div key={player.id} className="hand-vote-row is-dead">
-                            <div className="hand-vote-player-info">
+                          <div key={player.id} className="day-vote-card dead-vote-card">
+                            <div className="vote-card-header">
                               <span className="vote-seat">#{String(player.seatIndex).padStart(2, '0')}</span>
                               <span className="vote-name crossed-out">{player.name}</span>
                             </div>
@@ -2006,21 +2014,21 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
 
         {/* Khối 3: Nút hành động chính (ghim dưới cột phải) */}
         {state.isHost && !isSpecialInstantPhase && !isVerdictPendingNextNight && (() => {
-          const singleLeader = handVoteSummary.leaders.length === 1 ? handVoteSummary.leaders[0] : null;
+          const pickedNames = singleVoteSummary.pickedPlayers.map((p) => p.name).join(' & ');
           const primaryLabel = isSubmittingFinalize
             ? 'Đang chốt kết quả...'
-            : isMayorElectionPhase
-            ? singleLeader
-              ? `Xác nhận bầu ${singleLeader.player.name}`
-              : 'Chốt kết quả bầu Trưởng làng'
-            : isRunoffPhase
-            ? singleLeader
-              ? `Xác nhận treo cổ ${singleLeader.player.name}`
-              : 'Bỏ qua treo cổ hôm nay'
             : isSingleDevice
-            ? singleLeader
-              ? `Xác nhận treo cổ ${singleLeader.player.name}`
+            ? isMayorElectionPhase
+              ? pickedNames
+                ? `Xác nhận bầu ${pickedNames}`
+                : 'Bỏ qua bầu Trưởng làng'
+              : pickedNames
+              ? `Xác nhận treo cổ ${pickedNames}`
               : 'Bỏ qua treo cổ hôm nay'
+            : isMayorElectionPhase
+            ? 'Chốt kết quả bầu Trưởng làng'
+            : isRunoffPhase
+            ? 'Chốt kết quả vote lại'
             : 'Chốt kết quả bỏ phiếu';
 
           return (
@@ -2029,7 +2037,13 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                 type="button"
                 className="finalize-button"
                 disabled={effectiveVoteLocked || isSubmittingFinalize}
-                onClick={() => setShowConfirmFinalize(true)}
+                onClick={() => {
+                  if (isSingleDevice) {
+                    void handleConfirmFinalizeVote(false);
+                  } else {
+                    setShowConfirmFinalize(true);
+                  }
+                }}
               >
                 <span>{primaryLabel}</span>
               </button>
@@ -2052,12 +2066,12 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
             <h2 id="confirm-finalize-title">Xác nhận chốt kết quả bỏ phiếu?</h2>
             <p className="day-confirm-desc">
               {isSingleDevice
-                ? 'Hệ thống sẽ chốt kết quả theo số phiếu giơ tay đã ghi nhận trên bảng.'
+                ? 'Hệ thống sẽ chốt kết quả theo lựa chọn trên màn hình.'
                 : 'Hòm phiếu sẽ đóng ngay lập tức và công bố kết quả kiểm phiếu.'}
             </p>
             {isSingleDevice && (
               <p className="day-confirm-summary" role="status">
-                {handVoteSummary.leaderText}
+                {singleVoteSummary.leaderText}
               </p>
             )}
             <div className="day-confirm-actions">
@@ -2073,7 +2087,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                 type="button"
                 className="day-confirm-submit"
                 disabled={isSubmittingFinalize}
-                onClick={handleConfirmFinalizeVote}
+                onClick={() => void handleConfirmFinalizeVote(false)}
               >
                 {isSubmittingFinalize ? 'Đang chốt...' : 'Xác nhận chốt'}
               </button>

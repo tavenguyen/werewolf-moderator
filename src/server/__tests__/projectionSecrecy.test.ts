@@ -81,10 +81,12 @@ describe('Realtime Backend - Projection Secrecy & Information Hiding', () => {
     });
     expect(startRes.ok).toBe(true);
 
-    const nightRes: any = await new Promise((resolve) => {
-      hostClient.emit('host:startFirstNight', { roomCode, token: hostToken }, resolve);
-    });
-    expect(nightRes.ok).toBe(true);
+    for (const p of players) {
+      const revealRes: any = await new Promise((resolve) => {
+        p.client.emit('reveal:confirm', { roomCode, token: p.token }, resolve);
+      });
+      expect(revealRes.ok).toBe(true);
+    }
 
     return { hostClient, roomCode, hostToken, players };
   };
@@ -683,14 +685,10 @@ describe('Realtime Backend - Projection Secrecy & Information Hiding', () => {
     await new Promise((resolve) => {
       players[4].client.emit('day:vote', { roomCode, token: players[4].token, targetPlayerId: null }, resolve);
     });
-    await new Promise((resolve) => {
+    const lastVoteRes: any = await new Promise((resolve) => {
       players[5].client.emit('day:vote', { roomCode, token: players[5].token, targetPlayerId: null }, resolve);
     });
-
-    const finalizeRes: any = await new Promise((resolve) => {
-      hostClient.emit('day:finalizePublicVote', { roomCode, token: hostToken }, resolve);
-    });
-    expect(finalizeRes.ok).toBe(true);
+    expect(lastVoteRes.ok).toBe(true);
 
     // PublicRoomView tuyệt đối không lộ voterDetails khi revealVoterIdentities = false
     const pubView = createPublicRoomView(room);

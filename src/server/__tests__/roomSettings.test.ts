@@ -23,6 +23,8 @@ describe('Realtime Backend - Room Settings Customization', () => {
     expect(room?.settings.witchWasteHealOnEmpty).toBe(false);
     expect(room?.settings.hasMayor).toBe(false);
     expect(room?.settings.tieVoteMode).toBe('ESCAPE');
+    expect(room?.settings.nightWolfTurnSeconds).toBe(120);
+    expect(room?.settings.nightRoleTurnSeconds).toBe(30);
 
     // Update settings: customize variant rules
     const patch: Partial<RoomSettings> = {
@@ -35,6 +37,8 @@ describe('Realtime Backend - Room Settings Customization', () => {
       firstNightNoKill: true,
       seerRevealMode: 'EXACT_ROLE',
       allowCupidSelfMatch: false,
+      nightWolfTurnSeconds: 90,
+      nightRoleTurnSeconds: 45,
       dayDiscussionSeconds: 120,
       dayVoteLockSeconds: 30,
       revealVoterIdentities: true,
@@ -53,12 +57,21 @@ describe('Realtime Backend - Room Settings Customization', () => {
     expect(updated.firstNightNoKill).toBe(true);
     expect(updated.seerRevealMode).toBe('EXACT_ROLE');
     expect(updated.allowCupidSelfMatch).toBe(false);
+    expect(updated.nightWolfTurnSeconds).toBe(90);
+    expect(updated.nightRoleTurnSeconds).toBe(45);
     expect(updated.dayDiscussionSeconds).toBe(120);
     expect(updated.dayVoteLockSeconds).toBe(30);
     expect(updated.revealVoterIdentities).toBe(true);
     expect(updated.lynchThreshold).toBe('MAJORITY');
     expect(updated.hunterShootsOnPoison).toBe(false);
     expect(updated.allowHunterSkipShot).toBe(false);
+
+    expect(() => {
+      service.updateSettings(created.roomCode, created.hostToken, { nightRoleTurnSeconds: 5 });
+    }).toThrow();
+    expect(() => {
+      service.updateSettings(created.roomCode, created.hostToken, { nightWolfTurnSeconds: 400 });
+    }).toThrow();
   });
 
   it('từ chối khi token không phải là Host', () => {

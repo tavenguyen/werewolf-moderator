@@ -97,9 +97,11 @@ describe('Server & Adapter - Seeded Fuzzing (Disconnect, Reconnect, Timeout & Se
             resolve
           );
         });
-        await new Promise((resolve) => {
-          hostSocket.emit('host:startFirstNight', { roomCode, token: hostToken }, resolve);
-        });
+        for (const p of playersInfo) {
+          await new Promise((resolve) => {
+            p.client.emit('reveal:confirm', { roomCode, token: p.token }, resolve);
+          });
+        }
 
         const room = roomService.getRoom(roomCode)!;
         let roundGuard = 0;
@@ -194,6 +196,13 @@ describe('Server & Adapter - Seeded Fuzzing (Disconnect, Reconnect, Timeout & Se
           roundGuard += 1;
           const gs = room.gameState;
           const forceProgress = roundGuard > config.playerCount + 1;
+
+          if (room.pendingDayVerdict?.isPendingNextNight) {
+            await new Promise((resolve) => {
+              hostSocket.emit('host:proceedToNextNight', { roomCode, token: hostToken }, resolve);
+            });
+            continue;
+          }
 
           // Ngẫu nhiên disconnect và room:resume một vài người chơi
           for (const pInfo of playersInfo) {

@@ -231,6 +231,28 @@ body.night-sleep-active {
   margin-top: 2px;
 }
 
+.role-heading-controls {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.night-turn-timer-chip {
+  font-variant-numeric: tabular-nums;
+}
+
+.night-turn-timer-chip.is-urgent {
+  color: #fecaca;
+  border-color: rgba(239, 68, 68, 0.85);
+  background: rgba(220, 38, 38, 0.24);
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.35);
+}
+
+.night-turn-timer-chip.is-urgent .timer-pulse-ember {
+  background: #ef4444;
+}
+
 .timer-chip {
   display: flex;
   align-items: center;
@@ -2428,6 +2450,166 @@ body.night-sleep-active {
 .arsonist-ignite-preview small {
   color: #fca5a5;
   font-size: 12px;
+}
+
+.circular-seat-node.is-unavailable,
+.target-card.is-unavailable {
+  opacity: 0.38;
+  cursor: not-allowed;
+  border-style: dashed;
+}
+
+.circular-seat-node.is-unavailable:hover,
+.target-card.is-unavailable:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: #141821;
+}
+
+.circular-seat-node.is-dead .circular-seat-name,
+.target-card.is-dead .target-name {
+  text-decoration: line-through;
+  color: var(--night-subtle, #7c7468);
+}
+
+.circular-seat-node.is-self,
+.target-card.is-self {
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.circular-seat-self-badge {
+  position: absolute;
+  top: -7px;
+  left: -6px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: #0ea5e9;
+  color: #082f49;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.circular-seat-dead-badge {
+  position: absolute;
+  top: -6px;
+  right: -5px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(127, 29, 29, 0.9);
+  border: 1px solid rgba(248, 113, 113, 0.6);
+  color: #fecaca;
+  font-size: 9px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+}
+
+.circular-seat-doused-tag {
+  position: absolute;
+  bottom: -6px;
+  right: -5px;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.circular-seat-self-tag {
+  color: #7dd3fc;
+  font-weight: 700;
+  font-size: 11px;
+}
+
+.wolf-waiting-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border-radius: 10px;
+  background: rgba(17, 20, 27, 0.92);
+  border: 1px solid rgba(201, 134, 56, 0.32);
+}
+
+.wolf-waiting-header strong {
+  display: block;
+  color: #bbf7d0;
+  font: 700 15px var(--headline);
+  margin-bottom: 4px;
+}
+
+.wolf-waiting-header p {
+  margin: 0;
+  color: var(--night-muted, #a39b8e);
+  font-size: 13px;
+}
+
+.wolf-pack-draft-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wolf-pack-draft-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 13px;
+}
+
+.wolf-pack-draft-row.is-confirmed {
+  border-color: rgba(34, 197, 94, 0.35);
+}
+
+.wolf-pack-draft-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #f8fafc;
+  font-weight: 600;
+}
+
+.wolf-pack-status-tag {
+  font-style: normal;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #cbd5e1;
+}
+
+.wolf-pack-status-tag.is-locked {
+  background: rgba(34, 197, 94, 0.18);
+  color: #86efac;
+}
+
+.wolf-disagreement-warning {
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(239, 68, 68, 0.55);
+  background: rgba(127, 29, 29, 0.28);
+  color: #fecaca;
+}
+
+.wolf-disagreement-warning strong {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+
+.wolf-disagreement-warning p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #fee2e2;
+}
+
+.wolf-undo-btn {
+  border-color: rgba(201, 134, 56, 0.6);
+  color: #fde68a;
 }
 
 .arsonist-doused-tag {

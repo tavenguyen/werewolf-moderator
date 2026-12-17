@@ -48,6 +48,7 @@ export type ServerErrorCode =
   | 'MAX_EXTENSIONS_REACHED'
   | 'PAUSE_NOT_ALLOWED'
   | 'GAME_PAUSED'
+  | 'CANNOT_START_YET'
   | 'CANNOT_TALLY_YET'
   | 'INVALID_SETTINGS'
   | 'INVALID_PAYLOAD'
@@ -110,6 +111,7 @@ export interface RoomState {
   nightIntroUntil?: number | null;
   nightIntroRemainingMs?: number | null;
   currentNightTurnStartedAt?: number | null;
+  nightPostActionPending?: boolean;
   pendingDayVerdict?: PublicRoomView['dayVerdict'];
   pendingDayVerdictDraft?: PublicRoomView['dayVerdict'];
   pendingNextNightRound?: number | null;
@@ -304,6 +306,7 @@ export interface PlayerPrivateView {
     wolfPackVictimId?: PlayerId | null;
     wolfPackDrafts?: Record<PlayerId, PlayerId | null>;
     wolfPackConfirmedIds?: PlayerId[];
+    wolfPackLocked?: boolean;
     accursedWolfUsed?: boolean;
     isMuted?: boolean;
     foxLostPower?: boolean;

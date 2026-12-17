@@ -1660,9 +1660,11 @@ describe('LocalEngineAdapter - 100% Offline Single Device Mode', () => {
       await new Promise((resolve) => {
         hostClient.emit('lobby:start', { roomCode, token: hostToken, customRoleIds: roles }, resolve);
       });
-      await new Promise((resolve) => {
-        hostClient.emit('host:startFirstNight', { roomCode, token: hostToken }, resolve);
-      });
+      for (const p of socketPlayers) {
+        await new Promise((resolve) => {
+          p.client.emit('reveal:confirm', { roomCode, token: p.token }, resolve);
+        });
+      }
 
       await adapter.updateSettings(settings);
       await adapter.startGame(roles);
@@ -1858,9 +1860,6 @@ describe('LocalEngineAdapter - 100% Offline Single Device Mode', () => {
       await new Promise((r) =>
         sp[5].client.emit('day:vote', { roomCode: s1.roomCode, token: sp[5].token, targetPlayerId: null }, r)
       );
-      await new Promise((r) =>
-        s1.hostClient.emit('day:finalizePublicVote', { roomCode: s1.roomCode, token: s1.hostToken }, r)
-      );
 
       s1.adapter.setLocalActivePlayer(lp[2].id);
       await s1.adapter.sendDayVote(lp[0].id);
@@ -1998,10 +1997,7 @@ describe('LocalEngineAdapter - 100% Offline Single Device Mode', () => {
         );
         expect(vRes.ok).toBe(true);
       }
-      const d1FinRes: any = await new Promise((r) =>
-        s2.hostClient.emit('day:finalizePublicVote', { roomCode: s2.roomCode, token: s2.hostToken }, r)
-      );
-      expect(d1FinRes.ok).toBe(true);
+      expect(s2.socketRoom.pendingDayVerdict?.isPendingNextNight).toBe(true);
       await new Promise((r) =>
         s2.hostClient.emit('host:proceedToNextNight', { roomCode: s2.roomCode, token: s2.hostToken }, r)
       );
@@ -2056,10 +2052,7 @@ describe('LocalEngineAdapter - 100% Offline Single Device Mode', () => {
       await new Promise((r) =>
         sp[1].client.emit('day:vote', { roomCode: s2.roomCode, token: sp[1].token, targetPlayerId: sp[4].id }, r)
       );
-      const d2FinRes: any = await new Promise((r) =>
-        s2.hostClient.emit('day:finalizePublicVote', { roomCode: s2.roomCode, token: s2.hostToken }, r)
-      );
-      expect(d2FinRes.ok).toBe(true);
+      expect(s2.socketRoom.gameState?.phase).toBe('GAME_OVER');
 
       s2.adapter.setLocalActivePlayer(lp[4].id);
       await s2.adapter.sendDayVote(lp[1].id);

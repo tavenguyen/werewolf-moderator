@@ -4,7 +4,7 @@ import { TimerManager } from '../timerManager';
 import { SocketGateway } from '../socketGateway';
 import { createMockIoServer, type MockClientSocket, type MockSocketIOServer } from './mockSocket';
 
-describe('Realtime Backend - Unlimited Night Turn (No Auto-Skip)', () => {
+describe('Realtime Backend - Fixed Per-Role Night Turn Timers & Safeguards', () => {
   let mockIo: MockSocketIOServer;
   let roomService: RoomService;
   let timerManager: TimerManager;
@@ -71,18 +71,20 @@ describe('Realtime Backend - Unlimited Night Turn (No Auto-Skip)', () => {
     });
     expect(startRes.ok).toBe(true);
 
-    const nightRes = await emitAck(hostClient, 'host:startFirstNight', {
-      roomCode,
-      token: hostToken,
-    });
-    expect(nightRes.ok).toBe(true);
+    for (const p of players) {
+      const revealRes = await emitAck(p.client, 'reveal:confirm', {
+        roomCode,
+        token: p.token,
+      });
+      expect(revealRes.ok).toBe(true);
+    }
 
     const room = roomService.getRoom(roomCode)!;
     return { roomCode, hostToken, hostClient, players, room };
   };
 
-  it('lượt thật (bao gồm Sói tuyết / dire_wolf) không đặt deadline và không tự động skip khi chờ', async () => {
-    const { room } = await setupStartedNightRoom([
+  it('lượt thật đặt thời hạn cố định theo vai (30s vai thường, 120s Bầy Sói) và tự chuyển khi hết giờ', async () => {
+    const { roomCode, hostToken, hostClient, room } = await setupStartedNightRoom([
       'dire_wolf',
       'werewolf',
       'seer',
@@ -95,14 +97,39 @@ describe('Realtime Backend - Unlimited Night Turn (No Auto-Skip)', () => {
     expect(firstTurn).toBeDefined();
     expect(firstTurn!.turnKey).toBe('dire_wolf');
     expect(firstTurn!.canAct).toBe(true);
-    expect(room.timers.deadlineAt).toBeNull();
-    expect(room.timers.serverCutoffAt).toBeNull();
-    expect(room.timers.timerId).toBeNull();
+    expect(room.nightPostActionPending).toBe(false);
+    expect(room.timers.deadlineAt).not.toBeNull();
+    expect(room.timers.serverCutoffAt).not.toBeNull();
+    expect(room.timers.timerId).not.toBeNull();
 
-    // Chờ lâu hơn nhiều lần fake delay (50ms) -> lượt vẫn giữ nguyên, không bị auto-skip
+    const remainingFirstSec = Math.round((room.timers.deadlineAt! - Date.now()) / 1000);
+    expect(remainingFirstSec).toBeGreaterThanOrEqual(28);
+    expect(remainingFirstSec).toBeLessThanOrEqual(31);
+
+    // Không tự động skip trước hạn (chờ 150ms vẫn ở lượt 0)
     await new Promise((r) => setTimeout(r, 150));
     expect(room.currentNightTurnIndex).toBe(0);
-    expect(room.nightTurnPlan[room.currentNightTurnIndex]?.turnKey).toBe('dire_wolf');
+
+    // Hết giờ lượt 0 -> tự chuyển sang lượt tiếp theo không treo phòng
+    (gateway as unknown as {
+      handleTimerExpiry: (r: typeof room, g: number, t: number) => void;
+    }).handleTimerExpiry(room, room.gameGeneration, 0);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(room.currentNightTurnIndex).toBe(1);
+
+    const wolfTurnIdx = room.nightTurnPlan.findIndex((t) => t.turnKey === 'wolf_pack');
+    expect(wolfTurnIdx).toBeGreaterThanOrEqual(0);
+    room.currentNightTurnIndex = wolfTurnIdx;
+    room.nightActionAcks.clear();
+    (gateway as unknown as { startCurrentNightTurnTimer: (r: typeof room) => void }).startCurrentNightTurnTimer(
+      room
+    );
+    const remainingWolfSec = Math.round((room.timers.deadlineAt! - Date.now()) / 1000);
+    expect(remainingWolfSec).toBeGreaterThanOrEqual(118);
+    expect(remainingWolfSec).toBeLessThanOrEqual(121);
+    expect(roomCode).toBeDefined();
+    expect(hostToken).toBeDefined();
+    expect(hostClient).toBeDefined();
   });
 
   it('lượt giả (vai đã chết) vẫn dùng fake delay timer để tự chuyển lượt', async () => {
@@ -161,12 +188,13 @@ describe('Realtime Backend - Unlimited Night Turn (No Auto-Skip)', () => {
     expect(room.timers.deadlineAt).not.toBeNull();
     expect(room.timers.timerId).not.toBeNull();
 
-    // Đợi fake delay + grace period (50ms + 1000ms) -> tự sang lượt Seer và dừng lại (không deadline)
+    // Đợi fake delay + grace period (50ms + 1000ms) -> tự sang lượt Seer với timer cố định 30s
     await new Promise((r) => setTimeout(r, 1150));
     expect(room.currentNightTurnIndex).toBe(1);
     expect(room.nightTurnPlan[room.currentNightTurnIndex]?.turnKey).toBe('seer');
-    expect(room.timers.deadlineAt).toBeNull();
-    expect(room.timers.timerId).toBeNull();
+    expect(room.nightPostActionPending).toBe(false);
+    expect(room.timers.deadlineAt).not.toBeNull();
+    expect(room.timers.timerId).not.toBeNull();
   });
 
   it('sau khi đủ người chơi của lượt gửi night:action, vẫn chặn double-submit ALREADY_ACTED và lên lịch chuyển lượt', async () => {
@@ -267,7 +295,7 @@ describe('Realtime Backend - Unlimited Night Turn (No Auto-Skip)', () => {
 
     const direWolfState = room.gameState!.players.find((p) => p.roleId === 'dire_wolf')!;
     expect(room.nightTurnPlan[room.currentNightTurnIndex]?.turnKey).toBe('dire_wolf');
-    expect(room.timers.timerId).toBeNull();
+    expect(room.nightPostActionPending).toBe(false);
 
     const elimRes = await emitAck(hostClient, 'host:emergencyEliminate', {
       roomCode,
@@ -276,6 +304,7 @@ describe('Realtime Backend - Unlimited Night Turn (No Auto-Skip)', () => {
     });
     expect(elimRes.ok).toBe(true);
     // Đã lên lịch chuyển lượt thay vì treo vô hạn chờ người đã chết
+    expect(room.nightPostActionPending).toBe(true);
     expect(room.timers.timerId).not.toBeNull();
   });
 });
