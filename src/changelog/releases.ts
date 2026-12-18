@@ -1,8 +1,31 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.7.2' as const;
+export const APP_VERSION = 'v3.7.3' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.7.3',
+    releaseType: 'patch',
+    date: '2026-12-18',
+    title: 'Cân bằng Kẻ phóng hỏa theo cỡ bàn & chống lách luật hết giờ ban đêm',
+    items: [
+      {
+        id: 'v373-arsonist-table-scale',
+        tag: 'balance',
+        summary: 'Điều chỉnh Kẻ phóng hỏa theo kích cỡ bàn: bàn 6–7 người chỉ tưới tối đa 1 người/đêm, bàn từ 8 người trở lên tưới 1–2 người/đêm và có thể châm lửa nhiều lần từ Đêm 2 trở đi',
+      },
+      {
+        id: 'v373-arsonist-clarity',
+        tag: 'ux',
+        summary: 'Làm rõ mô tả kỹ năng, điều kiện tưới xăng/châm lửa và các tương tác (Bảo vệ, Phù thủy, Già làng, Kẻ đổi chỗ, Nhân bản) của Kẻ phóng hỏa ngay trên thẻ nhận vai, màn ban đêm và sổ tay vai trò',
+      },
+      {
+        id: 'v373-night-timeout-anti-bypass',
+        tag: 'fix',
+        summary: 'Chống lách luật khi hết giờ hoặc rớt mạng ban đêm: Bầy Sói (khi cấm bỏ cắn) và 5 vai Setup Đêm 1 bắt buộc tự chốt theo phiếu/bản nháp hoặc chọn ngẫu nhiên; vai tùy chọn như Kẻ phóng hỏa tự bỏ qua an toàn; chế độ 1 máy không tự cắt lượt khi đang cầm máy',
+      },
+    ],
+  },
   {
     version: 'v3.7.2',
     releaseType: 'patch',

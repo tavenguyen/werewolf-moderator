@@ -7,7 +7,7 @@ import {
   SEANCE_QUESTIONS,
 } from '../../lunarEvents';
 import { ROLE_PRESETS, isNightHuntingWolf } from '../../presets';
-import { ROLES, ROLES_BY_ID } from '../../roles';
+import { getArsonistMaxDousePerNight, ROLES, ROLES_BY_ID } from '../../roles';
 import type { NightTurnPlanItem } from '../../turnPlan';
 import type { GameState, NightActions, PlayerId, RoomSettings, SeanceQuestionId } from '../../types';
 import { SeededRng } from './prng';
@@ -372,6 +372,7 @@ export function generateFuzzNightActions(
       }
 
       case 'arsonist': {
+        const maxDouse = getArsonistMaxDousePerNight(state.players.length);
         const dousedAlive = state.players.filter((p) => p.isAlive && p.isDoused === true);
         const undousedOthers = state.players
           .filter((p) => p.isAlive && p.id !== actorId && !p.isDoused)
@@ -379,18 +380,18 @@ export function generateFuzzNightActions(
         const others = aliveIds.filter((id) => id !== actorId);
         if (
           dousedAlive.length > 0 &&
-          (forceProgress || dousedAlive.length >= Math.min(2, others.length) || rng.chance(0.45))
+          (forceProgress || dousedAlive.length >= Math.min(maxDouse, others.length) || rng.chance(0.45))
         ) {
           actions.arsonist = { mode: 'IGNITE' };
         } else if (undousedOthers.length > 0) {
           actions.arsonist = {
             mode: 'DOUSE',
-            targetIds: rng.pickMany(undousedOthers, Math.min(2, undousedOthers.length)),
+            targetIds: rng.pickMany(undousedOthers, Math.min(maxDouse, undousedOthers.length)),
           };
         } else if (others.length > 0) {
           actions.arsonist = {
             mode: 'DOUSE',
-            targetIds: rng.pickMany(others, Math.min(2, others.length)),
+            targetIds: rng.pickMany(others, Math.min(maxDouse, others.length)),
           };
         } else {
           actions.arsonist = { isSkip: true };

@@ -536,8 +536,8 @@ describe('Engine - Wave 4 Expansion (6 New Roles & Cross-Interactions)', () => {
   // 5. ARSONIST (Kẻ phóng hỏa)
   // =========================================================================
   describe('Arsonist (arsonist)', () => {
-    it('validates douse (1-2 distinct non-self) and rejects ignite when no living player is doused', () => {
-      const game = createTestGame([
+    it('enforces 1 douse target on 6-7 player tables and 1-2 douse targets on 8+ player tables, rejecting ignite with 0 doused', () => {
+      const game6 = createTestGame([
         'arsonist',
         'werewolf',
         'villager',
@@ -548,8 +548,8 @@ describe('Engine - Wave 4 Expansion (6 New Roles & Cross-Interactions)', () => {
 
       expect(() =>
         applyAndValidateNightAction({
-          gameState: game,
-          settings: game.settings,
+          gameState: game6,
+          settings: game6.settings,
           accumulator: {},
           playerId: 'p1',
           turnKey: 'arsonist',
@@ -560,8 +560,8 @@ describe('Engine - Wave 4 Expansion (6 New Roles & Cross-Interactions)', () => {
 
       expect(() =>
         applyAndValidateNightAction({
-          gameState: game,
-          settings: game.settings,
+          gameState: game6,
+          settings: game6.settings,
           accumulator: {},
           playerId: 'p1',
           turnKey: 'arsonist',
@@ -570,22 +570,80 @@ describe('Engine - Wave 4 Expansion (6 New Roles & Cross-Interactions)', () => {
         })
       ).toThrow(NightActionValidationError);
 
-      const acc: NightActions = {};
+      // 6-player table rejects 2 douse targets
+      expect(() =>
+        applyAndValidateNightAction({
+          gameState: game6,
+          settings: game6.settings,
+          accumulator: {},
+          playerId: 'p1',
+          turnKey: 'arsonist',
+          action: { mode: 'DOUSE', targetIds: ['p2', 'p3'] },
+          mode: 'MULTI_DEVICE',
+        })
+      ).toThrow(NightActionValidationError);
+
+      const acc6: NightActions = {};
       applyAndValidateNightAction({
-        gameState: game,
-        settings: game.settings,
-        accumulator: acc,
+        gameState: game6,
+        settings: game6.settings,
+        accumulator: acc6,
+        playerId: 'p1',
+        turnKey: 'arsonist',
+        action: { mode: 'DOUSE', targetIds: ['p2'] },
+        mode: 'MULTI_DEVICE',
+      });
+      expect(acc6.arsonist).toEqual({ mode: 'DOUSE', targetIds: ['p2'] });
+
+      // 7-player table also caps at 1 douse/night
+      const game7 = createTestGame([
+        'arsonist',
+        'werewolf',
+        'villager',
+        'villager',
+        'villager',
+        'villager',
+        'villager',
+      ]);
+      expect(() =>
+        applyAndValidateNightAction({
+          gameState: game7,
+          settings: game7.settings,
+          accumulator: {},
+          playerId: 'p1',
+          turnKey: 'arsonist',
+          action: { mode: 'DOUSE', targetIds: ['p2', 'p3'] },
+          mode: 'MULTI_DEVICE',
+        })
+      ).toThrow(NightActionValidationError);
+
+      // 8-player table allows 2 douse targets/night
+      const game8 = createTestGame([
+        'arsonist',
+        'werewolf',
+        'werewolf',
+        'villager',
+        'villager',
+        'villager',
+        'villager',
+        'villager',
+      ]);
+      const acc8: NightActions = {};
+      applyAndValidateNightAction({
+        gameState: game8,
+        settings: game8.settings,
+        accumulator: acc8,
         playerId: 'p1',
         turnKey: 'arsonist',
         action: { mode: 'DOUSE', targetIds: ['p2', 'p3'] },
         mode: 'MULTI_DEVICE',
       });
-      expect(acc.arsonist).toEqual({ mode: 'DOUSE', targetIds: ['p2', 'p3'] });
+      expect(acc8.arsonist).toEqual({ mode: 'DOUSE', targetIds: ['p2', 'p3'] });
     });
 
-    it('ignites piercing Bodyguard, Witch heal, and Elder armor without stripping powers, then wins sole survivor', () => {
+    it('ignites piercing Bodyguard, Witch heal, and Elder armor without stripping powers, then wins sole survivor (8p table)', () => {
       const game = createTestGame(
-        ['arsonist', 'elder', 'bodyguard', 'witch', 'werewolf', 'villager'],
+        ['arsonist', 'elder', 'bodyguard', 'witch', 'werewolf', 'villager', 'villager', 'villager'],
         { witchHealMode: 'AOE' }
       );
 
@@ -603,22 +661,22 @@ describe('Engine - Wave 4 Expansion (6 New Roles & Cross-Interactions)', () => {
       n1.nextState.phase = 'NIGHT';
       const n2 = executeNightPhase(n1.nextState, {
         arsonist: { mode: 'DOUSE', targetIds: ['p4', 'p5'] },
-        wolfPack: { targets: ['p3'] },
+        wolfPack: { targets: ['p7'] },
         bodyguard: { targetId: 'p3' },
       });
       expect(n2.winOutcome).toBeNull();
 
-      // Night 3: Arsonist ignites ALL 4 (elder, bodyguard, witch, werewolf) even with BG on elder and Witch heal!
+      // Night 3: Arsonist ignites ALL 4 (elder, bodyguard, witch, werewolf) even with BG on elder and Witch heal, while witch poisons p8
       n2.nextState.roundNumber = 3;
       n2.nextState.phase = 'NIGHT';
       const n3 = executeNightPhase(n2.nextState, {
         arsonist: { mode: 'IGNITE' },
         bodyguard: { targetId: 'p2' },
-        witch: { heal: true },
+        witch: { heal: true, poisonTargetId: 'p8' },
         wolfPack: { targets: ['p2'] },
       });
 
-      for (const id of ['p2', 'p3', 'p4', 'p5']) {
+      for (const id of ['p2', 'p3', 'p4', 'p5', 'p8']) {
         const p = n3.nextState.players.find((pl) => pl.id === id)!;
         expect(p.isAlive).toBe(false);
         expect(p.isDoused).toBe(false);

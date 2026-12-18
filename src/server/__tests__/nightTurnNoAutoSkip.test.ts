@@ -307,4 +307,65 @@ describe('Realtime Backend - Fixed Per-Role Night Turn Timers & Safeguards', () 
     expect(room.nightPostActionPending).toBe(true);
     expect(room.timers.timerId).not.toBeNull();
   });
+
+  it('chặn payload rỗng cho vai bắt buộc và tự fallback (ưu tiên draft -> random) khi hết giờ / host skip', async () => {
+    const { roomCode, hostToken, hostClient, players, room } = await setupStartedNightRoom([
+      'dire_wolf',
+      'werewolf',
+      'seer',
+      'arsonist',
+      'villager',
+      'villager',
+    ]);
+
+    const direWolfState = room.gameState!.players.find((p) => p.roleId === 'dire_wolf')!;
+    const direWolfClient = players.find((p) => p.id === direWolfState.id)!;
+    const wolfState = room.gameState!.players.find((p) => p.roleId === 'werewolf')!;
+    const wolfClient = players.find((p) => p.id === wolfState.id)!;
+    const villagerState = room.gameState!.players.find((p) => p.roleId === 'villager')!;
+
+    // 1. Payload rỗng {} cho dire_wolf bị từ chối
+    const emptyDireRes = await emitAck(direWolfClient.client, 'night:action', {
+      roomCode,
+      token: direWolfClient.token,
+      roleId: 'dire_wolf',
+      action: {},
+    });
+    expect(emptyDireRes.ok).toBe(false);
+
+    // 2. Hết giờ ở lượt dire_wolf -> tự chọn bạn đồng hành hợp lệ
+    (gateway as any).handleNightTurnTimeout(room, room.gameGeneration, room.currentNightTurnIndex);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(room.nightActionsAccumulator.direWolf?.targetId).toBeDefined();
+    expect(room.nightActionsAccumulator.direWolf?.targetId).not.toBe(direWolfState.id);
+
+    // 3. Chuyển tới lượt wolf_pack: Sói gửi draft rồi host:skipNightTurn -> giữ bản nháp làm mục tiêu cắn
+    const wolfTurnIdx = room.nightTurnPlan.findIndex((t) => t.turnKey === 'wolf_pack');
+    room.currentNightTurnIndex = wolfTurnIdx;
+    room.nightActionAcks.clear();
+
+    const emptyWolfRes = await emitAck(wolfClient.client, 'night:action', {
+      roomCode,
+      token: wolfClient.token,
+      roleId: 'wolf_pack',
+      action: {},
+    });
+    expect(emptyWolfRes.ok).toBe(false);
+
+    const draftRes = await emitAck(wolfClient.client, 'night:wolfDraft', {
+      roomCode,
+      token: wolfClient.token,
+      targetPlayerId: villagerState.id,
+    });
+    expect(draftRes.ok).toBe(true);
+
+    const skipRes = await emitAck(hostClient, 'host:skipNightTurn', {
+      roomCode,
+      token: hostToken,
+    });
+    expect(skipRes.ok).toBe(true);
+
+    await new Promise((r) => setTimeout(r, 3150));
+    expect(room.nightActionsAccumulator.wolfPack?.targets).toEqual([villagerState.id]);
+  });
 });

@@ -949,10 +949,12 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakeFrequency: 'EVERY_NIGHT',
     wakePriority: 52,
     audioKey: 'night_arsonist',
-    shortDesc: 'Phe Thứ 3: mỗi đêm tưới xăng 1–2 người (chưa hại ngay) hoặc châm lửa đốt cháy hết người dính xăng để thắng một mình.',
+    shortDesc: 'Phe Thứ 3: mỗi đêm tưới xăng (1 người ở bàn 6–7, 1–2 ở bàn 8+) hoặc châm lửa đốt hết người còn sống đang dính xăng để thắng một mình.',
     edgeCases: [
-      'Lửa cháy bỏ qua khiên Bảo vệ và bình cứu Phù thủy.',
-      'Tẩm xăng không gây sát thương ngay nên không làm lộ nạn nhân vào sáng hôm sau.',
+      'Bàn 6–7 người (tính theo tổng số người chơi ban đầu) chỉ tưới tối đa 1 người mỗi đêm; bàn từ 8 người trở lên được tưới 1 đến 2 người mỗi đêm.',
+      'Đêm 1 chưa ai dính xăng nên chưa thể châm lửa; từ Đêm 2 trở đi có thể đốt nhiều lần miễn còn ít nhất 1 người sống đang dính xăng.',
+      'Mỗi đêm chỉ được chọn một hành động: hoặc Tưới xăng, hoặc Châm lửa (không thể vừa tưới vừa đốt trong cùng đêm).',
+      'Lửa cháy bỏ qua khiên Bảo vệ, bình cứu Phù thủy và giáp Già làng (không làm phe Dân mất phép); Kẻ đổi chỗ tráo được mục tiêu tưới xăng nhưng không tráo được lúc châm lửa.',
       'Thắng độc tôn khi toàn bộ người chơi còn lại bị thiêu rụi hoặc bạn là kẻ sống sót cuối cùng.',
     ],
     implementedInEngine: true,
@@ -1154,4 +1156,12 @@ export function isBitingWolf(player: { faction: Faction; roleId: string; isAlive
 
 export function isEngineSupportedRole(roleId: string): boolean {
   return ROLES_BY_ID[roleId]?.implementedInEngine === true;
+}
+
+/**
+ * Giới hạn số mục tiêu Kẻ phóng hỏa được tưới xăng mỗi đêm theo tổng số người chơi ban đầu.
+ * Bàn 6–7 người: tối đa 1 người/đêm; bàn 8+ người: 1–2 người/đêm.
+ */
+export function getArsonistMaxDousePerNight(playerCount: number): 1 | 2 {
+  return playerCount <= 7 ? 1 : 2;
 }

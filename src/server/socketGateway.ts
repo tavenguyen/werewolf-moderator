@@ -14,6 +14,7 @@ import {
   computeWhiteWolfNoTargetFloorMs,
   getNightTurnDurationSeconds,
 } from '../engine/nightTurnPolicy';
+import { applyNightTurnTimeoutFallback } from '../engine/nightTurnTimeoutFallback';
 import { generateNightTurnPlan } from '../engine/turnPlan';
 import {
   buildVoteMetadata,
@@ -585,6 +586,8 @@ export class SocketGateway {
         }
         room.wolfPackDraftTargets[player.id] = targetPlayerId;
         room.nightActionAcks.delete(player.id);
+        delete room.nightActionsAccumulator.wolfPack?.individualVotes?.[player.id];
+        delete room.nightActionsAccumulator.wolfPack?.multiVotes?.[player.id];
 
         for (const wolfId of currentTurn.activePlayerIds) {
           const wolfPlayer = room.players.get(wolfId);
@@ -1618,6 +1621,19 @@ export class SocketGateway {
       room.nightPostActionPending = false;
 
       const currentTurn = room.nightTurnPlan[room.currentNightTurnIndex];
+      if (currentTurn && room.gameState) {
+        const seed = room.currentNightSeed ?? crypto.randomInt(1, 1_000_000);
+        room.currentNightSeed = seed;
+        applyNightTurnTimeoutFallback({
+          gameState: room.gameState,
+          settings: room.settings,
+          accumulator: room.nightActionsAccumulator,
+          turn: currentTurn,
+          mode: 'MULTI_DEVICE',
+          randomSeed: seed,
+          wolfPackDraftTargets: room.wolfPackDraftTargets,
+        });
+      }
       if (currentTurn?.turnKey === 'wolf_pack') {
         this.tallyWolfPackCandidate(room);
         room.wolfPackDraftTargets = {};
