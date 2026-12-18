@@ -74,6 +74,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
   }, []);
   const [isPeekingRole, setIsPeekingRole] = useState(false);
   const [peekAvatarError, setPeekAvatarError] = useState(false);
+  const [dismissedDousedRound, setDismissedDousedRound] = useState<number | null>(null);
   const [showHeaderMenu, setShowHeaderMenu] = useState(false);
   const [showQuickEndModal, setShowQuickEndModal] = useState(false);
   const [isQuickEnding, setIsQuickEnding] = useState(false);
@@ -87,7 +88,16 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
   const [isProceedingNextNight, setIsProceedingNextNight] = useState(false);
   const [dismissedRevealKeys, setDismissedRevealKeys] = useState<Record<string, boolean>>({});
   const headerMenuRef = useRef<HTMLDivElement>(null);
+  const peekHoldTimerRef = useRef<number | null>(null);
   const playedRevealFlipKeysRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    return () => {
+      if (peekHoldTimerRef.current !== null) {
+        window.clearTimeout(peekHoldTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     playedRevealFlipKeysRef.current.clear();
@@ -671,6 +681,27 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                           ×
                         </button>
                       </div>
+                      {!isSingleDevice &&
+                        phase === 'DAY_DISCUSS' &&
+                        !isPaused &&
+                        !isVerdictPendingNextNight &&
+                        !isSpecialInstantPhase &&
+                        Boolean(privateView?.skills?.canUsePriestHolyWater) && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="day-more-dropdown-item"
+                            onClick={() => {
+                              setShowHeaderMenu(false);
+                              setPriestClaimedActorId(null);
+                              setPriestTargetId(null);
+                              setPriestModalError('');
+                              setShowPriestModal(true);
+                            }}
+                          >
+                            ✝️ Tạt Nước Thánh (Mục sư · 1 lần)
+                          </button>
+                        )}
                       <button
                         type="button"
                         role="menuitem"
@@ -688,6 +719,51 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
               </div>
             </>
           )}
+          {isPlayerHost &&
+            phase === 'DAY_DISCUSS' &&
+            !isPaused &&
+            !isVerdictPendingNextNight &&
+            !isSpecialInstantPhase &&
+            Boolean(privateView?.skills?.canUsePriestHolyWater) && (
+              <div className="day-more-menu-wrap" ref={headerMenuRef}>
+                <button
+                  type="button"
+                  className="day-more-menu-btn is-stealth"
+                  aria-haspopup="menu"
+                  aria-expanded={showHeaderMenu}
+                  aria-label="Kỹ năng bí mật"
+                  onClick={() => setShowHeaderMenu((prev) => !prev)}
+                >
+                  ⋮
+                </button>
+                {showHeaderMenu && (
+                  <>
+                    <button
+                      type="button"
+                      className="day-more-backdrop"
+                      aria-label="Đóng tùy chọn"
+                      onClick={() => setShowHeaderMenu(false)}
+                    />
+                    <div className="day-more-dropdown" role="menu">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="day-more-dropdown-item"
+                        onClick={() => {
+                          setShowHeaderMenu(false);
+                          setPriestClaimedActorId(null);
+                          setPriestTargetId(null);
+                          setPriestModalError('');
+                          setShowPriestModal(true);
+                        }}
+                      >
+                        ✝️ Tạt Nước Thánh (Mục sư · 1 lần)
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
           {isSingleDevice && state.isHost && (
             <>
               <SpeakerAmplifierControl variant="header" allowTestSample={true} />
@@ -772,6 +848,27 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                       >
                         <span>{voiceState.muteWhenPaused ? '✓ ' : ''}Tự im khi Pause</span>
                       </button>
+                      {!isSingleDevice &&
+                        phase === 'DAY_DISCUSS' &&
+                        !isPaused &&
+                        !isVerdictPendingNextNight &&
+                        !isSpecialInstantPhase &&
+                        Boolean(privateView?.skills?.canUsePriestHolyWater) && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="day-more-dropdown-item"
+                            onClick={() => {
+                              setShowHeaderMenu(false);
+                              setPriestClaimedActorId(null);
+                              setPriestTargetId(null);
+                              setPriestModalError('');
+                              setShowPriestModal(true);
+                            }}
+                          >
+                            ✝️ Tạt Nước Thánh (Mục sư · 1 lần)
+                          </button>
+                        )}
                       <button
                         type="button"
                         role="menuitem"
@@ -836,12 +933,42 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
               aria-label="Giữ để xem vai trò bí mật của bạn"
               onPointerDown={(e) => {
                 if (e.button !== undefined && e.button !== 0) return;
-                setIsPeekingRole(true);
+                if (peekHoldTimerRef.current !== null) {
+                  window.clearTimeout(peekHoldTimerRef.current);
+                }
+                peekHoldTimerRef.current = window.setTimeout(() => {
+                  peekHoldTimerRef.current = null;
+                  setIsPeekingRole(true);
+                }, 200);
               }}
-              onPointerUp={() => setIsPeekingRole(false)}
-              onPointerLeave={() => setIsPeekingRole(false)}
-              onPointerCancel={() => setIsPeekingRole(false)}
-              onBlur={() => setIsPeekingRole(false)}
+              onPointerUp={() => {
+                if (peekHoldTimerRef.current !== null) {
+                  window.clearTimeout(peekHoldTimerRef.current);
+                  peekHoldTimerRef.current = null;
+                }
+                setIsPeekingRole(false);
+              }}
+              onPointerLeave={() => {
+                if (peekHoldTimerRef.current !== null) {
+                  window.clearTimeout(peekHoldTimerRef.current);
+                  peekHoldTimerRef.current = null;
+                }
+                setIsPeekingRole(false);
+              }}
+              onPointerCancel={() => {
+                if (peekHoldTimerRef.current !== null) {
+                  window.clearTimeout(peekHoldTimerRef.current);
+                  peekHoldTimerRef.current = null;
+                }
+                setIsPeekingRole(false);
+              }}
+              onBlur={() => {
+                if (peekHoldTimerRef.current !== null) {
+                  window.clearTimeout(peekHoldTimerRef.current);
+                  peekHoldTimerRef.current = null;
+                }
+                setIsPeekingRole(false);
+              }}
               onKeyDown={(e) => {
                 if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
                   e.preventDefault();
@@ -919,13 +1046,14 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
               </div>
             )}
 
-            {/* Nút kích hoạt kỹ năng ban ngày: Mục Sư tạt Nước Thánh (1 máy & Nhiều máy) */}
-            {phase === 'DAY_DISCUSS' &&
+            {/* Nút kích hoạt kỹ năng ban ngày: Mục Sư tạt Nước Thánh (1 máy hiện công khai; Nhiều máy ẩn vào menu ⋮ để chống lộ vai) */}
+            {isSingleDevice &&
+              phase === 'DAY_DISCUSS' &&
               !isPaused &&
               !isVerdictPendingNextNight &&
               !isSpecialInstantPhase &&
-              ((!isSingleDevice && Boolean(privateView?.skills?.canUsePriestHolyWater)) ||
-                (isSingleDevice && Boolean(publicView?.hasPriestInGame) && !publicView?.priestUsed)) && (
+              Boolean(publicView?.hasPriestInGame) &&
+              !publicView?.priestUsed && (
                 <div className="day-priest-action-bar">
                   <button
                     type="button"
@@ -938,9 +1066,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                     }}
                   >
                     <span aria-hidden="true">✝️</span>
-                    <span>
-                      {isSingleDevice ? 'Nước Thánh (Mục sư)' : 'Tạt Nước Thánh (Mục sư · 1 lần)'}
-                    </span>
+                    <span>Nước Thánh (Mục sư)</span>
                   </button>
                 </div>
               )}
@@ -1038,15 +1164,27 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
           </div>
         )}
 
-        {/* Cảnh báo riêng cho người bị tẩm dầu (chỉ hiện ở Multi-device khi bật tùy chọn) */}
-        {!isSingleDevice && privateView?.skills?.isDoused && isCurrentPlayerAlive && (
-          <div className="personal-doused-warning" role="alert">
-            <strong>🔥 Bạn đang bị tẩm dầu</strong>
-            <p>
-              Kẻ phóng hỏa có thể châm lửa thiêu rụi bạn vào đêm bất kỳ.
-            </p>
-          </div>
-        )}
+        {/* Cảnh báo riêng cho người bị tẩm dầu (có nút ẩn để tránh người ngồi cạnh nhìn thấy) */}
+        {!isSingleDevice &&
+          privateView?.skills?.isDoused &&
+          isCurrentPlayerAlive &&
+          dismissedDousedRound !== (publicView?.roundNumber ?? 1) && (
+            <div className="personal-doused-warning" role="alert">
+              <div className="personal-doused-head">
+                <strong>🔥 Bạn đang bị tẩm dầu</strong>
+                <button
+                  type="button"
+                  className="personal-doused-dismiss"
+                  onClick={() => setDismissedDousedRound(publicView?.roundNumber ?? 1)}
+                >
+                  Ẩn
+                </button>
+              </div>
+              <p>
+                Kẻ phóng hỏa có thể châm lửa thiêu rụi bạn vào đêm bất kỳ. (Vẫn xem lại được trong thẻ Giữ để xem vai).
+              </p>
+            </div>
+          )}
 
         {/* Thẻ Sự Kiện Tuần Trăng */}
         {lunarView?.currentDayEvent && (() => {

@@ -2133,6 +2133,25 @@
   color: #fed7aa;
 }
 
+.personal-doused-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.personal-doused-dismiss {
+  min-height: 28px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(253, 186, 116, 0.45);
+  background: rgba(0, 0, 0, 0.25);
+  color: #fed7aa;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .personal-doused-warning strong {
   display: block;
   font-size: 14px;

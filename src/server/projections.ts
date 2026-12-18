@@ -216,17 +216,20 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
     }
   }
 
+  const hideNightTurnTimer = gameState?.phase === 'NIGHT' && !isNightIntroActive;
+
   return {
     roomCode: room.roomCode,
     gameGeneration: room.gameGeneration,
     phase: gameState?.phase ?? 'LOBBY',
     roundNumber: gameState?.roundNumber ?? 0,
     players: publicPlayers,
-    deadlineAt: room.timers.deadlineAt,
+    deadlineAt: hideNightTurnTimer ? null : room.timers.deadlineAt,
     serverNow: Date.now(),
     isPaused: room.timers.isPaused,
-    pausedRemainingSeconds:
-      room.timers.isPaused && room.timers.remainingBeforePause != null
+    pausedRemainingSeconds: hideNightTurnTimer
+      ? null
+      : room.timers.isPaused && room.timers.remainingBeforePause != null
         ? Math.max(0, Math.ceil(room.timers.remainingBeforePause / 1000))
         : null,
     voteLocked: gameState?.dayState?.voteLocked ?? false,
@@ -473,6 +476,8 @@ export function createPlayerPrivateView(
 
   let investigationResult: PlayerPrivateView['investigationResult'] = null;
   let lunarActions: PlayerPrivateView['lunarActions'] = null;
+  let turnDeadlineAt: number | null = null;
+  let turnPausedRemainingSeconds: number | null = null;
 
   // Xử lý theo từng pha game
   const isNightIntroActive =
@@ -486,6 +491,11 @@ export function createPlayerPrivateView(
       if (isMyTurn && currentTurn.canAct && pState.isAlive) {
         canActCurrentTurn = !room.nightActionAcks.has(playerId);
         turnKey = currentTurn.turnKey;
+        turnDeadlineAt = room.timers.deadlineAt ?? null;
+        turnPausedRemainingSeconds =
+          room.timers.isPaused && room.timers.remainingBeforePause != null
+            ? Math.max(0, Math.ceil(room.timers.remainingBeforePause / 1000))
+            : null;
 
         // Tính mục tiêu hợp lệ cho từng lượt
         validTargets = calculateNightValidTargets(room, playerId, currentTurn.turnKey);
@@ -757,6 +767,8 @@ export function createPlayerPrivateView(
     hasVotedCurrentPhase,
     myVoteTargetId,
     turnKey,
+    turnDeadlineAt,
+    turnPausedRemainingSeconds,
     validTargets,
     skills,
     teammates,

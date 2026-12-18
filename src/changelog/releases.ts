@@ -1,8 +1,36 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.8.2' as const;
+export const APP_VERSION = 'v3.8.3' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.8.3',
+    releaseType: 'patch',
+    date: '2026-12-18',
+    title: 'Chống lộ vai qua màn hình, rung máy & đồng hồ ban đêm',
+    items: [
+      {
+        id: 'v383-hide-night-deadline-public',
+        tag: 'fix',
+        summary: 'Ẩn hoàn toàn đồng hồ đếm ngược lượt đêm (30s vs 11s) khỏi PublicRoomView, TimerSnapshot và bảng HostScreen để không lộ vai còn sống/đã chết; chỉ gửi turnDeadlineAt riêng cho đúng người đang thức',
+      },
+      {
+        id: 'v383-no-vibrate-or-auto-open-night',
+        tag: 'fix',
+        summary: 'Bỏ rung máy (vibrate) và không tự bật sáng lá bài ở chế độ Nhiều máy khi đến lượt đêm; người chơi nghe gọi tên vai rồi chủ động chạm mở, xong đóng về màn tối sau 250ms và Bầy Sói có nút ẩn màn hình khi chờ đồng đội',
+      },
+      {
+        id: 'v383-single-device-neutral-sleep-and-reveal-sync',
+        tag: 'fix',
+        summary: 'Ở chế độ 1 máy: màn hình chờ tự xóa dòng "✓ Đã ghi nhận" sau 2.5 giây để giống hệt lượt giả, và khóa đồng bộ playerId khi chuyền máy xem vai để tránh lóe vai người trước',
+      },
+      {
+        id: 'v383-day-stealth-priest-doused-and-hold-peek',
+        tag: 'ux',
+        summary: 'Ẩn nút Tạt Nước Thánh (Mục sư) vào menu tùy chọn ⋮ ở chế độ Nhiều máy, thêm nút thu gọn cảnh báo tẩm dầu và đặt ngưỡng giữ 200ms cho "Giữ để xem vai" để tránh quẹt nhầm làm lộ bài ban ngày',
+      },
+    ],
+  },
   {
     version: 'v3.8.2',
     releaseType: 'patch',
