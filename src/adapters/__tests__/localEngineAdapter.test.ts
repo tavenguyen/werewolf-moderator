@@ -2373,19 +2373,21 @@ describe('LocalEngineAdapter - 100% Offline Single Device Mode', () => {
         retributionState: null,
         nightmareState: null,
       };
-      sInternal.startSeanceTimer(15_000);
-      expect(sInternal.seanceTimer).not.toBeNull();
+      sInternal.enterLocalUntimedPhase('LUNAR_SEANCE');
+      expect(sInternal.seanceTimer).toBeNull();
+      expect(sInternal.roomState.timers.deadlineAt).toBeNull();
 
       await seanceAdapter.hostPause();
       expect(sInternal.seanceTimer).toBeNull();
-      expect(sInternal.roomState.timers.remainingBeforePause).toBeGreaterThan(10_000);
+      expect(seanceAdapter.getState().publicView?.isPaused).toBe(true);
 
       // Chặn sendSeancePickQuestion khi đang pause
       await seanceAdapter.sendSeancePickQuestion('HAS_WEREWOLF_NEIGHBOR');
       expect(sInternal.roomState.gameState.lunarState.seanceState.stage).toBe('PICK_QUESTION');
 
       await seanceAdapter.hostResume();
-      expect(sInternal.seanceTimer).not.toBeNull();
+      expect(sInternal.seanceTimer).toBeNull();
+      expect(sInternal.roomState.timers.deadlineAt).toBeNull();
       expect(seanceAdapter.getState().publicView?.isPaused).toBe(false);
       await seanceAdapter.leaveRoom();
       await adapter.leaveRoom();
@@ -2573,5 +2575,87 @@ describe('LocalEngineAdapter - 100% Offline Single Device Mode', () => {
         (globalThis as Record<string, unknown>).localStorage = originalStorage;
       }
     }
+  });
+
+  it('untimed special phases clear timers (deadlineAt === null) and hostSkipSpecialPhase works with anti-race guards', async () => {
+    const adapter = createPopulatedAdapter(6);
+    await adapter.startGame([
+      'hunter',
+      'werewolf',
+      'villager',
+      'villager',
+      'villager',
+      'villager',
+    ]);
+    await adapter.startFirstNight();
+    const roomState = (adapter as unknown as { roomState: any }).roomState;
+    const gs = roomState.gameState;
+    const hunter = gs.players.find((p: any) => p.roleId === 'hunter');
+    const nonHunter = gs.players.find((p: any) => p.roleId !== 'hunter' && p.roleId !== 'werewolf');
+
+    // 1. Entering HUNTER_SHOT via emergencyEliminate clears dayTimer and sets deadlineAt = null
+    roomState.timers.deadlineAt = Date.now() + 30_000;
+    await adapter.hostEmergencyEliminate(hunter.id);
+    expect(adapter.getState().publicView?.phase).toBe('HUNTER_SHOT');
+    expect(adapter.getState().publicView?.deadlineAt).toBeNull();
+    expect(roomState.timers.serverCutoffAt).toBeNull();
+
+    // Wrong actor rejected
+    await expect(
+      adapter.hostSkipSpecialPhase({
+        expectedPhase: 'HUNTER_SHOT',
+        expectedActorId: nonHunter.id,
+      })
+    ).rejects.toThrow();
+
+    // Matching skip succeeds
+    await adapter.hostSkipSpecialPhase({
+      expectedPhase: 'HUNTER_SHOT',
+      expectedActorId: hunter.id,
+    });
+    expect(roomState.gameState.phase).toBe('NIGHT');
+
+    // 2. LUNAR_SEANCE uses HOST_SKIP wording and deadlineAt = null
+    roomState.gameState.phase = 'LUNAR_SEANCE';
+    roomState.gameState.lunarState = {
+      ...(roomState.gameState.lunarState ?? {}),
+      seanceState: {
+        mediumPlayerId: nonHunter.id,
+        targetDeadPlayerId: hunter.id,
+        selectedQuestionId: null,
+        selectedQuestionText: null,
+        answer: null,
+        stage: 'PICK_QUESTION',
+      },
+    };
+    roomState.timers.phase = 'LUNAR_SEANCE';
+    roomState.timers.deadlineAt = null;
+    await adapter.hostSkipSpecialPhase({
+      expectedPhase: 'LUNAR_SEANCE',
+      expectedActorId: nonHunter.id,
+    });
+    expect(roomState.gameState.phase).toBe('DAY_DISCUSS');
+    expect(roomState.gameState.historyLogs.at(-1)).toBe(
+      'Quản trò đã bỏ qua lượt Cầu Hồn, linh hồn đã tan biến.'
+    );
+
+    // 3. DAY_VOTE (RETRIBUTION PICK_TARGET) sets deadlineAt = null and skips cleanly
+    roomState.gameState.phase = 'DAY_VOTE';
+    roomState.gameState.lunarState.retributionState = {
+      accuserId: hunter.id,
+      targetId: null,
+      guarantorIds: [],
+      stage: 'PICK_TARGET',
+    };
+    roomState.timers.phase = 'DAY_VOTE';
+    roomState.timers.deadlineAt = null;
+    await adapter.hostSkipSpecialPhase({
+      expectedPhase: 'DAY_VOTE',
+      expectedActorId: hunter.id,
+    });
+    expect(roomState.gameState.lunarState.retributionState.stage).toBe('GUARANTEE');
+    expect(roomState.gameState.lunarState.retributionState.targetId).toBeTruthy();
+
+    await adapter.leaveRoom();
   });
 });

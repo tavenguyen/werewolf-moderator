@@ -249,6 +249,7 @@ export interface PublicRoomView {
   doubleVoteDay?: boolean;
   runoffCandidates?: PlayerId[];
   activeHunterPlayerId?: PlayerId | null;
+  activeMayorSuccessionPlayerId?: PlayerId | null;
   voteProgress?: { submitted: number; total: number } | null;
   dayVerdict?: {
     headline: string;
@@ -461,6 +462,13 @@ export interface ClientMayorElectPayload {
 export interface ClientHostControlPayload {
   roomCode: string;
   token: string;
+}
+
+export interface ClientSkipSpecialPhasePayload {
+  roomCode: string;
+  token: string;
+  expectedPhase: GamePhase;
+  expectedActorId?: PlayerId | null;
 }
 
 export interface ClientEmergencyEliminatePayload {

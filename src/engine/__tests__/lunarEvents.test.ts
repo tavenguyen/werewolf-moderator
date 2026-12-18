@@ -787,4 +787,47 @@ describe('Engine - Lunar Events (Wave 1A)', () => {
     expect(nonMultiDevice.length).toBe(18);
     expect(nonMultiDevice.every((ev) => !ev.multiDeviceOnly)).toBe(true);
   });
+
+  it('resolveSeanceTimeout uses HOST_SKIP wording when reason is HOST_SKIP', () => {
+    const game = makeLunarGame();
+    game.phase = 'LUNAR_SEANCE';
+    game.players[5].isAlive = false;
+    game.lunarState!.seanceState = {
+      mediumPlayerId: game.players[2].id,
+      targetDeadPlayerId: game.players[5].id,
+      selectedQuestionId: null,
+      selectedQuestionText: null,
+      answer: null,
+      stage: 'PICK_QUESTION',
+    };
+
+    const skipped = resolveSeanceTimeout(game, { reason: 'HOST_SKIP' });
+    expect(skipped.phase).toBe('DAY_DISCUSS');
+    expect(skipped.historyLogs.at(-1)).toBe(
+      'Quản trò đã bỏ qua lượt Cầu Hồn, linh hồn đã tan biến.'
+    );
+
+    const timedOut = resolveSeanceTimeout(game);
+    expect(timedOut.historyLogs.at(-1)).toBe('Cầu Hồn hết thời gian, linh hồn đã tan biến.');
+  });
+
+  it('resolveRetributionTimeout uses the passed randomSeed instead of hardcoded 42', () => {
+    const game = makeLunarGame();
+    game.phase = 'DAY_VOTE';
+    game.players[0].isAlive = false;
+    game.lunarState!.retributionState = {
+      accuserId: game.players[0].id,
+      targetId: null,
+      guarantorIds: [],
+      stage: 'PICK_TARGET',
+    };
+
+    const chosenIds = new Set<string>();
+    for (let seed = 1; seed <= 25; seed++) {
+      const next = resolveRetributionTimeout(game, seed);
+      const targetId = next.lunarState?.retributionState?.targetId;
+      if (targetId) chosenIds.add(targetId);
+    }
+    expect(chosenIds.size).toBeGreaterThan(1);
+  });
 });

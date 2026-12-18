@@ -5,7 +5,7 @@ import type {
   PublicRoomView,
   TimerSnapshotPayload,
 } from '../server/types';
-import type { PlayerId, RoomSettings, SeanceQuestionId } from '../engine/types';
+import type { GamePhase, PlayerId, RoomSettings, SeanceQuestionId } from '../engine/types';
 
 export type DeviceMode = 'SINGLE_DEVICE' | 'MULTI_DEVICE';
 export type HostMode = 'CENTER_BOARD' | 'PLAYER_HOST';
@@ -91,6 +91,10 @@ export interface GameSessionAdapter {
   hostExtendTime(): Promise<void>;
   hostUnlockVote?(): Promise<void>;
   hostSkipNightTurn?(): Promise<void>;
+  hostSkipSpecialPhase?(params: {
+    expectedPhase: GamePhase;
+    expectedActorId?: PlayerId | null;
+  }): Promise<void>;
   hostEmergencyEliminate(targetPlayerId: PlayerId): Promise<void>;
   hostRematch(): Promise<void>;
   abortGameToLobby(): Promise<void>;

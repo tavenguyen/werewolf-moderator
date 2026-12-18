@@ -1,6 +1,7 @@
 import { Effect, Result } from 'effect';
 import { getMinNightTurnFloorSec } from '../engine/nightTurnPolicy';
 import { planPauseEffect, planResumeEffect } from '../effects/pauseMachine';
+import type { GamePhase } from '../engine/types';
 import type { RoomState, TimerSnapshotPayload } from './types';
 
 export const GRACE_PERIOD_MS = 1000; // 1 giây bù trễ mạng ngầm
@@ -126,6 +127,17 @@ export class TimerManager {
     room.timers.remainingVoteLockMs = undefined;
     room.nightIntroUntil = null;
     room.nightIntroRemainingMs = null;
+  }
+
+  /**
+   * Chuyển phòng sang pha không có đồng hồ đếm ngược (chờ người chơi hoặc Host bỏ qua khi AFK).
+   */
+  public enterUntimedPhase(room: RoomState, phase: GamePhase): void {
+    this.clearRoomTimer(room);
+    room.timers.phase = phase;
+    room.timers.deadlineAt = null;
+    room.timers.serverCutoffAt = null;
+    room.timers.isPaused = false;
   }
 
   /**

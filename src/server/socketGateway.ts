@@ -71,6 +71,7 @@ import type {
   ClientRevealConfirmPayload,
   ClientSeanceAnswerPayload,
   ClientSeancePickQuestionPayload,
+  ClientSkipSpecialPhasePayload,
   ClientStartGamePayload,
   ClientUpdateSettingsPayload,
   PresenceUpdatePayload,
@@ -800,20 +801,15 @@ export class SocketGateway {
           );
           room.gameState = nextState;
 
-          const expectedGeneration = room.gameGeneration;
           if (winOutcome || room.gameState.phase === 'GAME_OVER') {
             this.clearUnlockVoteNotice(room);
             this.timerManager.clearRoomTimer(room);
           } else if (room.gameState.phase === 'HUNTER_SHOT') {
             this.clearUnlockVoteNotice(room);
-            this.timerManager.startHunterShotTimer(room, () => {
-              this.handleHunterTimeout(room, expectedGeneration);
-            });
+            this.timerManager.enterUntimedPhase(room, 'HUNTER_SHOT');
           } else if (room.gameState.phase === 'MAYOR_SUCCESSION') {
             this.clearUnlockVoteNotice(room);
-            this.timerManager.startMayorSuccessionTimer(room, () => {
-              this.handleMayorSuccessionTimeout(room, expectedGeneration);
-            });
+            this.timerManager.enterUntimedPhase(room, 'MAYOR_SUCCESSION');
           } else if (
             room.gameState.phase === 'DAY_DISCUSS' &&
             this.maybeAutoFinalizeVote(room)
@@ -1243,6 +1239,11 @@ export class SocketGateway {
           const prevPhase = room.gameState?.phase;
           const prevLastEchoExecutorId =
             room.gameState?.lunarState?.lastEchoState?.activeExecutorId ?? null;
+          const prevRetribution = room.gameState?.lunarState?.retributionState;
+          const wasRetributionTarget =
+            prevPhase === 'DAY_VOTE' &&
+            prevRetribution?.stage === 'GUARANTEE' &&
+            prevRetribution.targetId === payload.targetPlayerId;
           this.roomService.emergencyEliminate(
             payload.roomCode,
             payload.token,
@@ -1250,23 +1251,18 @@ export class SocketGateway {
           );
 
           if (room.gameState) {
-            const expectedGeneration = room.gameGeneration;
             if (room.gameState.phase === 'GAME_OVER') {
               this.timerManager.clearRoomTimer(room);
             } else if (
               room.gameState.phase === 'HUNTER_SHOT' &&
               prevPhase !== 'HUNTER_SHOT'
             ) {
-              this.timerManager.startHunterShotTimer(room, () => {
-                this.handleHunterTimeout(room, expectedGeneration);
-              });
+              this.timerManager.enterUntimedPhase(room, 'HUNTER_SHOT');
             } else if (
               room.gameState.phase === 'MAYOR_SUCCESSION' &&
               prevPhase !== 'MAYOR_SUCCESSION'
             ) {
-              this.timerManager.startMayorSuccessionTimer(room, () => {
-                this.handleMayorSuccessionTimeout(room, expectedGeneration);
-              });
+              this.timerManager.enterUntimedPhase(room, 'MAYOR_SUCCESSION');
             } else if (prevPhase === 'LUNAR_SEANCE' && room.gameState.phase === 'DAY_DISCUSS') {
               this.startDayDiscussion(room);
             } else if (prevPhase === 'LAST_ECHO_MARK') {
@@ -1279,9 +1275,63 @@ export class SocketGateway {
                 prevLastEchoExecutorId !==
                   (room.gameState.lunarState?.lastEchoState?.activeExecutorId ?? null)
               ) {
-                this.timerManager.startLastEchoTimer(room, () => {
-                  this.handleLastEchoTimeout(room, expectedGeneration);
-                });
+                this.timerManager.enterUntimedPhase(room, 'LAST_ECHO_MARK');
+              }
+            } else if (prevPhase === 'DAY_VOTE' && room.gameState.phase === 'DAY_VOTE') {
+              const ret = room.gameState.lunarState?.retributionState;
+              if (ret && ret.stage === 'GUARANTEE') {
+                if (wasRetributionTarget) {
+                  ret.stage = 'RESOLVED';
+                  room.gameState = executeDayVote(room.gameState, null).nextState;
+                } else if (ret.targetId) {
+                  const livingNonTargetCount = room.gameState.players.filter(
+                    (p) => p.isAlive && p.id !== ret.targetId
+                  ).length;
+                  if (livingNonTargetCount < 2) {
+                    room.gameState = resolveRetributionTimeout(
+                      room.gameState,
+                      crypto.randomInt(1, 1_000_000)
+                    );
+                  }
+                }
+                if (room.gameState.phase !== 'DAY_VOTE') {
+                  this.routePostLastEchoPhase(room);
+                  return { eliminated: true };
+                }
+                this.startPendingDayVoteLunarTimer(room);
+              }
+
+              const nm = room.gameState.lunarState?.nightmareState;
+              if (nm) {
+                if (nm.activeVoterId === payload.targetPlayerId) {
+                  room.gameState = submitNightmarePoint(
+                    room.gameState,
+                    payload.targetPlayerId,
+                    null
+                  );
+                } else if (nm.queuePlayerIds.includes(payload.targetPlayerId)) {
+                  nm.queuePlayerIds = nm.queuePlayerIds.filter(
+                    (id) => id !== payload.targetPlayerId
+                  );
+                }
+                if (room.gameState.phase === 'DAY_RUNOFF') {
+                  const runoffGen = room.gameGeneration;
+                  this.timerManager.startMayorElectionTimer(
+                    room,
+                    () => {
+                      this.finalizeRunoffVote(room, runoffGen);
+                    },
+                    30
+                  );
+                  room.timers.phase = 'DAY_RUNOFF';
+                  this.broadcastRoom(room);
+                  return { eliminated: true };
+                }
+                if (room.gameState.phase !== 'DAY_VOTE') {
+                  this.routePostLastEchoPhase(room);
+                  return { eliminated: true };
+                }
+                this.startPendingDayVoteLunarTimer(room);
               }
             } else if (room.gameState.phase === 'NIGHT') {
               this.evaluateNightTurnProgress(room);
@@ -1320,6 +1370,153 @@ export class SocketGateway {
           this.schedulePostActionNightAdvance(room);
           this.broadcastRoom(room);
           return { skipped: true };
+        });
+      }
+    );
+
+    socket.on(
+      'host:skipSpecialPhase',
+      (payload: ClientSkipSpecialPhasePayload, cb?: (res: ServerResponse) => void) => {
+        this.runInQueueWithPayload(payload, cb, async (room) => {
+          const token = (payload as { token?: unknown }).token;
+          if (typeof token !== 'string' || room.host.hostToken !== token) {
+            throw { code: 'NOT_HOST', message: 'Chỉ Host mới có quyền bỏ qua pha đặc biệt.' };
+          }
+          if (!room.gameState) {
+            throw { code: 'GAME_NOT_STARTED', message: 'Ván chơi chưa bắt đầu.' };
+          }
+          this.assertNotPaused(room, 'host:skipSpecialPhase');
+
+          const currentPhase = room.gameState.phase;
+          if (currentPhase !== payload.expectedPhase) {
+            throw {
+              code: 'INVALID_PHASE',
+              message: 'Pha hiện tại đã thay đổi, không thể bỏ qua.',
+            };
+          }
+
+          if (currentPhase === 'HUNTER_SHOT') {
+            const currentActorId = room.gameState.pendingHunterShotPlayerId ?? null;
+            if (currentActorId != null && payload.expectedActorId !== currentActorId) {
+              throw { code: 'NOT_YOUR_TURN', message: 'Người giữ lượt Thợ Săn đã thay đổi.' };
+            }
+            const { nextState, winOutcome, resumedInterruptedNight } = executeHunterShot(
+              room.gameState,
+              null
+            );
+            room.gameState = nextState;
+            this.routePostHunterPhase(room, winOutcome, resumedInterruptedNight);
+            return { skipped: true };
+          }
+
+          if (currentPhase === 'MAYOR_SUCCESSION') {
+            const currentActorId = room.gameState.pendingMayorSuccessionPlayerId ?? null;
+            if (currentActorId != null && payload.expectedActorId !== currentActorId) {
+              throw {
+                code: 'NOT_YOUR_TURN',
+                message: 'Người giữ lượt kế vị Trưởng Làng đã thay đổi.',
+              };
+            }
+            const { nextState, winOutcome, resumedInterruptedNight } = executeMayorSuccession(
+              room.gameState,
+              null
+            );
+            room.gameState = nextState;
+            this.routePostMayorSuccessionPhase(room, winOutcome, resumedInterruptedNight);
+            return { skipped: true };
+          }
+
+          if (currentPhase === 'LUNAR_SEANCE') {
+            const seance = room.gameState.lunarState?.seanceState;
+            if (!seance || seance.stage === 'RESOLVED') {
+              throw { code: 'INVALID_PHASE', message: 'Phiên Cầu Hồn đã kết thúc.' };
+            }
+            const currentActorId =
+              seance.stage === 'PICK_QUESTION' ? seance.mediumPlayerId : seance.targetDeadPlayerId;
+            if (payload.expectedActorId !== currentActorId) {
+              throw { code: 'NOT_YOUR_TURN', message: 'Người giữ lượt Cầu Hồn đã thay đổi.' };
+            }
+            room.gameState = resolveSeanceTimeout(room.gameState, { reason: 'HOST_SKIP' });
+            if (room.gameState.phase === 'DAY_DISCUSS') {
+              this.startDayDiscussion(room);
+            }
+            this.broadcastRoom(room);
+            return { skipped: true };
+          }
+
+          if (currentPhase === 'LAST_ECHO_MARK') {
+            const currentActorId =
+              room.gameState.lunarState?.lastEchoState?.activeExecutorId ?? null;
+            if (!currentActorId) {
+              throw { code: 'INVALID_PHASE', message: 'Không có người giữ lượt Lời Trăng Trối.' };
+            }
+            if (payload.expectedActorId !== currentActorId) {
+              throw {
+                code: 'NOT_YOUR_TURN',
+                message: 'Người giữ lượt Lời Trăng Trối đã thay đổi.',
+              };
+            }
+            room.gameState = resolveLastEchoTimeout(room.gameState);
+            this.routePostLastEchoPhase(room);
+            return { skipped: true };
+          }
+
+          if (currentPhase === 'DAY_VOTE') {
+            const ret = room.gameState.lunarState?.retributionState;
+            if (ret && (ret.stage === 'PICK_TARGET' || ret.stage === 'GUARANTEE')) {
+              const currentActorId =
+                ret.stage === 'PICK_TARGET' ? ret.accuserId : (ret.targetId ?? null);
+              if (currentActorId != null && payload.expectedActorId !== currentActorId) {
+                throw {
+                  code: 'NOT_YOUR_TURN',
+                  message: 'Trạng thái Oan Hồn Chỉ Mặt đã thay đổi.',
+                };
+              }
+              room.gameState = resolveRetributionTimeout(
+                room.gameState,
+                crypto.randomInt(1, 1_000_000)
+              );
+              if (room.gameState.phase !== 'DAY_VOTE') {
+                this.routePostLastEchoPhase(room);
+              } else {
+                this.startPendingDayVoteLunarTimer(room);
+                this.broadcastRoom(room);
+              }
+              return { skipped: true };
+            }
+
+            const nm = room.gameState.lunarState?.nightmareState;
+            if (nm?.activeVoterId) {
+              const currentActorId = nm.activeVoterId;
+              if (payload.expectedActorId !== currentActorId) {
+                throw { code: 'NOT_YOUR_TURN', message: 'Người giữ lượt Ác Mộng đã thay đổi.' };
+              }
+              room.gameState = submitNightmarePoint(room.gameState, currentActorId, null);
+              if (room.gameState.phase === 'DAY_RUNOFF') {
+                const runoffGen = room.gameGeneration;
+                this.timerManager.startMayorElectionTimer(
+                  room,
+                  () => {
+                    this.finalizeRunoffVote(room, runoffGen);
+                  },
+                  30
+                );
+                room.timers.phase = 'DAY_RUNOFF';
+                this.broadcastRoom(room);
+              } else if (room.gameState.phase !== 'DAY_VOTE') {
+                this.routePostLastEchoPhase(room);
+              } else {
+                this.startPendingDayVoteLunarTimer(room);
+                this.broadcastRoom(room);
+              }
+              return { skipped: true };
+            }
+          }
+
+          throw {
+            code: 'INVALID_PHASE',
+            message: 'Pha hiện tại không phải pha đặc biệt có thể bỏ qua.',
+          };
         });
       }
     );
@@ -1792,17 +1989,13 @@ export class SocketGateway {
     const expectedGeneration = room.gameGeneration;
 
     if (room.gameState.phase === 'HUNTER_SHOT') {
-      this.timerManager.startHunterShotTimer(room, () => {
-        this.handleHunterTimeout(room, expectedGeneration);
-      });
+      this.timerManager.enterUntimedPhase(room, 'HUNTER_SHOT');
       this.broadcastRoom(room);
       return;
     }
 
     if (room.gameState.phase === 'MAYOR_SUCCESSION') {
-      this.timerManager.startMayorSuccessionTimer(room, () => {
-        this.handleMayorSuccessionTimeout(room, expectedGeneration);
-      });
+      this.timerManager.enterUntimedPhase(room, 'MAYOR_SUCCESSION');
       this.broadcastRoom(room);
       return;
     }
@@ -1819,9 +2012,7 @@ export class SocketGateway {
     }
 
     if (room.gameState.phase === 'LUNAR_SEANCE') {
-      this.timerManager.startLunarSeanceTimer(room, () => {
-        this.handleSeanceTimeout(room, expectedGeneration);
-      });
+      this.timerManager.enterUntimedPhase(room, 'LUNAR_SEANCE');
       this.broadcastRoom(room);
       return;
     }
@@ -2041,27 +2232,20 @@ export class SocketGateway {
 
     room.pendingDayVerdictDraft = verdictDraft;
 
-    const postVoteGen = room.gameGeneration;
     if (room.gameState.phase === 'HUNTER_SHOT') {
-      this.timerManager.startHunterShotTimer(room, () => {
-        this.handleHunterTimeout(room, postVoteGen);
-      });
+      this.timerManager.enterUntimedPhase(room, 'HUNTER_SHOT');
       this.broadcastRoom(room);
       return;
     }
 
     if (room.gameState.phase === 'LAST_ECHO_MARK') {
-      this.timerManager.startLastEchoTimer(room, () => {
-        this.handleLastEchoTimeout(room, postVoteGen);
-      });
+      this.timerManager.enterUntimedPhase(room, 'LAST_ECHO_MARK');
       this.broadcastRoom(room);
       return;
     }
 
     if (room.gameState.phase === 'MAYOR_SUCCESSION') {
-      this.timerManager.startMayorSuccessionTimer(room, () => {
-        this.handleMayorSuccessionTimeout(room, postVoteGen);
-      });
+      this.timerManager.enterUntimedPhase(room, 'MAYOR_SUCCESSION');
       this.broadcastRoom(room);
       return;
     }
@@ -2131,27 +2315,20 @@ export class SocketGateway {
 
     room.pendingDayVerdictDraft = verdictDraft;
 
-    const postRunoffGen = room.gameGeneration;
     if (room.gameState.phase === 'LAST_ECHO_MARK') {
-      this.timerManager.startLastEchoTimer(room, () => {
-        this.handleLastEchoTimeout(room, postRunoffGen);
-      });
+      this.timerManager.enterUntimedPhase(room, 'LAST_ECHO_MARK');
       this.broadcastRoom(room);
       return;
     }
 
     if (room.gameState.phase === 'HUNTER_SHOT') {
-      this.timerManager.startHunterShotTimer(room, () => {
-        this.handleHunterTimeout(room, postRunoffGen);
-      });
+      this.timerManager.enterUntimedPhase(room, 'HUNTER_SHOT');
       this.broadcastRoom(room);
       return;
     }
 
     if (room.gameState.phase === 'MAYOR_SUCCESSION') {
-      this.timerManager.startMayorSuccessionTimer(room, () => {
-        this.handleMayorSuccessionTimeout(room, postRunoffGen);
-      });
+      this.timerManager.enterUntimedPhase(room, 'MAYOR_SUCCESSION');
       this.broadcastRoom(room);
       return;
     }
@@ -2403,28 +2580,27 @@ export class SocketGateway {
 
   private routePostLastEchoPhase(room: RoomState): void {
     if (!room.gameState) return;
-    const expectedGeneration = room.gameGeneration;
+
+    if (room.gameState.phase === 'GAME_OVER') {
+      this.timerManager.clearRoomTimer(room);
+      this.broadcastRoom(room);
+      return;
+    }
 
     if (room.gameState.phase === 'LAST_ECHO_MARK') {
-      this.timerManager.startLastEchoTimer(room, () => {
-        this.handleLastEchoTimeout(room, expectedGeneration);
-      });
+      this.timerManager.enterUntimedPhase(room, 'LAST_ECHO_MARK');
       this.broadcastRoom(room);
       return;
     }
 
     if (room.gameState.phase === 'HUNTER_SHOT') {
-      this.timerManager.startHunterShotTimer(room, () => {
-        this.handleHunterTimeout(room, expectedGeneration);
-      });
+      this.timerManager.enterUntimedPhase(room, 'HUNTER_SHOT');
       this.broadcastRoom(room);
       return;
     }
 
     if (room.gameState.phase === 'MAYOR_SUCCESSION') {
-      this.timerManager.startMayorSuccessionTimer(room, () => {
-        this.handleMayorSuccessionTimeout(room, expectedGeneration);
-      });
+      this.timerManager.enterUntimedPhase(room, 'MAYOR_SUCCESSION');
       this.broadcastRoom(room);
       return;
     }
@@ -2440,72 +2616,16 @@ export class SocketGateway {
 
   private startPendingDayVoteLunarTimer(room: RoomState): void {
     if (!room.gameState || room.gameState.phase !== 'DAY_VOTE') return;
-    const expectedGeneration = room.gameGeneration;
     const ret = room.gameState.lunarState?.retributionState;
     if (ret && (ret.stage === 'PICK_TARGET' || ret.stage === 'GUARANTEE')) {
-      this.timerManager.startLunarStepTimer(room, () => {
-        this.handleRetributionTimeout(room, expectedGeneration);
-      });
+      this.timerManager.enterUntimedPhase(room, 'DAY_VOTE');
       return;
     }
 
     const nm = room.gameState.lunarState?.nightmareState;
     if (nm?.activeVoterId) {
-      const expectedVoterId = nm.activeVoterId;
-      this.timerManager.startLunarStepTimer(room, () => {
-        this.handleNightmareTimeout(room, expectedGeneration, expectedVoterId);
-      });
+      this.timerManager.enterUntimedPhase(room, 'DAY_VOTE');
     }
-  }
-
-  private handleRetributionTimeout(room: RoomState, expectedGeneration: number): void {
-    const queue = this.roomService.getCommandQueue(room.roomCode);
-    void queue.enqueue(async () => {
-      if (!room.gameState || room.gameState.phase !== 'DAY_VOTE') return;
-      if (room.gameGeneration !== expectedGeneration) return;
-      if (!room.gameState.lunarState?.retributionState) return;
-
-      room.gameState = resolveRetributionTimeout(room.gameState);
-      if (room.gameState.phase !== 'DAY_VOTE') {
-        this.routePostLastEchoPhase(room);
-      } else {
-        this.startPendingDayVoteLunarTimer(room);
-        this.broadcastRoom(room);
-      }
-    });
-  }
-
-  private handleNightmareTimeout(
-    room: RoomState,
-    expectedGeneration: number,
-    expectedVoterId: PlayerId
-  ): void {
-    const queue = this.roomService.getCommandQueue(room.roomCode);
-    void queue.enqueue(async () => {
-      if (!room.gameState || room.gameState.phase !== 'DAY_VOTE') return;
-      if (room.gameGeneration !== expectedGeneration) return;
-      const nm = room.gameState.lunarState?.nightmareState;
-      if (!nm || nm.activeVoterId !== expectedVoterId) return;
-
-      room.gameState = submitNightmarePoint(room.gameState, expectedVoterId, null);
-      if (room.gameState.phase === 'DAY_RUNOFF') {
-        const runoffGen = room.gameGeneration;
-        this.timerManager.startMayorElectionTimer(
-          room,
-          () => {
-            this.finalizeRunoffVote(room, runoffGen);
-          },
-          30
-        );
-        room.timers.phase = 'DAY_RUNOFF';
-        this.broadcastRoom(room);
-      } else if (room.gameState.phase !== 'DAY_VOTE') {
-        this.routePostLastEchoPhase(room);
-      } else {
-        this.startPendingDayVoteLunarTimer(room);
-        this.broadcastRoom(room);
-      }
-    });
   }
 
   private maybeDrawLunarEventForDay(room: RoomState): void {
@@ -2540,17 +2660,13 @@ export class SocketGateway {
     const expectedGeneration = room.gameGeneration;
 
     if (room.gameState?.phase === 'HUNTER_SHOT') {
-      this.timerManager.startHunterShotTimer(room, () => {
-        this.handleHunterTimeout(room, expectedGeneration);
-      });
+      this.timerManager.enterUntimedPhase(room, 'HUNTER_SHOT');
       this.broadcastRoom(room);
       return;
     }
 
     if (room.gameState?.phase === 'MAYOR_SUCCESSION') {
-      this.timerManager.startMayorSuccessionTimer(room, () => {
-        this.handleMayorSuccessionTimeout(room, expectedGeneration);
-      });
+      this.timerManager.enterUntimedPhase(room, 'MAYOR_SUCCESSION');
       this.broadcastRoom(room);
       return;
     }
@@ -2577,9 +2693,7 @@ export class SocketGateway {
       this.maybeDrawLunarEventForDay(room);
       if ((room.gameState.phase as string) === 'LUNAR_SEANCE') {
         this.clearUnlockVoteNotice(room);
-        this.timerManager.startLunarSeanceTimer(room, () => {
-          this.handleSeanceTimeout(room, expectedGeneration);
-        });
+        this.timerManager.enterUntimedPhase(room, 'LUNAR_SEANCE');
         this.broadcastRoom(room);
         return;
       }
@@ -2653,9 +2767,7 @@ export class SocketGateway {
       this.maybeDrawLunarEventForDay(room);
       if ((room.gameState.phase as string) === 'LUNAR_SEANCE') {
         this.clearUnlockVoteNotice(room);
-        this.timerManager.startLunarSeanceTimer(room, () => {
-          this.handleSeanceTimeout(room, expectedGeneration);
-        });
+        this.timerManager.enterUntimedPhase(room, 'LUNAR_SEANCE');
         this.broadcastRoom(room);
         return;
       }

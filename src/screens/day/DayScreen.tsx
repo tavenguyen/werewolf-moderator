@@ -10,6 +10,7 @@ import { ROLES_BY_ID } from '../../engine/roles';
 import { SEANCE_QUESTIONS } from '../../engine/lunarEvents';
 import { getRoleImage } from '../../assets/roles';
 import { formatTime } from '../../utils/formatTime';
+import { getSpecialPhaseSkipTarget } from '../../utils/specialPhaseSkip';
 import { useServerCountdown } from '../../utils/useServerCountdown';
 import CompactHostControlBar from '../../components/CompactHostControlBar';
 import CircularSeatMap, { type CircularSeatPlayer } from '../../components/CircularSeatMap';
@@ -155,16 +156,13 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
     ? 45
     : isRunoffPhase
     ? 30
-    : isHunterShotPhase
-    ? 15
-    : isMayorSuccessionPhase
-    ? 10
-    : isLunarSeancePhase
-    ? 20
-    : isLastEchoMarkPhase
-    ? 10
-    : isRetributionPhase || isNightmarePhase
-    ? 15
+    : isHunterShotPhase ||
+      isMayorSuccessionPhase ||
+      isLunarSeancePhase ||
+      isLastEchoMarkPhase ||
+      isRetributionPhase ||
+      isNightmarePhase
+    ? 0
     : (publicView?.settings?.dayDiscussionSeconds ?? 180);
 
   const remainingTime = useServerCountdown({
@@ -198,11 +196,15 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
     ? 'Bạn đã mất quyền bỏ phiếu (Thằng Ngốc đã lật bài) nên chỉ có thể theo dõi.'
     : null;
 
+  const [isConfirmingSpecialSkip, setIsConfirmingSpecialSkip] = useState(false);
+  const specialSkipTarget = getSpecialPhaseSkipTarget(publicView);
+
   // Reset lựa chọn bỏ phiếu khi sang ngày mới, đổi phase, hoặc khi đổi người chơi ở chế độ 1 máy
   useEffect(() => {
     setSelectedPlayerId(undefined);
     setIsSubmittingVote(false);
     setIsSubmittingSpecial(false);
+    setIsConfirmingSpecialSkip(false);
     setShowConfirmFinalize(false);
     setIsSubmittingFinalize(false);
     setShowPriestModal(false);
@@ -216,6 +218,8 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
     publicView?.phase,
     state.playerId,
     publicView?.activeHunterPlayerId,
+    specialSkipTarget?.expectedActorId,
+    specialSkipTarget?.label,
   ]);
 
   useEffect(() => {
@@ -1334,8 +1338,10 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                   <span className="heading-dot" />
                   <strong><GameIcon name="target" /> THỢ SĂN NGÃ XUỐNG · PHÁT SÚNG CUỐI CÙNG</strong>
                 </div>
-                {publicView?.deadlineAt && (
+                {publicView?.deadlineAt != null ? (
                   <span className="unlocked-label"><GameIcon name="clock" size={13} /> {remainingTime}S</span>
+                ) : (
+                  <span className="unlocked-label">Đang chờ...</span>
                 )}
               </div>
               <p className="special-phase-desc">
@@ -1429,8 +1435,10 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                   <span className="heading-dot" />
                   <strong><GameIcon name="crown" /> TRƯỞNG LÀNG TRAO HUY HIỆU KẾ VỊ</strong>
                 </div>
-                {publicView?.deadlineAt && (
+                {publicView?.deadlineAt != null ? (
                   <span className="unlocked-label"><GameIcon name="clock" size={13} /> {remainingTime}S</span>
+                ) : (
+                  <span className="unlocked-label">Đang chờ...</span>
                 )}
               </div>
               <p className="special-phase-desc">
@@ -1509,8 +1517,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
           return (
             <section
               className="day-players-panel special-phase-panel lunar-seance-panel"
-              role="dialog"
-              aria-modal="true"
+              role="region"
               aria-labelledby="lunar-seance-title"
               aria-live="polite"
             >
@@ -1519,7 +1526,11 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                   <span className="heading-dot" />
                   <strong id="lunar-seance-title"><GameIcon name="candle" /> THUẬT CHIÊU HỒN</strong>
                 </div>
-                <span className="unlocked-label"><GameIcon name="clock" size={13} /> {remainingTime}s</span>
+                {publicView?.deadlineAt != null ? (
+                  <span className="unlocked-label"><GameIcon name="clock" size={13} /> {remainingTime}s</span>
+                ) : (
+                  <span className="unlocked-label">Đang chờ...</span>
+                )}
               </div>
 
               <div className="lunar-seance-status">
@@ -1625,8 +1636,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
           return (
             <section
               className="day-players-panel special-phase-panel lunar-last-echo-panel"
-              role="dialog"
-              aria-modal="true"
+              role="region"
               aria-labelledby="last-echo-title"
               aria-live="polite"
             >
@@ -1635,7 +1645,11 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                   <span className="heading-dot" />
                   <strong id="last-echo-title"><GameIcon name="moon" /> LỜI TRĂNG TRỐI</strong>
                 </div>
-                <span className="unlocked-label"><GameIcon name="clock" size={13} /> {remainingTime}s</span>
+                {publicView?.deadlineAt != null ? (
+                  <span className="unlocked-label"><GameIcon name="clock" size={13} /> {remainingTime}s</span>
+                ) : (
+                  <span className="unlocked-label">Đang chờ...</span>
+                )}
               </div>
 
               <p className="special-phase-desc">
@@ -1704,7 +1718,11 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                   <span className="heading-dot" />
                   <strong><GameIcon name="moon" /> OAN HỒN CHỈ MẶT</strong>
                 </div>
-                <span className="unlocked-label"><GameIcon name="clock" size={13} /> {remainingTime}s</span>
+                {publicView?.deadlineAt != null ? (
+                  <span className="unlocked-label"><GameIcon name="clock" size={13} /> {remainingTime}s</span>
+                ) : (
+                  <span className="unlocked-label">Đang chờ...</span>
+                )}
               </div>
               {ret.stage === 'PICK_TARGET' ? (
                 <>
@@ -1726,8 +1744,13 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                       variant="day-vote"
                       onSelect={async (playerId) => {
                         setIsSubmittingSpecial(true);
+                        setNotice('');
                         try {
                           await actions.sendRetributionPickTarget(playerId);
+                        } catch (err: unknown) {
+                          setNotice(
+                            err instanceof Error ? err.message : 'Không thể chỉ định mục tiêu.'
+                          );
                         } finally {
                           setIsSubmittingSpecial(false);
                         }
@@ -1760,8 +1783,13 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                       variant="mayor"
                       onSelect={async (playerId) => {
                         setIsSubmittingSpecial(true);
+                        setNotice('');
                         try {
                           await actions.sendRetributionGuarantee(playerId);
+                        } catch (err: unknown) {
+                          setNotice(
+                            err instanceof Error ? err.message : 'Không thể xác nhận bảo lãnh.'
+                          );
                         } finally {
                           setIsSubmittingSpecial(false);
                         }
@@ -1770,12 +1798,17 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                   ) : canGuarantee ? (
                     <button
                       type="button"
-                      className="btn-primary"
+                      className="cast-vote-button"
                       disabled={isSubmittingSpecial}
                       onClick={async () => {
                         setIsSubmittingSpecial(true);
+                        setNotice('');
                         try {
                           await actions.sendRetributionGuarantee();
+                        } catch (err: unknown) {
+                          setNotice(
+                            err instanceof Error ? err.message : 'Không thể xác nhận bảo lãnh.'
+                          );
                         } finally {
                           setIsSubmittingSpecial(false);
                         }
@@ -1788,6 +1821,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                   )}
                 </>
               )}
+              {notice && <p role="status" className="vote-notice">{notice}</p>}
             </section>
           );
         })()}
@@ -1806,7 +1840,11 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                   <span className="heading-dot" />
                   <strong><GameIcon name="moon" /> ÁC MỘNG — CHỈ ĐIỂM TUẦN TỰ</strong>
                 </div>
-                <span className="unlocked-label"><GameIcon name="clock" size={13} /> {remainingTime}s</span>
+                {publicView?.deadlineAt != null ? (
+                  <span className="unlocked-label"><GameIcon name="clock" size={13} /> {remainingTime}s</span>
+                ) : (
+                  <span className="unlocked-label">Đang chờ...</span>
+                )}
               </div>
               <p className="special-phase-desc">
                 Lượt chỉ điểm: <strong>{activeVoterName}</strong> (còn {nm.queuePlayerIds.length} lượt, không được bỏ phiếu trắng).
@@ -1827,8 +1865,13 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                     variant="day-vote"
                     onSelect={async (playerId) => {
                       setIsSubmittingSpecial(true);
+                      setNotice('');
                       try {
                         await actions.sendNightmarePoint(playerId);
+                      } catch (err: unknown) {
+                        setNotice(
+                          err instanceof Error ? err.message : 'Không thể gửi lượt chỉ điểm.'
+                        );
                       } finally {
                         setIsSubmittingSpecial(false);
                       }
@@ -1841,23 +1884,87 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                       className="special-skip-button"
                       onClick={async () => {
                         setIsSubmittingSpecial(true);
+                        setNotice('');
                         try {
                           await actions.sendNightmarePoint(null);
+                        } catch (err: unknown) {
+                          setNotice(
+                            err instanceof Error ? err.message : 'Không thể bỏ qua lượt chỉ điểm.'
+                          );
                         } finally {
                           setIsSubmittingSpecial(false);
                         }
                       }}
                     >
-                      Hết 10s — Bỏ qua lượt
+                      Bỏ qua lượt
                     </button>
                   )}
                 </>
               ) : (
                 <p className="special-phase-wait">Đang chờ {activeVoterName} chỉ điểm...</p>
               )}
+              {notice && <p role="status" className="vote-notice">{notice}</p>}
             </section>
           );
         })()}
+
+        {state.isHost && specialSkipTarget && !isVerdictPendingNextNight && (
+          <div
+            className="special-host-skip-bar"
+            role="region"
+            aria-label="Điều khiển Quản trò bỏ qua pha đặc biệt"
+            style={{ marginTop: '10px', display: 'flex', justifyContent: 'center' }}
+          >
+            {!isConfirmingSpecialSkip ? (
+              <button
+                type="button"
+                className="special-skip-button"
+                disabled={isSubmittingSpecial || isPaused}
+                onClick={() => setIsConfirmingSpecialSkip(true)}
+              >
+                {specialSkipTarget.label}
+              </button>
+            ) : (
+              <div
+                className="special-host-skip-confirm"
+                style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}
+              >
+                <button
+                  type="button"
+                  className="cast-vote-button"
+                  disabled={isSubmittingSpecial || isPaused}
+                  onClick={async () => {
+                    setIsSubmittingSpecial(true);
+                    setNotice('');
+                    try {
+                      await actions.hostSkipSpecialPhase({
+                        expectedPhase: specialSkipTarget.expectedPhase,
+                        expectedActorId: specialSkipTarget.expectedActorId,
+                      });
+                      setIsConfirmingSpecialSkip(false);
+                    } catch (err: unknown) {
+                      setNotice(
+                        err instanceof Error ? err.message : 'Không thể bỏ qua pha đặc biệt lúc này.'
+                      );
+                    } finally {
+                      setIsSubmittingSpecial(false);
+                    }
+                  }}
+                >
+                  {specialSkipTarget.confirmLabel}
+                </button>
+                <button
+                  type="button"
+                  className="special-skip-button"
+                  disabled={isSubmittingSpecial}
+                  onClick={() => setIsConfirmingSpecialSkip(false)}
+                >
+                  Hủy
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Danh sách người chơi / Bỏ phiếu */}
         {!isSpecialInstantPhase && !isVerdictPendingNextNight && (mode === 'player' ? (

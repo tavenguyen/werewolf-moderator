@@ -831,7 +831,10 @@ export function applySeanceAnswer(
   return nextState;
 }
 
-export function resolveSeanceTimeout(state: GameState): GameState {
+export function resolveSeanceTimeout(
+  state: GameState,
+  options?: { reason?: 'TIMEOUT' | 'HOST_SKIP' }
+): GameState {
   const nextState: GameState = structuredClone(state);
   const seance = nextState.lunarState?.seanceState;
   if (nextState.phase !== 'LUNAR_SEANCE' || !seance || seance.stage === 'RESOLVED') {
@@ -843,8 +846,13 @@ export function resolveSeanceTimeout(state: GameState): GameState {
 
   const deadPlayer = nextState.players.find((p) => p.id === seance.targetDeadPlayerId);
   const mediumPlayer = nextState.players.find((p) => p.id === seance.mediumPlayerId);
+  const isHostSkip = options?.reason === 'HOST_SKIP';
 
-  nextState.historyLogs.push('Cầu Hồn hết thời gian, linh hồn đã tan biến.');
+  nextState.historyLogs.push(
+    isHostSkip
+      ? 'Quản trò đã bỏ qua lượt Cầu Hồn, linh hồn đã tan biến.'
+      : 'Cầu Hồn hết thời gian, linh hồn đã tan biến.'
+  );
   appendMatchEvent(nextState, {
     roundNumber: nextState.roundNumber,
     stage: 'DAY_ANNOUNCEMENT',
@@ -861,7 +869,7 @@ export function resolveSeanceTimeout(state: GameState): GameState {
         questionText: seance.selectedQuestionText ?? undefined,
         answer: null,
       },
-      note: 'Hết thời gian Cầu Hồn',
+      note: isHostSkip ? 'Quản trò đã bỏ qua lượt Cầu Hồn' : 'Hết thời gian Cầu Hồn',
     },
   });
 

@@ -22,6 +22,7 @@ import type {
   ClientRevealConfirmPayload,
   ClientSeanceAnswerPayload,
   ClientSeancePickQuestionPayload,
+  ClientSkipSpecialPhasePayload,
   ClientStartGamePayload,
   ClientUpdateSettingsPayload,
   HostBoardView,
@@ -882,6 +883,20 @@ export class SocketAdapter implements GameSessionAdapter {
       token: this.token,
     };
     await this.emitWithAck('host:skipNightTurn', payload);
+  }
+
+  public async hostSkipSpecialPhase(params: {
+    expectedPhase: GamePhase;
+    expectedActorId?: PlayerId | null;
+  }): Promise<void> {
+    if (!this.token) throw new Error('Chưa xác thực');
+    const payload: ClientSkipSpecialPhasePayload = {
+      roomCode: this.state.roomCode,
+      token: this.token,
+      expectedPhase: params.expectedPhase,
+      expectedActorId: params.expectedActorId,
+    };
+    await this.emitWithAck('host:skipSpecialPhase', payload);
   }
 
   public async hostEmergencyEliminate(targetPlayerId: PlayerId): Promise<void> {

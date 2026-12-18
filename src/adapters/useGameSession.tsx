@@ -94,6 +94,10 @@ export interface GameSessionContextValue {
     hostExtendTime: () => Promise<void>;
     hostUnlockVote: () => Promise<void>;
     hostSkipNightTurn: () => Promise<void>;
+    hostSkipSpecialPhase: (params: {
+      expectedPhase: GamePhase;
+      expectedActorId?: PlayerId | null;
+    }) => Promise<void>;
     hostEmergencyEliminate: (targetPlayerId: PlayerId) => Promise<void>;
     hostRematch: () => Promise<void>;
     abortGameToLobby: () => Promise<void>;
@@ -822,6 +826,14 @@ export function GameSessionProvider({
       hostSkipNightTurn: async () => {
         if (activeAdapter.hostSkipNightTurn) {
           return activeAdapter.hostSkipNightTurn();
+        }
+      },
+      hostSkipSpecialPhase: async (params: {
+        expectedPhase: GamePhase;
+        expectedActorId?: PlayerId | null;
+      }) => {
+        if (activeAdapter.hostSkipSpecialPhase) {
+          return activeAdapter.hostSkipSpecialPhase(params);
         }
       },
       hostRematch: async () => {

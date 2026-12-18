@@ -255,6 +255,10 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
       gameState?.phase === 'DAY_RUNOFF' ? (gameState.dayState?.runoffCandidates ?? []) : undefined,
     activeHunterPlayerId:
       gameState?.phase === 'HUNTER_SHOT' ? (gameState.pendingHunterShotPlayerId ?? null) : null,
+    activeMayorSuccessionPlayerId:
+      gameState?.phase === 'MAYOR_SUCCESSION'
+        ? (gameState.pendingMayorSuccessionPlayerId ?? null)
+        : null,
     voteProgress,
     nightIntroUntil: room.nightIntroUntil ?? null,
     nightIntroPausedRemainingMs: room.timers.isPaused

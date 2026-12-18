@@ -10,6 +10,7 @@ import {
 import { AMPLIFIER_PRESETS } from '../../audio/audioAmplifierEffect';
 import { isPausablePhase } from '../../effects/pauseMachine';
 import { formatTime } from '../../utils/formatTime';
+import { getSpecialPhaseSkipTarget } from '../../utils/specialPhaseSkip';
 import { useServerCountdown } from '../../utils/useServerCountdown';
 import { generateQrSvgString } from '../../utils/qrCodeSvg';
 import { GameIcon } from '../../components/GameIcons';
@@ -89,17 +90,16 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
     ? 45
     : isRunoffPhase
     ? 30
-    : isHunterShotPhase
-    ? 15
-    : isMayorSuccessionPhase
-    ? 10
-    : isLunarSeancePhase
-    ? 20
-    : isLastEchoMarkPhase
-    ? 10
-    : isDayVoteLunarPhase
-    ? 15
+    : isHunterShotPhase ||
+      isMayorSuccessionPhase ||
+      isLunarSeancePhase ||
+      isLastEchoMarkPhase ||
+      isDayVoteLunarPhase
+    ? 0
     : (publicView?.settings?.dayDiscussionSeconds ?? 180);
+
+  const [isConfirmingSpecialSkip, setIsConfirmingSpecialSkip] = useState(false);
+  const specialSkipTarget = getSpecialPhaseSkipTarget(publicView);
 
   const remainingTime = useServerCountdown({
     deadlineAt: publicView?.deadlineAt,
@@ -166,7 +166,14 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
   useEffect(() => {
     setEmergencyOpen(false);
     setIsProceedingNextNight(false);
-  }, [publicView?.phase, publicView?.roundNumber, isVerdictPendingNextNight]);
+    setIsConfirmingSpecialSkip(false);
+  }, [
+    publicView?.phase,
+    publicView?.roundNumber,
+    isVerdictPendingNextNight,
+    specialSkipTarget?.expectedActorId,
+    specialSkipTarget?.label,
+  ]);
 
   useEffect(() => {
     if (!qrOpen && !emergencyOpen) return;
@@ -251,6 +258,25 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
       setAnnouncement('Đã bỏ qua lượt đêm hiện tại.');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Không thể bỏ qua lượt đêm lúc này.';
+      setAnnouncement(msg);
+    } finally {
+      setIsLifecycleBusy(false);
+    }
+  };
+
+  const handleSkipSpecialPhase = async () => {
+    if (isLifecycleBusy || !specialSkipTarget) return;
+    setIsLifecycleBusy(true);
+    try {
+      await actions.hostSkipSpecialPhase({
+        expectedPhase: specialSkipTarget.expectedPhase,
+        expectedActorId: specialSkipTarget.expectedActorId,
+      });
+      setIsConfirmingSpecialSkip(false);
+      setAnnouncement('Đã bỏ qua lượt pha đặc biệt.');
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : 'Không thể bỏ qua lượt pha đặc biệt lúc này.';
       setAnnouncement(msg);
     } finally {
       setIsLifecycleBusy(false);
@@ -576,7 +602,9 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
             isLastEchoMarkPhase ||
             isDayVoteLunarPhase ? (
             <div className="host-clock-block">
-              <div className="host-clock" aria-live="off">{formatTime(remainingTime)}</div>
+              <div className="host-clock" aria-live="off">
+                {publicView?.deadlineAt != null ? formatTime(remainingTime) : 'ĐANG CHỜ'}
+              </div>
               <div className="host-lock locked">
                 <span aria-hidden="true">
                   <GameIcon
@@ -604,6 +632,39 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
                     : 'ĐANG XỬ LÝ SỰ KIỆN TUẦN TRĂNG'}
                 </span>
               </div>
+              {specialSkipTarget && (
+                <div style={{ marginTop: '12px', display: 'flex', justifyContent: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  {!isConfirmingSpecialSkip ? (
+                    <button
+                      type="button"
+                      className="host-button host-control"
+                      disabled={isLifecycleBusy || isPaused}
+                      onClick={() => setIsConfirmingSpecialSkip(true)}
+                    >
+                      <span>{specialSkipTarget.label}</span>
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="host-button host-control host-extend"
+                        disabled={isLifecycleBusy || isPaused}
+                        onClick={() => void handleSkipSpecialPhase()}
+                      >
+                        <span>{specialSkipTarget.confirmLabel}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="host-button host-control"
+                        disabled={isLifecycleBusy}
+                        onClick={() => setIsConfirmingSpecialSkip(false)}
+                      >
+                        <span>Hủy</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           ) : (
             <div className="host-clock-block">
