@@ -210,7 +210,7 @@ describe('Realtime Backend - Secret Voting & Tally Secrecy', () => {
   it('F-10: cập nhật lastVoteTally khi kết thúc vòng biểu quyết Runoff', async () => {
     const { roomCode, players, room } = await setupDayGame();
 
-    // Thiết lập vòng Runoff giữa Player 1 và Player 2
+    // Thiết lập vòng Runoff giữa Player 1 và Player 2 (cần quá bán > 3/6 = 4 phiếu)
     room.gameState!.phase = 'DAY_RUNOFF';
     room.gameState!.dayState!.runoffCandidates = [players[1].id, players[2].id];
     room.gameState!.dayState!.runoffBallots = {
@@ -218,7 +218,7 @@ describe('Realtime Backend - Secret Voting & Tally Secrecy', () => {
       [players[1].id]: players[2].id,
       [players[2].id]: players[1].id,
       [players[3].id]: players[1].id,
-      [players[4].id]: null, // Abstain
+      [players[4].id]: players[1].id,
       // Player 5 chưa gửi
     };
 
@@ -230,12 +230,12 @@ describe('Realtime Backend - Secret Voting & Tally Secrecy', () => {
 
     const tally = room.lastVoteTally;
     expect(tally).toBeDefined();
-    // Player 1 nhận 3 phiếu (từ player 0, 2, 3)
-    expect(tally!.tallies[players[1].id]).toBe(3);
+    // Player 1 nhận 4 phiếu (từ player 0, 2, 3, 4)
+    expect(tally!.tallies[players[1].id]).toBe(4);
     // Player 2 nhận 1 phiếu (từ player 1)
     expect(tally!.tallies[players[2].id]).toBe(1);
-    // Phiếu trắng: player 4 (1) + player 5 (1) = 2
-    expect(tally!.abstainCount).toBe(2);
+    // Phiếu trắng: player 5 (1) = 1
+    expect(tally!.abstainCount).toBe(1);
     const pubView = createPublicRoomView(room);
     expect(
       pubView.publicTimeline.some(
@@ -407,16 +407,21 @@ describe('Realtime Backend - Secret Voting & Tally Secrecy', () => {
     hunter2.roleId = 'hunter';
     hunter2.initialRoleId = 'hunter';
 
-    // Bầu treo cổ hunter1 qua day vote -> vào HUNTER_SHOT (hunter1 vẫn giữ playerToken hợp lệ để nổ súng)
+    // Bầu treo cổ hunter1 qua day vote (4/6 phiếu quá bán) -> vào HUNTER_SHOT
     const h1Info = players.find((p) => p.id === hunter1.id)!;
     const h2Info = players.find((p) => p.id === hunter2.id)!;
-    await new Promise((resolve) =>
-      h2Info.client.emit(
-        'day:vote',
-        { roomCode, token: h2Info.token, targetPlayerId: hunter1.id },
-        resolve
-      )
-    );
+    const extraVoter1 = players.find((p) => p.id === villageSide[2].id)!;
+    const extraVoter2 = players.find((p) => p.id === villageSide[3].id)!;
+    const extraVoter3 = players.find((p) => p.id === wolves[0].id)!;
+    for (const voter of [h2Info, extraVoter1, extraVoter2, extraVoter3]) {
+      await new Promise((resolve) =>
+        voter.client.emit(
+          'day:vote',
+          { roomCode, token: voter.token, targetPlayerId: hunter1.id },
+          resolve
+        )
+      );
+    }
     gateway.executeFinalizeDayVote(room);
     expect(room.gameState!.phase).toBe('HUNTER_SHOT');
     expect(room.gameState!.pendingHunterShotPlayerId).toBe(hunter1.id);
@@ -500,7 +505,8 @@ describe('Realtime Backend - Secret Voting & Tally Secrecy', () => {
     const wolfClient = players.find((p) => p.id === wolfState.id)!;
 
     room.gameState!.doubleVoteDay = true;
-    // v[0], v[1] vote cho v[3]; wolf, v[2] vote cho v[4] (bị trục xuất); v[3] vote cho v[2]
+    // Sau khi livingVillagers[4] bị trục xuất, còn 5 người sống -> quá bán cần >= 3 phiếu.
+    // v[0], v[1], v[2] vote cho v[3] (3 phiếu); wolf vote cho v[4] (bị trục xuất -> abstain); v[3] vote cho v[2] (1 phiếu)
     await new Promise((r) =>
       livingVillagers[0].client.emit(
         'day:vote',
@@ -525,7 +531,7 @@ describe('Realtime Backend - Secret Voting & Tally Secrecy', () => {
     await new Promise((r) =>
       livingVillagers[2].client.emit(
         'day:vote',
-        { roomCode, token: livingVillagers[2].token, targetPlayerId: livingVillagers[4].id },
+        { roomCode, token: livingVillagers[2].token, targetPlayerId: livingVillagers[3].id },
         r
       )
     );
@@ -552,7 +558,7 @@ describe('Realtime Backend - Secret Voting & Tally Secrecy', () => {
     // target 2 của doubleVoteDay phải là livingVillagers[2] (1 phiếu), KHÔNG phải người đã chết
     gateway.executeFinalizeDayVote(room);
     expect(room.lastVoteTally?.tallies[livingVillagers[4].id]).toBeUndefined();
-    expect(room.lastVoteTally?.tallies[livingVillagers[3].id]).toBe(2);
+    expect(room.lastVoteTally?.tallies[livingVillagers[3].id]).toBe(3);
     expect(room.lastVoteTally?.tallies[livingVillagers[2].id]).toBe(1);
     expect(room.gameState!.players.find((p) => p.id === livingVillagers[3].id)?.isAlive).toBe(false);
     expect(room.gameState!.players.find((p) => p.id === livingVillagers[2].id)?.isAlive).toBe(false);
@@ -567,9 +573,10 @@ describe('Realtime Backend - Secret Voting & Tally Secrecy', () => {
     room.gameState!.dayState.runoffCandidates = [livingVillagers[0].id, livingVillagers[1].id];
     room.gameState!.dayState.runoffBallots = {
       [wolfClient.id]: livingVillagers[0].id,
+      [livingVillagers[2].id]: livingVillagers[0].id,
       [livingVillagers[0].id]: livingVillagers[1].id,
     };
-    // Trục xuất livingVillagers[1] giữa vòng Runoff
+    // Trục xuất livingVillagers[1] giữa vòng Runoff (còn 3 người sống -> 2 phiếu là quá bán)
     await new Promise((resolve) => {
       hostClient.emit(
         'host:emergencyEliminate',
@@ -579,7 +586,7 @@ describe('Realtime Backend - Secret Voting & Tally Secrecy', () => {
     });
     gateway.executeFinalizeRunoffVote(room);
     expect(room.lastVoteTally?.tallies[livingVillagers[1].id]).toBeUndefined();
-    expect(room.lastVoteTally?.tallies[livingVillagers[0].id]).toBe(1);
+    expect(room.lastVoteTally?.tallies[livingVillagers[0].id]).toBe(2);
     expect(room.gameState!.players.find((p) => p.id === livingVillagers[0].id)?.isAlive).toBe(
       false
     );

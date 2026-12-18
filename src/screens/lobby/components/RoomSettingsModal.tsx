@@ -33,7 +33,7 @@ export const DEFAULT_CONFIGURABLE_SETTINGS: Partial<RoomSettings> = {
   dayDiscussionSeconds: 180,
   dayVoteLockSeconds: 60,
   revealVoterIdentities: false,
-  lynchThreshold: 'PLURALITY',
+  lynchThreshold: 'MAJORITY',
   tieVoteMode: 'ESCAPE',
   revealOnDeath: false,
   ghostMode: false,
@@ -100,7 +100,6 @@ export function getModifiedRulesCount(
   if (settings.dayDiscussionSeconds && settings.dayDiscussionSeconds !== 180) count++;
   if (settings.dayVoteLockSeconds !== undefined && settings.dayVoteLockSeconds !== 60) count++;
   if (settings.revealVoterIdentities === true) count++;
-  if (settings.lynchThreshold === 'MAJORITY') count++;
   if (settings.tieVoteMode === 'RUNOFF') count++;
 
   // Minh bạch
@@ -804,37 +803,6 @@ export default function RoomSettingsModal({
                 >
                   <span className="settings-switch-thumb" />
                 </button>
-              </div>
-
-              <div className={`settings-row-item ${!isHost ? 'disabled' : ''}`}>
-                <div className="settings-item-info">
-                  <span className="settings-item-name">Tỷ lệ phiếu để treo cổ</span>
-                  <span className="settings-item-desc">
-                    Đa số: Nhiều phiếu nhất là bị treo. Quá bán: Phải đạt trên 50% số người sống mới bị treo.
-                  </span>
-                </div>
-                <div className="settings-segmented-control" role="group" aria-label="Tỷ lệ phiếu để treo cổ">
-                  <button
-                    type="button"
-                    disabled={!isHost}
-                    className={`settings-segmented-button ${
-                      (currentSettings.lynchThreshold || 'PLURALITY') === 'PLURALITY' ? 'active' : ''
-                    }`}
-                    onClick={() => handleSegmentChange('lynchThreshold', 'PLURALITY')}
-                  >
-                    Đa số (Nhiều nhất)
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!isHost}
-                    className={`settings-segmented-button ${
-                      currentSettings.lynchThreshold === 'MAJORITY' ? 'active' : ''
-                    }`}
-                    onClick={() => handleSegmentChange('lynchThreshold', 'MAJORITY')}
-                  >
-                    Quá bán (&gt; 50%)
-                  </button>
-                </div>
               </div>
 
               <div className={`settings-row-item ${!isHost ? 'disabled' : ''}`}>

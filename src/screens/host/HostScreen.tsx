@@ -638,6 +638,30 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
             </div>
           )}
 
+          {/* Nhắc nhở cố định khi ván có Sói nguyền */}
+          {publicView?.hasAccursedWolfInGame === true &&
+            (phase === 'DAY_DISCUSS' || phase === 'DAY_MAYOR_ELECTION') && (
+              <div className="host-lock" role="status" style={{ marginTop: '8px', justifyContent: 'center' }}>
+                <span>Xem lại vai của bạn mỗi sáng nhé.</span>
+              </div>
+            )}
+
+          {/* Banner nổi bật sự kiện Nước Thánh (Mục sư) */}
+          {(publicView?.publicTimeline ?? [])
+            .filter((ev) => ev.actionType === 'HOLY_WATER')
+            .map((ev) => (
+              <div
+                key={`holy-water-${ev.id}`}
+                className="host-lock unlocked"
+                role="status"
+                style={{ marginTop: '8px', justifyContent: 'center', borderColor: '#f59e0b' }}
+              >
+                <span>
+                  <b className="unlocked-highlight">Nước Thánh:</b> {ev.text}
+                </span>
+              </div>
+            ))}
+
           {/* Cảnh báo âm thanh bị chặn bởi Autoplay chính sách trình duyệt di động */}
           {audioStatus !== 'unlocked' && (
             <button
@@ -948,7 +972,15 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
                     <div key={groupKey} className="host-log-round-group">
                       <span className="host-log-round-label">{group.label}</span>
                       {group.items.map((item) => (
-                        <div key={item.id} className="log-entry">
+                        <div
+                          key={item.id}
+                          className={`log-entry${item.actionType === 'HOLY_WATER' ? ' log-entry-holy-water' : ''}`}
+                          style={
+                            item.actionType === 'HOLY_WATER'
+                              ? { color: '#fde68a', fontWeight: 600 }
+                              : undefined
+                          }
+                        >
                           <span className="log-bullet">•</span>
                           <span>{item.text}</span>
                         </div>

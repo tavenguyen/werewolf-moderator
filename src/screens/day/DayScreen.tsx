@@ -1078,8 +1078,28 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                   ?.text ?? 'Đêm qua bình yên.'}
               </p>
             )}
+
+            {/* Nhắc nhở cố định khi ván có Sói nguyền (không lộ sống/chết hay đã dùng phép) */}
+            {publicView?.hasAccursedWolfInGame === true &&
+              (phase === 'DAY_DISCUSS' || phase === 'DAY_MAYOR_ELECTION') && (
+                <p className="day-single-morning-line day-accursed-reminder" role="status">
+                  Xem lại vai của bạn mỗi sáng nhé.
+                </p>
+              )}
           </section>
         )}
+
+        {/* Banner công khai sự kiện Nước Thánh (Mục sư) */}
+        {(publicView?.publicTimeline ?? [])
+          .filter((ev) => ev.actionType === 'HOLY_WATER')
+          .map((ev) => (
+            <div key={ev.id} className="day-event-banner holy-water-banner" role="status">
+              <div className="banner-text">
+                <strong>Nước Thánh (Mục sư)</strong>
+                <span>{ev.text}</span>
+              </div>
+            </div>
+          ))}
 
         {/* Banner Gấu gầm (Bear Tamer) - chỉ hiển thị khi gấu thực sự gầm để không lộ cái chết */}
         {publicView?.bearGrowled === true && (

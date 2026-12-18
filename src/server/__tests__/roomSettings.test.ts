@@ -72,6 +72,11 @@ describe('Realtime Backend - Room Settings Customization', () => {
     expect(() => {
       service.updateSettings(created.roomCode, created.hostToken, { nightWolfTurnSeconds: 400 });
     }).toThrow();
+
+    const forcedMajority = service.updateSettings(created.roomCode, created.hostToken, {
+      lynchThreshold: 'PLURALITY',
+    });
+    expect(forcedMajority.lynchThreshold).toBe('MAJORITY');
   });
 
   it('từ chối khi token không phải là Host', () => {

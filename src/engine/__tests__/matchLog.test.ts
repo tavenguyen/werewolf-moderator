@@ -687,13 +687,38 @@ describe('Engine - Structured MatchEvent Log & Edge Cases (45 Roles)', () => {
       accursedWolf: { curseTargetId: 'p4' },
     });
 
-    expect(res.nextState.accursedWolfUsed).toBe(false);
+    expect(res.nextState.accursedWolfUsed).toBe(true);
     expect(res.nextState.players.find((p) => p.id === 'p4')!.faction).toBe('VILLAGER');
     const curseEvt = res.nextState.eventLog.find((e) => e.actionType === 'CURSE');
     expect(curseEvt?.outcome).toBe('BLOCKED_BY_BODYGUARD');
     expect(curseEvt?.metadata?.protector?.playerId).toBe('p1');
     expect(curseEvt?.involvedPlayerIds).toContain('p1');
-    expect(formatMatchEventText(curseEvt!, { mode: 'POST_GAME' })).toContain('hoàn trả phép');
+    expect(formatMatchEventText(curseEvt!, { mode: 'POST_GAME' })).toContain('mất lượt nguyền');
+  });
+
+  it('Witch cứu wolf_accursed (CURSE -> SAVED_BY_WITCH, mất lượt nguyền)', () => {
+    const state = createInitialGameState(
+      makePlayers(6),
+      ['witch', 'wolf_accursed', 'werewolf', 'villager', 'villager', 'villager'],
+      { witchKnowsVictim: true, witchHealMode: 'SINGLE' }
+    );
+    const res = executeNightPhase(state, {
+      wolfPack: { targets: ['p4'] },
+      accursedWolf: { curseTargetId: 'p4' },
+      witch: { heal: true, healTargetId: 'p4' },
+    });
+
+    expect(res.nextState.witchHealUsed).toBe(true);
+    expect(res.nextState.accursedWolfUsed).toBe(true);
+    expect(res.nextState.players.find((p) => p.id === 'p4')!.faction).toBe('VILLAGER');
+    expect(res.nextState.eventLog.some((e) => e.actionType === 'ATTACK')).toBe(false);
+    const curseEvt = res.nextState.eventLog.find((e) => e.actionType === 'CURSE');
+    expect(curseEvt?.outcome).toBe('SAVED_BY_WITCH');
+    expect(curseEvt?.metadata?.healer?.playerId).toBe('p1');
+    expect(curseEvt?.involvedPlayerIds).toContain('p1');
+    const formatted = formatMatchEventText(curseEvt!, { mode: 'POST_GAME' });
+    expect(formatted).toContain('dùng bình cứu chặn lại');
+    expect(formatted).toContain('mất lượt nguyền');
   });
 
   it('bao phủ đầy đủ các edge cases của Phù thủy (overdose, cứu+độc đè, cứu mù hoàn/mất/chặn bởi BG, cấm tự cứu sole-victim, cấm dùng 2 bình)', () => {
@@ -1088,7 +1113,19 @@ describe('Engine - Structured MatchEvent Log & Edge Cases (45 Roles)', () => {
   });
 
   it('MAYOR_ELECTED, MAYOR_TIE và MAYOR_SUCCESSION gắn parentEventId từ sự kiện cái chết gốc', () => {
-    // 1. MAYOR_TIE
+    // 1. MAYOR_TIE khi 0 phiếu, và MAYOR_ELECTED kèm tiedCandidates khi hòa phiếu
+    const noBallotBase = createInitialGameState(
+      makePlayers(6),
+      ['werewolf', 'seer', 'villager', 'villager', 'villager', 'villager'],
+      { hasMayor: true }
+    );
+    const noBallotState = executeNightPhase(noBallotBase, { wolfPack: { targets: ['p6'] } }).nextState;
+    const noBallotRes = tallyMayorElection(noBallotState);
+    expect(noBallotRes.electedMayorId).toBeNull();
+    const mayorTieEvt = noBallotRes.nextState.eventLog.find((e) => e.actionType === 'MAYOR_TIE');
+    expect(mayorTieEvt).toBeDefined();
+    expect(formatMatchEventText(mayorTieEvt!, { mode: 'PUBLIC' })).toContain('hòa phiếu');
+
     const tieBase = createInitialGameState(
       makePlayers(6),
       ['werewolf', 'seer', 'villager', 'villager', 'villager', 'villager'],
@@ -1097,11 +1134,13 @@ describe('Engine - Structured MatchEvent Log & Edge Cases (45 Roles)', () => {
     let tieState = executeNightPhase(tieBase, { wolfPack: { targets: ['p6'] } }).nextState;
     tieState = castMayorBallot(tieState, 'p1', 'p2');
     tieState = castMayorBallot(tieState, 'p2', 'p3');
-    const tieRes = tallyMayorElection(tieState);
-    expect(tieRes.electedMayorId).toBeNull();
-    const mayorTieEvt = tieRes.nextState.eventLog.find((e) => e.actionType === 'MAYOR_TIE');
-    expect(mayorTieEvt).toBeDefined();
-    expect(formatMatchEventText(mayorTieEvt!, { mode: 'PUBLIC' })).toContain('hòa phiếu');
+    const tieRes = tallyMayorElection(tieState, 42);
+    expect(['p2', 'p3']).toContain(tieRes.electedMayorId);
+    const tieElectedEvt = tieRes.nextState.eventLog.find((e) => e.actionType === 'MAYOR_ELECTED');
+    expect(tieElectedEvt?.metadata?.vote?.tiedCandidates?.length).toBe(2);
+    expect(formatMatchEventText(tieElectedEvt!, { mode: 'PUBLIC' })).toContain(
+      'Hòa phiếu bầu Trưởng làng, chọn ngẫu nhiên'
+    );
 
     // 2. MAYOR_ELECTED + Mayor chết đêm -> MAYOR_SUCCESSION có parentEventId trỏ tới ATTACK
     const electBase = createInitialGameState(

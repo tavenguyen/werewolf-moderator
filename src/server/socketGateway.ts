@@ -40,7 +40,7 @@ import {
   submitNightmarePoint,
   submitRetributionGuarantee,
 } from '../engine/lunarEvents';
-import { ROLES_BY_ID } from '../engine/roles';
+import { isWolfSpeciesPlayer, ROLES_BY_ID } from '../engine/roles';
 import { getRawWolfTargets } from '../engine/nightResolution';
 import {
   createHostBoardView,
@@ -507,7 +507,8 @@ export class SocketGateway {
             if (!room.wolfPackDraftTargets) {
               room.wolfPackDraftTargets = {};
             }
-            room.wolfPackDraftTargets[player.id] = typedPayload.action?.targetId ?? null;
+            room.wolfPackDraftTargets[player.id] =
+              typedPayload.action?.targetId ?? typedPayload.action?.targetIds?.[0] ?? null;
           }
 
           // Chỉ chuyển lượt sau khi tất cả người chơi hợp lệ của lượt hiện tại đã hoàn thành
@@ -580,6 +581,22 @@ export class SocketGateway {
 
         if (room.nightPostActionPending) {
           throw { code: 'ALREADY_ACTED', message: 'Bầy Sói đã chốt mục tiêu cho đêm nay.' };
+        }
+
+        if (targetPlayerId !== null) {
+          const targetPlayer = room.gameState.players.find(
+            (p) => p.id === targetPlayerId && p.isAlive
+          );
+          if (!targetPlayer) {
+            throw { code: 'INVALID_TARGET', message: 'Mục tiêu nháp không tồn tại hoặc đã chết.' };
+          }
+          if (
+            !room.settings.allowWolfFriendlyFire &&
+            (targetPlayer.faction === 'WEREWOLF' ||
+              isWolfSpeciesPlayer(targetPlayer, room.gameState.roundNumber))
+          ) {
+            throw { code: 'INVALID_TARGET', message: 'Không thể nhắm vào đồng đội Ma Sói.' };
+          }
         }
 
         if (!room.wolfPackDraftTargets) {
@@ -1925,7 +1942,7 @@ export class SocketGateway {
     );
     this.setRoomLastVoteTally(room, mayorTally);
 
-    const { nextState } = tallyMayorElection(room.gameState);
+    const { nextState } = tallyMayorElection(room.gameState, crypto.randomInt(1, 1_000_000));
     room.gameState = nextState;
 
     // Sau khi bầu Mayor xong, chuyển sang DAY_DISCUSS

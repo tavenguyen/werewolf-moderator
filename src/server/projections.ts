@@ -263,6 +263,11 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
     roleRevealProgress,
     priestUsed: Boolean(gameState?.priestUsed),
     hasPriestInGame: false,
+    hasAccursedWolfInGame: Boolean(
+      gameState?.players.some(
+        (p) => p.initialRoleId === 'wolf_accursed' || p.roleId === 'wolf_accursed'
+      )
+    ),
     lunarView,
   };
 }
@@ -900,6 +905,13 @@ function calculateNightValidTargets(
       if (victimId) {
         const victimPlayer = gameState.players.find((p) => p.id === victimId);
         if (victimPlayer && victimPlayer.isAlive) {
+          if (
+            !room.settings.allowWolfFriendlyFire &&
+            (victimPlayer.faction === 'WEREWOLF' ||
+              isWolfSpeciesPlayer(victimPlayer, gameState.roundNumber))
+          ) {
+            return [];
+          }
           return [victimId];
         }
       }
@@ -986,9 +998,8 @@ export function getWolfPackVictimCandidates(room: RoomState): PlayerId[] {
   if (!rawVictim) return [];
 
   const protectedId = room.nightActionsAccumulator.bodyguard?.targetId;
-  const cursedId = room.nightActionsAccumulator.accursedWolf?.curseTargetId;
 
-  if (rawVictim === protectedId || rawVictim === cursedId) {
+  if (rawVictim === protectedId) {
     return [];
   }
 

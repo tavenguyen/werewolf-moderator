@@ -605,10 +605,14 @@ describe('LocalEngineAdapter - 100% Offline Single Device Mode', () => {
     expect((adapter as unknown as { dayTimerInterval: number | null }).dayTimerInterval).not.toBeNull();
     expect(roomState.gameState.dayState.runoffCandidates).toEqual(['player_4', 'player_5']);
 
-    // Bỏ phiếu Runoff: player_4 bị treo cổ
+    // Bỏ phiếu Runoff: player_4 đạt quá bán (4/6 phiếu) và bị treo cổ
     adapter.setLocalActivePlayer('player_1');
     await adapter.sendDayVote('player_4');
     adapter.setLocalActivePlayer('player_2');
+    await adapter.sendDayVote('player_4');
+    adapter.setLocalActivePlayer('player_4');
+    await adapter.sendDayVote('player_4');
+    adapter.setLocalActivePlayer('player_6');
     await adapter.sendDayVote('player_4');
     adapter.setLocalActivePlayer('player_3');
     await adapter.sendDayVote('player_5');
@@ -650,6 +654,8 @@ describe('LocalEngineAdapter - 100% Offline Single Device Mode', () => {
       ballots: {
         [wolf.id]: prince.id,
         [seer.id]: prince.id,
+        [prince.id]: prince.id,
+        [villagers[1].id]: prince.id,
         [villagers[0].id]: villagers[1].id,
         // Phiếu của idiot bị bỏ qua vì voteWeight === 0
         [idiot.id]: seer.id,
@@ -864,6 +870,32 @@ describe('LocalEngineAdapter - 100% Offline Single Device Mode', () => {
     await adapter.submitPublicHandVotes({ [p2.id]: 1, [p3.id]: 4 });
     expect(roomState.gameState.players.find((p: any) => p.id === p3.id)?.isAlive).toBe(false);
     expect(roomState.lastVoteTally?.tallies[p3.id]).toBe(4);
+  });
+
+  it('submitPublicHandVotes xử lý hòa phiếu bầu Trưởng làng: chọn ngẫu nhiên 1 người đắc cử (2 phiếu) kèm tiedCandidates', async () => {
+    const adapter = createPopulatedAdapter(6);
+    await adapter.updateSettings({ hasMayor: true });
+    await adapter.startGame(['werewolf', 'seer', 'villager', 'villager', 'villager', 'villager']);
+    await adapter.startFirstNight();
+
+    const roomState = (adapter as unknown as { roomState: any }).roomState;
+    const [p1, p2] = roomState.gameState.players;
+
+    roomState.gameState.phase = 'DAY_MAYOR_ELECTION';
+    await adapter.submitPublicHandVotes({ [p1.id]: 3, [p2.id]: 3 });
+
+    expect(roomState.gameState.phase).toBe('DAY_DISCUSS');
+    expect([p1.id, p2.id]).toContain(roomState.gameState.mayorId);
+    const elected = roomState.gameState.players.find(
+      (p: any) => p.id === roomState.gameState.mayorId
+    );
+    expect(elected?.voteWeight).toBe(2);
+    const mayorEvt = roomState.gameState.eventLog.find(
+      (e: any) => e.actionType === 'MAYOR_ELECTED'
+    );
+    expect(mayorEvt?.metadata?.vote?.tiedCandidates?.map((c: any) => c.playerId).sort()).toEqual(
+      [p1.id, p2.id].sort()
+    );
   });
 
   it('submitPublicHandVotes hỗ trợ doubleVoteDay (treo cổ 2 người có phiếu giơ tay cao nhất)', async () => {
@@ -1506,7 +1538,7 @@ describe('LocalEngineAdapter - 100% Offline Single Device Mode', () => {
     await secretAdapter.startGame(['werewolf', 'werewolf', 'seer', 'villager', 'villager', 'villager']);
     await secretAdapter.startFirstNight();
     const secretRoom = (secretAdapter as unknown as { roomState: any }).roomState;
-    const [sp1, sp2, sp3] = secretRoom.gameState.players;
+    const [sp1, sp2, sp3, sp4] = secretRoom.gameState.players;
     secretRoom.gameState.phase = 'DAY_DISCUSS';
     secretRoom.gameState.dayState = createInitialDayState();
     secretRoom.gameState.dayState.voteLocked = false;
@@ -1515,6 +1547,10 @@ describe('LocalEngineAdapter - 100% Offline Single Device Mode', () => {
     secretAdapter.setLocalActivePlayer(sp1.id);
     await secretAdapter.sendDayVote(sp3.id);
     secretAdapter.setLocalActivePlayer(sp2.id);
+    await secretAdapter.sendDayVote(sp3.id);
+    secretAdapter.setLocalActivePlayer(sp3.id);
+    await secretAdapter.sendDayVote(sp3.id);
+    secretAdapter.setLocalActivePlayer(sp4.id);
     await secretAdapter.sendDayVote(sp3.id);
     await secretAdapter.finalizePublicVote();
 
@@ -1528,6 +1564,8 @@ describe('LocalEngineAdapter - 100% Offline Single Device Mode', () => {
     expect(secretExec?.metadata?.vote?.tallies[0]?.voters?.map((v) => v.playerId)).toEqual([
       sp1.id,
       sp2.id,
+      sp3.id,
+      sp4.id,
     ]);
 
     // 2. submitPublicHandVotes (giơ tay công khai - không lưu danh tính từng người)

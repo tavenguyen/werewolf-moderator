@@ -100,9 +100,9 @@ describe('Engine - 18 Master Role Interactions (roleInteractions.test.ts)', () =
 
   // =========================================================================
   // Kịch bản 3: wolf_accursed + bodyguard
-  // Bảo vệ đỡ trúng -> Lời nguyền thất bại và được HOÀN TRẢ lượt nguyền.
+  // Bảo vệ đỡ trúng -> Lời nguyền thất bại và MẤT lượt nguyền.
   // =========================================================================
-  it('Scenario 3: wolf_accursed + bodyguard - Bảo vệ đỡ trúng -> Lời nguyền thất bại và được hoàn trả', () => {
+  it('Scenario 3: wolf_accursed + bodyguard - Bảo vệ đỡ trúng -> Lời nguyền thất bại và mất lượt nguyền', () => {
     const game = createTestGame([
       'wolf_accursed',
       'bodyguard',
@@ -111,7 +111,7 @@ describe('Engine - 18 Master Role Interactions (roleInteractions.test.ts)', () =
       'villager',
       'villager',
     ]);
-    const [accursedWolf, bodyguard, targetVillager] = game.players;
+    const [, , targetVillager] = game.players;
 
     // Đêm 1: Sói cắn targetVillager, Sói nguyền muốn nguyền targetVillager, nhưng Bảo vệ che chở targetVillager
     const { nextState } = executeNightPhase(game, {
@@ -127,15 +127,15 @@ describe('Engine - 18 Master Role Interactions (roleInteractions.test.ts)', () =
     // Vết cắn bị chặn nên lời nguyền thất bại, mục tiêu vẫn là Dân làng
     expect(pTarget.faction).toBe('VILLAGER');
     expect(pTarget.roleId).toBe('villager');
-    // Quyền nguyền rủa được HOÀN TRẢ để dùng cho đêm sau
-    expect(nextState.accursedWolfUsed).toBe(false);
+    // Quyền nguyền rủa bị MẤT (đã tiêu hao)
+    expect(nextState.accursedWolfUsed).toBe(true);
   });
 
   // =========================================================================
   // Kịch bản 4: wolf_accursed + witch
-  // Sói nguyền nguyền nạn nhân -> Phù thủy thấy đêm nay không có ai bị cắn qua getWitchVictimsPreview.
+  // Sói nguyền nguyền nạn nhân -> Phù thủy vẫn thấy nạn nhân qua getWitchVictimsPreview và có thể cứu chặn lời nguyền.
   // =========================================================================
-  it('Scenario 4: wolf_accursed + witch - Sói nguyền nguyền nạn nhân -> Phù thủy thấy 0 nạn nhân qua preview', () => {
+  it('Scenario 4: wolf_accursed + witch - Phù thủy vẫn thấy nạn nhân bị nguyền qua preview và cứu chặn được lời nguyền', () => {
     const game = createTestGame([
       'wolf_accursed',
       'witch',
@@ -149,13 +149,19 @@ describe('Engine - 18 Master Role Interactions (roleInteractions.test.ts)', () =
     const nightActions = {
       wolfPack: { targets: [targetId] },
       accursedWolf: { curseTargetId: targetId },
+      witch: { heal: true, healTargetId: targetId },
     };
 
-    // Phù thủy xem trước danh sách nạn nhân
+    // Phù thủy xem trước danh sách nạn nhân vẫn thấy nạn nhân bị Sói nguyền chọn
     const previewVictims = getWitchVictimsPreview(game, nightActions);
+    expect(previewVictims).toEqual([targetId]);
 
-    // Vì nạn nhân đã bị Sói nguyền chọn chuyển hóa chứ không chết do cắn, preview trả về mảng rỗng
-    expect(previewVictims).toHaveLength(0);
+    const { nextState } = executeNightPhase(game, nightActions);
+    const pTarget = nextState.players.find((p) => p.id === targetId)!;
+    expect(pTarget.isAlive).toBe(true);
+    expect(pTarget.faction).toBe('VILLAGER');
+    expect(nextState.witchHealUsed).toBe(true);
+    expect(nextState.accursedWolfUsed).toBe(true);
   });
 
   // =========================================================================

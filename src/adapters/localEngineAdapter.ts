@@ -1529,7 +1529,10 @@ export class LocalEngineAdapter implements GameSessionAdapter {
         ? { tallies, abstainCount, voterDetails }
         : { tallies, abstainCount };
 
-      const { nextState } = tallyMayorElection(this.roomState.gameState);
+      const { nextState } = tallyMayorElection(
+        this.roomState.gameState,
+        Math.floor(Math.random() * 1_000_000) + 1
+      );
       this.roomState.gameState = nextState;
       this.startLocalDayTimer();
       this.emitState();
@@ -1920,23 +1923,34 @@ export class LocalEngineAdapter implements GameSessionAdapter {
             });
           }
         } else {
-          appendMatchEvent(gameState, {
-            roundNumber: gameState.roundNumber,
-            stage: 'DAY_VOTE',
-            actionType: 'MAYOR_TIE',
-            visibility: 'PUBLIC',
-            actor: null,
-            targets: [],
-            outcome: 'TIED_ESCAPE',
-            metadata: {
-              vote: buildVoteMetadata(
-                gameState,
-                'MAYOR',
-                { tallies: sanitizedTallies, abstainCount },
-                { tiedIds: top.map((c) => c[0]) }
-              ),
-            },
-          });
+          const tiedIds = top.map((c) => c[0]);
+          const winnerIndex = Math.floor(Math.random() * top.length);
+          const winnerId = top[winnerIndex][0];
+          const mayor = gameState.players.find((p) => p.id === winnerId);
+          if (mayor) {
+            gameState.mayorId = winnerId;
+            mayor.voteWeight = 2;
+            gameState.historyLogs.push(
+              `Hòa phiếu bầu Trưởng làng, chọn ngẫu nhiên (${mayor.name}) đắc cử Trưởng làng với quyền lực 2 phiếu!`
+            );
+            appendMatchEvent(gameState, {
+              roundNumber: gameState.roundNumber,
+              stage: 'DAY_VOTE',
+              actionType: 'MAYOR_ELECTED',
+              visibility: 'PUBLIC',
+              actor: null,
+              targets: [snapshotPlayer(mayor)],
+              outcome: 'SUCCESS',
+              metadata: {
+                vote: buildVoteMetadata(
+                  gameState,
+                  'MAYOR',
+                  { tallies: sanitizedTallies, abstainCount },
+                  { tiedIds }
+                ),
+              },
+            });
+          }
         }
       } else {
         appendMatchEvent(gameState, {
@@ -1997,30 +2011,29 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       if (topCandidates.length === 1) {
         const targetId = topCandidates[0][0];
         const targetPlayer = gameState.players.find((p) => p.id === targetId);
-        if (gameState.settings.lynchThreshold === 'MAJORITY') {
-          const livingCount = gameState.players.filter((p) => p.isAlive).length;
-          const threshold = Math.floor(livingCount / 2);
-          if (highestWeight <= livingCount / 2) {
-            appendMatchEvent(gameState, {
-              roundNumber: gameState.roundNumber,
-              stage: 'DAY_VOTE',
-              actionType: 'VOTE_TALLY',
-              visibility: 'PUBLIC',
-              actor: null,
-              targets: targetPlayer ? [snapshotPlayer(targetPlayer)] : [],
-              outcome: 'BELOW_MAJORITY',
-              metadata: {
-                vote: buildVoteMetadata(
-                  gameState,
-                  voteKind,
-                  { tallies: sanitizedTallies, abstainCount },
-                  { majorityThreshold: threshold }
-                ),
-              },
-            });
-            this.applyDayVoteExecution([]);
-            return;
-          }
+        // Luôn yêu cầu quá bán (> livingCount / 2) khi treo cổ
+        const livingCount = gameState.players.filter((p) => p.isAlive).length;
+        const threshold = Math.floor(livingCount / 2);
+        if (highestWeight <= livingCount / 2) {
+          appendMatchEvent(gameState, {
+            roundNumber: gameState.roundNumber,
+            stage: 'DAY_VOTE',
+            actionType: 'VOTE_TALLY',
+            visibility: 'PUBLIC',
+            actor: null,
+            targets: targetPlayer ? [snapshotPlayer(targetPlayer)] : [],
+            outcome: 'BELOW_MAJORITY',
+            metadata: {
+              vote: buildVoteMetadata(
+                gameState,
+                voteKind,
+                { tallies: sanitizedTallies, abstainCount },
+                { majorityThreshold: threshold }
+              ),
+            },
+          });
+          this.applyDayVoteExecution([]);
+          return;
         }
 
         targetsToExecute = [targetId];

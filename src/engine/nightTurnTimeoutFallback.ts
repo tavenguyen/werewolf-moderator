@@ -1,4 +1,5 @@
 import { getLivingBitingWolves, getRawWolfTargets } from './nightResolution';
+import { isWolfSpeciesPlayer } from './roles';
 import type { NightTurnPlanItem } from './turnPlan';
 import type {
   GameState,
@@ -135,8 +136,28 @@ function resolveWolfPackTimeoutFallback(ctx: NightTurnTimeoutFallbackContext): b
     wolfAcc.individualVotes = {};
   }
 
+  // 1. Tính phiếu đã chốt trước khi xét bản nháp
+  const confirmedResolved = getRawWolfTargets(
+    gameState,
+    { wolfPack: wolfAcc },
+    randomSeed
+  ).filter((id) => validSet.has(id));
+
+  // 2. Khi promote draft hoặc random fallback: loại trừ phe/loài Sói miễn là vẫn còn ứng viên không phải Sói sống sót
+  const nonWolfCandidates = gameState.players
+    .filter(
+      (p) =>
+        p.isAlive &&
+        p.faction !== 'WEREWOLF' &&
+        !isWolfSpeciesPlayer(p, gameState.roundNumber)
+    )
+    .map((p) => p.id);
+  const fallbackCandidatePool =
+    nonWolfCandidates.length > 0 ? nonWolfCandidates : validCandidates;
+  const fallbackSet = new Set(fallbackCandidatePool);
+
   let appliedDraft = false;
-  if (wolfPackDraftTargets) {
+  if (confirmedResolved.length < requiredTargets && wolfPackDraftTargets) {
     for (const wolfId of turn.activePlayerIds) {
       const wolfPlayer = gameState.players.find((p) => p.id === wolfId && p.isAlive);
       if (!wolfPlayer) continue;
@@ -146,18 +167,18 @@ function resolveWolfPackTimeoutFallback(ctx: NightTurnTimeoutFallbackContext): b
       if (hasMultiVote || hasSingleVote) continue;
 
       const draftId = wolfPackDraftTargets[wolfId];
-      if (draftId && validSet.has(draftId)) {
+      if (draftId && fallbackSet.has(draftId)) {
         wolfAcc.individualVotes[wolfId] = draftId;
         appliedDraft = true;
       }
     }
   }
 
-  const currentResolved = getRawWolfTargets(
-    gameState,
-    { wolfPack: wolfAcc },
-    randomSeed
-  ).filter((id) => validSet.has(id));
+  const currentResolved = appliedDraft
+    ? getRawWolfTargets(gameState, { wolfPack: wolfAcc }, randomSeed).filter((id) =>
+        validSet.has(id)
+      )
+    : confirmedResolved;
 
   if (settings.allowWolfSkip) {
     if (currentResolved.length > 0) {
@@ -168,7 +189,11 @@ function resolveWolfPackTimeoutFallback(ctx: NightTurnTimeoutFallbackContext): b
   }
 
   if (currentResolved.length < requiredTargets) {
-    const remaining = validCandidates.filter((id) => !currentResolved.includes(id));
+    const remainingPool = fallbackCandidatePool.filter((id) => !currentResolved.includes(id));
+    const remaining =
+      remainingPool.length > 0
+        ? remainingPool
+        : validCandidates.filter((id) => !currentResolved.includes(id));
     const picked = pickDeterministicMany(
       remaining,
       requiredTargets - currentResolved.length,

@@ -468,7 +468,7 @@ export class RoomService {
       throw new Error('Cài đặt người bị tẩm dầu biết mình dính dầu không hợp lệ.');
     }
 
-    room.settings = { ...room.settings, ...settings };
+    room.settings = { ...room.settings, ...settings, lynchThreshold: 'MAJORITY' };
     this.touchRoom(roomCode);
     return room.settings;
   }

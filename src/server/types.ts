@@ -265,6 +265,7 @@ export interface PublicRoomView {
   } | null;
   priestUsed?: boolean;
   hasPriestInGame?: boolean;
+  hasAccursedWolfInGame?: boolean;
   lunarView?: PublicLunarView | null;
 }
 

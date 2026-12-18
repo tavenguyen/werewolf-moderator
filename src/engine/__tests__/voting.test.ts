@@ -116,7 +116,7 @@ describe('Engine - Day Phase, Voting & Mayor System', () => {
     expect(mayor.voteWeight).toBe(2);
   });
 
-  it('should have no Mayor if election ties', () => {
+  it('should elect a random Mayor with 2-vote weight and tiedCandidates if election ties', () => {
     const game = createTestGame(
       ['villager', 'villager', 'villager', 'werewolf', 'seer', 'witch'],
       { hasMayor: true }
@@ -129,12 +129,19 @@ describe('Engine - Day Phase, Voting & Mayor System', () => {
     state = castMayorBallot(state, 'p5', 'p2');
     state = castMayorBallot(state, 'p6', 'p2');
 
-    const { nextState, electedMayorId } = tallyMayorElection(state);
-    expect(electedMayorId).toBeNull();
-    expect(nextState.mayorId).toBeNull();
+    const { nextState, electedMayorId } = tallyMayorElection(state, 101);
+    expect(['p1', 'p2']).toContain(electedMayorId);
+    expect(nextState.mayorId).toBe(electedMayorId);
+    const mayor = nextState.players.find((p) => p.id === electedMayorId)!;
+    expect(mayor.voteWeight).toBe(2);
+    const mayorEvt = nextState.eventLog.find((e) => e.actionType === 'MAYOR_ELECTED');
+    expect(mayorEvt?.metadata?.vote?.tiedCandidates?.map((c) => c.playerId).sort()).toEqual([
+      'p1',
+      'p2',
+    ]);
   });
 
-  it('should apply Mayor 2-vote weight in hanging vote to break or determine outcome', () => {
+  it('should apply Mayor 2-vote weight in hanging vote under MAJORITY (> 50%) rule', () => {
     const game = createTestGame([
       'villager',
       'villager',
@@ -149,25 +156,17 @@ describe('Engine - Day Phase, Voting & Mayor System', () => {
     game.mayorId = 'p1';
     game.players[0].voteWeight = 2;
 
-    // p1 (Mayor, 2 phiếu) vote p4.
-    // p2 và p3 (mỗi người 1 phiếu) vote p5.
-    // p4, p5, p6 bỏ phiếu trắng / abstain.
+    // 6 người sống -> quá bán là > 3 (tức >= 4 phiếu).
+    // p1 (2 phiếu) + p2 (1 phiếu) = 3 phiếu cho p4 -> chưa quá bán -> ESCAPE
     let state = castDayVote(game, 'p1', 'p4');
-    state = castDayVote(state, 'p2', 'p5');
+    state = castDayVote(state, 'p2', 'p4');
     state = castDayVote(state, 'p3', 'p5');
 
-    // Tally: p4 có 2 phiếu (từ Mayor), p5 có 2 phiếu (từ p2+p3) -> Hòa phiếu
     const { outcome } = tallyDayVotes(state);
     expect(outcome.type).toBe('ESCAPE');
 
-    // Nếu Mayor đổi vote sang p6: p6 có 2 phiếu, p5 có 2 phiếu
-    // Bây giờ cho thêm p6 vote p4 -> p4: 1 phiếu, p5: 2 phiếu, p6: 2 phiếu.
-    // Thử trường hợp Mayor vote quyết định:
-    let state2 = castDayVote(game, 'p1', 'p4'); // Mayor 2 phiếu cho p4
-    state2 = castDayVote(state2, 'p2', 'p4'); // p2 1 phiếu cho p4 -> p4 có 3 phiếu
-    state2 = castDayVote(state2, 'p3', 'p5'); // p5 có 2 phiếu (từ p3 và p6)
-    state2 = castDayVote(state2, 'p6', 'p5');
-
+    // Thêm p6 (1 phiếu) vote p4 -> p4 có 4 phiếu (> 6/2) -> EXECUTE
+    const state2 = castDayVote(state, 'p6', 'p4');
     const { outcome: outcome2 } = tallyDayVotes(state2);
     expect(outcome2.type).toBe('EXECUTE');
     expect(outcome2.targetPlayerId).toBe('p4');
@@ -198,11 +197,40 @@ describe('Engine - Day Phase, Voting & Mayor System', () => {
     const { outcome: runoffOutcome } = tallyRunoffVotes(runoffState);
     expect(runoffOutcome.type).toBe('ESCAPE');
 
-    // Nếu vòng Runoff có người thắng (p3 vote thêm p4) -> p4 bị execute
+    // Nếu vòng Runoff có người đạt quá bán (> 3/6 = 4 phiếu) -> p4 bị execute
     let runoffState2 = castRunoffVote(runoffState, 'p3', 'p4');
+    runoffState2 = castRunoffVote(runoffState2, 'p5', 'p4');
+    runoffState2 = castRunoffVote(runoffState2, 'p6', 'p4');
     const { outcome: runoffOutcome2 } = tallyRunoffVotes(runoffState2);
     expect(runoffOutcome2.type).toBe('EXECUTE');
     expect(runoffOutcome2.targetPlayerId).toBe('p4');
+  });
+
+  it('should enforce MAJORITY (> livingCount / 2) for #1 candidate even on doubleVoteDay', () => {
+    const game = createTestGame([
+      'villager',
+      'villager',
+      'villager',
+      'werewolf',
+      'seer',
+      'witch',
+    ]);
+    game.dayState = createInitialDayState();
+    game.doubleVoteDay = true;
+
+    // 6 người sống -> #1 chỉ có 3 phiếu (<= 3) => ESCAPE dù là doubleVoteDay
+    let state = castDayVote(game, 'p1', 'p4');
+    state = castDayVote(state, 'p2', 'p4');
+    state = castDayVote(state, 'p3', 'p4');
+    state = castDayVote(state, 'p5', 'p6');
+    const resBelow = tallyDayVotes(state);
+    expect(resBelow.outcome.type).toBe('ESCAPE');
+
+    // #1 đạt 4 phiếu (> 3) => EXECUTE
+    const statePass = castDayVote(state, 'p6', 'p4');
+    const resPass = tallyDayVotes(statePass);
+    expect(resPass.outcome.type).toBe('EXECUTE');
+    expect(resPass.outcome.targetPlayerId).toBe('p4');
   });
 
   it('should allow host early tally check only when all eligible voters submit', () => {
@@ -244,10 +272,12 @@ describe('Engine - Day Phase, Voting & Mayor System', () => {
     expect(s1.players.find((p) => p.id === 'p2')!.voteWeight).toBe(2);
     expect(s1.pendingMayorSuccessionPlayerId).toBeNull();
 
-    // Trường hợp 2: Hết 10s không truyền (null) -> Mất danh hiệu
+    // Trường hợp 2: Từ bỏ quyền trao huy hiệu (null) -> Mất danh hiệu
     const s2 = passMayorTitle(game, 'p1', null);
     expect(s2.mayorId).toBeNull();
     expect(s2.pendingMayorSuccessionPlayerId).toBeNull();
+    expect(s2.historyLogs.join('\n')).toContain('Trưởng làng đã từ bỏ quyền trao huy hiệu');
+    expect(s2.historyLogs.join('\n')).not.toContain('Hết thời gian');
   });
 
   it('should unlock vote after exactly 60s even when +30s extension is used during the first 60s', () => {

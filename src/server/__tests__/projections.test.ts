@@ -114,7 +114,7 @@ describe('Realtime Backend - Projections & Targets for Phase 3 (wolf_accursed, b
       expect(getWolfPackVictimCandidate(room as RoomState)).toBeNull();
     });
 
-    it('getWolfPackVictimCandidate trả về null khi nạn nhân bị Sói nguyền nguyền rủa', () => {
+    it('getWolfPackVictimCandidate vẫn trả về nạn nhân khi bị Sói nguyền nguyền rủa để Phù thủy có thể cứu', () => {
       const room: any = {
         nightActionsAccumulator: {
           wolfPack: { targets: ['player_4'] },
@@ -123,7 +123,7 @@ describe('Realtime Backend - Projections & Targets for Phase 3 (wolf_accursed, b
       };
 
       expect(getRawWolfPackVictim(room as RoomState)).toBe('player_4');
-      expect(getWolfPackVictimCandidate(room as RoomState)).toBeNull();
+      expect(getWolfPackVictimCandidate(room as RoomState)).toBe('player_4');
     });
 
     it('trả về null khi bầy sói chọn bỏ qua (isSkip = true)', () => {
@@ -1091,6 +1091,52 @@ describe('Realtime Backend - Projections & Targets for Phase 3 (wolf_accursed, b
 
       const pub = createPublicRoomView(room);
       expect(pub.voteProgress).toEqual({ submitted: 2, total: 5 });
+      expect(pub.hasAccursedWolfInGame).toBe(false);
+    });
+
+    it('createPublicRoomView trả về hasAccursedWolfInGame = true bất kể Sói nguyền sống/chết hay đã dùng phép, và wolf_accursed lọc đồng đội khi !allowWolfFriendlyFire', async () => {
+      const { roomCode } = await setupGame([
+        'wolf_accursed',
+        'werewolf',
+        'seer',
+        'villager',
+        'villager',
+        'villager',
+      ]);
+      const room = roomService.getRoom(roomCode)!;
+      const accursedWolf = room.gameState!.players.find((p) => p.roleId === 'wolf_accursed')!;
+      const regularWolf = room.gameState!.players.find((p) => p.roleId === 'werewolf')!;
+
+      expect(createPublicRoomView(room).hasAccursedWolfInGame).toBe(true);
+
+      // Dù đã dùng phép hoặc đã chết, hasAccursedWolfInGame vẫn là true (không rò thông tin)
+      room.gameState!.accursedWolfUsed = true;
+      accursedWolf.isAlive = false;
+      expect(createPublicRoomView(room).hasAccursedWolfInGame).toBe(true);
+
+      // Phòng vệ lớp 2: nếu wolfPack trót nhắm vào đồng đội Sói khi !allowWolfFriendlyFire, wolf_accursed không nhận target đó
+      accursedWolf.isAlive = true;
+      room.gameState!.accursedWolfUsed = false;
+      room.settings.allowWolfFriendlyFire = false;
+      room.nightActionsAccumulator.wolfPack = { targets: [regularWolf.id] };
+      room.nightTurnPlan = [
+        {
+          roleId: 'wolf_accursed',
+          turnKey: 'wolf_accursed',
+          priority: 32,
+          titleVi: 'Sói nguyền',
+          titleEn: 'Accursed Wolf',
+          activePlayerIds: [accursedWolf.id],
+          isFake: false,
+          canAct: true,
+          audioKey: 'night_wolf_accursed',
+        },
+      ];
+      room.currentNightTurnIndex = 0;
+      room.nightActionAcks.clear();
+
+      const view = createPlayerPrivateView(room, accursedWolf.id);
+      expect(view!.validTargets).toEqual([]);
     });
   });
 });

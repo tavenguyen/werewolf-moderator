@@ -309,8 +309,7 @@ export function checkWinCondition(state: GameState): WinOutcome | null {
 
         if (
           totalWeight === 0 ||
-          (state.settings.lynchThreshold === 'MAJORITY' &&
-            coupleWeight <= majorityLine &&
+          (coupleWeight <= majorityLine &&
             nonCoupleWeight <= majorityLine &&
             !hasHoodlumBreakCoalition &&
             !hasTannerCoalition)
