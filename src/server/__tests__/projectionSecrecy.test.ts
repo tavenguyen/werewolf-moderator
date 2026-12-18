@@ -814,6 +814,7 @@ describe('Realtime Backend - Projection Secrecy & Information Hiding', () => {
     expect(JSON.stringify(publicView)).not.toContain('mediumInvestigationResult');
     expect(publicView.hasPriestInGame).toBe(false);
     expect(publicView.priestUsed).toBe(false);
+    expect(JSON.stringify(publicView)).not.toContain('arsonistMaxDouse');
 
     const arsonistView = createPlayerPrivateView(room, arsonist.id)!;
     const vigilanteView = createPlayerPrivateView(room, vigilante.id)!;
@@ -821,8 +822,11 @@ describe('Realtime Backend - Projection Secrecy & Information Hiding', () => {
     const transporterView = createPlayerPrivateView(room, transporter.id)!;
 
     expect(arsonistView.skills.dousedPlayerIds).toEqual([transporter.id]);
+    expect(arsonistView.skills.arsonistMaxDouse).toBe(1);
     expect(vigilanteView.skills.dousedPlayerIds).toBeUndefined();
+    expect(vigilanteView.skills.arsonistMaxDouse).toBeUndefined();
     expect(transporterView.skills.dousedPlayerIds).toBeUndefined();
+    expect(transporterView.skills.arsonistMaxDouse).toBeUndefined();
 
     expect(vigilanteView.skills.vigilanteBulletsLeft).toBe(2);
     expect(arsonistView.skills.vigilanteBulletsLeft).toBeUndefined();

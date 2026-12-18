@@ -19,7 +19,7 @@ import { ROLES_BY_ID } from '../engine/roles';
 import { generateNightTurnPlan } from '../engine/turnPlan';
 import { getSmartPreset } from '../engine/presets';
 import { applyAndValidateNightAction } from '../engine/nightActionValidator';
-import { getNightTurnDurationSeconds } from '../engine/nightTurnPolicy';
+import { applyNightTurnTimeoutFallback } from '../engine/nightTurnTimeoutFallback';
 import {
   applyLastEchoChoice,
   applySeanceAnswer,
@@ -728,53 +728,11 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     }
   }
 
-  private startLocalNightTurnTimer(customRemainingMs?: number): void {
+  private startLocalNightTurnTimer(_customRemainingMs?: number): void {
+    // Chế độ 1 máy: không tự cắt lượt ở 30s/120s khi đang cầm máy thao tác;
+    // NightScreen sẽ hiện banner nhắc ở giây 25 và đợi người chơi hoặc Host chủ động chốt.
     this.clearLocalNightTurnTimer();
-    const gameState = this.roomState.gameState;
-    const currentTurn = this.roomState.nightTurnPlan[this.roomState.currentNightTurnIndex];
-    if (
-      !gameState ||
-      gameState.phase !== 'NIGHT' ||
-      this.roomState.timers.isPaused ||
-      this.nightIntroUntil !== null ||
-      !currentTurn ||
-      !currentTurn.canAct ||
-      currentTurn.activePlayerIds.length === 0
-    ) {
-      return;
-    }
-
-    const actorDone = currentTurn.activePlayerIds.every((id) =>
-      this.roomState.nightActionAcks.has(id)
-    );
-    if (actorDone) {
-      this.roomState.timers.deadlineAt = null;
-      return;
-    }
-
-    const durationMs =
-      customRemainingMs ??
-      getNightTurnDurationSeconds(currentTurn.turnKey, this.roomState.settings) * 1000;
-    const expectedGeneration = this.roomState.gameGeneration;
-    const expectedTurnIndex = this.roomState.currentNightTurnIndex;
-
-    this.roomState.timers.phase = 'NIGHT';
-    this.roomState.timers.turnKey = currentTurn.turnKey;
-    this.roomState.timers.deadlineAt = Date.now() + durationMs;
-
-    this.nightTurnTimer = setTimeout(() => {
-      this.nightTurnTimer = null;
-      if (
-        !this.roomState.gameState ||
-        this.roomState.gameState.phase !== 'NIGHT' ||
-        this.roomState.gameGeneration !== expectedGeneration ||
-        this.roomState.currentNightTurnIndex !== expectedTurnIndex ||
-        this.roomState.timers.isPaused
-      ) {
-        return;
-      }
-      this.advanceLocalTurn();
-    }, Math.max(0, durationMs));
+    this.roomState.timers.deadlineAt = null;
   }
 
   private announceCurrentNightTurn(): void {
@@ -889,6 +847,21 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     if (this.isGamePaused('advanceLocalTurn')) return;
     if (this.roomState.gameState?.phase !== 'NIGHT') return;
     this.clearNightIntroTimer();
+
+    const finishedTurn = this.roomState.nightTurnPlan[this.roomState.currentNightTurnIndex];
+    if (finishedTurn && this.roomState.gameState) {
+      const seed =
+        this.roomState.currentNightSeed ??
+        (this.roomState.currentNightSeed = Math.floor(Math.random() * 1_000_000) + 1);
+      applyNightTurnTimeoutFallback({
+        gameState: this.roomState.gameState,
+        settings: this.roomState.settings,
+        accumulator: this.roomState.nightActionsAccumulator,
+        turn: finishedTurn,
+        mode: 'SINGLE_DEVICE',
+        randomSeed: seed,
+      });
+    }
 
     this.roomState.currentNightTurnIndex += 1;
 

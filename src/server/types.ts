@@ -319,6 +319,7 @@ export interface PlayerPrivateView {
     silverShieldActiveTonight?: boolean;
     mistyMoonActiveTonight?: boolean;
     dousedPlayerIds?: PlayerId[];
+    arsonistMaxDouse?: 1 | 2;
     vigilanteBulletsLeft?: number;
     canUsePriestHolyWater?: boolean;
   };

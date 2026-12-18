@@ -3,7 +3,11 @@ import {
   isWerewolfForInvestigation,
   resolveTransportedTarget,
 } from './nightResolution';
-import { getApparentFaction, ROLES_BY_ID, type Faction } from './roles';
+import {
+  getApparentFaction,
+  getArsonistMaxDousePerNight,
+  type Faction,
+} from './roles';
 import { getAliveNeighbors } from './seating';
 import type { GameState, NightActions, PlayerId, RoomSettings } from './types';
 
@@ -118,18 +122,25 @@ export function applyAndValidateNightAction(
 
   switch (turnKey) {
     case 'cupid':
-      if (action.target1 && action.target2) {
-        if (action.target1 === action.target2) {
-          throw new NightActionValidationError('Cupid phải chọn hai người khác nhau.');
-        }
-        assertAliveTarget(gameState, action.target1, 'Mục tiêu ghép đôi không hợp lệ.');
-        assertAliveTarget(gameState, action.target2, 'Mục tiêu ghép đôi không hợp lệ.');
-        acc.cupid = { target1: action.target1, target2: action.target2 };
+      if (!action.target1 || !action.target2) {
+        throw new NightActionValidationError('Cupid phải chọn hai người khác nhau.');
       }
+      if (action.target1 === action.target2) {
+        throw new NightActionValidationError('Cupid phải chọn hai người khác nhau.');
+      }
+      assertAliveTarget(gameState, action.target1, 'Mục tiêu ghép đôi không hợp lệ.');
+      assertAliveTarget(gameState, action.target2, 'Mục tiêu ghép đôi không hợp lệ.');
+      acc.cupid = { target1: action.target1, target2: action.target2 };
       break;
 
     case 'bodyguard':
-      if (action.targetId) {
+      if (action.isSkip) {
+        break;
+      }
+      if (!action.targetId) {
+        throw new NightActionValidationError('Mục tiêu Bảo Vệ không hợp lệ.');
+      }
+      {
         const target = assertAliveTarget(gameState, action.targetId, 'Mục tiêu Bảo Vệ không hợp lệ.');
         if (
           !gameState.lunarState?.silverShieldActiveTonight &&
@@ -151,6 +162,12 @@ export function applyAndValidateNightAction(
         gameState.wolfCubDoubleKillNextNight || gameState.lunarState?.wolfDoubleKillTonight
       );
       const maxTargets = isDoubleKill ? 2 : 1;
+      const validWolfTargetCount = gameState.players.filter(
+        (p) =>
+          p.isAlive &&
+          (settings.allowWolfFriendlyFire ||
+            (p.faction !== 'WEREWOLF' && p.roleId !== 'white_wolf'))
+      ).length;
       const targetsToValidate = action.isSkip
         ? []
         : isDoubleKill && action.targetIds
@@ -159,6 +176,20 @@ export function applyAndValidateNightAction(
               const singleTarget = action.targetId ?? action.targetIds?.[0] ?? null;
               return singleTarget ? [singleTarget] : [];
             })();
+
+      const effectiveIsSkip = Boolean(action.isSkip) || targetsToValidate.length === 0;
+      if (effectiveIsSkip && !settings.allowWolfSkip) {
+        throw new NightActionValidationError('Không được phép bỏ qua lượt cắn.');
+      }
+      if (
+        isDoubleKill &&
+        !effectiveIsSkip &&
+        !settings.allowWolfSkip &&
+        validWolfTargetCount >= 2 &&
+        targetsToValidate.length < 2
+      ) {
+        throw new NightActionValidationError('Đêm cắn hai người: Bầy Sói phải chọn đủ 2 nạn nhân khác nhau.');
+      }
 
       for (const targetId of targetsToValidate) {
         const target = assertAliveTarget(gameState, targetId, 'Mục tiêu bầy Sói không hợp lệ.');
@@ -174,7 +205,7 @@ export function applyAndValidateNightAction(
         if (!acc.wolfPack) {
           acc.wolfPack = { targets: [] };
         }
-        if (action.isSkip) {
+        if (effectiveIsSkip) {
           acc.wolfPack.isSkip = true;
           acc.wolfPack.targets = [];
         } else {
@@ -189,13 +220,13 @@ export function applyAndValidateNightAction(
           if (!acc.wolfPack.multiVotes) {
             acc.wolfPack.multiVotes = {};
           }
-          acc.wolfPack.multiVotes[playerId] = action.isSkip ? [] : targetsToValidate;
+          acc.wolfPack.multiVotes[playerId] = effectiveIsSkip ? [] : targetsToValidate;
         } else {
           if (!acc.wolfPack.individualVotes) {
             acc.wolfPack.individualVotes = {};
           }
           const singleTarget = action.targetId ?? action.targetIds?.[0] ?? null;
-          acc.wolfPack.individualVotes[playerId] = action.isSkip ? null : singleTarget;
+          acc.wolfPack.individualVotes[playerId] = effectiveIsSkip ? null : singleTarget;
         }
       }
       break;
@@ -338,30 +369,33 @@ export function applyAndValidateNightAction(
 
     case 'wild_child':
     case 'night_wild_child':
-      if (action.targetId) {
-        assertAliveTarget(gameState, action.targetId, 'Mục tiêu Đứa Trẻ Hoang không hợp lệ.');
-        acc.wildChild = { targetId: action.targetId };
+      if (!action.targetId) {
+        throw new NightActionValidationError('Đứa con hoang phải chọn 1 thần tượng còn sống.');
       }
+      assertAliveTarget(gameState, action.targetId, 'Mục tiêu Đứa Trẻ Hoang không hợp lệ.', playerId);
+      acc.wildChild = { targetId: action.targetId };
       break;
 
     case 'dire_wolf':
     case 'night_dire_wolf':
-      if (action.targetId) {
-        assertAliveTarget(gameState, action.targetId, 'Mục tiêu Sói Hung Dữ không hợp lệ.');
-        acc.direWolf = { targetId: action.targetId };
+      if (!action.targetId) {
+        throw new NightActionValidationError('Sói tuyết phải chọn 1 bạn đồng hành còn sống.');
       }
+      assertAliveTarget(gameState, action.targetId, 'Mục tiêu Sói Hung Dữ không hợp lệ.', playerId);
+      acc.direWolf = { targetId: action.targetId };
       break;
 
     case 'hoodlum':
     case 'night_hoodlum':
-      if (action.target1 && action.target2) {
-        if (action.target1 === action.target2) {
-          throw new NightActionValidationError('Côn đồ phải chọn hai người khác nhau.');
-        }
-        assertAliveTarget(gameState, action.target1, 'Mục tiêu Côn đồ không hợp lệ.');
-        assertAliveTarget(gameState, action.target2, 'Mục tiêu Côn đồ không hợp lệ.');
-        acc.hoodlum = { target1: action.target1, target2: action.target2 };
+      if (!action.target1 || !action.target2) {
+        throw new NightActionValidationError('Côn đồ phải chọn hai người khác nhau.');
       }
+      if (action.target1 === action.target2) {
+        throw new NightActionValidationError('Côn đồ phải chọn hai người khác nhau.');
+      }
+      assertAliveTarget(gameState, action.target1, 'Mục tiêu Côn đồ không hợp lệ.', playerId);
+      assertAliveTarget(gameState, action.target2, 'Mục tiêu Côn đồ không hợp lệ.', playerId);
+      acc.hoodlum = { target1: action.target1, target2: action.target2 };
       break;
 
     case 'mason':
@@ -491,10 +525,11 @@ export function applyAndValidateNightAction(
 
     case 'doppelganger':
     case 'night_doppelganger':
-      if (action.targetId) {
-        assertAliveTarget(gameState, action.targetId, 'Mục tiêu Nhân Bản không hợp lệ.', playerId);
-        acc.doppelganger = { targetId: action.targetId };
+      if (!action.targetId) {
+        throw new NightActionValidationError('Nhân bản phải chọn 1 người chơi khác còn sống để sao chép.');
       }
+      assertAliveTarget(gameState, action.targetId, 'Mục tiêu Nhân Bản không hợp lệ.', playerId);
+      acc.doppelganger = { targetId: action.targetId };
       break;
 
     case 'pied_piper':
@@ -585,15 +620,18 @@ export function applyAndValidateNightAction(
         break;
       }
       {
+        const maxDouse = getArsonistMaxDousePerNight(gameState.players.length);
         const rawIds = action.targetIds?.length
           ? action.targetIds
           : [action.target1, action.target2, action.targetId].filter((id): id is PlayerId =>
               Boolean(id)
             );
         const targetIds = Array.from(new Set(rawIds));
-        if (targetIds.length < 1 || targetIds.length > 2) {
+        if (targetIds.length < 1 || targetIds.length > maxDouse) {
           throw new NightActionValidationError(
-            'Kẻ phóng hỏa phải chọn 1 đến 2 mục tiêu còn sống để tẩm xăng.'
+            maxDouse === 1
+              ? 'Bàn 6–7 người: Kẻ phóng hỏa chỉ được chọn 1 mục tiêu còn sống để tẩm xăng.'
+              : 'Kẻ phóng hỏa phải chọn 1 đến 2 mục tiêu còn sống để tẩm xăng.'
           );
         }
         for (const tid of targetIds) {

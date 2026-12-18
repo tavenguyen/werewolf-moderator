@@ -494,11 +494,13 @@ const HUMANIZED_ROLE_DATA: Record<string, RoleTextData> = {
     ],
   },
   arsonist: {
-    desc: 'Phe Thứ 3: mỗi đêm chọn tẩm xăng bí mật 1–2 người sống (chưa gây hại ngay), hoặc châm lửa đốt cháy cùng lúc toàn bộ người đã dính xăng để thắng một mình.',
-    ruleNote: 'Nạn nhân không biết mình bị tưới xăng. Lửa bùng lên xuyên qua cả khiên Bảo vệ, bình cứu Phù thủy và giáp Già làng.',
+    desc: 'Phe Thứ 3: mỗi đêm chọn một trong hai cách: tưới xăng bí mật (tối đa 1 người ở bàn 6–7 người, hoặc 1–2 người ở bàn từ 8 người trở lên, chưa gây hại ngay), hoặc châm lửa đốt cháy cùng lúc toàn bộ người còn sống đang dính xăng để thắng một mình.',
+    ruleNote: 'Nạn nhân không biết mình bị tưới xăng. Bạn không thể vừa tưới xăng vừa châm lửa trong cùng một đêm; lửa cháy xuyên qua cả khiên Bảo vệ, bình cứu Phù thủy và giáp Già làng.',
     winCond: 'Là người sống sót duy nhất (hoặc thắng 1v1 cuối ván)',
     edgeCases: [
-      'Bạn chỉ bật nút Châm lửa được khi có ít nhất một người còn sống đang bị tẩm xăng.',
+      'Bàn 6–7 người (tính theo tổng số người chơi ban đầu) chỉ tưới tối đa 1 người mỗi đêm; bàn từ 8 người trở lên được tưới 1–2 người mỗi đêm.',
+      'Đêm 1 chưa ai dính xăng nên nút Châm lửa bị khóa; từ Đêm 2 trở đi có thể đốt nhiều lần trong ván miễn là còn ít nhất 1 người còn sống đang dính xăng.',
+      'Kẻ đổi chỗ có thể tráo mục tiêu lúc bạn tưới xăng, nhưng không tráo được lúc bạn bấm Châm lửa.',
       'Châm lửa diệt Già làng không làm phe Dân mất năng lực vì không phải do phe Dân gây ra.',
       'Nếu bạn chết mà không có Nhân bản kế thừa, toàn bộ dấu xăng trên bàn sẽ biến mất.',
     ],

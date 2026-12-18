@@ -3,7 +3,7 @@ import { checkWinCondition } from '../engine/winConditions';
 import { SEANCE_QUESTIONS } from '../engine/lunarEvents';
 import { getRawWolfTargets, getWitchVictimsPreview } from '../engine/nightResolution';
 import { buildPublicTimeline, getMorningAnnouncements } from '../engine/matchLog';
-import { ROLES_BY_ID, isWolfSpeciesPlayer } from '../engine/roles';
+import { getArsonistMaxDousePerNight, ROLES_BY_ID, isWolfSpeciesPlayer } from '../engine/roles';
 import { isPausablePhase } from '../effects/pauseMachine';
 import type {
   HostBoardView,
@@ -436,6 +436,7 @@ export function createPlayerPrivateView(
     skills.dousedPlayerIds = gameState.players
       .filter((p) => p.isAlive && p.isDoused === true)
       .map((p) => p.id);
+    skills.arsonistMaxDouse = getArsonistMaxDousePerNight(gameState.players.length);
   }
 
   if (effectiveRoleId === 'vigilante') {

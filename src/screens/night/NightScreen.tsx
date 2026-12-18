@@ -7,7 +7,7 @@ import {
   type AudioStatus,
   type VoicePlaybackState,
 } from '../../audio/audioController';
-import { ROLES_BY_ID } from '../../engine/roles';
+import { getArsonistMaxDousePerNight, ROLES_BY_ID } from '../../engine/roles';
 import { getRoleImage } from '../../assets/roles';
 import {
   computeSingleDevicePostConfirmDelayMs,
@@ -340,6 +340,10 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
   const hasWolfDisagreement = distinctWolfTargets.size >= 2;
   const wolfPackConfirmedSet = new Set(privateView?.skills?.wolfPackConfirmedIds ?? []);
   const dousedPlayerIds = privateView?.skills?.dousedPlayerIds ?? [];
+  const arsonistMaxDouse =
+    privateView?.skills?.arsonistMaxDouse ??
+    getArsonistMaxDousePerNight(publicView?.players.length ?? 8);
+  const arsonistTargetLabel = arsonistMaxDouse === 1 ? '1 người' : '1–2 người';
   const vigilanteBulletsLeft = privateView?.skills?.vigilanteBulletsLeft ?? 2;
 
   const renderInvestigationResult = (
@@ -1207,7 +1211,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
           await actions.sendNightAction('arsonist', { mode: 'IGNITE' });
         } else {
           if (arsonistTargets.length === 0) {
-            setNotice('Vui lòng chọn 1 hoặc 2 người để tưới xăng hoặc bấm Bỏ qua.');
+            setNotice(`Vui lòng chọn ${arsonistMaxDouse === 1 ? '1 người' : '1 hoặc 2 người'} để tưới xăng hoặc bấm Bỏ qua.`);
             return;
           }
           await actions.sendNightAction('arsonist', {
@@ -1508,7 +1512,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
         return [prev[0], tId];
       });
     } else if (isArsonist) {
-      const maxDouse = Math.min(2, validTargets.length);
+      const maxDouse = Math.min(arsonistMaxDouse, validTargets.length);
       setArsonistTargets((prev) => {
         if (prev.includes(tId)) {
           return prev.filter((id) => id !== tId);
@@ -1537,7 +1541,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
   const isArsonistValid =
     arsonistMode === 'IGNITE'
       ? dousedPlayerIds.length > 0
-      : arsonistTargets.length >= 1 && arsonistTargets.length <= 2;
+      : arsonistTargets.length >= 1 && arsonistTargets.length <= arsonistMaxDouse;
   const isWolfDoubleValid = wolfTargets.length === 2 && wolfTargets[0] !== wolfTargets[1];
   const canConfirm =
     isMason || isMinion
@@ -2637,6 +2641,20 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                     </div>
                   )}
 
+                  {!isSingleDevice && nightTurnSecondsLeft !== null && (
+                    <div className="lunar-night-hint misty-moon-hint" role="status">
+                      <span>
+                        {!skipPolicy.canSkip
+                          ? isWolfPack
+                            ? 'Bắt buộc chọn mục tiêu — hết giờ sẽ ưu tiên bản nháp hoặc tự chọn ngẫu nhiên.'
+                            : 'Bắt buộc chọn mục tiêu — nếu hết giờ hệ thống sẽ tự chọn ngẫu nhiên.'
+                          : isWolfPack
+                          ? 'Nếu hết giờ chưa chốt, ưu tiên bản nháp (nếu có) hoặc bỏ qua đêm nay.'
+                          : 'Nếu hết giờ chưa xác nhận, lượt này sẽ tự động bỏ qua đêm nay.'}
+                      </span>
+                    </div>
+                  )}
+
                   <div className="target-heading">
                     <div>
                       <strong>
@@ -2708,7 +2726,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                       : isMedium
                       ? 'Chọn 1 người đã ngã xuống để gọi hồn và nhìn thấy vai trò cùng phe thật của họ'
                       : isArsonist
-                      ? 'Tưới xăng 1–2 người sống (chưa hại ngay) hoặc chuyển tab Châm lửa đốt toàn bộ người đã dính xăng'
+                      ? `Tưới xăng tối đa ${arsonistTargetLabel} còn sống (chưa hại ngay) hoặc chuyển tab Châm lửa đốt toàn bộ người đang dính xăng`
                       : isVigilante
                       ? `Còn ${vigilanteBulletsLeft}/2 viên đạn · Xuyên Bảo vệ, bắn nhầm phe Dân sẽ tự sát đêm sau`
                       : 'Chọn người chơi theo luật'}
@@ -2724,7 +2742,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                     : isArsonist
                     ? arsonistMode === 'IGNITE'
                       ? `Châm lửa thiêu ${dousedPlayerIds.length} người đang dính xăng`
-                      : `Tưới xăng: ${arsonistTargets.length}/2 người (đang dính: ${dousedPlayerIds.length})`
+                      : `Tưới xăng: ${arsonistTargets.length}/${arsonistMaxDouse} người (đang dính: ${dousedPlayerIds.length})`
                     : isMedium
                     ? selectedTargetId
                       ? `Gọi hồn: ${publicView?.players.find((p) => p.id === selectedTargetId)?.name}`
@@ -2808,7 +2826,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                     className={`arsonist-mode-btn ${arsonistMode === 'DOUSE' ? 'is-active' : ''}`}
                     onClick={() => setArsonistMode('DOUSE')}
                   >
-                    🛢️ Tưới xăng (1–2 người)
+                    🛢️ Tưới xăng ({arsonistTargetLabel})
                   </button>
                   <button
                     type="button"
@@ -3092,6 +3110,8 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                             ? `XÁC NHẬN CHÂM LỬA (${dousedPlayerIds.length} MỤC TIÊU)`
                             : arsonistTargets.length > 0
                             ? `XÁC NHẬN TƯỚI XĂNG (${arsonistTargets.length} NGƯỜI)`
+                            : arsonistMaxDouse === 1
+                            ? 'CHỌN 1 NGƯỜI ĐỂ TƯỚI XĂNG'
                             : 'CHỌN 1–2 NGƯỜI ĐỂ TƯỚI XĂNG'
                           : isVigilante
                           ? selectedTargetId

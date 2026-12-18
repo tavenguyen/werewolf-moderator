@@ -1,6 +1,6 @@
 import { processDeathCascade, type DeathInput } from './deathCascade';
 import { appendMatchEvent, snapshotPlayer } from './matchLog';
-import { ROLES_BY_ID, type SeerResult } from './roles';
+import { getArsonistMaxDousePerNight, ROLES_BY_ID, type SeerResult } from './roles';
 import { getAliveNeighbors } from './seating';
 import { hasAnyBitingWolfDied, hasAnyOtherWolfDied } from './turnPlan';
 import { isAbilitySilencedByMiracle } from './lunarEvents';
@@ -202,7 +202,7 @@ function tallyWolfPackVotesDetailed(
   return { targets: chosenTargets, tieBreakRandom, skipWon, friendlyFireBlocked };
 }
 
-function getLivingBitingWolves(state: GameState): PlayerState[] {
+export function getLivingBitingWolves(state: GameState): PlayerState[] {
   return state.players.filter((p) => {
     if (!p.isAlive) return false;
     if (p.faction !== 'WEREWOLF' && p.roleId !== 'white_wolf') return false;
@@ -1832,7 +1832,8 @@ export function resolveNight(
     } else if ('mode' in arAction && arAction.mode === 'DOUSE') {
       const dousedSnaps: EventParticipantSnapshot[] = [];
       const seenDoused = new Set<PlayerId>();
-      for (const rawTid of arAction.targetIds.slice(0, 2)) {
+      const maxDouse = getArsonistMaxDousePerNight(nextState.players.length);
+      for (const rawTid of arAction.targetIds.slice(0, maxDouse)) {
         const tid = swap(rawTid);
         if (seenDoused.has(tid)) continue;
         const target = nextState.players.find((p) => p.id === tid && p.isAlive);
