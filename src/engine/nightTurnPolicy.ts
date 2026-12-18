@@ -157,6 +157,83 @@ function clampRandomUnit(randomFn: () => number): number {
   return Math.min(0.999999, Math.max(0, value));
 }
 
+export const MIN_SILENCE_AFTER_VOICE_MS = 1200;
+export const SINGLE_DEVICE_HURRY_POST_VOICE_MS = 18000;
+
+export interface SingleDeviceNightTurnSchedule {
+  readonly introLeadMs: number;
+  readonly audioDurationMs: number;
+  readonly totalFloorMs: number;
+  readonly postConfirmDelayMs: number;
+  readonly realHurryAtMs: number;
+  readonly fakeHurryAtMs: number | null;
+  readonly fakeTurnTotalMs: number;
+}
+
+/**
+ * Sinh lịch trình nhịp đêm đồng nhất giữa lượt thật và lượt giả ở chế độ 1 máy
+ * để tránh lộ thông tin sống/chết qua thời gian hoặc câu nhắc night_hurry_up.
+ */
+export function createSingleDeviceNightTurnSchedule(params: {
+  readonly audioDurationMs: number;
+  readonly isInvestigationTurn: boolean;
+  readonly introLeadMs?: number;
+  readonly randomFn?: () => number;
+}): SingleDeviceNightTurnSchedule {
+  const randomFn = params.randomFn ?? Math.random;
+  const introLeadMs = Math.max(0, params.introLeadMs ?? 0);
+  const audioDurationMs = Math.max(0, params.audioDurationMs);
+  const floorPostNarrationMs = params.isInvestigationTurn
+    ? 12000 + Math.floor(clampRandomUnit(randomFn) * 4001)
+    : 9000 + Math.floor(clampRandomUnit(randomFn) * 4001);
+  const totalFloorMs = introLeadMs + audioDurationMs + floorPostNarrationMs;
+  const postConfirmDelayMs = computeSingleDevicePostConfirmDelayMs(randomFn);
+  const realHurryAtMs = introLeadMs + audioDurationMs + SINGLE_DEVICE_HURRY_POST_VOICE_MS;
+  const shouldFakeHurry = clampRandomUnit(randomFn) < 0.18;
+  const fakeHurryAtMs = shouldFakeHurry ? realHurryAtMs : null;
+  const fakeTurnTotalMs = shouldFakeHurry
+    ? realHurryAtMs + 7000 + Math.floor(clampRandomUnit(randomFn) * 3001)
+    : totalFloorMs;
+
+  return {
+    introLeadMs,
+    audioDurationMs,
+    totalFloorMs,
+    postConfirmDelayMs,
+    realHurryAtMs,
+    fakeHurryAtMs,
+    fakeTurnTotalMs,
+  };
+}
+
+/**
+ * Tính thời gian (ms) còn phải đợi trước khi chuyển sang lượt đêm kế tiếp ở chế độ 1 máy.
+ * Luôn đảm bảo giọng Quản trò đang phát được đọc hết + khoảng lặng tối thiểu, và trừ elapsed khi Pause/Resume.
+ */
+export function computeSingleDeviceAdvanceDelayMs(params: {
+  readonly schedule: SingleDeviceNightTurnSchedule;
+  readonly isRealSubmittedTurn: boolean;
+  readonly elapsedSinceTurnStartMs: number;
+  readonly elapsedSinceActionMs: number;
+  readonly activeVoiceRemainingMs: number;
+}): number {
+  const elapsedTurn = Math.max(0, params.elapsedSinceTurnStartMs);
+  const elapsedAction = Math.max(0, params.elapsedSinceActionMs);
+  const voiceGuardMs =
+    params.activeVoiceRemainingMs > 0
+      ? Math.max(0, params.activeVoiceRemainingMs) + MIN_SILENCE_AFTER_VOICE_MS
+      : 0;
+
+  if (params.isRealSubmittedTurn) {
+    const remainingFloorMs = Math.max(0, params.schedule.totalFloorMs - elapsedTurn);
+    const remainingPostConfirmMs = Math.max(0, params.schedule.postConfirmDelayMs - elapsedAction);
+    return Math.max(remainingFloorMs, remainingPostConfirmMs, voiceGuardMs);
+  }
+
+  const remainingFakeMs = Math.max(0, params.schedule.fakeTurnTotalMs - elapsedTurn);
+  return Math.max(remainingFakeMs, voiceGuardMs);
+}
+
 /**
  * Tính thời gian trễ sau khi xác nhận ở chế độ Single Device (6000..8000 ms).
  */

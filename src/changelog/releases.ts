@@ -1,8 +1,36 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.8.1' as const;
+export const APP_VERSION = 'v3.8.2' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.8.2',
+    releaseType: 'patch',
+    date: '2026-12-18',
+    title: 'Chống cắt tiếng Quản trò & bịt kẽ hở lộ vai qua loa ở chế độ 1 máy',
+    items: [
+      {
+        id: 'v382-no-cut-voice-on-confirm',
+        tag: 'fix',
+        summary: 'Sửa lỗi tiếng Quản trò bị cắt ngang khi người chơi bấm xác nhận mục tiêu trong lúc loa đang đọc ở chế độ 1 máy, tránh làm lộ vai đang thức',
+      },
+      {
+        id: 'v382-voice-guard-before-advance',
+        tag: 'fix',
+        summary: 'Chờ giọng Quản trò (kể cả câu night_start và câu nhắc night_hurry_up) đọc xong hoàn toàn + khoảng lặng an toàn trước khi chuyển sang vai tiếp theo',
+      },
+      {
+        id: 'v382-anti-leak-hurry-and-replay',
+        tag: 'fix',
+        summary: 'Đồng nhất nhịp thời gian và câu nhắc night_hurry_up giữa lượt thật và lượt giả; chặn loa tự phát lại câu cũ khi người chơi chạm mở lượt và ẩn nút tắt loa trên màn hình chọn mục tiêu 1 máy',
+      },
+      {
+        id: 'v382-bluetooth-keepalive-and-intro-warn',
+        tag: 'ux',
+        summary: 'Giữ kết nối DAC loa Bluetooth/iOS ổn định suốt đêm 1 máy và hiển thị nút bật loa nhanh ngay ở màn hình chuẩn bị đi ngủ nếu loa đang tắt',
+      },
+    ],
+  },
   {
     version: 'v3.8.1',
     releaseType: 'patch',

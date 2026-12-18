@@ -709,6 +709,9 @@ export class AudioController {
   private bgmKey: BgmKey | null = null;
   private pendingBgmKey: BgmKey | null = null;
   private pendingTurnKey: string | null = null;
+  private pendingTurnSetAt: number | null = null;
+  private keepAliveSource: AudioBufferSourceNode | null = null;
+  private keepAliveGain: GainNode | null = null;
   private bgmTimer: ReturnType<typeof setTimeout> | null = null;
   private bgmFadeOutTimer: ReturnType<typeof setTimeout> | null = null;
   private audioStatus: AudioStatus = 'blocked';
@@ -744,6 +747,7 @@ export class AudioController {
     turnKey?: string;
     ignoreVoicePolicy: boolean;
     onComplete?: () => void;
+    startedAtMs?: number;
   } | null = null;
   private pausedVoiceSnapshot: PausedVoiceSnapshot | null = null;
   private pendingPausedVoiceLoad: {
@@ -1153,7 +1157,7 @@ export class AudioController {
     if (this.autoplayListenersAttached) return;
 
     const unlockHandler = () => {
-      void this.unlockAudio().then((unlocked) => {
+      void this.unlockAudio(2500, { replayPendingTurn: false }).then((unlocked) => {
         if (unlocked) {
           this.detachAutoplayUnlockListeners();
         }
@@ -1208,7 +1212,8 @@ export class AudioController {
 
   private async performUnlockAudio(
     initialCtx: AudioContext | null,
-    timeoutMs: number
+    timeoutMs: number,
+    options?: { readonly replayPendingTurn?: boolean }
   ): Promise<boolean> {
     try {
       let ctx = initialCtx ?? this.ensureContext();
@@ -1246,12 +1251,24 @@ export class AudioController {
       if (ctx.state === 'running') {
         this.detachAutoplayUnlockListeners();
         this.setAudioStatus('unlocked');
+        this.syncSingleDeviceNightKeepAlive();
         if (!this.playbackContext.isPaused) {
           this.replayPendingBgmIfAllowed();
           if (this.pendingTurnKey) {
             const pendingTurn = this.pendingTurnKey;
+            const pendingAgeMs =
+              this.pendingTurnSetAt !== null ? Math.max(0, Date.now() - this.pendingTurnSetAt) : Infinity;
+            const isSingleDeviceNight =
+              this.deviceMode === 'SINGLE_DEVICE' &&
+              (this.playbackContext.phase === 'NIGHT' || this.playbackContext.phase === 'FIRST_NIGHT_SETUP');
+            const allowReplay =
+              options?.replayPendingTurn === true ||
+              (!isSingleDeviceNight && options?.replayPendingTurn !== false) ||
+              pendingAgeMs <= 2000;
+
             this.pendingTurnKey = null;
-            if (!this.isEffectivelyVoiceMuted(pendingTurn)) {
+            this.pendingTurnSetAt = null;
+            if (allowReplay && !this.isEffectivelyVoiceMuted(pendingTurn)) {
               this.playTurnNarration(pendingTurn, undefined, true);
             }
           }
@@ -1272,7 +1289,10 @@ export class AudioController {
   /**
    * Mở khóa AudioContext chủ động khi Host bấm nút phục hồi trên giao diện.
    */
-  public unlockAudio(timeoutMs = 2500): Promise<boolean> {
+  public unlockAudio(
+    timeoutMs = 2500,
+    options?: { readonly replayPendingTurn?: boolean }
+  ): Promise<boolean> {
     if (typeof window === 'undefined') return Promise.resolve(true);
 
     const initialCtx = this.primeContextAndSessionSynchronously();
@@ -1280,7 +1300,7 @@ export class AudioController {
       return this.unlockInFlight;
     }
 
-    const promise = this.performUnlockAudio(initialCtx, timeoutMs).finally(() => {
+    const promise = this.performUnlockAudio(initialCtx, timeoutMs, options).finally(() => {
       if (this.unlockInFlight === promise) {
         this.unlockInFlight = null;
       }
@@ -1356,6 +1376,7 @@ export class AudioController {
       this.replayPendingBgmIfAllowed();
     }
     this.syncVoiceGain();
+    this.syncSingleDeviceNightKeepAlive();
     this.notifyVoiceStateListeners();
     this.notifyAmplifierListeners();
     return this.isMuted;
@@ -1566,6 +1587,7 @@ export class AudioController {
     if (muteReason !== null) {
       if (this.getVoiceMuteReason() !== null) {
         this.pendingTurnKey = null;
+        this.pendingTurnSetAt = null;
       }
       if (this.playbackContext.isPaused) {
         // Khi chỉ im do PAUSED (muteWhenPaused), giữ nguyên snapshot để resume đúng offset.
@@ -1952,6 +1974,130 @@ export class AudioController {
     }
 
     this.handleVoicePolicyChanged();
+    this.syncSingleDeviceNightKeepAlive();
+  }
+
+  private stopSingleDeviceNightKeepAlive(): void {
+    if (this.keepAliveSource) {
+      try {
+        this.keepAliveSource.stop();
+        this.keepAliveSource.disconnect();
+      } catch {
+        // ignore
+      }
+      this.keepAliveSource = null;
+    }
+    if (this.keepAliveGain) {
+      try {
+        this.keepAliveGain.disconnect();
+      } catch {
+        // ignore
+      }
+      this.keepAliveGain = null;
+    }
+  }
+
+  private syncSingleDeviceNightKeepAlive(): void {
+    if (typeof window === 'undefined') return;
+    const isNightPhase =
+      this.playbackContext.phase === 'NIGHT' || this.playbackContext.phase === 'FIRST_NIGHT_SETUP';
+    const shouldKeepAlive =
+      this.deviceMode === 'SINGLE_DEVICE' &&
+      isNightPhase &&
+      !this.playbackContext.isPaused &&
+      !this.isMuted &&
+      this.ctx?.state === 'running';
+
+    if (!shouldKeepAlive) {
+      this.stopSingleDeviceNightKeepAlive();
+      return;
+    }
+
+    if (this.keepAliveSource) return;
+
+    const ctx = this.ctx;
+    if (!ctx || typeof ctx.createBuffer !== 'function' || typeof ctx.createBufferSource !== 'function') {
+      return;
+    }
+
+    try {
+      const sampleRate = Math.max(8000, ctx.sampleRate || 44100);
+      const buffer = ctx.createBuffer(1, sampleRate, sampleRate);
+      const data = buffer.getChannelData(0);
+      // Tín hiệu cực nhỏ (-100 dB) đủ giữ DAC Bluetooth/iOS hoạt động liên tục mà hoàn toàn không nghe thấy
+      for (let i = 0; i < data.length; i += 1) {
+        data[i] = 1e-5;
+      }
+
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+
+      const output = this.masterGain ?? ctx.destination;
+      if (typeof ctx.createGain === 'function') {
+        const gain = ctx.createGain();
+        this.setAudioParam(gain.gain, 1, ctx.currentTime);
+        source.connect(gain);
+        gain.connect(output);
+        this.keepAliveGain = gain;
+      } else {
+        source.connect(output);
+      }
+
+      source.start(0);
+      this.keepAliveSource = source;
+    } catch {
+      this.stopSingleDeviceNightKeepAlive();
+    }
+  }
+
+  /**
+   * Trả về thời gian (ms) còn lại của giọng Quản trò đang phát hoặc đang nạp để tránh cắt ngang câu.
+   */
+  public getActiveVoiceRemainingMs(): number {
+    if (this.playbackContext.isPaused || this.isMuted) {
+      return 0;
+    }
+
+    if (this.activeVoicePlayback) {
+      const active = this.activeVoicePlayback;
+      if (!active.ignoreVoicePolicy && this.isEffectivelyVoiceMuted(active.turnKey)) {
+        return 0;
+      }
+      const wallElapsedSec = Math.max(0, (Date.now() - active.startedAtWallMs) / 1000);
+      const ctxElapsedSec =
+        this.ctx && typeof this.ctx.currentTime === 'number'
+          ? Math.max(0, this.ctx.currentTime - active.startedAtCtxTime)
+          : wallElapsedSec;
+      const elapsedSec = Math.max(ctxElapsedSec, wallElapsedSec);
+      const remainingSec = Math.max(0, active.durationSec - active.startOffsetSec - elapsedSec);
+      return Math.ceil(remainingSec * 1000);
+    }
+
+    if (this.activeHtmlAudio && !this.activeHtmlAudio.paused && !this.activeHtmlAudio.ended) {
+      const duration = this.activeHtmlAudio.duration;
+      const currentTime = this.activeHtmlAudio.currentTime || 0;
+      if (Number.isFinite(duration) && duration > currentTime) {
+        return Math.ceil((duration - currentTime) * 1000);
+      }
+      return 2000;
+    }
+
+    if (this.loadingVoicePlayback) {
+      const loading = this.loadingVoicePlayback;
+      if (!loading.ignoreVoicePolicy && this.isEffectivelyVoiceMuted(loading.turnKey)) {
+        return 0;
+      }
+      const expectedMs = loading.prompt.durationMs ?? 5000;
+      const elapsedLoadMs = Math.max(0, Date.now() - (loading.startedAtMs ?? Date.now()));
+      return Math.min(12000, Math.max(1500, expectedMs - elapsedLoadMs));
+    }
+
+    return 0;
+  }
+
+  public isVoicePlaying(): boolean {
+    return this.getActiveVoiceRemainingMs() > 0;
   }
 
   public setDeviceMode(mode: AudioDeviceMode): void {
@@ -1966,6 +2112,7 @@ export class AudioController {
     if (mode === 'SINGLE_DEVICE' && this.pausedBgmSnapshot?.key === 'bgm_night') {
       this.pausedBgmSnapshot = null;
     }
+    this.syncSingleDeviceNightKeepAlive();
   }
 
   public getDeviceMode(): AudioDeviceMode {
@@ -3225,6 +3372,7 @@ export class AudioController {
       turnKey,
       ignoreVoicePolicy,
       onComplete,
+      startedAtMs: Date.now(),
     };
 
     // Safety timer: Đảm bảo 100% kết thúc lượt và trả BGM volume bình thường
@@ -3614,6 +3762,7 @@ export class AudioController {
     const muteReason = this.getVoiceMuteReason(turnKey);
     if (this.playbackContext.isPaused && (muteReason === null || muteReason === 'PAUSED')) {
       this.pendingTurnKey = null;
+      this.pendingTurnSetAt = null;
       this.lastPlayedTurnKey = turnKey;
       this.setSubtitle(prompt.subtitle);
       const seq = this.resetVoicePlayback();
@@ -3630,6 +3779,7 @@ export class AudioController {
 
     if (muteReason !== null) {
       this.pendingTurnKey = null;
+      this.pendingTurnSetAt = null;
       this.lastPlayedTurnKey = turnKey;
       this.setSubtitle(prompt.subtitle);
       this.playTransitionChime();
@@ -3640,12 +3790,14 @@ export class AudioController {
     }
     if (typeof window !== 'undefined' && (!this.ctx || this.ctx.state !== 'running')) {
       this.pendingTurnKey = turnKey;
+      this.pendingTurnSetAt = Date.now();
       this.setSubtitle(prompt.subtitle);
       onComplete?.();
       return;
     }
 
     this.pendingTurnKey = null;
+    this.pendingTurnSetAt = null;
     this.lastPlayedTurnKey = turnKey;
 
     // 2. Phụ đề trực quan
@@ -3665,7 +3817,9 @@ export class AudioController {
   public stopAll(): void {
     this.pendingBgmKey = null;
     this.pendingTurnKey = null;
+    this.pendingTurnSetAt = null;
     this.playbackContext = { phase: null, isPaused: false, autoUnmuteOnNight: true };
+    this.stopSingleDeviceNightKeepAlive();
     this.activeBgmPlayback = null;
     this.pausedBgmSnapshot = null;
     this.resetVoicePlayback();

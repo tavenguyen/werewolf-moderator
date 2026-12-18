@@ -4,14 +4,19 @@ import { useGameSession } from '../../adapters/useGameSession';
 import {
   audioController,
   NARRATION_PROMPTS,
+  type AudioAmplifierState,
   type AudioStatus,
   type VoicePlaybackState,
 } from '../../audio/audioController';
 import { getArsonistMaxDousePerNight, ROLES_BY_ID } from '../../engine/roles';
 import { getRoleImage } from '../../assets/roles';
 import {
+  computeSingleDeviceAdvanceDelayMs,
   computeSingleDevicePostConfirmDelayMs,
+  createSingleDeviceNightTurnSchedule,
   getNightTurnSkipPolicy,
+  MIN_SILENCE_AFTER_VOICE_MS,
+  type SingleDeviceNightTurnSchedule,
 } from '../../engine/nightTurnPolicy';
 import CompactHostControlBar from '../../components/CompactHostControlBar';
 import CircularSeatMap from '../../components/CircularSeatMap';
@@ -71,6 +76,9 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
   const [audioStatus, setAudioStatus] = useState<AudioStatus>(() => audioController.getAudioStatus());
   const [voiceState, setVoiceState] = useState<VoicePlaybackState>(() =>
     audioController.getVoicePlaybackState()
+  );
+  const [ampState, setAmpState] = useState<AudioAmplifierState>(() =>
+    audioController.getAmplifierState()
   );
 
   const privateView = state.privateView;
@@ -238,6 +246,9 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
   const turnStartedAtRef = useRef<number>(Date.now());
   const actionFinishedAtRef = useRef<number | null>(null);
   const postConfirmDelayMsRef = useRef<number>(6000);
+  const turnScheduleRef = useRef<SingleDeviceNightTurnSchedule | null>(null);
+  const voiceDeferCountRef = useRef<number>(0);
+  const hurryDispatchedRef = useRef<boolean>(false);
   const hasSubmittedRef = useRef<boolean>(false);
   const prevNightIntroActiveRef = useRef<boolean>(false);
   const pausedAtLocalRef = useRef<number | null>(null);
@@ -287,9 +298,13 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
     const unsubVoice = audioController.subscribeVoiceState((nextVoiceState) => {
       setVoiceState(nextVoiceState);
     });
+    const unsubAmp = audioController.subscribeAmplifierState((nextAmpState) => {
+      setAmpState(nextAmpState);
+    });
     return () => {
       unsubStatus();
       unsubVoice();
+      unsubAmp();
     };
   }, []);
 
@@ -357,6 +372,9 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
     turnStartedAtRef.current = Date.now();
     actionFinishedAtRef.current = null;
     postConfirmDelayMsRef.current = 6000;
+    turnScheduleRef.current = null;
+    voiceDeferCountRef.current = 0;
+    hurryDispatchedRef.current = false;
     hasSubmittedRef.current = false;
     isSubmittingRef.current = false;
     setIsSubmitting(false);
@@ -577,7 +595,6 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
 
     if (
       !isSingleDevice ||
-      mode !== 'sleep' ||
       publicView?.phase !== 'NIGHT' ||
       isNightIntroActive ||
       isPaused
@@ -585,53 +602,89 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
       return;
     }
 
-    const didSubmit = hasSubmitted || hasSubmittedRef.current;
-
-    // Lượt thật đang chờ người chơi thao tác: đợi vô thời hạn, không tự động skip
-    if (privateView?.canActCurrentTurn && !didSubmit) {
-      return;
-    }
-
     const turnKey = currentTurnInfo?.turnKey ?? '';
     const isInvestigationTurn = INVESTIGATION_TURN_KEYS.has(turnKey);
     const audioDurationMs = NARRATION_PROMPTS[turnKey]?.durationMs ?? 5000;
+    const introLeadMs =
+      currentTurnInfo?.turnIndex === 1 && !publicView?.nightIntroUntil ? 4500 : 0;
 
-    let delayMs: number;
-    if (didSubmit) {
-      const floorPostNarrationMs = isInvestigationTurn
-        ? 12000 + Math.floor(Math.random() * 4001)
-        : 9000 + Math.floor(Math.random() * 4001);
-      const elapsedSinceTurnStart = Date.now() - turnStartedAtRef.current;
-      const remainingFloorMs = Math.max(0, audioDurationMs + floorPostNarrationMs - elapsedSinceTurnStart);
-      const elapsedSinceAction = Date.now() - (actionFinishedAtRef.current ?? Date.now());
-      const remainingPostConfirmMs = Math.max(0, postConfirmDelayMsRef.current - elapsedSinceAction);
-      delayMs = Math.max(remainingFloorMs, remainingPostConfirmMs);
-    } else {
-      const introLeadMs =
-        currentTurnInfo?.turnIndex === 1 && !publicView?.nightIntroUntil ? 4500 : 0;
-      const shouldSimulateHurry = Math.random() < 0.25;
-      const postNarrationWaitMs = shouldSimulateHurry
-        ? 20000 + Math.floor(Math.random() * 4001)
-        : isInvestigationTurn
-        ? 12000 + Math.floor(Math.random() * 4001)
-        : 7500 + Math.floor(Math.random() * 4501);
-      delayMs = introLeadMs + audioDurationMs + postNarrationWaitMs;
+    if (!turnScheduleRef.current) {
+      turnScheduleRef.current = createSingleDeviceNightTurnSchedule({
+        audioDurationMs,
+        isInvestigationTurn,
+        introLeadMs,
+      });
+    }
+    const schedule = turnScheduleRef.current;
+    const didSubmit = hasSubmitted || hasSubmittedRef.current;
+    const isWaitingRealPlayer = Boolean(privateView?.canActCurrentTurn && !didSubmit);
 
-      if (shouldSimulateHurry) {
-        const hurryAtMs = introLeadMs + audioDurationMs + 14000;
-        hurryTimerRef.current = window.setTimeout(() => {
-          hurryTimerRef.current = null;
-          audioController.playNarrationOverlay('night_hurry_up');
-        }, hurryAtMs);
-      }
+    // Phát night_hurry_up đồng nhất cả lượt thật (khi chưa bấm xong) và ~18% lượt giả, không bao giờ cắt ngang giọng chính
+    const targetHurryAtMs = isWaitingRealPlayer ? schedule.realHurryAtMs : schedule.fakeHurryAtMs;
+    if (targetHurryAtMs !== null && !hurryDispatchedRef.current && !didSubmit) {
+      const elapsedSinceTurnStart = Math.max(0, Date.now() - turnStartedAtRef.current);
+      const hurryDelayMs = Math.max(
+        0,
+        targetHurryAtMs - elapsedSinceTurnStart,
+        audioController.getActiveVoiceRemainingMs() + 400
+      );
+      const dispatchHurry = () => {
+        hurryTimerRef.current = null;
+        if (hasSubmittedRef.current || hurryDispatchedRef.current) return;
+        const remainingVoice = audioController.getActiveVoiceRemainingMs();
+        if (remainingVoice > 0) {
+          hurryTimerRef.current = window.setTimeout(dispatchHurry, remainingVoice + 400);
+          return;
+        }
+        hurryDispatchedRef.current = true;
+        audioController.playNarrationOverlay('night_hurry_up');
+      };
+      hurryTimerRef.current = window.setTimeout(dispatchHurry, hurryDelayMs);
     }
 
-    autoAdvanceTimerRef.current = window.setTimeout(() => {
-      autoAdvanceTimerRef.current = null;
-      if (isAdvancingRef.current) return;
-      isAdvancingRef.current = true;
-      actions.advanceLocalTurn();
-    }, delayMs);
+    // Lượt thật đang chờ người chơi thao tác: đợi vô thời hạn, không tự động skip
+    if (isWaitingRealPlayer || mode !== 'sleep') {
+      return () => {
+        if (hurryTimerRef.current !== null) {
+          window.clearTimeout(hurryTimerRef.current);
+          hurryTimerRef.current = null;
+        }
+      };
+    }
+
+    const scheduleAdvance = () => {
+      const now = Date.now();
+      const delayMs = computeSingleDeviceAdvanceDelayMs({
+        schedule,
+        isRealSubmittedTurn: didSubmit,
+        elapsedSinceTurnStartMs: now - turnStartedAtRef.current,
+        elapsedSinceActionMs: now - (actionFinishedAtRef.current ?? now),
+        activeVoiceRemainingMs: audioController.getActiveVoiceRemainingMs(),
+      });
+
+      autoAdvanceTimerRef.current = window.setTimeout(() => {
+        autoAdvanceTimerRef.current = null;
+        const remainingVoiceMs = audioController.getActiveVoiceRemainingMs();
+        if (remainingVoiceMs > 0 && voiceDeferCountRef.current < 3) {
+          voiceDeferCountRef.current += 1;
+          autoAdvanceTimerRef.current = window.setTimeout(
+            () => {
+              autoAdvanceTimerRef.current = null;
+              if (isAdvancingRef.current) return;
+              isAdvancingRef.current = true;
+              actions.advanceLocalTurn();
+            },
+            remainingVoiceMs + MIN_SILENCE_AFTER_VOICE_MS
+          );
+          return;
+        }
+        if (isAdvancingRef.current) return;
+        isAdvancingRef.current = true;
+        actions.advanceLocalTurn();
+      }, delayMs);
+    };
+
+    scheduleAdvance();
 
     return () => {
       if (autoAdvanceTimerRef.current !== null) {
@@ -698,10 +751,11 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
   const isPiedPiperValid = piedPiperTargets.length === maxPiedPiperTargets && maxPiedPiperTargets > 0;
 
   const finishSingleDeviceTurn = () => {
-    audioController.stopVoice(false);
+    // Không gọi audioController.stopVoice(false) để tránh cắt ngang giọng Quản trò làm lộ vai
     hasSubmittedRef.current = true;
     actionFinishedAtRef.current = Date.now();
-    postConfirmDelayMsRef.current = computeSingleDevicePostConfirmDelayMs();
+    postConfirmDelayMsRef.current =
+      turnScheduleRef.current?.postConfirmDelayMs ?? computeSingleDevicePostConfirmDelayMs();
     setIsCooldownAfterAction(true);
   };
 
@@ -1144,13 +1198,13 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
 
   const handleTapToAct = () => {
     if (isPaused) return;
-    void audioController.unlockAudio();
+    void audioController.unlockAudio(2500, { replayPendingTurn: false });
     if (!isSingleDevice) {
       setMode('action');
       return;
     }
 
-    if (isCooldownAfterAction || isNightIntroActive) {
+    if (isCooldownAfterAction || hasSubmitted || isNightIntroActive) {
       return;
     }
 
@@ -1343,6 +1397,31 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
           <p className="night-intro-countdown">
             {introSecondsLeft > 0 ? `${introSecondsLeft} giây` : 'Đang bắt đầu đêm...'}
           </p>
+          {isSingleDevice &&
+            (ampState.isMuted ||
+              ampState.levelPercent === 0 ||
+              voiceState.isVoiceMuted ||
+              audioStatus !== 'unlocked') && (
+              <button
+                type="button"
+                className="night-intro-audio-warn-btn"
+                onClick={() => {
+                  if (ampState.isMuted) {
+                    audioController.toggleMute();
+                  }
+                  if (ampState.levelPercent === 0) {
+                    audioController.setVoiceAmplifierLevel(100);
+                  }
+                  if (voiceState.isVoiceMuted) {
+                    audioController.setVoiceMuted(false);
+                  }
+                  void audioController.unlockAudio(2500, { replayPendingTurn: true });
+                }}
+              >
+                <GameIcon name="volumeOn" size={16} />
+                <span>Loa đang tắt — Chạm để bật trước khi nhắm mắt</span>
+              </button>
+            )}
           {state.isHost && (
             <button
               type="button"
@@ -1482,7 +1561,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
               </div>
             </>
           )}
-          {isSingleDevice && state.isHost && (
+          {isSingleDevice && state.isHost && mode !== 'action' && (
             <>
               <SpeakerAmplifierControl variant="header" allowTestSample={false} />
               <button
@@ -1662,14 +1741,14 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                   type="button"
                   className="sleep-audio-unlock-btn"
                   onClick={() => {
-                    void audioController.unlockAudio();
+                    void audioController.unlockAudio(2500, { replayPendingTurn: true });
                   }}
                 >
                   <GameIcon name="volumeOn" /> Bật loa Quản trò
                 </button>
               )}
 
-              {isCooldownAfterAction && (
+              {(isCooldownAfterAction || hasSubmitted) && (
                 <p className="sleep-turn-confirmation" role="status">
                   ✓ Đã ghi nhận · Hãy đặt máy xuống và nhắm mắt lại
                 </p>
@@ -1678,13 +1757,15 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
               <button
                 type="button"
                 className="jump-to-action-btn neutral-tap-btn"
-                disabled={isCooldownAfterAction}
+                disabled={isCooldownAfterAction || hasSubmitted}
                 onClick={handleTapToAct}
               >
-                {isCooldownAfterAction ? 'Đang chờ cả làng nhắm mắt...' : 'Chạm để thực hiện lượt'}
+                {isCooldownAfterAction || hasSubmitted
+                  ? 'Đang chờ cả làng nhắm mắt...'
+                  : 'Chạm để thực hiện lượt'}
               </button>
 
-              {sleepNotice && !isCooldownAfterAction && (
+              {sleepNotice && !isCooldownAfterAction && !hasSubmitted && (
                 <p className="sleep-turn-notice" role="status">
                   {sleepNotice}
                 </p>
