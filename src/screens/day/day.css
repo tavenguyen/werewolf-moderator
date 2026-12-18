@@ -2145,20 +2145,126 @@
   line-height: 1.4;
 }
 
-.day-vote-submit-row.is-sticky {
-  position: sticky;
-  bottom: max(10px, env(safe-area-inset-bottom));
-  z-index: 25;
+.day-screen.has-vote-dock {
+  padding-bottom: 0;
+}
+
+.day-screen.has-vote-dock .day-main {
+  padding-bottom: 20px;
+}
+
+.day-vote-dock {
+  flex: none;
+  z-index: 30;
+  margin: 0 -16px;
+  padding: 10px 16px max(12px, env(safe-area-inset-bottom));
+  background: #0b0e14;
+  border-top: 1px solid rgba(201, 134, 56, 0.32);
+  box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.52);
+}
+
+.day-vote-dock-inner {
+  width: min(100%, 540px);
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 6px;
-  padding: 10px 12px;
-  margin-top: 10px;
-  border-radius: 12px;
-  background: rgba(12, 16, 24, 0.92);
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(212, 175, 55, 0.22);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.day-vote-dock .cast-vote-button {
+  margin-top: 0;
+}
+
+.day-vote-dock .finalize-button {
+  width: 100%;
+}
+
+.day-vote-dock .vote-notice {
+  margin: 0;
+  text-align: center;
+}
+
+.day-abstain-pill {
+  width: 100%;
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border, rgba(255, 255, 255, 0.12));
+  background: #101319;
+  color: var(--parchment, #ede7dc);
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.day-abstain-pill:not(:disabled):hover {
+  border-color: rgba(201, 134, 56, 0.45);
+  background: #151922;
+}
+
+.day-abstain-pill:focus-visible {
+  outline: 2px solid var(--lantern, #c98638);
+  outline-offset: 2px;
+}
+
+.day-abstain-pill:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.day-abstain-pill.is-selected {
+  border-color: var(--blood, #8e1e24);
+  background: rgba(142, 30, 36, 0.22);
+  box-shadow: 0 0 14px rgba(142, 30, 36, 0.35);
+}
+
+.day-abstain-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.day-abstain-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--lantern, #c98638);
+  flex: none;
+}
+
+.day-abstain-pill.is-selected .day-abstain-icon {
+  border-color: rgba(252, 165, 165, 0.65);
+  background: rgba(142, 30, 36, 0.55);
+  color: #fecaca;
+}
+
+.day-abstain-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.day-abstain-copy strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--parchment, #ede7dc);
+}
+
+.day-abstain-copy small {
+  font-size: 11px;
+  color: var(--muted, #a39b8e);
 }
 
 .vote-change-hint {

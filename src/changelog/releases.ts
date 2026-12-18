@@ -1,8 +1,31 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.8.0' as const;
+export const APP_VERSION = 'v3.8.1' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.8.1',
+    releaseType: 'patch',
+    date: '2026-12-18',
+    title: 'Cố định thanh bỏ phiếu, sơ đồ bàn tròn pha Ngày & nhãn vị trí (Bạn)',
+    items: [
+      {
+        id: 'v381-fixed-vote-dock',
+        tag: 'fix',
+        summary: 'Sửa lỗi thanh xác nhận bỏ phiếu trên điện thoại bị trượt theo trang khi cuộn: chuyển sang footer dock cố định ở đáy màn hình cho cả chế độ Nhiều máy và 1 máy',
+      },
+      {
+        id: 'v381-day-circular-table',
+        tag: 'ux',
+        summary: 'Sắp xếp người chơi theo sơ đồ ngồi bàn tròn thống nhất ở toàn bộ pha Ngày (bỏ phiếu treo cổ, bầu Trưởng làng, bỏ phiếu lại, tab Bàn chơi và các pha chọn mục tiêu đặc biệt), hỗ trợ xoay 180° và chuyển nhanh sang dạng lưới',
+      },
+      {
+        id: 'v381-self-seat-badge',
+        tag: 'ux',
+        summary: 'Hiển thị rõ nhãn "(Bạn)" kèm viền nổi bật tại đúng vị trí ghế của người chơi trên sơ đồ bàn tròn, dạng lưới (cả Ngày & Đêm) và danh sách phòng chờ để không quên chỗ ngồi',
+      },
+    ],
+  },
   {
     version: 'v3.8.0',
     releaseType: 'minor',
