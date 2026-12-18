@@ -1,4 +1,5 @@
 import { Effect, Result } from 'effect';
+import { getMinNightTurnFloorSec } from '../engine/nightTurnPolicy';
 import { planPauseEffect, planResumeEffect } from '../effects/pauseMachine';
 import type { RoomState, TimerSnapshotPayload } from './types';
 
@@ -15,7 +16,7 @@ export const DEFAULT_NIGHT_DISCONNECT_GRACE_SEC = 30;
 export const FLASH_TRIAL_DISCUSS_SEC = 90;
 export const FLASH_TRIAL_VOTE_LOCK_SEC = 15;
 
-export const DEFAULT_NIGHT_INTRO_MS = 7_000;
+export const DEFAULT_NIGHT_INTRO_MS = 9_000;
 export const DEFAULT_DUSK_VERDICT_MS = 5_000;
 
 export interface TimerOptions {
@@ -158,20 +159,27 @@ export class TimerManager {
   }
 
   /**
-   * Bắt đầu timer cho một lượt Đêm với Fake Delay ngẫu nhiên (7–14 giây).
+   * Bắt đầu timer cho một lượt Đêm với Fake Delay ngẫu nhiên (tối thiểu đủ cho lời gọi vai trên máy Host).
    */
   public startNightTurnTimer(
     room: RoomState,
     onCutoffExpire: () => void,
-    customDurationSec?: number
+    customDurationSec?: number,
+    turnKey?: string
   ): { deadlineAt: number; serverCutoffAt: number } {
     this.clearRoomTimer(room);
+
+    const effectiveMinSec = getMinNightTurnFloorSec(turnKey, this.minNightDelaySec);
+    const effectiveMaxSec =
+      this.minNightDelaySec >= 7
+        ? Math.max(this.maxNightDelaySec, effectiveMinSec + 4)
+        : Math.max(this.maxNightDelaySec, effectiveMinSec);
 
     const durationSec =
       customDurationSec ??
       Math.floor(
-        Math.random() * (this.maxNightDelaySec - this.minNightDelaySec + 1)
-      ) + this.minNightDelaySec;
+        Math.random() * (effectiveMaxSec - effectiveMinSec + 1)
+      ) + effectiveMinSec;
 
     const expectedGeneration = room.gameGeneration;
     const expectedTurnIndex = room.currentNightTurnIndex;

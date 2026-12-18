@@ -29,6 +29,16 @@ export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
         tag: 'ux',
         summary: 'Giữ kết nối DAC loa Bluetooth/iOS ổn định suốt đêm 1 máy và hiển thị nút bật loa nhanh ngay ở màn hình chuẩn bị đi ngủ nếu loa đang tắt',
       },
+      {
+        id: 'v382-multi-device-server-voice-floor',
+        tag: 'fix',
+        summary: 'Chế độ Nhiều máy: nâng thời gian vào giấc ngủ mặc định lên 9 giây (đủ cho mọi biến thể night_start) và giữ sàn thời gian phía Server theo độ dài lời gọi từng vai (tới 13 giây) để không cắt ngang loa máy Host khi người chơi bấm nhanh hoặc ở lượt giả',
+      },
+      {
+        id: 'v382-multi-device-hurry-guard',
+        tag: 'fix',
+        summary: 'Chế độ Nhiều máy: chờ giọng chính trên máy Host đọc xong mới phát câu nhắc night_hurry_up và chặn phát bù câu cũ khi Host kiêm người chơi (PLAYER_HOST) chạm mở lượt',
+      },
     ],
   },
   {

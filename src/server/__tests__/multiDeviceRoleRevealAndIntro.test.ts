@@ -185,11 +185,11 @@ describe('Realtime Backend - Multi-Device Role Reveal, Night Intro Buffer & Whit
     expect(confirmLast.ok).toBe(true);
     expect(confirmLast.data.allConfirmed).toBe(true);
 
-    expect(DEFAULT_NIGHT_INTRO_MS).toBe(7_000);
+    expect(DEFAULT_NIGHT_INTRO_MS).toBe(9_000);
     expect(room.gameState?.phase).toBe('NIGHT');
     expect(room.timers.phase).toBe('NIGHT');
-    expect(room.nightIntroUntil).toBe(fakeNow + 7_000);
-    expect(room.timers.deadlineAt).toBe(fakeNow + 7_000);
+    expect(room.nightIntroUntil).toBe(fakeNow + 9_000);
+    expect(room.timers.deadlineAt).toBe(fakeNow + 9_000);
 
     // Khi đã sang NIGHT -> reveal:confirm bị từ chối INVALID_PHASE
     const lateConfirm = await emitAck<any>(players[0].client, 'reveal:confirm', {
@@ -230,9 +230,9 @@ describe('Realtime Backend - Multi-Device Role Reveal, Night Intro Buffer & Whit
     });
     expect(elimRes.ok).toBe(true);
     expect(room.roleRevealAcks.has(villagerState.id)).toBe(false);
-    expect(DEFAULT_NIGHT_INTRO_MS).toBe(7_000);
+    expect(DEFAULT_NIGHT_INTRO_MS).toBe(9_000);
     expect(room.gameState?.phase).toBe('NIGHT');
-    expect(room.nightIntroUntil).toBe(fakeNow + 7_000);
+    expect(room.nightIntroUntil).toBe(fakeNow + 9_000);
   });
 
   it('Night Intro Buffer ẩn Turn 1 ở PublicRoomView, TimerSnapshot và PlayerPrivateView; chặn night:action và hỗ trợ Pause/Resume', async () => {
@@ -287,7 +287,7 @@ describe('Realtime Backend - Multi-Device Role Reveal, Night Intro Buffer & Whit
       });
       expect(res.ok).toBe(true);
     }
-    expect(DEFAULT_NIGHT_INTRO_MS).toBe(7_000);
+    expect(DEFAULT_NIGHT_INTRO_MS).toBe(9_000);
     expect(room.gameState?.phase).toBe('NIGHT');
     expect(room.nightIntroUntil).toBe(fakeNow + 60);
 

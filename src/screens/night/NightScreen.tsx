@@ -1728,7 +1728,10 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
             <button
               type="button"
               className="jump-to-action-btn neutral-tap-btn"
-              onClick={() => setMultiTurnUnlocked(true)}
+              onClick={() => {
+                void audioController.unlockAudio(2500, { replayPendingTurn: false });
+                setMultiTurnUnlocked(true);
+              }}
             >
               <span>Chạm để mở lượt của bạn</span>
             </button>

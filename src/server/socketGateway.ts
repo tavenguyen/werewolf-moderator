@@ -12,6 +12,7 @@ import {
 import { applyAndValidateNightAction } from '../engine/nightActionValidator';
 import {
   computeWhiteWolfNoTargetFloorMs,
+  getMinNightTurnFloorSec,
   getNightTurnDurationSeconds,
 } from '../engine/nightTurnPolicy';
 import { applyNightTurnTimeoutFallback } from '../engine/nightTurnTimeoutFallback';
@@ -1584,6 +1585,7 @@ export class SocketGateway {
     const expectedGeneration = room.gameGeneration;
     const expectedTurnIndex = room.currentNightTurnIndex;
     const { minSec } = this.timerManager.getNightDelayRangeSec();
+    const effectiveMinSec = getMinNightTurnFloorSec(currentTurn.turnKey, minSec);
     const baseDelaySec = SocketGateway.INVESTIGATION_NIGHT_TURN_KEYS.has(currentTurn.turnKey)
       ? SocketGateway.POST_ACTION_ADVANCE_INVESTIGATION_SEC
       : SocketGateway.POST_ACTION_ADVANCE_DEFAULT_SEC;
@@ -1592,8 +1594,8 @@ export class SocketGateway {
     const now = this.timerManager.getNow();
     const elapsedMs = Math.max(0, now - (room.currentNightTurnStartedAt ?? now));
     const minFloorRemainingSec =
-      minSec >= 7 && !isWhiteWolfTurn
-        ? Math.ceil(Math.max(0, minSec * 1000 - elapsedMs) / 1000)
+      effectiveMinSec >= 7 && !isWhiteWolfTurn
+        ? Math.ceil(Math.max(0, effectiveMinSec * 1000 - elapsedMs) / 1000)
         : 0;
     let delaySec = Math.max(baseDelaySec, minFloorRemainingSec);
 
@@ -1661,9 +1663,14 @@ export class SocketGateway {
     }
 
     room.nightPostActionPending = true;
-    this.timerManager.startNightTurnTimer(room, () => {
-      this.advanceNightTurn(room, expectedGeneration, expectedTurnIndex);
-    });
+    this.timerManager.startNightTurnTimer(
+      room,
+      () => {
+        this.advanceNightTurn(room, expectedGeneration, expectedTurnIndex);
+      },
+      undefined,
+      currentTurn.turnKey
+    );
   }
 
   private handleNightTurnTimeout(

@@ -158,7 +158,86 @@ function clampRandomUnit(randomFn: () => number): number {
 }
 
 export const MIN_SILENCE_AFTER_VOICE_MS = 1200;
+export const MULTI_DEVICE_VOICE_SAFETY_PAD_MS = 1500;
 export const SINGLE_DEVICE_HURRY_POST_VOICE_MS = 18000;
+
+/**
+ * Độ dài tối đa (ms) của lời gọi vai (gồm cả biến thể dài nhất) để Server giữ sàn thời gian,
+ * không cắt ngang giọng Quản trò trên máy Host ở chế độ Nhiều máy.
+ */
+export const NIGHT_TURN_NARRATION_MAX_MS: Readonly<Record<string, number>> = {
+  night_wild_child: 11000,
+  wild_child: 11000,
+  night_fox: 9500,
+  fox: 9500,
+  night_bodyguard: 9000,
+  bodyguard: 9000,
+  seer: 8900,
+  night_apprentice_seer: 8900,
+  apprentice_seer: 8900,
+  witch: 8700,
+  night_dire_wolf: 8000,
+  dire_wolf: 8000,
+  minion: 8000,
+  night_doppelganger: 7900,
+  doppelganger: 7900,
+  night_spellcaster: 7700,
+  spellcaster: 7700,
+  night_wolf_accursed: 7600,
+  wolf_accursed: 7600,
+  night_cult_leader: 7600,
+  cult_leader: 7600,
+  night_troublemaker: 7400,
+  troublemaker: 7400,
+  lovers: 7200,
+  night_mason: 7100,
+  mason: 7100,
+  night_aura_seer: 7100,
+  aura_seer: 7100,
+  sorcerer: 7100,
+  night_big_bad_wolf: 7000,
+  big_bad_wolf: 7000,
+  white_wolf: 6800,
+  night_white_wolf: 6800,
+  night_pi: 6800,
+  pi: 6800,
+  night_hoodlum: 6700,
+  hoodlum: 6700,
+  night_drunk: 6400,
+  drunk: 6400,
+  wolf_pack: 6300,
+  night_werewolf: 6300,
+  werewolf: 6300,
+  night_wolf_pack: 6300,
+  night_pied_piper: 6000,
+  pied_piper: 6000,
+  cupid: 5700,
+  night_cupid: 5700,
+  night_transporter: 1900,
+  transporter: 1900,
+  night_medium: 1800,
+  medium: 1800,
+  night_arsonist: 1750,
+  arsonist: 1750,
+  night_vigilante: 1750,
+  vigilante: 1750,
+};
+
+/**
+ * Trả về sàn tối thiểu (giây) cho lượt đêm ở chế độ Nhiều máy dựa trên độ dài câu gọi vai.
+ * Giữ nguyên `baseMinSec` nếu cấu hình test đặt `< 7` để không làm chậm các bài test tự động.
+ */
+export function getMinNightTurnFloorSec(turnKey: string | undefined, baseMinSec: number): number {
+  if (baseMinSec < 7 || !turnKey) {
+    return baseMinSec;
+  }
+  const maxVoiceMs = NIGHT_TURN_NARRATION_MAX_MS[turnKey];
+  if (!maxVoiceMs) {
+    return baseMinSec;
+  }
+  const voiceFloorSec = Math.ceil((maxVoiceMs + MULTI_DEVICE_VOICE_SAFETY_PAD_MS) / 1000);
+  return Math.max(baseMinSec, voiceFloorSec);
+}
 
 export interface SingleDeviceNightTurnSchedule {
   readonly introLeadMs: number;
