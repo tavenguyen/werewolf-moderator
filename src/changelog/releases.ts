@@ -1,8 +1,36 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.8.3' as const;
+export const APP_VERSION = 'v3.8.4' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.8.4',
+    releaseType: 'patch',
+    date: '2026-12-18',
+    title: 'Chống chụp đa nhiệm, dư ảnh vai cũ, ánh màu phe & jitter nhịp đêm',
+    items: [
+      {
+        id: 'v384-app-switcher-night-hide',
+        tag: 'fix',
+        summary: 'Tự động thu màn hình hành động ban đêm về nền tối sleep ngay khi chuyển tab, vuốt đa nhiệm (App Switcher) hoặc kéo Control Center để hệ điều hành không chụp lộ thẻ vai trò',
+      },
+      {
+        id: 'v384-no-stale-role-image-flash',
+        tag: 'fix',
+        summary: 'Gắn key theo người chơi/vai và ẩn ảnh khi đang nạp trên NightScreen & RoleRevealScreen để triệt tiêu hiện tượng chớp dư ảnh vai cũ khi chuyền máy ở mạng chậm',
+      },
+      {
+        id: 'v384-night-stealth-low-glare-palette',
+        tag: 'ux',
+        summary: 'Áp dụng bảng màu tối trầm đồng nhất (Night Stealth Palette) cho màn hình hành động ban đêm, giảm độ chói nút bấm và loại bỏ ánh đỏ/xanh lá/tím hắt lên mặt hoặc tròng kính',
+      },
+      {
+        id: 'v384-multi-device-post-action-jitter',
+        tag: 'fix',
+        summary: 'Thêm độ trễ ngẫu nhiên (jitter 0–3 giây) vào sàn lượt thật phía Server ở chế độ Nhiều máy để phân phối thời gian trùng khớp với lượt giả, chống đoán thời điểm bấm sớm',
+      },
+    ],
+  },
   {
     version: 'v3.8.3',
     releaseType: 'patch',

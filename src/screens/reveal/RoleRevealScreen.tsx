@@ -145,8 +145,9 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [multiMenuOpen]);
 
-  // Fallback hiển thị icon nếu ảnh bị lỗi tải
+  // Fallback hiển thị icon nếu ảnh bị lỗi tải và ẩn ảnh cũ khi đang nạp ảnh mới
   const [imgLoadError, setImgLoadError] = useState(false);
+  const [imgLoaded, setImgLoaded] = useState(false);
 
   // Trạng thái chuyển giao khi bấm nút "Đã nhớ · Chuyền cho..."
   const [handoffStage, setHandoffStage] = useState<HandoffStage>('idle');
@@ -228,7 +229,8 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
 
   useEffect(() => {
     setImgLoadError(false);
-  }, [myRoleId, currentIndex]);
+    setImgLoaded(false);
+  }, [myRoleId, roleImage, currentIndex]);
 
   const isPaused = Boolean(publicView?.isPaused);
 
@@ -906,11 +908,14 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
                     {roleImage && !imgLoadError ? (
                       <span className="ritual-portrait-frame">
                         <img
+                          key={`multi-${state.playerId ?? ''}-${myRoleId}-${roleImage}`}
                           src={roleImage}
                           alt=""
                           className="ritual-portrait-img"
+                          style={{ opacity: imgLoaded ? 1 : 0 }}
                           decoding="async"
                           draggable={false}
+                          onLoad={() => setImgLoaded(true)}
                           onError={() => setImgLoadError(true)}
                         />
                         <span className="ritual-portrait-fade" />
@@ -1142,11 +1147,14 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
                   {roleImage && !imgLoadError ? (
                     <span className="ritual-portrait-frame">
                       <img
+                        key={`single-${currentPlayer.id}-${myRoleId}-${roleImage}`}
                         src={roleImage}
                         alt=""
                         className="ritual-portrait-img"
+                        style={{ opacity: imgLoaded ? 1 : 0 }}
                         decoding="async"
                         draggable={false}
+                        onLoad={() => setImgLoaded(true)}
                         onError={() => setImgLoadError(true)}
                       />
                       <span className="ritual-portrait-fade" />

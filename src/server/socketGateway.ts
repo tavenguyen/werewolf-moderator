@@ -11,8 +11,8 @@ import {
 } from '../engine/gameEngine';
 import { applyAndValidateNightAction } from '../engine/nightActionValidator';
 import {
+  computeMultiDevicePostActionFloorSec,
   computeWhiteWolfNoTargetFloorMs,
-  getMinNightTurnFloorSec,
   getNightTurnDurationSeconds,
 } from '../engine/nightTurnPolicy';
 import { applyNightTurnTimeoutFallback } from '../engine/nightTurnTimeoutFallback';
@@ -1585,7 +1585,7 @@ export class SocketGateway {
     const expectedGeneration = room.gameGeneration;
     const expectedTurnIndex = room.currentNightTurnIndex;
     const { minSec } = this.timerManager.getNightDelayRangeSec();
-    const effectiveMinSec = getMinNightTurnFloorSec(currentTurn.turnKey, minSec);
+    const effectiveMinSec = computeMultiDevicePostActionFloorSec(currentTurn.turnKey, minSec);
     const baseDelaySec = SocketGateway.INVESTIGATION_NIGHT_TURN_KEYS.has(currentTurn.turnKey)
       ? SocketGateway.POST_ACTION_ADVANCE_INVESTIGATION_SEC
       : SocketGateway.POST_ACTION_ADVANCE_DEFAULT_SEC;

@@ -231,8 +231,10 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
   const [isCurseAction, setIsCurseAction] = useState<boolean | null>(null);
   const [isTroublemakerActive, setIsTroublemakerActive] = useState<boolean | null>(null);
   const [avatarError, setAvatarError] = useState(false);
+  const [avatarLoaded, setAvatarLoaded] = useState(false);
   const [isPeekingRole, setIsPeekingRole] = useState(false);
   const [peekAvatarError, setPeekAvatarError] = useState(false);
+  const [peekAvatarLoaded, setPeekAvatarLoaded] = useState(false);
   const [isCooldownAfterAction, setIsCooldownAfterAction] = useState(false);
   const [showHeaderMenu, setShowHeaderMenu] = useState(false);
   const [showQuickEndModal, setShowQuickEndModal] = useState(false);
@@ -262,8 +264,31 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
 
   useEffect(() => {
     setAvatarError(false);
+    setAvatarLoaded(false);
     setPeekAvatarError(false);
-  }, [myRoleId, privateView?.turnKey, privateView?.playerId]);
+    setPeekAvatarLoaded(false);
+  }, [myRoleId, myRoleImage, privateView?.turnKey, privateView?.playerId]);
+
+  // Chống lộ ảnh chụp App Switcher / Control Center: tự thu về màn hình tối sleep khi ẩn app hoặc mất focus
+  useEffect(() => {
+    if (mode !== 'action') return;
+    const hideActionForPrivacy = () => {
+      setMultiTurnUnlocked(false);
+      setShowingResult(false);
+      setMode('sleep');
+    };
+    const handleVisibility = () => {
+      if (document.hidden) {
+        hideActionForPrivacy();
+      }
+    };
+    window.addEventListener('blur', hideActionForPrivacy);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('blur', hideActionForPrivacy);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [mode]);
 
   // Đóng thẻ xem vai ngay lập tức nếu rời chế độ ngủ, đổi pha hoặc mất focus cửa sổ
   useEffect(() => {
@@ -1926,12 +1951,15 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
               <div className="role-peek-body">
                 {myRoleImage && !peekAvatarError ? (
                   <img
+                    key={`peek-${privateView?.playerId ?? ''}-${myRoleId}-${myRoleImage}`}
                     src={myRoleImage}
                     alt=""
                     aria-hidden="true"
                     className="role-peek-art"
+                    style={{ opacity: peekAvatarLoaded ? 1 : 0 }}
                     decoding="async"
                     draggable={false}
+                    onLoad={() => setPeekAvatarLoaded(true)}
                     onError={() => setPeekAvatarError(true)}
                   />
                 ) : (
@@ -1961,12 +1989,15 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
             <div className="role-caller">
               {myRoleImage && !avatarError ? (
                 <img
+                  key={`action-${privateView?.playerId ?? ''}-${myRoleId}-${myRoleImage}`}
                   src={myRoleImage}
                   alt=""
                   aria-hidden="true"
                   className="night-role-avatar"
+                  style={{ opacity: avatarLoaded ? 1 : 0 }}
                   decoding="async"
                   draggable={false}
+                  onLoad={() => setAvatarLoaded(true)}
                   onError={() => setAvatarError(true)}
                 />
               ) : (

@@ -239,6 +239,23 @@ export function getMinNightTurnFloorSec(turnKey: string | undefined, baseMinSec:
   return Math.max(baseMinSec, voiceFloorSec);
 }
 
+/**
+ * Cộng thêm jitter ngẫu nhiên 0..3s vào sàn lượt thật ở chế độ Nhiều máy (khi baseMinSec >= 7)
+ * để trùng dải phân phối với lượt giả, tránh lộ thời điểm người sống bấm xác nhận sớm.
+ */
+export function computeMultiDevicePostActionFloorSec(
+  turnKey: string | undefined,
+  baseMinSec: number,
+  randomFn: () => number = Math.random
+): number {
+  const floorSec = getMinNightTurnFloorSec(turnKey, baseMinSec);
+  if (baseMinSec < 7) {
+    return floorSec;
+  }
+  const jitterSec = Math.floor(clampRandomUnit(randomFn) * 4);
+  return floorSec + jitterSec;
+}
+
 export interface SingleDeviceNightTurnSchedule {
   readonly introLeadMs: number;
   readonly audioDurationMs: number;

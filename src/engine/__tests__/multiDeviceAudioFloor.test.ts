@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'bun:test';
-import { getMinNightTurnFloorSec } from '../nightTurnPolicy';
+import {
+  computeMultiDevicePostActionFloorSec,
+  getMinNightTurnFloorSec,
+} from '../nightTurnPolicy';
 import { DEFAULT_NIGHT_INTRO_MS, TimerManager } from '../../server/timerManager';
 import type { RoomState } from '../../server/types';
 
@@ -47,5 +50,12 @@ describe('multiDeviceAudioFloor', () => {
     clearTimeout(fakeRoom.timers.timerId as NodeJS.Timeout);
 
     expect(deadlineAt - now).toBeGreaterThanOrEqual(13_000);
+  });
+
+  it('computeMultiDevicePostActionFloorSec cộng jitter 0..3s khi baseMinSec >= 7 và giữ nguyên khi < 7', () => {
+    expect(computeMultiDevicePostActionFloorSec('seer', 7, () => 0)).toBe(11);
+    expect(computeMultiDevicePostActionFloorSec('seer', 7, () => 0.99)).toBe(14);
+    expect(computeMultiDevicePostActionFloorSec('night_wild_child', 7, () => 0.5)).toBe(15);
+    expect(computeMultiDevicePostActionFloorSec('seer', 2, () => 0.99)).toBe(2);
   });
 });

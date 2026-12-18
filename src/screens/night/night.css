@@ -2447,8 +2447,49 @@ body.night-sleep-active {
     z-index: 20;
     padding: 8px 10px;
     border-radius: 12px;
-    background: rgba(11, 13, 19, 0.9);
-    backdrop-filter: blur(8px);
+    background: #0b0d13;
     border: 1px solid rgba(255, 255, 255, 0.08);
   }
+}
+
+/* ===== Night Stealth Low-Glare Palette (chống hắt màu phe lên mặt / kính trong phòng tối) ===== */
+.night-screen .role-content {
+  background: #0d1016;
+}
+
+.night-screen .role-content .primary-confirm-btn,
+.night-screen .role-content .mason-confirm-btn,
+.night-screen .role-content .minion-confirm-btn {
+  background: #1b2230 !important;
+  border: 1px solid rgba(201, 134, 56, 0.42) !important;
+  color: #e6dfd2 !important;
+  box-shadow: none !important;
+}
+
+.night-screen .role-content .primary-confirm-btn:not(:disabled):hover,
+.night-screen .role-content .mason-confirm-btn:not(:disabled):hover,
+.night-screen .role-content .minion-confirm-btn:not(:disabled):hover {
+  background: #232b3c !important;
+  border-color: rgba(201, 134, 56, 0.65) !important;
+  box-shadow: none !important;
+}
+
+.night-screen .role-content .circular-seat-node.selected,
+.night-screen .role-content .circular-seat-node.poison-selected,
+.night-screen .role-content .circular-seat-node.hoodlum-selected,
+.night-screen .role-content .circular-seat-node.piedpiper-selected,
+.night-screen .role-content .circular-seat-grid-card.selected,
+.night-screen .role-content .circular-seat-grid-card.poison-selected,
+.night-screen .role-content .circular-seat-grid-card.hoodlum-selected,
+.night-screen .role-content .circular-seat-grid-card.piedpiper-selected {
+  border-color: rgba(214, 169, 98, 0.72);
+  background: rgba(201, 134, 56, 0.14);
+  box-shadow: none;
+}
+
+.night-screen .role-peek-card.faction-WEREWOLF,
+.night-screen .role-peek-card.faction-VILLAGER,
+.night-screen .role-peek-card.faction-THIRD_PARTY {
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
 }
