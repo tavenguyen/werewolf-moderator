@@ -20,6 +20,7 @@ import LeaveOrCloseRoomModal from '../../components/LeaveOrCloseRoomModal';
 import QuickEndGameModal from '../../components/QuickEndGameModal';
 import SpeakerAmplifierControl from '../../components/SpeakerAmplifierControl';
 import { formatTime } from '../../utils/formatTime';
+import { useServerCountdown } from '../../utils/useServerCountdown';
 import type { PlayerId } from '../../engine/types';
 import './night.css';
 
@@ -422,7 +423,6 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
   const [isPeekingRole, setIsPeekingRole] = useState(false);
   const [peekAvatarError, setPeekAvatarError] = useState(false);
   const [isCooldownAfterAction, setIsCooldownAfterAction] = useState(false);
-  const [introSecondsLeft, setIntroSecondsLeft] = useState(0);
   const [showHeaderMenu, setShowHeaderMenu] = useState(false);
   const [showQuickEndModal, setShowQuickEndModal] = useState(false);
   const [isQuickEnding, setIsQuickEnding] = useState(false);
@@ -603,90 +603,37 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
     return () => window.clearTimeout(timerId);
   }, [isCooldownAfterAction, isPaused]);
 
-  // Bộ đếm Night Intro Buffer (Single-device & Multi-device)
-  useEffect(() => {
-    if (isPaused) {
-      if (publicView?.nightIntroPausedRemainingMs != null) {
-        setIntroSecondsLeft(Math.ceil(publicView.nightIntroPausedRemainingMs / 1000));
-      }
-      return;
-    }
-    const introUntil = publicView?.nightIntroUntil;
-    if (introUntil == null || publicView?.phase !== 'NIGHT') {
-      setIntroSecondsLeft(0);
-      return;
-    }
-
-    const updateIntro = () => {
-      const remainingMs = introUntil - Date.now();
-      if (remainingMs <= 0) {
-        setIntroSecondsLeft(0);
-        return false;
-      }
-      setIntroSecondsLeft(Math.ceil(remainingMs / 1000));
-      return true;
-    };
-
-    if (!updateIntro()) return;
-    const interval = window.setInterval(() => {
-      if (!updateIntro()) {
-        window.clearInterval(interval);
-      }
-    }, 250);
-
-    return () => window.clearInterval(interval);
-  }, [
-    isPaused,
-    publicView?.nightIntroUntil,
-    publicView?.nightIntroPausedRemainingMs,
-    publicView?.phase,
-  ]);
-
+  const serverClockOffsetMs = state.serverClockOffsetMs ?? 0;
   const isNightIntroActive =
     publicView?.phase === 'NIGHT' &&
     (publicView?.nightIntroUntil != null ||
       (isPaused && publicView?.nightIntroPausedRemainingMs != null));
 
-  const [nightTurnSecondsLeft, setNightTurnSecondsLeft] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (publicView?.phase !== 'NIGHT' || isNightIntroActive) {
-      setNightTurnSecondsLeft(null);
-      return;
-    }
-    if (isPaused) {
-      if (publicView?.pausedRemainingSeconds != null) {
-        setNightTurnSecondsLeft(Math.max(0, Math.ceil(publicView.pausedRemainingSeconds)));
-      }
-      return;
-    }
-    const deadlineAt = publicView?.deadlineAt;
-    if (deadlineAt == null) {
-      setNightTurnSecondsLeft(null);
-      return;
-    }
-
-    const updateTurnTimer = () => {
-      const remainingMs = deadlineAt - Date.now();
-      setNightTurnSecondsLeft(Math.max(0, Math.ceil(remainingMs / 1000)));
-      return remainingMs > 0;
-    };
-
-    if (!updateTurnTimer()) return;
-    const interval = window.setInterval(() => {
-      if (!updateTurnTimer()) {
-        window.clearInterval(interval);
-      }
-    }, 250);
-
-    return () => window.clearInterval(interval);
-  }, [
-    publicView?.phase,
-    publicView?.deadlineAt,
-    publicView?.pausedRemainingSeconds,
+  const introSecondsLeft = useServerCountdown({
+    deadlineAt: publicView?.phase === 'NIGHT' ? publicView?.nightIntroUntil : null,
+    serverClockOffsetMs,
     isPaused,
-    isNightIntroActive,
-  ]);
+    pausedRemainingSeconds:
+      publicView?.nightIntroPausedRemainingMs != null
+        ? Math.ceil(publicView.nightIntroPausedRemainingMs / 1000)
+        : null,
+    fallbackSeconds: 0,
+  });
+
+  const rawNightTurnSecondsLeft = useServerCountdown({
+    deadlineAt:
+      publicView?.phase === 'NIGHT' && !isNightIntroActive ? publicView?.deadlineAt : null,
+    serverClockOffsetMs,
+    isPaused,
+    pausedRemainingSeconds: publicView?.pausedRemainingSeconds,
+    fallbackSeconds: 0,
+  });
+  const nightTurnSecondsLeft =
+    publicView?.phase === 'NIGHT' &&
+    !isNightIntroActive &&
+    (publicView?.deadlineAt != null || (isPaused && publicView?.pausedRemainingSeconds != null))
+      ? rawNightTurnSecondsLeft
+      : null;
 
   // Đặt lại mốc thời gian lượt 1 ngay khi Night Intro vừa kết thúc để không tính gộp thời gian intro vào sàn chờ
   useEffect(() => {
@@ -1047,7 +994,8 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
           });
         }
       } else if (isWolfAccursed) {
-        const curseTargetId = isCurseAction && accursedVictimId ? accursedVictimId : null;
+        const curseTargetId =
+          !overrideSkip && isCurseAction && accursedVictimId ? accursedVictimId : null;
         await actions.sendNightAction('wolf_accursed', {
           curseTargetId,
         });
@@ -1067,12 +1015,12 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
           });
         }
       } else if (isTroublemaker) {
-        if (isTroublemakerActive === null) {
+        if (!overrideSkip && isTroublemakerActive === null) {
           setNotice('Vui lòng chọn Kích hoạt hoặc Bỏ qua.');
           return;
         }
         await actions.sendNightAction('troublemaker', {
-          activate: isTroublemakerActive,
+          activate: overrideSkip ? false : Boolean(isTroublemakerActive),
         });
       } else if (isFox) {
         if (overrideSkip || privateView?.skills?.foxLostPower) {
@@ -1589,7 +1537,9 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
               ? 'Đặt điện thoại ngửa giữa bàn · Cả làng nhắm mắt đi ngủ'
               : 'Úp điện thoại xuống bàn · Cả làng nhắm mắt đi ngủ'}
           </h1>
-          <p className="night-intro-countdown">{introSecondsLeft} giây</p>
+          <p className="night-intro-countdown">
+            {introSecondsLeft > 0 ? `${introSecondsLeft} giây` : 'Đang bắt đầu đêm...'}
+          </p>
           {state.isHost && (
             <button
               type="button"
@@ -2029,6 +1979,9 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
         if (privateView.skills?.isMuted) {
           secretStatuses.push('Đang bị phù phép câm lặng');
         }
+        if (privateView.skills?.isDoused) {
+          secretStatuses.push('Đang bị tẩm dầu (Kẻ phóng hỏa)');
+        }
         if (privateView.skills?.isEnchanted) {
           secretStatuses.push('Đã bị thôi miên');
         }
@@ -2376,8 +2329,9 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                     </button>
                     <button
                       type="button"
+                      disabled={isSubmitting || (!isSingleDevice && !state.isConnected)}
                       className={`skip-curse-button ${isCurseAction === false ? 'is-complete' : ''}`}
-                      onClick={() => setIsCurseAction(false)}
+                      onClick={() => void handleConfirmAction(true)}
                     >
                       <span>{isCurseAction === false ? <><GameIcon name="check" size={14} /> GIỮ LẠI PHÉP CHO ĐÊM SAU</> : 'BỎ QUA (GIỮ LẠI PHÉP)'}</span>
                     </button>
@@ -2388,10 +2342,9 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                   <p>Bầy Sói đêm nay không cắn ai hoặc nạn nhân không thể bị nguyền.</p>
                   <button
                     type="button"
+                    disabled={isSubmitting || (!isSingleDevice && !state.isConnected)}
                     className="secondary-button"
-                    onClick={() => {
-                      setIsCurseAction(false);
-                    }}
+                    onClick={() => void handleConfirmAction(true)}
                   >
                     Bỏ qua, giữ lại phép
                   </button>
@@ -2437,8 +2390,9 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                 </button>
                 <button
                   type="button"
+                  disabled={isSubmitting || (!isSingleDevice && !state.isConnected)}
                   className={`skip-curse-button ${isTroublemakerActive === false ? 'is-complete' : ''}`}
-                  onClick={() => setIsTroublemakerActive(false)}
+                  onClick={() => void handleConfirmAction(true)}
                 >
                   <span>{isTroublemakerActive === false ? <><GameIcon name="check" size={14} /> GIỮ LẠI CHO ĐÊM SAU</> : 'BỎ QUA (GIỮ CHO ĐÊM SAU)'}</span>
                 </button>

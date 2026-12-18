@@ -85,6 +85,7 @@ export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
   lunarEventsEnabled: false,
   lunarEventCadence: 'ALTERNATE_DAYS',
   lunarAllowSpiritism: true,
+  arsonistTargetKnowsDoused: false,
   customDeck: {
     werewolf: 2,
     seer: 1,

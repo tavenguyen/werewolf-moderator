@@ -688,4 +688,59 @@ describe('Realtime Backend - Secret Voting & Tally Secrecy', () => {
     expect(lastRunoffVote.ok).toBe(true);
     expect(room.pendingDayVerdict?.isPendingNextNight).toBe(true);
   });
+
+  it('đồng bộ voteLockDeadlineAt & voteLockRemainingSeconds, chặn phiếu lỗi giả, lọc voteProgress và giữ hasVotedCurrentPhase khi Pause', async () => {
+    const { hostClient, roomCode, hostToken, players, room } = await setupDayGame();
+    room.settings.dayVoteLockSeconds = 30;
+    (gateway as any).startDayDiscussion(room);
+
+    const pub = createPublicRoomView(room);
+    expect(pub.voteLocked).toBe(true);
+    expect(pub.voteLockRemainingSeconds).toBe(30);
+    expect(typeof pub.voteLockDeadlineAt).toBe('number');
+
+    // Mở khóa vote và thử gửi phiếu cho mục tiêu đã chết -> phải trả lỗi INVALID_TARGET (không trả ok)
+    timerManager.unlockVoteEarly(room);
+    const deadPlayer = room.gameState!.players.find((p) => p.id === players[5].id)!;
+    deadPlayer.isAlive = false;
+
+    const badVoteRes: any = await new Promise((resolve) =>
+      players[0].client.emit(
+        'day:vote',
+        { roomCode, token: players[0].token, targetPlayerId: deadPlayer.id },
+        resolve
+      )
+    );
+    expect(badVoteRes.ok).toBe(false);
+    expect(badVoteRes.error.code).toBe('INVALID_TARGET');
+
+    // Player 0 vote hợp lệ cho Player 1 -> hasVotedCurrentPhase = true, myVoteTargetId = players[1].id
+    const goodVoteRes: any = await new Promise((resolve) =>
+      players[0].client.emit(
+        'day:vote',
+        { roomCode, token: players[0].token, targetPlayerId: players[1].id },
+        resolve
+      )
+    );
+    expect(goodVoteRes.ok).toBe(true);
+
+    // Pause game -> hasVotedCurrentPhase vẫn giữ true (không phụ thuộc canActCurrentTurn)
+    await new Promise((resolve) =>
+      hostClient.emit('host:pause', { roomCode, token: hostToken }, resolve)
+    );
+    const { createPlayerPrivateView } = await import('../projections');
+    const p0ViewPaused = createPlayerPrivateView(room, players[0].id)!;
+    const p1ViewPaused = createPlayerPrivateView(room, players[1].id)!;
+    expect(p0ViewPaused.hasVotedCurrentPhase).toBe(true);
+    expect(p0ViewPaused.myVoteTargetId).toBe(players[1].id);
+    expect(p1ViewPaused.hasVotedCurrentPhase).toBe(false);
+
+    // Resume lại -> Player 0 rời phòng -> voteProgress không đếm phiếu mồ côi của Player 0
+    await new Promise((resolve) =>
+      hostClient.emit('host:resume', { roomCode, token: hostToken }, resolve)
+    );
+    room.players.get(players[0].id)!.leftRoom = true;
+    const pubAfterLeave = createPublicRoomView(room);
+    expect(pubAfterLeave.voteProgress).toEqual({ submitted: 0, total: 4 });
+  });
 });

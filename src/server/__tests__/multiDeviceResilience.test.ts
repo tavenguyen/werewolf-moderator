@@ -3,7 +3,7 @@ import { createInitialGameState } from '../../engine/gameEngine';
 import { createPublicRoomView } from '../projections';
 import { RoomService } from '../roomService';
 import { SocketGateway } from '../socketGateway';
-import { TimerManager } from '../timerManager';
+import { DEFAULT_DUSK_VERDICT_MS, TimerManager } from '../timerManager';
 import { createMockIoServer, type MockClientSocket, type MockSocketIOServer } from './mockSocket';
 
 function emitAck<T = any>(
@@ -388,7 +388,7 @@ describe('Realtime Backend - Multi-Device Resilience, Grace Timers & Secrecy', (
     expect(lockedDraftRes.error.code).toBe('ALREADY_ACTED');
   });
 
-  it('holds Dusk Verdict buffer for 10s after day tally and lets Host proceed early', async () => {
+  it('holds Dusk Verdict buffer for 5s after day tally and lets Host proceed early', async () => {
     const { roomCode, hostToken, hostSocket, players } = await createStarted6PlayerRoom({
       minNightDelaySec: 0,
       maxNightDelaySec: 0,
@@ -422,7 +422,7 @@ describe('Realtime Backend - Multi-Device Resilience, Grace Timers & Secrecy', (
     expect(room.gameState?.phase).toBe('DAY_DISCUSS');
     expect(room.gameState?.roundNumber).toBe(1);
     expect(room.pendingDayVerdict?.isPendingNextNight).toBe(true);
-    expect(room.timers.deadlineAt).toBe(fakeNow + 10_000);
+    expect(room.timers.deadlineAt).toBe(fakeNow + DEFAULT_DUSK_VERDICT_MS);
 
     // Extend time, unlock vote, and voting are blocked during Dusk Verdict
     const extendDuringVerdict = await emitAck<any>(hostSocket, 'host:extendTime', {

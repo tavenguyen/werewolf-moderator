@@ -1,8 +1,51 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.7.3' as const;
+export const APP_VERSION = 'v3.8.0' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.8.0',
+    releaseType: 'minor',
+    date: '2026-12-18',
+    title: 'Đồng bộ đồng hồ toàn pha, tối ưu thao tác & tùy chọn tẩm dầu Kẻ phóng hỏa',
+    items: [
+      {
+        id: 'v380-arsonist-doused-option',
+        tag: 'update',
+        summary: 'Thêm tùy chọn phòng cho Kẻ phóng hỏa: bật/tắt việc người bị tẩm dầu có biết mình dính dầu hay không (mặc định Tắt); khi bật, điện thoại nạn nhân hiện cảnh báo trực quan và tự biến mất nếu Kẻ phóng hỏa bị loại',
+      },
+      {
+        id: 'v380-server-clock-sync',
+        tag: 'update',
+        summary: 'Đồng bộ đồng hồ thời gian thực Server–Client (serverNow) cho mọi pha để loại bỏ sai lệch đếm ngược giữa các thiết bị',
+      },
+      {
+        id: 'v380-auto-flow-no-extra-buttons',
+        tag: 'ux',
+        summary: 'Gỡ nút xác nhận xem vai của Quản trò và nút "Chốt kết quả bỏ phiếu" ở Nhiều máy: tự động vào Đêm 1 khi đủ 100% xem vai và tự chốt phiếu sang Đêm (rút chờ kết quả xuống 5 giây)',
+      },
+      {
+        id: 'v380-reduce-player-taps',
+        tag: 'ux',
+        summary: 'Giảm thao tác trên điện thoại: hiển thị tiến độ Đã vote X/Y, bỏ nút khóa "Đổi phiếu" để chạm đổi trực tiếp, ghim nút xác nhận dưới mép màn hình và hỗ trợ 1 chạm Bỏ qua cho Sói nguyền / Kẻ phá rối',
+      },
+      {
+        id: 'v380-night-intro-and-turn-jump-fix',
+        tag: 'fix',
+        summary: 'Sửa lỗi chớp/kẹt 0 giây lúc vào giấc ngủ sau khi xem vai và lỗi lượt đêm (như Sói tuyết) nhảy vai sớm do lệch đồng hồ hoặc bộ đếm rớt mạng 30 giây cắt ngang lượt dài hơn',
+      },
+      {
+        id: 'v380-all-phase-countdown-fixes',
+        tag: 'fix',
+        summary: 'Sửa lỗi đồng hồ khóa vote ban ngày bị đóng băng ở 60s, sửa tỷ lệ vòng đếm giờ thảo luận khi tùy chỉnh thời lượng/+30s, bổ sung đồng hồ 10s pha truyền Trưởng làng, hiển thị đúng pha Tuần Trăng trên Bảng Host và sửa kẹt Pause/Resume trước khi vào Đêm',
+      },
+      {
+        id: 'v380-vote-tally-accuracy-fix',
+        tag: 'fix',
+        summary: 'Sửa triệt để lỗi đủ người vote nhưng báo chưa đủ phiếu (CANNOT_TALLY_YET): lọc người rời phòng/chết giữa ngày khỏi voteProgress, tự chốt sau Nước Thánh Mục sư, không báo nhầm đã vote khi tạm dừng và chặn phiếu không hợp lệ',
+      },
+    ],
+  },
   {
     version: 'v3.7.3',
     releaseType: 'patch',

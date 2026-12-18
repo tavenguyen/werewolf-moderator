@@ -113,7 +113,6 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
   const [leaveRoomModalOpen, setLeaveRoomModalOpen] = useState(false);
   const [isRoomActionBusy, setIsRoomActionBusy] = useState(false);
   const [isConfirmingReady, setIsConfirmingReady] = useState(false);
-  const [isStartingNight, setIsStartingNight] = useState(false);
   const [multiMenuOpen, setMultiMenuOpen] = useState(false);
 
   // Âm thanh (Multi-Device)
@@ -380,24 +379,6 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
       setActionError(message);
     } finally {
       setIsConfirmingReady(false);
-    }
-  };
-
-  const handleMultiStartFirstNight = async () => {
-    if (isStartingNight) return;
-    void audioController.unlockAudio();
-    setActionError(null);
-    setIsStartingNight(true);
-    try {
-      await actions.startFirstNight();
-    } catch (err: unknown) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : 'Không thể bắt đầu Đêm 1 ngay lúc này. Vui lòng thử lại.';
-      setActionError(message);
-    } finally {
-      setIsStartingNight(false);
     }
   };
 
@@ -678,7 +659,7 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
               {confirmedCount} / {progressTotalCount} người chơi đã sẵn sàng
             </h1>
             <p className="ritual-board-subtitle">
-              Người chơi tự xem vai trên thiết bị riêng. Khi đủ người hoặc sẵn sàng, bấm bắt đầu Đêm 1.
+              Người chơi tự xem vai trên thiết bị riêng. Đêm 1 sẽ tự động bắt đầu ngay khi mọi người xem xong vai.
             </p>
 
             <ul className="ritual-readiness-list">
@@ -712,23 +693,11 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
               {errorMessage}
             </div>
           )}
-          <button
-            type="button"
-            className="ritual-pass-btn is-final"
-            disabled={isStartingNight || remainingToReady > 0}
-            onClick={() => void handleMultiStartFirstNight()}
-          >
-            {isStartingNight
-              ? 'Đang bắt đầu Đêm 1...'
-              : remainingToReady > 0
-                ? `Chờ đủ người xác nhận (${confirmedCount}/${progressTotalCount})`
-                : 'Bắt đầu Đêm 1 ngay'}
-          </button>
-          {remainingToReady > 0 && (
-            <div className="ritual-bottom-hint">
-              Còn {remainingToReady} người chơi chưa xác nhận đã xem vai. Đêm 1 sẽ tự bắt đầu khi đủ 100%.
-            </div>
-          )}
+          <div className="ritual-bottom-hint" role="status">
+            {remainingToReady > 0
+              ? `Đang chờ ${remainingToReady} người chơi xác nhận (${confirmedCount}/${progressTotalCount}). Đêm 1 sẽ tự động bắt đầu khi đủ 100%.`
+              : 'Tất cả đã sẵn sàng · Đang tự động chuyển sang Đêm 1...'}
+          </div>
         </div>
 
         {renderEndGameModal()}
@@ -760,7 +729,6 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
   // MULTI-DEVICE: PLAYER & PLAYER_HOST VIEW
   // =========================================================================
   if (!isSingleDevice) {
-    const remainingToReady = Math.max(0, progressTotalCount - confirmedCount);
     const displayName = myPlayer?.name ?? 'Bạn';
 
     return (
@@ -1010,28 +978,6 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
                   })}
                 </div>
               </div>
-            </div>
-          )}
-
-          {isPlayerHost && (
-            <div className="ritual-host-fallback-wrap">
-              <button
-                type="button"
-                className="ritual-host-fallback-btn"
-                disabled={isStartingNight || remainingToReady > 0}
-                onClick={() => void handleMultiStartFirstNight()}
-              >
-                {isStartingNight
-                  ? 'Đang bắt đầu Đêm 1...'
-                  : remainingToReady > 0
-                    ? `Chờ đủ xác nhận (${confirmedCount}/${progressTotalCount})`
-                    : 'Bắt đầu Đêm 1 ngay'}
-              </button>
-              {remainingToReady > 0 && (
-                <span className="ritual-host-fallback-note">
-                  (Còn {remainingToReady} người chưa xác nhận đã xem vai)
-                </span>
-              )}
             </div>
           )}
         </div>
