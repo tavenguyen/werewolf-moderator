@@ -40,6 +40,7 @@ export const DEFAULT_CONFIGURABLE_SETTINGS: Partial<RoomSettings> = {
   lunarEventsEnabled: false,
   lunarEventCadence: 'ALTERNATE_DAYS',
   lunarAllowSpiritism: true,
+  arsonistTargetKnowsDoused: false,
 };
 
 export function getModifiedRulesCount(
@@ -51,6 +52,7 @@ export function getModifiedRulesCount(
   const hasSeer = (selectedRoles['seer'] ?? 0) > 0;
   const hasCupid = (selectedRoles['cupid'] ?? 0) > 0;
   const hasHunter = (selectedRoles['hunter'] ?? 0) > 0;
+  const hasArsonist = (selectedRoles['arsonist'] ?? 0) > 0;
 
   let count = 0;
   // Phe Ma Sói
@@ -85,6 +87,9 @@ export function getModifiedRulesCount(
     if (settings.hunterShootsOnPoison === false) count++;
     if (settings.allowHunterSkipShot === false) count++;
   }
+
+  // Kẻ phóng hỏa
+  if (hasArsonist && settings.arsonistTargetKnowsDoused === true) count++;
 
   // Ban đêm
   if (settings.nightWolfTurnSeconds !== undefined && settings.nightWolfTurnSeconds !== 120) count++;
@@ -146,6 +151,7 @@ export default function RoomSettingsModal({
   const hasSeer = (selectedRoles['seer'] ?? 0) > 0;
   const hasCupid = (selectedRoles['cupid'] ?? 0) > 0;
   const hasHunter = (selectedRoles['hunter'] ?? 0) > 0;
+  const hasArsonist = (selectedRoles['arsonist'] ?? 0) > 0;
 
   const modifiedCount = getModifiedRulesCount(currentSettings, selectedRoles);
 
@@ -606,6 +612,38 @@ export default function RoomSettingsModal({
                     }`}
                     onClick={() => handleToggle('allowHunterSkipShot', true)}
                     aria-label="Thợ săn có quyền không bắn"
+                  >
+                    <span className="settings-switch-thumb" />
+                  </button>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* Nhóm 6a: Kẻ Phóng Hỏa (Chỉ hiển thị khi có Kẻ phóng hỏa) */}
+          {hasArsonist && (
+            <section className="settings-modal-group" aria-labelledby="group-arsonist-title">
+              <div className="settings-group-header-row">
+                <span id="group-arsonist-title" className="settings-group-label">Kẻ Phóng Hỏa</span>
+              </div>
+              <div className="settings-group-list">
+                <div className={`settings-row-item ${!isHost ? 'disabled' : ''}`}>
+                  <div className="settings-item-info">
+                    <span className="settings-item-name">Người bị tẩm dầu biết mình dính dầu</span>
+                    <span className="settings-item-desc">
+                      Bật: Điện thoại người bị tẩm dầu sẽ hiện cảnh báo đang dính dầu (tự mất nếu Kẻ phóng hỏa bị loại). Tắt (mặc định): Nạn nhân không biết.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={Boolean(currentSettings.arsonistTargetKnowsDoused)}
+                    disabled={!isHost}
+                    className={`settings-switch-control ${
+                      currentSettings.arsonistTargetKnowsDoused ? 'active' : ''
+                    }`}
+                    onClick={() => handleToggle('arsonistTargetKnowsDoused', false)}
+                    aria-label="Người bị tẩm dầu biết mình dính dầu"
                   >
                     <span className="settings-switch-thumb" />
                   </button>

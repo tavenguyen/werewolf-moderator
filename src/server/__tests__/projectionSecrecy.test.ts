@@ -869,4 +869,40 @@ describe('Realtime Backend - Projection Secrecy & Information Hiding', () => {
     expect(room.gameState!.priestUsed).toBe(true);
     expect(room.gameState!.players.find((p) => p.id === shadowWolf.id)!.isAlive).toBe(false);
   });
+
+  it('arsonistTargetKnowsDoused: mặc định ẩn dấu dầu, khi bật chỉ nạn nhân đang sống thấy và tự xóa khi Kẻ phóng hỏa chết', async () => {
+    const { roomCode, players } = await setupGame([
+      'arsonist',
+      'werewolf',
+      'werewolf',
+      'seer',
+      'villager',
+      'villager',
+    ]);
+    const room = roomService.getRoom(roomCode)!;
+    const gs = room.gameState!;
+    const arsonist = gs.players.find((p) => p.roleId === 'arsonist')!;
+    const target = gs.players.find((p) => p.roleId === 'villager')!;
+    const other = gs.players.find((p) => p.roleId === 'seer')!;
+
+    target.isDoused = true;
+
+    // 1. Mặc định (false): nạn nhân KHÔNG biết mình bị tẩm dầu
+    expect(room.settings.arsonistTargetKnowsDoused).toBe(false);
+    expect(createPlayerPrivateView(room, target.id)?.skills.isDoused).toBeUndefined();
+    expect(createPlayerPrivateView(room, other.id)?.skills.isDoused).toBeUndefined();
+    expect((createPublicRoomView(room) as any).isDoused).toBeUndefined();
+
+    // 2. Bật tùy chọn phòng -> chỉ đúng nạn nhân còn sống thấy skills.isDoused = true
+    room.settings.arsonistTargetKnowsDoused = true;
+    expect(createPlayerPrivateView(room, target.id)?.skills.isDoused).toBe(true);
+    expect(createPlayerPrivateView(room, other.id)?.skills.isDoused).toBeUndefined();
+    expect(createPlayerPrivateView(room, arsonist.id)?.skills.isDoused).toBeUndefined();
+
+    // 3. Khi Kẻ phóng hỏa chết -> dấu dầu tan biến (isDoused = false -> undefined trong projection)
+    target.isDoused = false;
+    expect(createPlayerPrivateView(room, target.id)?.skills.isDoused).toBeUndefined();
+    expect(roomCode).toBeDefined();
+    expect(players.length).toBe(6);
+  });
 });

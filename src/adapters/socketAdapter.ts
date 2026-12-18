@@ -101,6 +101,7 @@ export class SocketAdapter implements GameSessionAdapter {
       hostView: null,
       postGameView: null,
       timerSnapshot: null,
+      serverClockOffsetMs: 0,
       onlineCount: null,
       isConnected: false,
       isConnecting: false,
@@ -183,20 +184,29 @@ export class SocketAdapter implements GameSessionAdapter {
     // Projections
     this.socket.on('room:publicSnapshot', (view: PublicRoomView) => {
       this.syncStoredSessionPhase(view.phase);
+      const clockOffsetPatch =
+        typeof view.serverNow === 'number' && Number.isFinite(view.serverNow)
+          ? { serverClockOffsetMs: view.serverNow - Date.now() }
+          : {};
       if (view.phase === 'LOBBY') {
         this.updateState({
           publicView: view,
           roomCode: view.roomCode,
           postGameView: null,
           privateView: null,
+          ...clockOffsetPatch,
         });
       } else {
-        this.updateState({ publicView: view, roomCode: view.roomCode });
+        this.updateState({ publicView: view, roomCode: view.roomCode, ...clockOffsetPatch });
       }
     });
 
     this.socket.on('timer:snapshot', (snapshot: TimerSnapshotPayload) => {
-      this.updateState({ timerSnapshot: snapshot });
+      const clockOffsetPatch =
+        typeof snapshot.serverNow === 'number' && Number.isFinite(snapshot.serverNow)
+          ? { serverClockOffsetMs: snapshot.serverNow - Date.now() }
+          : {};
+      this.updateState({ timerSnapshot: snapshot, ...clockOffsetPatch });
     });
 
     this.socket.on('room:hostSnapshot', (hostView: HostBoardView) => {

@@ -461,6 +461,12 @@ export class RoomService {
         throw new Error('Thời gian lượt các vai đêm khác phải là số nguyên từ 15 đến 300 giây.');
       }
     }
+    if (
+      settings.arsonistTargetKnowsDoused !== undefined &&
+      typeof settings.arsonistTargetKnowsDoused !== 'boolean'
+    ) {
+      throw new Error('Cài đặt người bị tẩm dầu biết mình dính dầu không hợp lệ.');
+    }
 
     room.settings = { ...room.settings, ...settings };
     this.touchRoom(roomCode);

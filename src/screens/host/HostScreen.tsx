@@ -10,6 +10,7 @@ import {
 import { AMPLIFIER_PRESETS } from '../../audio/audioAmplifierEffect';
 import { isPausablePhase } from '../../effects/pauseMachine';
 import { formatTime } from '../../utils/formatTime';
+import { useServerCountdown } from '../../utils/useServerCountdown';
 import { generateQrSvgString } from '../../utils/qrCodeSvg';
 import { GameIcon } from '../../components/GameIcons';
 import QuickEndGameModal from '../../components/QuickEndGameModal';
@@ -31,15 +32,12 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
   const players = publicView?.players ?? [];
   const isPaused = publicView?.isPaused ?? false;
   const voteLocked = publicView?.voteLocked ?? false;
-  const voteLockRemaining = publicView?.voteLockRemainingSeconds ?? 0;
+  const serverClockOffsetMs = state.serverClockOffsetMs ?? 0;
 
-  const [remainingTime, setRemainingTime] = useState(180);
   const [qrOpen, setQrOpen] = useState(false);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
   const [confirmEliminateId, setConfirmEliminateId] = useState<PlayerId | null>(null);
   const [wakeLockDismissed, setWakeLockDismissed] = useState(false);
-  const [confirmFinalizeOpen, setConfirmFinalizeOpen] = useState(false);
-  const [isSubmittingFinalize, setIsSubmittingFinalize] = useState(false);
   const [announcement, setAnnouncement] = useState('');
   const [subtitle, setSubtitle] = useState(() => audioController.getCurrentSubtitle());
   const [isMuted, setIsMuted] = useState(() => audioController.getIsMuted());
@@ -56,12 +54,9 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
   const [closeRoomModalOpen, setCloseRoomModalOpen] = useState(false);
   const [isLifecycleBusy, setIsLifecycleBusy] = useState(false);
   const [isProceedingNextNight, setIsProceedingNextNight] = useState(false);
-  const [nightIntroSecondsLeft, setNightIntroSecondsLeft] = useState(0);
 
   const qrTrigger = useRef<HTMLButtonElement>(null);
   const qrClose = useRef<HTMLButtonElement>(null);
-  const finalizeTrigger = useRef<HTMLButtonElement>(null);
-  const confirmCancelRef = useRef<HTMLButtonElement>(null);
 
   const phase = publicView?.phase ?? 'DAY_DISCUSS';
   const dayVerdict = publicView?.dayVerdict;
@@ -71,6 +66,9 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
   const isRunoffPhase = phase === 'DAY_RUNOFF';
   const isHunterShotPhase = phase === 'HUNTER_SHOT';
   const isMayorSuccessionPhase = phase === 'MAYOR_SUCCESSION';
+  const isLunarSeancePhase = phase === 'LUNAR_SEANCE';
+  const isLastEchoMarkPhase = phase === 'LAST_ECHO_MARK';
+  const isDayVoteLunarPhase = phase === 'DAY_VOTE';
   const isGameOverPhase = phase === 'GAME_OVER';
   const isInActiveMatch = phase !== 'LOBBY' && phase !== 'GAME_OVER';
   const hasNightIntro =
@@ -82,6 +80,57 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
     (phase === 'DAY_DISCUSS' || isMayorElectionPhase || isRunoffPhase);
   const effectiveVoteLocked =
     isMayorElectionPhase || isRunoffPhase ? false : voteLocked;
+
+  const fallbackRemainingSec = isNightPhase
+    ? 0
+    : isVerdictPendingNextNight
+    ? 5
+    : isMayorElectionPhase
+    ? 45
+    : isRunoffPhase
+    ? 30
+    : isHunterShotPhase
+    ? 15
+    : isMayorSuccessionPhase
+    ? 10
+    : isLunarSeancePhase
+    ? 20
+    : isLastEchoMarkPhase
+    ? 10
+    : isDayVoteLunarPhase
+    ? 15
+    : (publicView?.settings?.dayDiscussionSeconds ?? 180);
+
+  const remainingTime = useServerCountdown({
+    deadlineAt: publicView?.deadlineAt,
+    serverClockOffsetMs,
+    isPaused,
+    pausedRemainingSeconds: publicView?.pausedRemainingSeconds,
+    fallbackSeconds: fallbackRemainingSec,
+  });
+
+  const nightIntroSecondsLeft = useServerCountdown({
+    deadlineAt: isNightPhase ? publicView?.nightIntroUntil : null,
+    serverClockOffsetMs,
+    isPaused,
+    pausedRemainingSeconds:
+      publicView?.nightIntroPausedRemainingMs != null
+        ? Math.ceil(publicView.nightIntroPausedRemainingMs / 1000)
+        : null,
+    fallbackSeconds: 0,
+  });
+
+  const syncedVoteLockSeconds = useServerCountdown({
+    deadlineAt: effectiveVoteLocked ? publicView?.voteLockDeadlineAt : null,
+    serverClockOffsetMs,
+    isPaused,
+    pausedRemainingSeconds: publicView?.voteLockRemainingSeconds ?? 0,
+    fallbackSeconds: publicView?.voteLockRemainingSeconds ?? 0,
+  });
+  const voteLockRemaining =
+    publicView?.voteLockDeadlineAt != null
+      ? syncedVoteLockSeconds
+      : (publicView?.voteLockRemainingSeconds ?? 0);
 
   const handleCopyLink = async () => {
     try {
@@ -115,122 +164,25 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
   }, []);
 
   useEffect(() => {
-    if (!publicView?.deadlineAt) {
-      if (publicView?.isPaused) {
-        if (publicView.pausedRemainingSeconds != null) {
-          setRemainingTime(publicView.pausedRemainingSeconds);
-        }
-        return;
-      }
-      const fallbackSeconds = isMayorElectionPhase
-        ? 45
-        : isRunoffPhase
-        ? 30
-        : isHunterShotPhase
-        ? 15
-        : isMayorSuccessionPhase
-        ? 10
-        : 180;
-      setRemainingTime(fallbackSeconds);
-      return;
-    }
-
-    if (publicView.isPaused) {
-      // Đóng băng hiển thị đồng hồ khi Pause (ưu tiên số giây server đã lưu)
-      if (publicView.pausedRemainingSeconds != null) {
-        setRemainingTime(publicView.pausedRemainingSeconds);
-      }
-      return;
-    }
-
-    const updateTimer = () => {
-      const now = Date.now();
-      const left = Math.max(0, Math.ceil((publicView.deadlineAt! - now) / 1000));
-      setRemainingTime(left);
-    };
-
-    updateTimer();
-    const interval = window.setInterval(updateTimer, 500);
-    return () => window.clearInterval(interval);
-  }, [
-    publicView?.deadlineAt,
-    publicView?.isPaused,
-    publicView?.pausedRemainingSeconds,
-    isMayorElectionPhase,
-    isRunoffPhase,
-    isHunterShotPhase,
-    isMayorSuccessionPhase,
-  ]);
-
-  useEffect(() => {
-    setConfirmFinalizeOpen(false);
-    setIsSubmittingFinalize(false);
     setEmergencyOpen(false);
     setIsProceedingNextNight(false);
   }, [publicView?.phase, publicView?.roundNumber, isVerdictPendingNextNight]);
 
   useEffect(() => {
-    if (!isNightPhase) {
-      setNightIntroSecondsLeft(0);
-      return;
-    }
-    if (isPaused) {
-      if (publicView?.nightIntroPausedRemainingMs != null) {
-        setNightIntroSecondsLeft(Math.max(0, Math.ceil(publicView.nightIntroPausedRemainingMs / 1000)));
-      }
-      return;
-    }
-    const introUntil = publicView?.nightIntroUntil;
-    if (introUntil == null) {
-      setNightIntroSecondsLeft(0);
-      return;
-    }
-
-    const updateIntro = () => {
-      const remainingMs = introUntil - Date.now();
-      if (remainingMs <= 0) {
-        setNightIntroSecondsLeft(0);
-        return false;
-      }
-      setNightIntroSecondsLeft(Math.ceil(remainingMs / 1000));
-      return true;
-    };
-
-    if (!updateIntro()) return;
-    const interval = window.setInterval(() => {
-      if (!updateIntro()) {
-        window.clearInterval(interval);
-      }
-    }, 250);
-
-    return () => window.clearInterval(interval);
-  }, [
-    isNightPhase,
-    isPaused,
-    publicView?.nightIntroUntil,
-    publicView?.nightIntroPausedRemainingMs,
-  ]);
-
-  useEffect(() => {
-    if (!qrOpen && !emergencyOpen && !confirmFinalizeOpen) return;
+    if (!qrOpen && !emergencyOpen) return;
     if (qrOpen) qrClose.current?.focus();
-    if (confirmFinalizeOpen) confirmCancelRef.current?.focus();
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         if (qrOpen) {
           setQrOpen(false);
           qrTrigger.current?.focus();
         }
-        if (confirmFinalizeOpen && !isSubmittingFinalize) {
-          setConfirmFinalizeOpen(false);
-          finalizeTrigger.current?.focus();
-        }
         if (emergencyOpen) setEmergencyOpen(false);
       }
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [qrOpen, emergencyOpen, confirmFinalizeOpen, isSubmittingFinalize]);
+  }, [qrOpen, emergencyOpen]);
 
   const toggleFullscreen = () => {
     if (!document.fullscreenEnabled) return;
@@ -307,21 +259,6 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
 
   const handleExtendTime = async () => {
     await actions.hostExtendTime();
-  };
-
-  const handleFinalizeVote = async () => {
-    if (isSubmittingFinalize) return;
-    setIsSubmittingFinalize(true);
-    try {
-      await actions.finalizePublicVote();
-      setConfirmFinalizeOpen(false);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Không thể chốt phán quyết lúc này';
-      setAnnouncement(msg);
-      setConfirmFinalizeOpen(false);
-    } finally {
-      setIsSubmittingFinalize(false);
-    }
   };
 
   const handleEndGameToSummary = async () => {
@@ -565,6 +502,12 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
                   ? 'PHÁT SÚNG THỢ SĂN'
                   : isMayorSuccessionPhase
                   ? 'TRUYỀN HUY HIỆU TRƯỞNG LÀNG'
+                  : isLunarSeancePhase
+                  ? 'THUẬT CHIÊU HỒN'
+                  : isLastEchoMarkPhase
+                  ? 'LỜI TRĂNG TRỐI'
+                  : isDayVoteLunarPhase
+                  ? 'SỰ KIỆN TUẦN TRĂNG'
                   : isGameOverPhase
                   ? 'VÁN ĐẤU ĐÃ KẾT THÚC'
                   : 'ĐỒNG HỒ BIỂU QUYẾT TOÀN BÀN'}
@@ -583,7 +526,9 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
                 aria-live="polite"
               >
                 {hasNightIntro
-                  ? `${nightIntroSecondsLeft}s`
+                  ? nightIntroSecondsLeft > 0
+                    ? `${nightIntroSecondsLeft}s`
+                    : 'Đang vào...'
                   : publicView?.deadlineAt != null || publicView?.pausedRemainingSeconds != null
                   ? formatTime(remainingTime)
                   : `${publicView?.currentTurnInfo?.turnIndex ?? 0}/${publicView?.currentTurnInfo?.totalTurns ?? 0}`}
@@ -627,15 +572,38 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
                     : `Đang chuyển sang Đêm ${(publicView?.roundNumber || 1) + 1}...`}
               </div>
             </div>
-          ) : isHunterShotPhase || isMayorSuccessionPhase ? (
+          ) : isHunterShotPhase ||
+            isMayorSuccessionPhase ||
+            isLunarSeancePhase ||
+            isLastEchoMarkPhase ||
+            isDayVoteLunarPhase ? (
             <div className="host-clock-block">
               <div className="host-clock" aria-live="off">{formatTime(remainingTime)}</div>
               <div className="host-lock locked">
-                <span aria-hidden="true"><GameIcon name={isHunterShotPhase ? 'target' : 'crown'} size={14} /></span>
+                <span aria-hidden="true">
+                  <GameIcon
+                    name={
+                      isHunterShotPhase
+                        ? 'target'
+                        : isMayorSuccessionPhase
+                        ? 'crown'
+                        : isLunarSeancePhase
+                        ? 'candle'
+                        : 'moon'
+                    }
+                    size={14}
+                  />
+                </span>
                 <span>
                   {isHunterShotPhase
                     ? 'ĐANG CHỜ THỢ SĂN CHỌN MỤC TIÊU BẮN KÈO'
-                    : 'ĐANG CHỜ TRƯỞNG LÀNG CHỌN NGƯỜI KẾ NHIỆM'}
+                    : isMayorSuccessionPhase
+                    ? 'ĐANG CHỜ TRƯỞNG LÀNG CHỌN NGƯỜI KẾ NHIỆM'
+                    : isLunarSeancePhase
+                    ? 'ĐANG THỰC HIỆN THUẬT CHIÊU HỒN'
+                    : isLastEchoMarkPhase
+                    ? 'ĐANG CHỜ NGƯỜI NGÃ XUỐNG CHỌN LỜI TRĂNG TRỐI'
+                    : 'ĐANG XỬ LÝ SỰ KIỆN TUẦN TRĂNG'}
                 </span>
               </div>
             </div>
@@ -829,23 +797,11 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
                 )}
               </div>
 
-              <button
-                ref={finalizeTrigger}
-                disabled={effectiveVoteLocked || isSubmittingFinalize}
-                className="host-finalize"
-                onClick={() => setConfirmFinalizeOpen(true)}
-              >
-                <span aria-hidden="true">⚒</span>
+              <div className="host-lock unlocked" style={{ justifyContent: 'center' }}>
                 <span>
-                  {effectiveVoteLocked
-                    ? `ĐANG KHÓA CHỐT VOTE (${voteLockRemaining}S)`
-                    : isMayorElectionPhase
-                    ? 'CHỐT PHIẾU BẦU TRƯỞNG LÀNG'
-                    : isRunoffPhase
-                    ? 'CHỐT KẾT QUẢ VOTE LẠI'
-                    : 'CHỐT KẾT QUẢ BIỂU QUYẾT TREO CỔ'}
+                  Tự động chốt kết quả ngay khi mọi người bỏ phiếu xong hoặc hết giờ.
                 </span>
-              </button>
+              </div>
             </div>
           )}
         </section>
@@ -1033,71 +989,6 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
           )}
         </aside>
       </div>
-
-      {/* Confirm Finalize Modal */}
-      {confirmFinalizeOpen && (
-        <div
-          className="host-modal-backdrop"
-          role="presentation"
-          onClick={() => {
-            if (isSubmittingFinalize) return;
-            setConfirmFinalizeOpen(false);
-            finalizeTrigger.current?.focus();
-          }}
-        >
-          <section
-            className="host-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="host-confirm-finalize-title"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="host-modal-heading">
-              <h2 id="host-confirm-finalize-title">Xác nhận chốt kết quả biểu quyết?</h2>
-              <button
-                type="button"
-                disabled={isSubmittingFinalize}
-                onClick={() => {
-                  setConfirmFinalizeOpen(false);
-                  finalizeTrigger.current?.focus();
-                }}
-                aria-label="Đóng"
-              >
-                ×
-              </button>
-            </div>
-            <p className="host-qr-desc">
-              {isMayorElectionPhase
-                ? 'Hệ thống sẽ tổng hợp phiếu bầu để chọn Trưởng làng mới.'
-                : isRunoffPhase
-                ? 'Hệ thống sẽ chốt kết quả bỏ phiếu lại ngay lập tức.'
-                : 'Hệ thống sẽ khóa hòm phiếu và công bố kết quả treo cổ ngay lập tức.'}
-            </p>
-            <div className="host-control-row" style={{ marginTop: '16px' }}>
-              <button
-                ref={confirmCancelRef}
-                type="button"
-                className="host-button host-control"
-                disabled={isSubmittingFinalize}
-                onClick={() => {
-                  setConfirmFinalizeOpen(false);
-                  finalizeTrigger.current?.focus();
-                }}
-              >
-                Hủy
-              </button>
-              <button
-                type="button"
-                className="host-finalize"
-                disabled={isSubmittingFinalize}
-                onClick={handleFinalizeVote}
-              >
-                {isSubmittingFinalize ? 'Đang chốt...' : 'Xác nhận'}
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
 
       {/* QR Modal */}
       {qrOpen && (

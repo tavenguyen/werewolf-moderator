@@ -22,6 +22,7 @@ export interface GameSessionState {
   hostView: HostBoardView | null;
   postGameView: PostGameView | null;
   timerSnapshot: TimerSnapshotPayload | null;
+  serverClockOffsetMs?: number;
   onlineCount: number | null;
   isConnected: boolean;
   isConnecting: boolean;

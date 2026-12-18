@@ -338,6 +338,9 @@ export interface RoomSettings {
   lunarEventsEnabled?: boolean;
   lunarEventCadence?: 'EVERY_DAY' | 'ALTERNATE_DAYS';
   lunarAllowSpiritism?: boolean;
+
+  // Variant rules - Arsonist (Kẻ phóng hỏa)
+  arsonistTargetKnowsDoused?: boolean;
 }
 
 export type LunarEventCategory =

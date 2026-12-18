@@ -10,6 +10,7 @@ import { ROLES_BY_ID } from '../../engine/roles';
 import { SEANCE_QUESTIONS } from '../../engine/lunarEvents';
 import { getRoleImage } from '../../assets/roles';
 import { formatTime } from '../../utils/formatTime';
+import { useServerCountdown } from '../../utils/useServerCountdown';
 import CompactHostControlBar from '../../components/CompactHostControlBar';
 import { GameIcon } from '../../components/GameIcons';
 import GamePausedOverlay from '../../components/GamePausedOverlay';
@@ -43,9 +44,9 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
   const isPlayerHost = state.isHost && state.hostMode === 'PLAYER_HOST';
 
   const [mode, setMode] = useState<'shared' | 'player'>('player');
-  const [selectedPlayerId, setSelectedPlayerId] = useState<PlayerId | null>(null);
+  const [selectedPlayerId, setSelectedPlayerId] = useState<PlayerId | null | undefined>(undefined);
   const [selectedSingleTargets, setSelectedSingleTargets] = useState<PlayerId[]>([]);
-  const [voteSubmitted, setVoteSubmitted] = useState(false);
+  const [isSubmittingVote, setIsSubmittingVote] = useState(false);
   const [isSubmittingSpecial, setIsSubmittingSpecial] = useState(false);
   const [showConfirmFinalize, setShowConfirmFinalize] = useState(false);
   const [isSubmittingFinalize, setIsSubmittingFinalize] = useState(false);
@@ -67,7 +68,6 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
       unsubVoice();
     };
   }, []);
-  const [remainingTime, setRemainingTime] = useState(180);
   const [isPeekingRole, setIsPeekingRole] = useState(false);
   const [peekAvatarError, setPeekAvatarError] = useState(false);
   const [showHeaderMenu, setShowHeaderMenu] = useState(false);
@@ -133,7 +133,46 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
   const isPaused = publicView?.isPaused ?? false;
   const voteLocked = publicView?.voteLocked ?? false;
   const effectiveVoteLocked = isMayorElectionPhase || isRunoffPhase ? false : voteLocked;
-  const voteLockRemaining = publicView?.voteLockRemainingSeconds ?? 0;
+  const serverClockOffsetMs = state.serverClockOffsetMs ?? 0;
+
+  const fallbackSeconds = isVerdictPendingNextNight
+    ? 5
+    : isMayorElectionPhase
+    ? 45
+    : isRunoffPhase
+    ? 30
+    : isHunterShotPhase
+    ? 15
+    : isMayorSuccessionPhase
+    ? 10
+    : isLunarSeancePhase
+    ? 20
+    : isLastEchoMarkPhase
+    ? 10
+    : isRetributionPhase || isNightmarePhase
+    ? 15
+    : (publicView?.settings?.dayDiscussionSeconds ?? 180);
+
+  const remainingTime = useServerCountdown({
+    deadlineAt: publicView?.deadlineAt,
+    serverClockOffsetMs,
+    isPaused,
+    pausedRemainingSeconds: publicView?.pausedRemainingSeconds,
+    fallbackSeconds,
+  });
+
+  const syncedVoteLockRemaining = useServerCountdown({
+    deadlineAt: effectiveVoteLocked ? publicView?.voteLockDeadlineAt : null,
+    serverClockOffsetMs,
+    isPaused,
+    pausedRemainingSeconds: publicView?.voteLockRemainingSeconds ?? 0,
+    fallbackSeconds: publicView?.voteLockRemainingSeconds ?? 0,
+  });
+  const voteLockRemaining =
+    publicView?.voteLockDeadlineAt != null
+      ? syncedVoteLockRemaining
+      : (publicView?.voteLockRemainingSeconds ?? 0);
+
   const lastVoteTally = publicView?.lastVoteTally;
 
   const currentPlayerPublic = players.find((p) => p.id === state.playerId);
@@ -145,60 +184,10 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
     ? 'Bạn đã mất quyền bỏ phiếu (Thằng Ngốc đã lật bài) nên chỉ có thể theo dõi.'
     : null;
 
-  // Cập nhật đếm ngược theo deadlineAt từ session (đóng băng khi Pause)
+  // Reset lựa chọn bỏ phiếu khi sang ngày mới, đổi phase, hoặc khi đổi người chơi ở chế độ 1 máy
   useEffect(() => {
-    if (publicView?.isPaused && publicView.pausedRemainingSeconds != null) {
-      setRemainingTime(publicView.pausedRemainingSeconds);
-      return;
-    }
-
-    if (!publicView?.deadlineAt) {
-      const fallbackSeconds = isMayorElectionPhase
-        ? 45
-        : isRunoffPhase
-        ? 30
-        : isHunterShotPhase
-        ? 15
-        : isMayorSuccessionPhase
-        ? 10
-        : isLunarSeancePhase
-        ? 30
-        : isLastEchoMarkPhase
-        ? 10
-        : 180;
-      setRemainingTime(fallbackSeconds);
-      return;
-    }
-
-    if (publicView.isPaused) {
-      return;
-    }
-
-    const updateTimer = () => {
-      const now = Date.now();
-      const left = Math.max(0, Math.ceil((publicView.deadlineAt! - now) / 1000));
-      setRemainingTime(left);
-    };
-
-    updateTimer();
-    const interval = window.setInterval(updateTimer, 500);
-    return () => window.clearInterval(interval);
-  }, [
-    publicView?.deadlineAt,
-    publicView?.isPaused,
-    publicView?.pausedRemainingSeconds,
-    isMayorElectionPhase,
-    isRunoffPhase,
-    isHunterShotPhase,
-    isMayorSuccessionPhase,
-    isLunarSeancePhase,
-    isLastEchoMarkPhase,
-  ]);
-
-  // Reset voteSubmitted khi sang ngày mới, đổi phase, hoặc khi đổi người chơi ở chế độ 1 máy
-  useEffect(() => {
-    setVoteSubmitted(false);
-    setSelectedPlayerId(null);
+    setSelectedPlayerId(undefined);
+    setIsSubmittingVote(false);
     setIsSubmittingSpecial(false);
     setShowConfirmFinalize(false);
     setIsSubmittingFinalize(false);
@@ -266,50 +255,57 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
     };
   }, [isPeekingRole]);
 
-  const [isChangingVote, setIsChangingVote] = useState(false);
-
-  useEffect(() => {
-    setIsChangingVote(false);
-  }, [publicView?.roundNumber, publicView?.phase]);
-
-  const effectiveVoteSubmitted =
-    voteSubmitted ||
-    (!isSingleDevice &&
-      (isMayorElectionPhase || isRunoffPhase || publicView?.phase === 'DAY_DISCUSS') &&
-      privateView?.canActCurrentTurn === false);
-
-  const isVoteLockedAfterSubmit = effectiveVoteSubmitted && !isChangingVote;
+  const hasVotedOnServer = !isSingleDevice && Boolean(privateView?.hasVotedCurrentPhase);
+  const serverVoteTarget = privateView?.myVoteTargetId ?? null;
+  const activeVoteSelection =
+    selectedPlayerId !== undefined
+      ? selectedPlayerId
+      : hasVotedOnServer
+      ? serverVoteTarget
+      : undefined;
+  const isUnchangedServerVote =
+    hasVotedOnServer && activeVoteSelection !== undefined && activeVoteSelection === serverVoteTarget;
 
   const handleCastVote = async () => {
-    if (isVoteLockedAfterSubmit || effectiveVoteLocked || cannotVoteReason) return;
+    if (
+      activeVoteSelection === undefined ||
+      isUnchangedServerVote ||
+      isSubmittingVote ||
+      effectiveVoteLocked ||
+      cannotVoteReason
+    ) {
+      return;
+    }
     if (!isSingleDevice && !state.isConnected) {
       setNotice('Mất kết nối máy chủ. Đang chờ kết nối lại...');
       return;
     }
 
+    setIsSubmittingVote(true);
     try {
       if (isMayorElectionPhase) {
-        await actions.sendMayorElect(selectedPlayerId);
+        await actions.sendMayorElect(activeVoteSelection);
       } else {
-        await actions.sendDayVote(selectedPlayerId);
+        await actions.sendDayVote(activeVoteSelection);
       }
-      setVoteSubmitted(true);
-      setIsChangingVote(false);
-      const targetName = selectedPlayerId
-        ? players.find((p) => p.id === selectedPlayerId)?.name
+      setSelectedPlayerId(activeVoteSelection);
+      const targetName = activeVoteSelection
+        ? players.find((p) => p.id === activeVoteSelection)?.name
         : 'phiếu trắng';
       setNotice(
         isMayorElectionPhase
-          ? selectedPlayerId
+          ? activeVoteSelection
             ? `✓ Đã bỏ phiếu bầu ${targetName} làm Trưởng làng.`
             : '✓ Đã bỏ phiếu trắng bầu Trưởng làng.'
-          : selectedPlayerId
+          : activeVoteSelection
           ? `✓ Đã bỏ phiếu kín cho ${targetName}.`
           : '✓ Đã bỏ phiếu trắng.'
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Lỗi gửi phiếu';
       setNotice(msg);
+    } finally {
+      setIsSubmittingVote(false);
     }
   };
 
@@ -514,7 +510,14 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
   })();
 
   const isUrgent = remainingTime <= 30;
-  const progressMax = isMayorElectionPhase ? 45 : isRunoffPhase ? 30 : 180;
+  const baseDiscussSec = lunarView?.flashTrialActiveToday
+    ? 90
+    : (publicView?.settings?.dayDiscussionSeconds ?? 180);
+  const progressMax = isMayorElectionPhase
+    ? 45
+    : isRunoffPhase
+    ? 30
+    : baseDiscussSec + (publicView?.extensionsUsed ?? 0) * 30;
   const radius = 64;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset =
@@ -1006,6 +1009,16 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
           </div>
         )}
 
+        {/* Cảnh báo riêng cho người bị tẩm dầu (chỉ hiện ở Multi-device khi bật tùy chọn) */}
+        {!isSingleDevice && privateView?.skills?.isDoused && isCurrentPlayerAlive && (
+          <div className="personal-doused-warning" role="alert">
+            <strong>🔥 Bạn đang bị tẩm dầu</strong>
+            <p>
+              Kẻ phóng hỏa có thể châm lửa thiêu rụi bạn vào đêm bất kỳ.
+            </p>
+          </div>
+        )}
+
         {/* Thẻ Sự Kiện Tuần Trăng */}
         {lunarView?.currentDayEvent && (() => {
           const ev = lunarView.currentDayEvent;
@@ -1194,7 +1207,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                       type="button"
                       disabled={!selectedPlayerId || isSubmittingSpecial}
                       className="cast-vote-button hunter-fire-button"
-                      onClick={() => handleHunterShot(selectedPlayerId)}
+                      onClick={() => handleHunterShot(selectedPlayerId ?? null)}
                     >
                       <span>
                         {selectedPlayerId
@@ -1235,6 +1248,9 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                   <span className="heading-dot" />
                   <strong><GameIcon name="crown" /> TRƯỞNG LÀNG TRAO HUY HIỆU KẾ VỊ</strong>
                 </div>
+                {publicView?.deadlineAt && (
+                  <span className="unlocked-label"><GameIcon name="clock" size={13} /> {remainingTime}S</span>
+                )}
               </div>
               <p className="special-phase-desc">
                 Trưởng làng đã ngã xuống. Hãy chọn 1 người chơi còn sống để trao lại huy hiệu Trưởng làng (2 phiếu biểu quyết).
@@ -1270,7 +1286,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                       type="button"
                       disabled={!selectedPlayerId || isSubmittingSpecial}
                       className="cast-vote-button"
-                      onClick={() => handleMayorTransfer(selectedPlayerId)}
+                      onClick={() => handleMayorTransfer(selectedPlayerId ?? null)}
                     >
                       <span>
                         {selectedPlayerId
@@ -1713,7 +1729,11 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                     Bỏ chọn
                   </button>
                 ) : (
-                  <span className="unlocked-label">Đang mở phiếu</span>
+                  <span className="unlocked-label">
+                    {!isSingleDevice && publicView?.voteProgress
+                      ? `Đã vote: ${publicView.voteProgress.submitted}/${publicView.voteProgress.total}`
+                      : 'Đang mở phiếu'}
+                  </span>
                 )}
               </div>
             </div>
@@ -1842,7 +1862,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                 );
               }
 
-              const isVoteDisabled = Boolean(cannotVoteReason) || effectiveVoteLocked || isVoteLockedAfterSubmit;
+              const isVoteDisabled = Boolean(cannotVoteReason) || effectiveVoteLocked || isSubmittingVote;
 
               return (
                 <>
@@ -1857,9 +1877,12 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                     <button
                       type="button"
                       disabled={isVoteDisabled}
-                      aria-pressed={selectedPlayerId === null}
-                      onClick={() => setSelectedPlayerId(null)}
-                      className={`day-vote-card abstain-card ${selectedPlayerId === null ? 'vote-selected' : ''}`}
+                      aria-pressed={activeVoteSelection === null}
+                      onClick={() => {
+                        setSelectedPlayerId(null);
+                        setNotice('');
+                      }}
+                      className={`day-vote-card abstain-card ${activeVoteSelection === null ? 'vote-selected' : ''}`}
                     >
                       <div className="vote-card-header">
                         <span className="vote-seat">○</span>
@@ -1876,28 +1899,28 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                           key={player.id}
                           type="button"
                           disabled={isVoteDisabled}
-                          aria-pressed={selectedPlayerId === player.id}
+                          aria-pressed={activeVoteSelection === player.id}
                           onClick={() => {
                             setSelectedPlayerId(player.id);
                             setNotice('');
                           }}
-                          className={`day-vote-card ${selectedPlayerId === player.id ? 'vote-selected' : ''}`}
+                          className={`day-vote-card ${activeVoteSelection === player.id ? 'vote-selected' : ''}`}
                         >
                           <div className="vote-card-header">
                             <span className="vote-seat">#{String(player.seatIndex).padStart(2, '0')}</span>
                             <span className="vote-name">{player.name}</span>
                           </div>
-                          <small className="vote-weight">
-                            {isMayorElectionPhase
-                              ? 'Ứng viên Trưởng làng'
-                              : player.isMayor
-                              ? player.voteWeight === 0
-                                ? <><GameIcon name="crown" size={14} /> Trưởng làng (0 phiếu · mất quyền)</>
-                                : <><GameIcon name="crown" size={14} /> Trưởng làng (2 phiếu)</>
-                              : player.voteWeight === 0
-                              ? 'Đã mất quyền vote'
-                              : '1 phiếu'}
-                          </small>
+                          {(isMayorElectionPhase || player.isMayor || player.voteWeight === 0) && (
+                            <small className="vote-weight">
+                              {isMayorElectionPhase
+                                ? 'Ứng viên Trưởng làng'
+                                : player.isMayor
+                                ? player.voteWeight === 0
+                                  ? <><GameIcon name="crown" size={14} /> Trưởng làng (0 phiếu · mất quyền)</>
+                                  : <><GameIcon name="crown" size={14} /> Trưởng làng (2 phiếu)</>
+                                : 'Đã mất quyền vote'}
+                            </small>
+                          )}
                           {(neighborsFurySet.has(player.id) || (todayPenaltyVotes[player.id] ?? 0) > 0) && (
                             <div className="lunar-inline-badges">
                               {neighborsFurySet.has(player.id) && (
@@ -1924,38 +1947,51 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                   </div>
 
                   {!effectiveVoteLocked && !cannotVoteReason && (
-                    <div className="day-vote-submit-row">
+                    <div className="day-vote-submit-row is-sticky">
                       <button
                         type="button"
-                        disabled={isVoteLockedAfterSubmit || (!isSingleDevice && !state.isConnected)}
-                        className={`cast-vote-button ${isVoteLockedAfterSubmit ? 'is-submitted' : ''}`}
+                        disabled={
+                          activeVoteSelection === undefined ||
+                          isUnchangedServerVote ||
+                          isSubmittingVote ||
+                          (!isSingleDevice && !state.isConnected)
+                        }
+                        className={`cast-vote-button ${isUnchangedServerVote ? 'is-submitted' : ''}`}
                         onClick={handleCastVote}
                       >
                         <span>
-                          {isVoteLockedAfterSubmit
-                            ? <><GameIcon name="check" size={14} /> ĐÃ BỎ PHIẾU XONG</>
+                          {isSubmittingVote
+                            ? 'ĐANG GỬI PHIẾU...'
+                            : activeVoteSelection === undefined
+                            ? 'CHỌN MỘT NGƯỜI HOẶC PHIẾU TRẮNG'
+                            : isUnchangedServerVote
+                            ? (
+                              <>
+                                <GameIcon name="check" size={14} />{' '}
+                                {activeVoteSelection
+                                  ? `ĐÃ BỎ PHIẾU: ${players.find((p) => p.id === activeVoteSelection)?.name}`
+                                  : 'ĐÃ BỎ PHIẾU TRẮNG'}
+                              </>
+                            )
+                            : hasVotedOnServer
+                            ? activeVoteSelection
+                              ? `ĐỔI PHIẾU SANG: ${players.find((p) => p.id === activeVoteSelection)?.name}`
+                              : 'ĐỔI SANG PHIẾU TRẮNG'
                             : isMayorElectionPhase
-                            ? selectedPlayerId
-                              ? `BẦU TRƯỞNG LÀNG: ${players.find((p) => p.id === selectedPlayerId)?.name}`
+                            ? activeVoteSelection
+                              ? `BẦU TRƯỞNG LÀNG: ${players.find((p) => p.id === activeVoteSelection)?.name}`
                               : 'BỎ PHIẾU TRẮNG'
-                            : selectedPlayerId
-                            ? `BỎ PHIẾU TREO CỔ: ${players.find((p) => p.id === selectedPlayerId)?.name}`
+                            : activeVoteSelection
+                            ? `BỎ PHIẾU TREO CỔ: ${players.find((p) => p.id === activeVoteSelection)?.name}`
                             : 'BỎ PHIẾU TRẮNG'}
                         </span>
                       </button>
-                      {!isSingleDevice && isVoteLockedAfterSubmit && (
-                        <button
-                          type="button"
-                          className="ghost-btn"
-                          disabled={!state.isConnected}
-                          onClick={() => {
-                            setIsChangingVote(true);
-                            setNotice('');
-                          }}
-                        >
-                          Đổi phiếu
-                        </button>
+                      {hasVotedOnServer && isUnchangedServerVote && (
+                        <small className="vote-change-hint">
+                          Chạm vào người khác nếu muốn đổi phiếu · Tự chốt khi đủ mọi người
+                        </small>
                       )}
+                      {notice && <p role="status" className="vote-notice">{notice}</p>}
                     </div>
                   )}
                 </>
@@ -2012,24 +2048,18 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
           </section>
         ))}
 
-        {/* Khối 3: Nút hành động chính (ghim dưới cột phải) */}
-        {state.isHost && !isSpecialInstantPhase && !isVerdictPendingNextNight && (() => {
+        {/* Khối 3: Nút hành động chính (chỉ hiển thị ở chế độ 1 máy; Nhiều máy tự động chốt) */}
+        {isSingleDevice && state.isHost && !isSpecialInstantPhase && !isVerdictPendingNextNight && (() => {
           const pickedNames = singleVoteSummary.pickedPlayers.map((p) => p.name).join(' & ');
           const primaryLabel = isSubmittingFinalize
             ? 'Đang chốt kết quả...'
-            : isSingleDevice
-            ? isMayorElectionPhase
-              ? pickedNames
-                ? `Xác nhận bầu ${pickedNames}`
-                : 'Bỏ qua bầu Trưởng làng'
-              : pickedNames
-              ? `Xác nhận treo cổ ${pickedNames}`
-              : 'Bỏ qua treo cổ hôm nay'
             : isMayorElectionPhase
-            ? 'Chốt kết quả bầu Trưởng làng'
-            : isRunoffPhase
-            ? 'Chốt kết quả vote lại'
-            : 'Chốt kết quả bỏ phiếu';
+            ? pickedNames
+              ? `Xác nhận bầu ${pickedNames}`
+              : 'Bỏ qua bầu Trưởng làng'
+            : pickedNames
+            ? `Xác nhận treo cổ ${pickedNames}`
+            : 'Bỏ qua treo cổ hôm nay';
 
           return (
             <div className="day-primary-action-bar">
@@ -2037,13 +2067,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                 type="button"
                 className="finalize-button"
                 disabled={effectiveVoteLocked || isSubmittingFinalize}
-                onClick={() => {
-                  if (isSingleDevice) {
-                    void handleConfirmFinalizeVote(false);
-                  } else {
-                    setShowConfirmFinalize(true);
-                  }
-                }}
+                onClick={() => void handleConfirmFinalizeVote(false)}
               >
                 <span>{primaryLabel}</span>
               </button>
@@ -2144,6 +2168,9 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
         }
         if (privateView.skills?.isMuted) {
           secretStatuses.push('Đang bị phù phép câm lặng');
+        }
+        if (privateView.skills?.isDoused) {
+          secretStatuses.push('Đang bị tẩm dầu (Kẻ phóng hỏa)');
         }
         if (privateView.skills?.isEnchanted) {
           secretStatuses.push('Đã bị thôi miên');

@@ -16,7 +16,7 @@ export const FLASH_TRIAL_DISCUSS_SEC = 90;
 export const FLASH_TRIAL_VOTE_LOCK_SEC = 15;
 
 export const DEFAULT_NIGHT_INTRO_MS = 7_000;
-export const DEFAULT_DUSK_VERDICT_MS = 10_000;
+export const DEFAULT_DUSK_VERDICT_MS = 5_000;
 
 export interface TimerOptions {
   minNightDelaySec?: number;
@@ -86,11 +86,13 @@ export class TimerManager {
 
     return {
       deadlineAt: room.timers.deadlineAt,
+      serverNow: this.getNow(),
       isPaused: room.timers.isPaused,
       phase: gameState?.phase ?? 'LOBBY',
       turnKey: currentTurn?.turnKey,
       discussionSecondsRemaining: gameState?.dayState?.discussionSecondsRemaining,
       voteLockRemainingSeconds: gameState?.dayState?.voteLockRemainingSeconds,
+      voteLockDeadlineAt: room.timers.voteLockDeadlineAt ?? null,
       voteLocked: gameState?.dayState?.voteLocked,
       extensionsUsed: gameState?.dayState?.extensionsUsed,
       titleVi: currentTurn?.titleVi,
@@ -134,6 +136,7 @@ export class TimerManager {
     this.clearRoomTimer(room);
 
     const durationMs = Math.max(0, customDurationMs ?? this.nightIntroDurationMs);
+    const expectedGeneration = room.gameGeneration;
     const now = this.getNow();
     const introUntil = now + durationMs;
 
@@ -147,6 +150,7 @@ export class TimerManager {
     const timeoutDelay = Math.max(0, introUntil - now);
     room.timers.timerId = setTimeout(() => {
       room.timers.timerId = null;
+      if (room.gameGeneration !== expectedGeneration) return;
       onIntroComplete();
     }, timeoutDelay);
 
@@ -169,6 +173,8 @@ export class TimerManager {
         Math.random() * (this.maxNightDelaySec - this.minNightDelaySec + 1)
       ) + this.minNightDelaySec;
 
+    const expectedGeneration = room.gameGeneration;
+    const expectedTurnIndex = room.currentNightTurnIndex;
     const now = this.getNow();
     const durationMs = durationSec * 1000;
     const deadlineAt = now + durationMs;
@@ -183,6 +189,12 @@ export class TimerManager {
     const timeoutDelay = Math.max(0, serverCutoffAt - now);
     room.timers.timerId = setTimeout(() => {
       room.timers.timerId = null;
+      if (
+        room.gameGeneration !== expectedGeneration ||
+        room.currentNightTurnIndex !== expectedTurnIndex
+      ) {
+        return;
+      }
       onCutoffExpire();
     }, timeoutDelay);
 
@@ -221,27 +233,41 @@ export class TimerManager {
       onCutoffExpire();
     }, timeoutDelay);
 
+    // Đồng bộ ngay cấu hình thời lượng vào dayState để client không chớp 180s / 60s mặc định
+    if (room.gameState?.dayState) {
+      room.gameState.dayState.discussionSecondsRemaining = effectiveDiscussSec;
+      room.gameState.dayState.voteLockRemainingSeconds = Math.max(0, effectiveLockSec);
+      room.gameState.dayState.voteLocked = effectiveLockSec > 0;
+    }
+
     // Timeout độc lập để mở khóa biểu quyết
-    const lockDelayMs = effectiveLockSec * 1000;
-    room.timers.voteLockDeadlineAt = now + lockDelayMs;
-    room.timers.remainingVoteLockMs = undefined;
+    if (effectiveLockSec <= 0) {
+      room.timers.voteLockDeadlineAt = undefined;
+      room.timers.remainingVoteLockMs = undefined;
+    } else {
+      const lockDelayMs = effectiveLockSec * 1000;
+      room.timers.voteLockDeadlineAt = now + lockDelayMs;
+      room.timers.remainingVoteLockMs = undefined;
 
-    const expectedGeneration = room.gameGeneration;
-    const unlockTimer = setTimeout(() => {
-      this.voteUnlockTimers.delete(room.roomCode);
-      if (room.gameGeneration !== expectedGeneration || room.gameState?.phase !== 'DAY_DISCUSS') {
-        return;
-      }
-      if (room.gameState.dayState) {
-        room.gameState.dayState.voteLocked = false;
-        room.gameState.dayState.voteLockRemainingSeconds = 0;
-      }
-      if (onVoteUnlock) {
-        onVoteUnlock();
-      }
-    }, lockDelayMs);
+      const expectedGeneration = room.gameGeneration;
+      const unlockTimer = setTimeout(() => {
+        this.voteUnlockTimers.delete(room.roomCode);
+        if (room.gameGeneration !== expectedGeneration || room.gameState?.phase !== 'DAY_DISCUSS') {
+          return;
+        }
+        room.timers.voteLockDeadlineAt = undefined;
+        room.timers.remainingVoteLockMs = undefined;
+        if (room.gameState.dayState) {
+          room.gameState.dayState.voteLocked = false;
+          room.gameState.dayState.voteLockRemainingSeconds = 0;
+        }
+        if (onVoteUnlock) {
+          onVoteUnlock();
+        }
+      }, lockDelayMs);
 
-    this.voteUnlockTimers.set(room.roomCode, unlockTimer);
+      this.voteUnlockTimers.set(room.roomCode, unlockTimer);
+    }
 
     return { deadlineAt, serverCutoffAt };
   }
@@ -635,6 +661,8 @@ export class TimerManager {
         if (room.gameGeneration !== expectedGeneration || room.gameState?.phase !== 'DAY_DISCUSS') {
           return;
         }
+        room.timers.voteLockDeadlineAt = undefined;
+        room.timers.remainingVoteLockMs = undefined;
         if (room.gameState.dayState) {
           room.gameState.dayState.voteLocked = false;
           room.gameState.dayState.voteLockRemainingSeconds = 0;

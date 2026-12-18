@@ -1,4 +1,4 @@
-import { canHostTallyEarly } from '../engine/voting';
+import { canHostTallyEarly, getEffectiveVoterWeight } from '../engine/voting';
 import { checkWinCondition } from '../engine/winConditions';
 import { SEANCE_QUESTIONS } from '../engine/lunarEvents';
 import { getRawWolfTargets, getWitchVictimsPreview } from '../engine/nightResolution';
@@ -116,20 +116,26 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
       gameState.phase === 'DAY_RUNOFF' ||
       gameState.phase === 'DAY_MAYOR_ELECTION')
   ) {
-    const eligibleTotal = gameState.players.filter(
-      (p) =>
-        p.isAlive &&
-        !leftRoomIds.has(p.id) &&
-        (gameState.phase === 'DAY_MAYOR_ELECTION' || p.voteWeight > 0)
-    ).length;
+    const eligibleVoterIds = new Set(
+      gameState.players
+        .filter(
+          (p) =>
+            p.isAlive &&
+            !leftRoomIds.has(p.id) &&
+            (gameState.phase === 'DAY_MAYOR_ELECTION' || getEffectiveVoterWeight(gameState, p) > 0)
+        )
+        .map((p) => p.id)
+    );
     const ballotMap =
       gameState.phase === 'DAY_MAYOR_ELECTION'
         ? gameState.dayState?.mayorBallots
         : gameState.phase === 'DAY_RUNOFF'
         ? gameState.dayState?.runoffBallots
         : gameState.dayState?.ballots;
-    const submitted = ballotMap ? Object.keys(ballotMap).length : 0;
-    voteProgress = { submitted, total: eligibleTotal };
+    const submitted = ballotMap
+      ? Object.keys(ballotMap).filter((id) => eligibleVoterIds.has(id)).length
+      : 0;
+    voteProgress = { submitted, total: eligibleVoterIds.size };
   }
 
   const timelineState =
@@ -217,6 +223,7 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
     roundNumber: gameState?.roundNumber ?? 0,
     players: publicPlayers,
     deadlineAt: room.timers.deadlineAt,
+    serverNow: Date.now(),
     isPaused: room.timers.isPaused,
     pausedRemainingSeconds:
       room.timers.isPaused && room.timers.remainingBeforePause != null
@@ -224,6 +231,7 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
         : null,
     voteLocked: gameState?.dayState?.voteLocked ?? false,
     voteLockRemainingSeconds: gameState?.dayState?.voteLockRemainingSeconds ?? null,
+    voteLockDeadlineAt: room.timers.voteLockDeadlineAt ?? null,
     extensionsUsed: gameState?.dayState?.extensionsUsed ?? 0,
     settings: room.settings,
     deaths,
@@ -342,6 +350,8 @@ export function createPlayerPrivateView(
   if (!pState) return null;
 
   let canActCurrentTurn = false;
+  let hasVotedCurrentPhase = false;
+  let myVoteTargetId: PlayerId | null = null;
   let turnKey: string | null = null;
   let validTargets: PlayerId[] = [];
 
@@ -437,6 +447,14 @@ export function createPlayerPrivateView(
       .filter((p) => p.isAlive && p.isDoused === true)
       .map((p) => p.id);
     skills.arsonistMaxDouse = getArsonistMaxDousePerNight(gameState.players.length);
+  }
+
+  if (
+    room.settings.arsonistTargetKnowsDoused === true &&
+    pState.isAlive &&
+    pState.isDoused === true
+  ) {
+    skills.isDoused = true;
   }
 
   if (effectiveRoleId === 'vigilante') {
@@ -547,23 +565,27 @@ export function createPlayerPrivateView(
       };
     }
   } else if (gameState.phase === 'DAY_MAYOR_ELECTION') {
+    const mayorBallots = gameState.dayState?.mayorBallots ?? {};
+    hasVotedCurrentPhase = Object.prototype.hasOwnProperty.call(mayorBallots, playerId);
+    myVoteTargetId = hasVotedCurrentPhase ? (mayorBallots[playerId] ?? null) : null;
     if (pState.isAlive) {
-      const alreadyVoted = Object.prototype.hasOwnProperty.call(
-        gameState.dayState?.mayorBallots ?? {},
-        playerId
-      );
-      canActCurrentTurn = !alreadyVoted;
+      canActCurrentTurn = !hasVotedCurrentPhase;
       turnKey = 'mayor_election';
       validTargets = gameState.players.filter((p) => p.isAlive).map((p) => p.id);
     }
-  } else if (gameState.phase === 'DAY_DISCUSS' && !room.pendingDayVerdict?.isPendingNextNight) {
+  } else if (
+    (gameState.phase === 'DAY_DISCUSS' ||
+      (gameState.phase === 'DAY_VOTE' &&
+        !gameState.lunarState?.retributionState &&
+        !gameState.lunarState?.nightmareState)) &&
+    !room.pendingDayVerdict?.isPendingNextNight
+  ) {
     const isLocked = gameState.dayState?.voteLocked ?? true;
-    const alreadyVoted = Object.prototype.hasOwnProperty.call(
-      gameState.dayState?.ballots ?? {},
-      playerId
-    );
-    if (pState.isAlive && pState.voteWeight > 0 && !isLocked) {
-      canActCurrentTurn = !alreadyVoted;
+    const ballots = gameState.dayState?.ballots ?? {};
+    hasVotedCurrentPhase = Object.prototype.hasOwnProperty.call(ballots, playerId);
+    myVoteTargetId = hasVotedCurrentPhase ? (ballots[playerId] ?? null) : null;
+    if (pState.isAlive && getEffectiveVoterWeight(gameState, pState) > 0 && !isLocked) {
+      canActCurrentTurn = !hasVotedCurrentPhase;
       turnKey = 'day_vote';
       validTargets = gameState.players
         .filter((p) => p.isAlive && p.id !== playerId)
@@ -571,12 +593,11 @@ export function createPlayerPrivateView(
     }
   } else if (gameState.phase === 'DAY_RUNOFF') {
     const candidates = gameState.dayState?.runoffCandidates ?? [];
-    const alreadyVoted = Object.prototype.hasOwnProperty.call(
-      gameState.dayState?.runoffBallots ?? {},
-      playerId
-    );
-    if (pState.isAlive && pState.voteWeight > 0) {
-      canActCurrentTurn = !alreadyVoted;
+    const runoffBallots = gameState.dayState?.runoffBallots ?? {};
+    hasVotedCurrentPhase = Object.prototype.hasOwnProperty.call(runoffBallots, playerId);
+    myVoteTargetId = hasVotedCurrentPhase ? (runoffBallots[playerId] ?? null) : null;
+    if (pState.isAlive && getEffectiveVoterWeight(gameState, pState) > 0) {
+      canActCurrentTurn = !hasVotedCurrentPhase;
       turnKey = 'runoff_vote';
       validTargets = candidates;
     }
@@ -733,6 +754,8 @@ export function createPlayerPrivateView(
     loverId: pState.loverId ?? null,
     isCrossFactionCouple: pState.isCrossFactionCouple,
     canActCurrentTurn,
+    hasVotedCurrentPhase,
+    myVoteTargetId,
     turnKey,
     validTargets,
     skills,

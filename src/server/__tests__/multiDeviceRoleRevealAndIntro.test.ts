@@ -480,4 +480,41 @@ describe('Realtime Backend - Multi-Device Role Reveal, Night Intro Buffer & Whit
     expect(actionRes.ok).toBe(true);
     expect(room.timers.deadlineAt! - fakeNow).toBe(2_000);
   });
+
+  it('gửi serverNow trong PublicRoomView & TimerSnapshotPayload và xử lý đúng Pause/Resume trong Dusk Verdict Buffer', async () => {
+    const { roomCode, hostToken, hostClient, room } = await setupStartedSetupRoom([
+      'werewolf',
+      'werewolf',
+      'seer',
+      'witch',
+      'villager',
+      'villager',
+    ]);
+
+    const pub = createPublicRoomView(room);
+    expect(typeof pub.serverNow).toBe('number');
+    const snap = timerManager.createTimerSnapshot(room);
+    expect(snap.serverNow).toBe(fakeNow);
+
+    // Giả lập đang ở Dusk Verdict Buffer (DAY_DISCUSS + pendingDayVerdict.isPendingNextNight = true)
+    room.gameState!.phase = 'DAY_DISCUSS';
+    room.gameState!.roundNumber = 2;
+    (gateway as any).enterDuskVerdictBuffer(room, {
+      headline: 'Không ai bị treo cổ',
+      detail: '',
+      isPendingNextNight: true,
+    });
+    expect(room.pendingDayVerdict?.isPendingNextNight).toBe(true);
+
+    // Pause -> Resume -> hết giờ phải chuyển sang NIGHT (không gọi nhầm finalizeDayVote)
+    const pauseRes = await emitAck<any>(hostClient, 'host:pause', { roomCode, token: hostToken });
+    expect(pauseRes.ok).toBe(true);
+    const resumeRes = await emitAck<any>(hostClient, 'host:resume', { roomCode, token: hostToken });
+    expect(resumeRes.ok).toBe(true);
+
+    (gateway as any).handleTimerExpiry(room, room.gameGeneration);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(room.gameState!.phase).toBe('NIGHT');
+    expect(room.pendingDayVerdict).toBeNull();
+  });
 });

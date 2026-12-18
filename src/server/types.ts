@@ -217,10 +217,12 @@ export interface PublicRoomView {
   roundNumber: number;
   players: PublicPlayerView[];
   deadlineAt: number | null;
+  serverNow?: number;
   isPaused: boolean;
   pausedRemainingSeconds?: number | null;
   voteLocked: boolean;
   voteLockRemainingSeconds: number | null;
+  voteLockDeadlineAt?: number | null;
   extensionsUsed: number;
   settings: RoomSettings;
   deaths: PublicDeathRecord[];
@@ -289,6 +291,8 @@ export interface PlayerPrivateView {
   loverId?: PlayerId | null;
   isCrossFactionCouple?: boolean;
   canActCurrentTurn: boolean;
+  hasVotedCurrentPhase?: boolean;
+  myVoteTargetId?: PlayerId | null;
   turnKey: string | null;
   validTargets: PlayerId[];
   skills: {
@@ -320,6 +324,7 @@ export interface PlayerPrivateView {
     mistyMoonActiveTonight?: boolean;
     dousedPlayerIds?: PlayerId[];
     arsonistMaxDouse?: 1 | 2;
+    isDoused?: boolean;
     vigilanteBulletsLeft?: number;
     canUsePriestHolyWater?: boolean;
   };
@@ -481,11 +486,13 @@ export interface ClientLastEchoSubmitPayload {
 
 export interface TimerSnapshotPayload {
   deadlineAt: number | null;
+  serverNow?: number;
   isPaused: boolean;
   phase: GamePhase;
   turnKey?: string;
   discussionSecondsRemaining?: number;
   voteLockRemainingSeconds?: number;
+  voteLockDeadlineAt?: number | null;
   voteLocked?: boolean;
   extensionsUsed?: number;
   titleVi?: string;

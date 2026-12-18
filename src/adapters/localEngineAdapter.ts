@@ -117,6 +117,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       hostView: null,
       postGameView: null,
       timerSnapshot: null,
+      serverClockOffsetMs: 0,
       onlineCount: null,
       isConnected: true,
       isConnecting: false,
@@ -207,6 +208,8 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   }
 
   private emitState(shouldPersist = true): void {
+    this.roomState.nightIntroUntil = this.nightIntroUntil;
+    this.roomState.nightIntroRemainingMs = this.nightIntroRemainingMs;
     const publicView = createPublicRoomView(this.roomState);
     publicView.dayVerdict = this.pendingDayVerdict;
     publicView.nightIntroUntil = this.nightIntroUntil;
