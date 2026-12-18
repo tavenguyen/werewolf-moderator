@@ -587,6 +587,7 @@ export default function LobbyScreen({
                     !isSingleDevice &&
                     isHostPlayer &&
                     (player.seatIndex === 0 || player.id === hostPlayerId);
+                  const isSelfPlayer = Boolean(!isSingleDevice && hostPlayerId && player.id === hostPlayerId);
                   const isEditing = isSingleDevice && editingPlayerId === player.id;
                   const isConfirmingDelete = confirmDeleteId === player.id;
 
@@ -624,6 +625,9 @@ export default function LobbyScreen({
                         )}
                         {isThisPlayerHost && (
                           <span className="host-pill">HOST</span>
+                        )}
+                        {isSelfPlayer && (
+                          <span className="self-pill">(Bạn)</span>
                         )}
                       </div>
 

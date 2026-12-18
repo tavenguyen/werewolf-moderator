@@ -420,6 +420,17 @@
   flex: none;
 }
 
+.self-pill {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.2);
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  color: #7dd3fc;
+  flex: none;
+}
+
 .player-del-btn {
   width: 24px;
   height: 24px;

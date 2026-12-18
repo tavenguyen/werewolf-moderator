@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ScreenName } from '../../navigation';
 import { useGameSession } from '../../adapters/useGameSession';
 import {
@@ -14,6 +14,7 @@ import {
   getNightTurnSkipPolicy,
 } from '../../engine/nightTurnPolicy';
 import CompactHostControlBar from '../../components/CompactHostControlBar';
+import CircularSeatMap from '../../components/CircularSeatMap';
 import { GameIcon } from '../../components/GameIcons';
 import GamePausedOverlay from '../../components/GamePausedOverlay';
 import LeaveOrCloseRoomModal from '../../components/LeaveOrCloseRoomModal';
@@ -28,204 +29,6 @@ type NightScreenProps = {
   onNavigate?: (screen: ScreenName) => void;
   onOpenRules?: (tab?: 'rules' | 'roles') => void;
 };
-
-type CircularSeatPlayer = {
-  id: PlayerId;
-  name: string;
-  seatIndex: number;
-  isAlive?: boolean;
-};
-
-type CircularSeatMapProps = {
-  targets: PlayerId[];
-  players: CircularSeatPlayer[];
-  selectedIds: PlayerId[];
-  myPlayerId?: PlayerId | null;
-  dousedPlayerIds?: PlayerId[];
-  isSingleDevice?: boolean;
-  showOrderBadge?: boolean;
-  centerIcon: ReactNode;
-  ariaLabel: string;
-  disabled?: boolean;
-  variant?: 'default' | 'poison' | 'hoodlum' | 'piedpiper';
-  onSelect: (targetId: PlayerId) => void;
-};
-
-/**
- * Sơ đồ ghế vòng tròn đầy đủ cả bàn theo thứ tự seatIndex:
- * tự động chia 2 vòng so le khi >= 12 ghế, làm mờ/khóa ghế không hợp lệ hoặc đã chết,
- * gắn nhãn "Bạn" (Nhiều máy) và biểu tượng 🔥 cho người dính xăng (Kẻ phóng hỏa).
- */
-function CircularSeatMap({
-  targets,
-  players,
-  selectedIds,
-  myPlayerId = null,
-  dousedPlayerIds = [],
-  isSingleDevice = false,
-  showOrderBadge = false,
-  centerIcon,
-  ariaLabel,
-  disabled = false,
-  variant = 'default',
-  onSelect,
-}: CircularSeatMapProps) {
-  const sortedPlayers = [...players].sort((a, b) => a.seatIndex - b.seatIndex);
-  const validTargetSet = new Set(targets);
-  const dousedSet = new Set(dousedPlayerIds);
-  const [isRotated, setIsRotated] = useState(false);
-  const isDense = sortedPlayers.length >= 12;
-  const [preferGrid, setPreferGrid] = useState(false);
-  const showGrid = isDense && preferGrid;
-
-  return (
-    <div className="circular-seat-map-wrap">
-      <div className="circular-seat-toolbar">
-        {!showGrid && (
-          <button
-            type="button"
-            className={`circular-rotate-btn ${isRotated ? 'is-rotated' : ''}`}
-            aria-pressed={isRotated}
-            onClick={() => setIsRotated((prev) => !prev)}
-          >
-            ↻ Xoay 180°
-          </button>
-        )}
-        {isDense && (
-          <button
-            type="button"
-            className={`circular-rotate-btn ${showGrid ? 'is-rotated' : ''}`}
-            aria-pressed={showGrid}
-            onClick={() => setPreferGrid((prev) => !prev)}
-          >
-            {showGrid ? '◎ Sơ đồ tròn' : '⊞ Dạng lưới'}
-          </button>
-        )}
-      </div>
-      {showGrid ? (
-        <div className="target-grid" role="group" aria-label={ariaLabel}>
-          {sortedPlayers.map((targetP) => {
-            const tId = targetP.id;
-            const isDead = targetP.isAlive === false;
-            const isAvailable = validTargetSet.has(tId);
-            const isSelf = Boolean(!isSingleDevice && myPlayerId && tId === myPlayerId);
-            const isDoused = dousedSet.has(tId);
-            const orderIdx = selectedIds.indexOf(tId);
-            const isSelected = orderIdx !== -1;
-            const variantClass =
-              isSelected && variant !== 'default' ? `${variant}-selected` : '';
-            const orderLabel = showOrderBadge && isSelected ? `, đã chọn #${orderIdx + 1}` : '';
-            return (
-              <button
-                type="button"
-                key={`${variant}-grid-${tId}`}
-                disabled={disabled || !isAvailable}
-                aria-pressed={isSelected}
-                aria-label={`Ghế #${targetP.seatIndex} ${targetP.name}${isSelf ? ' (Bạn)' : ''}${isDead ? ' (Đã chết)' : ''}${orderLabel}`}
-                onClick={() => {
-                  if (isAvailable) onSelect(tId);
-                }}
-                className={`target-card ${isSelected ? 'selected' : ''} ${variantClass} ${isDead ? 'is-dead' : ''} ${!isAvailable ? 'is-unavailable' : ''} ${isSelf ? 'is-self' : ''}`}
-              >
-                <div className="target-meta">
-                  <span className="target-num">#{String(targetP.seatIndex).padStart(2, '0')}</span>
-                  <span className="target-name">
-                    {targetP.name}
-                    {isSelf && <small className="circular-seat-self-tag"> · Bạn</small>}
-                    {isDoused && <small className="arsonist-doused-tag"> · 🔥</small>}
-                  </span>
-                </div>
-                <span className="target-crosshair" aria-hidden="true">
-                  {isDead ? '✕' : !isAvailable ? '—' : showOrderBadge && isSelected ? `#${orderIdx + 1}` : isSelected ? '⦿' : '○'}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      ) : (
-      <div
-        className={`circular-seat-map ${isDense ? 'is-dense' : ''}`}
-        data-count={sortedPlayers.length}
-        role="group"
-        aria-label={ariaLabel}
-      >
-        <div className="circular-seat-center" aria-hidden="true">
-          <span>{centerIcon}</span>
-          <small>{targets.length} hợp lệ</small>
-        </div>
-        {sortedPlayers.map((targetP, idx) => {
-          const tId = targetP.id;
-          const isDead = targetP.isAlive === false;
-          const isAvailable = validTargetSet.has(tId);
-          const isSelf = Boolean(!isSingleDevice && myPlayerId && tId === myPlayerId);
-          const isDoused = dousedSet.has(tId);
-
-          const orderIdx = selectedIds.indexOf(tId);
-          const isSelected = orderIdx !== -1;
-          const baseAngle = (idx / Math.max(1, sortedPlayers.length)) * 2 * Math.PI - Math.PI / 2;
-          const angle = isRotated ? baseAngle + Math.PI : baseAngle;
-          const radiusPct = isDense
-            ? idx % 2 === 0
-              ? 44
-              : 31
-            : sortedPlayers.length > 10
-            ? 40
-            : 37;
-          const leftPct = 50 + Math.cos(angle) * radiusPct;
-          const topPct = 50 + Math.sin(angle) * radiusPct;
-
-          const variantClass =
-            isSelected && variant !== 'default' ? `${variant}-selected` : '';
-          const orderLabel = showOrderBadge && isSelected ? `, đã chọn #${orderIdx + 1}` : '';
-
-          return (
-            <button
-              type="button"
-              key={`${variant}-${tId}`}
-              disabled={disabled || !isAvailable}
-              aria-pressed={isSelected}
-              aria-label={`Ghế #${targetP.seatIndex} ${targetP.name}${isSelf ? ' (Bạn)' : ''}${isDead ? ' (Đã chết)' : ''}${orderLabel}`}
-              onClick={() => {
-                if (isAvailable) onSelect(tId);
-              }}
-              style={{ left: `${leftPct.toFixed(2)}%`, top: `${topPct.toFixed(2)}%` }}
-              className={`circular-seat-node ${isSelected ? 'selected' : ''} ${variantClass} ${isDead ? 'is-dead' : ''} ${!isAvailable ? 'is-unavailable' : ''} ${isSelf ? 'is-self' : ''}`}
-            >
-              {showOrderBadge && isSelected && (
-                <span className="circular-seat-order-badge" aria-hidden="true">
-                  #{orderIdx + 1}
-                </span>
-              )}
-              {isDoused && (
-                <span className="circular-seat-doused-tag" aria-hidden="true">
-                  🔥
-                </span>
-              )}
-              {isSelf && (
-                <span className="circular-seat-self-badge" aria-hidden="true">
-                  Bạn
-                </span>
-              )}
-              {isDead && (
-                <span className="circular-seat-dead-badge" aria-hidden="true">
-                  ✕
-                </span>
-              )}
-              <span className="circular-seat-num">#{String(targetP.seatIndex).padStart(2, '0')}</span>
-              <span className="circular-seat-name">{targetP.name}</span>
-            </button>
-          );
-        })}
-      </div>
-      )}
-      {!showGrid && (
-        <div className="circular-seat-orientation" aria-hidden="true">
-          <span>▲ Cạnh dưới / Cổng sạc</span>
-        </div>
-      )}
-    </div>
-  );
-}
 
 const INVESTIGATION_TURN_KEYS = new Set([
   'seer',
@@ -2824,7 +2627,11 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                 <CircularSeatMap
                   targets={validTargets}
                   players={publicView?.players ?? []}
-                  myPlayerId={isSingleDevice ? null : privateView?.playerId ?? null}
+                  myPlayerId={
+                    isSingleDevice
+                      ? null
+                      : state.playerId ?? privateView?.playerId ?? state.hostView?.hostPlayerId ?? null
+                  }
                   dousedPlayerIds={isArsonist ? dousedPlayerIds : []}
                   isSingleDevice={isSingleDevice}
                   selectedIds={
@@ -2884,7 +2691,11 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                     <CircularSeatMap
                       targets={validTargets}
                       players={publicView?.players ?? []}
-                      myPlayerId={isSingleDevice ? null : privateView?.playerId ?? null}
+                      myPlayerId={
+                        isSingleDevice
+                          ? null
+                          : state.playerId ?? privateView?.playerId ?? state.hostView?.hostPlayerId ?? null
+                      }
                       isSingleDevice={isSingleDevice}
                       selectedIds={witchPoisonTargetId ? [witchPoisonTargetId] : []}
                       centerIcon={<GameIcon name="skull" size={20} />}

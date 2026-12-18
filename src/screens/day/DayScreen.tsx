@@ -12,6 +12,7 @@ import { getRoleImage } from '../../assets/roles';
 import { formatTime } from '../../utils/formatTime';
 import { useServerCountdown } from '../../utils/useServerCountdown';
 import CompactHostControlBar from '../../components/CompactHostControlBar';
+import CircularSeatMap, { type CircularSeatPlayer } from '../../components/CircularSeatMap';
 import { GameIcon } from '../../components/GameIcons';
 import GamePausedOverlay from '../../components/GamePausedOverlay';
 import LeaveOrCloseRoomModal from '../../components/LeaveOrCloseRoomModal';
@@ -42,6 +43,9 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
   const privateView = state.privateView;
   const isSingleDevice = deviceMode === 'SINGLE_DEVICE';
   const isPlayerHost = state.isHost && state.hostMode === 'PLAYER_HOST';
+  const myPlayerId = !isSingleDevice
+    ? (state.playerId ?? privateView?.playerId ?? state.hostView?.hostPlayerId ?? null)
+    : null;
 
   const [mode, setMode] = useState<'shared' | 'player'>('player');
   const [selectedPlayerId, setSelectedPlayerId] = useState<PlayerId | null | undefined>(undefined);
@@ -481,6 +485,31 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
 
   const neighborsFurySet = new Set(lunarView?.neighborsFuryPlayerIds ?? []);
   const todayPenaltyVotes = lunarView?.todayPenaltyVotes ?? {};
+  const circularPlayers: CircularSeatPlayer[] = players.map((player) => ({
+    id: player.id,
+    name: player.name,
+    seatIndex: player.seatIndex,
+    isAlive: player.isAlive,
+    isMayor: player.isMayor,
+    voteWeight: player.voteWeight,
+    isFury: neighborsFurySet.has(player.id),
+    penaltyVotes: todayPenaltyVotes[player.id] ?? 0,
+  }));
+
+  const showMultiDeviceVoteDock =
+    !isSingleDevice &&
+    mode === 'player' &&
+    !isSpecialInstantPhase &&
+    !isVerdictPendingNextNight &&
+    !cannotVoteReason;
+
+  const showSingleDeviceFinalizeDock =
+    isSingleDevice &&
+    state.isHost &&
+    !isSpecialInstantPhase &&
+    !isVerdictPendingNextNight;
+
+  const hasPinnedVoteDock = showMultiDeviceVoteDock || showSingleDeviceFinalizeDock;
 
   const getMoonCategoryBadge = (category: LunarEventCategory): { iconName: 'moon' | 'candle'; label: string } => {
     switch (category) {
@@ -524,7 +553,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
     circumference - (Math.min(remainingTime, progressMax) / progressMax) * circumference;
 
   return (
-    <main className="day-screen app-page">
+    <main className={`day-screen app-page ${hasPinnedVoteDock ? 'has-vote-dock' : ''}`}>
       {/* Compact Host Bar cho Host kiêm Người chơi */}
       {isPlayerHost && <CompactHostControlBar onNavigate={onNavigate} />}
 
@@ -1179,29 +1208,23 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
 
               {canShoot ? (
                 <>
-                  <div className="day-vote-grid">
-                    {hunterTargets.map((player) => (
-                      <button
-                        key={player.id}
-                        type="button"
-                        disabled={isSubmittingSpecial}
-                        aria-pressed={selectedPlayerId === player.id}
-                        onClick={() => {
-                          setSelectedPlayerId(selectedPlayerId === player.id ? null : player.id);
-                          setNotice('');
-                        }}
-                        className={`day-vote-card ${selectedPlayerId === player.id ? 'vote-selected' : ''}`}
-                      >
-                        <div className="vote-card-header">
-                          <span className="vote-seat">#{String(player.seatIndex).padStart(2, '0')}</span>
-                          <span className="vote-name">{player.name}</span>
-                        </div>
-                        <small className="vote-weight">
-                          {selectedPlayerId === player.id ? <><GameIcon name="target" size={14} /> Đang ngắm bắn</> : 'Chọn mục tiêu'}
-                        </small>
-                      </button>
-                    ))}
-                  </div>
+                  <CircularSeatMap
+                    targets={hunterTargets.map((p) => p.id)}
+                    players={circularPlayers}
+                    selectedIds={selectedPlayerId ? [selectedPlayerId] : []}
+                    myPlayerId={myPlayerId}
+                    isSingleDevice={isSingleDevice}
+                    allowGridToggle
+                    centerIcon={<GameIcon name="target" size={20} />}
+                    centerSubtext="Chọn mục tiêu"
+                    ariaLabel="Sơ đồ bàn chọn mục tiêu Thợ săn"
+                    disabled={isSubmittingSpecial}
+                    variant="day-vote"
+                    onSelect={(playerId) => {
+                      setSelectedPlayerId(selectedPlayerId === playerId ? null : playerId);
+                      setNotice('');
+                    }}
+                  />
                   <div className="special-phase-actions">
                     <button
                       type="button"
@@ -1258,29 +1281,23 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
 
               {canTransfer ? (
                 <>
-                  <div className="day-vote-grid">
-                    {successionTargets.map((player) => (
-                      <button
-                        key={player.id}
-                        type="button"
-                        disabled={isSubmittingSpecial}
-                        aria-pressed={selectedPlayerId === player.id}
-                        onClick={() => {
-                          setSelectedPlayerId(selectedPlayerId === player.id ? null : player.id);
-                          setNotice('');
-                        }}
-                        className={`day-vote-card ${selectedPlayerId === player.id ? 'vote-selected' : ''}`}
-                      >
-                        <div className="vote-card-header">
-                          <span className="vote-seat">#{String(player.seatIndex).padStart(2, '0')}</span>
-                          <span className="vote-name">{player.name}</span>
-                        </div>
-                        <small className="vote-weight">
-                          {selectedPlayerId === player.id ? <><GameIcon name="crown" size={14} /> Người kế vị được chọn</> : 'Chọn làm Trưởng làng mới'}
-                        </small>
-                      </button>
-                    ))}
-                  </div>
+                  <CircularSeatMap
+                    targets={successionTargets.map((p) => p.id)}
+                    players={circularPlayers}
+                    selectedIds={selectedPlayerId ? [selectedPlayerId] : []}
+                    myPlayerId={myPlayerId}
+                    isSingleDevice={isSingleDevice}
+                    allowGridToggle
+                    centerIcon={<GameIcon name="crown" size={20} />}
+                    centerSubtext="Chọn kế vị"
+                    ariaLabel="Sơ đồ bàn chọn Trưởng làng kế vị"
+                    disabled={isSubmittingSpecial}
+                    variant="mayor"
+                    onSelect={(playerId) => {
+                      setSelectedPlayerId(selectedPlayerId === playerId ? null : playerId);
+                      setNotice('');
+                    }}
+                  />
                   <div className="special-phase-actions">
                     <button
                       type="button"
@@ -1469,23 +1486,22 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
 
               {canMark ? (
                 <div className="lunar-last-echo-targets">
-                  <div className="day-vote-grid">
-                    {markTargets.map((player) => (
-                      <button
-                        key={player.id}
-                        type="button"
-                        disabled={isSubmittingSpecial}
-                        className="day-vote-card lunar-action-btn"
-                        onClick={() => handleLastEchoSubmit(player.id)}
-                      >
-                        <div className="vote-card-header">
-                          <span className="vote-seat">#{String(player.seatIndex).padStart(2, '0')}</span>
-                          <span className="vote-name">{player.name}</span>
-                        </div>
-                        <small className="vote-weight">Chọn nhận +1 phiếu bất lợi</small>
-                      </button>
-                    ))}
-                  </div>
+                  <CircularSeatMap
+                    targets={markTargets.map((p) => p.id)}
+                    players={circularPlayers}
+                    selectedIds={[]}
+                    myPlayerId={myPlayerId}
+                    isSingleDevice={isSingleDevice}
+                    allowGridToggle
+                    centerIcon={<GameIcon name="moon" size={20} />}
+                    centerSubtext="+1 phiếu"
+                    ariaLabel="Sơ đồ bàn chọn người nhận Dấu Ấn Di Ngôn"
+                    disabled={isSubmittingSpecial}
+                    variant="day-vote"
+                    onSelect={(playerId) => {
+                      void handleLastEchoSubmit(playerId);
+                    }}
+                  />
                   <button
                     type="button"
                     disabled={isSubmittingSpecial}
@@ -1538,27 +1554,27 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                     <strong>{accuserName}</strong> được chỉ định 1 người sống lên giàn treo cổ.
                   </p>
                   {canPickTarget ? (
-                    <div className="day-vote-grid">
-                      {livingPlayers.map((p) => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          disabled={isSubmittingSpecial}
-                          className="day-vote-card"
-                          onClick={async () => {
-                            setIsSubmittingSpecial(true);
-                            try {
-                              await actions.sendRetributionPickTarget(p.id);
-                            } finally {
-                              setIsSubmittingSpecial(false);
-                            }
-                          }}
-                        >
-                          <span className="vote-seat">#{String(p.seatIndex).padStart(2, '0')}</span>
-                          <span className="vote-name">{p.name}</span>
-                        </button>
-                      ))}
-                    </div>
+                    <CircularSeatMap
+                      targets={livingPlayers.map((p) => p.id)}
+                      players={circularPlayers}
+                      selectedIds={[]}
+                      myPlayerId={myPlayerId}
+                      isSingleDevice={isSingleDevice}
+                      allowGridToggle
+                      centerIcon={<GameIcon name="moon" size={20} />}
+                      centerSubtext="Chỉ mặt"
+                      ariaLabel="Sơ đồ bàn Oan Hồn Chỉ Mặt"
+                      disabled={isSubmittingSpecial}
+                      variant="day-vote"
+                      onSelect={async (playerId) => {
+                        setIsSubmittingSpecial(true);
+                        try {
+                          await actions.sendRetributionPickTarget(playerId);
+                        } finally {
+                          setIsSubmittingSpecial(false);
+                        }
+                      }}
+                    />
                   ) : (
                     <p className="special-phase-wait">Đang chờ {accuserName} chỉ mặt...</p>
                   )}
@@ -1570,29 +1586,29 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                     <strong>{ret.guarantorIds.length}/2</strong>
                   </p>
                   {isSingleDevice ? (
-                    <div className="day-vote-grid">
-                      {livingPlayers
+                    <CircularSeatMap
+                      targets={livingPlayers
                         .filter((p) => p.id !== ret.targetId && !ret.guarantorIds.includes(p.id))
-                        .map((p) => (
-                          <button
-                            key={p.id}
-                            type="button"
-                            disabled={isSubmittingSpecial}
-                            className="day-vote-card"
-                            onClick={async () => {
-                              setIsSubmittingSpecial(true);
-                              try {
-                                await actions.sendRetributionGuarantee(p.id);
-                              } finally {
-                                setIsSubmittingSpecial(false);
-                              }
-                            }}
-                          >
-                            <span className="vote-seat">#{String(p.seatIndex).padStart(2, '0')}</span>
-                            <span className="vote-name">Bảo lãnh: {p.name}</span>
-                          </button>
-                        ))}
-                    </div>
+                        .map((p) => p.id)}
+                      players={circularPlayers}
+                      selectedIds={ret.guarantorIds}
+                      myPlayerId={myPlayerId}
+                      isSingleDevice={isSingleDevice}
+                      allowGridToggle
+                      centerIcon={<GameIcon name="shield" size={20} />}
+                      centerSubtext={`Bảo lãnh ${ret.guarantorIds.length}/2`}
+                      ariaLabel="Sơ đồ bàn chọn người bảo lãnh"
+                      disabled={isSubmittingSpecial}
+                      variant="mayor"
+                      onSelect={async (playerId) => {
+                        setIsSubmittingSpecial(true);
+                        try {
+                          await actions.sendRetributionGuarantee(playerId);
+                        } finally {
+                          setIsSubmittingSpecial(false);
+                        }
+                      }}
+                    />
                   ) : canGuarantee ? (
                     <button
                       type="button"
@@ -1638,31 +1654,33 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                 Lượt chỉ điểm: <strong>{activeVoterName}</strong> (còn {nm.queuePlayerIds.length} lượt, không được bỏ phiếu trắng).
               </p>
               {canPoint ? (
-                <div className="day-vote-grid">
-                  {livingPlayers.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      disabled={isSubmittingSpecial}
-                      className="day-vote-card"
-                      onClick={async () => {
-                        setIsSubmittingSpecial(true);
-                        try {
-                          await actions.sendNightmarePoint(p.id);
-                        } finally {
-                          setIsSubmittingSpecial(false);
-                        }
-                      }}
-                    >
-                      <span className="vote-seat">#{String(p.seatIndex).padStart(2, '0')}</span>
-                      <span className="vote-name">{p.name}</span>
-                    </button>
-                  ))}
+                <>
+                  <CircularSeatMap
+                    targets={livingPlayers.map((p) => p.id)}
+                    players={circularPlayers}
+                    selectedIds={[]}
+                    myPlayerId={myPlayerId}
+                    isSingleDevice={isSingleDevice}
+                    allowGridToggle
+                    centerIcon={<GameIcon name="moon" size={20} />}
+                    centerSubtext="Chỉ điểm"
+                    ariaLabel="Sơ đồ bàn Ác Mộng chỉ điểm"
+                    disabled={isSubmittingSpecial}
+                    variant="day-vote"
+                    onSelect={async (playerId) => {
+                      setIsSubmittingSpecial(true);
+                      try {
+                        await actions.sendNightmarePoint(playerId);
+                      } finally {
+                        setIsSubmittingSpecial(false);
+                      }
+                    }}
+                  />
                   {isSingleDevice && (
                     <button
                       type="button"
                       disabled={isSubmittingSpecial}
-                      className="day-vote-card"
+                      className="special-skip-button"
                       onClick={async () => {
                         setIsSubmittingSpecial(true);
                         try {
@@ -1672,10 +1690,10 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                         }
                       }}
                     >
-                      <span className="vote-name">Hết 10s — Bỏ qua lượt</span>
+                      Hết 10s — Bỏ qua lượt
                     </button>
                   )}
-                </div>
+                </>
               ) : (
                 <p className="special-phase-wait">Đang chờ {activeVoterName} chỉ điểm...</p>
               )}
@@ -1770,94 +1788,53 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                 ? players.filter((p) => runoffCandidateIds.has(p.id))
                 : players;
 
-              if (isSingleDevice) {
-                const sortedCandidates = [...voteCandidates].sort(
-                  (a, b) => Number(b.isAlive) - Number(a.isAlive) || a.seatIndex - b.seatIndex
-                );
+              const livingVoteTargetIds = voteCandidates
+                .filter((p) => p.isAlive)
+                .map((p) => p.id);
 
+              if (isSingleDevice) {
                 return (
                   <div className={`public-hand-vote-board ${effectiveVoteLocked ? 'is-vote-locked' : ''}`}>
-                    <div className="day-vote-grid">
-                      <button
-                        type="button"
-                        className={`day-vote-card abstain-card ${selectedSingleTargets.length === 0 ? 'selected' : ''}`}
-                        disabled={effectiveVoteLocked || isSubmittingFinalize}
-                        aria-pressed={selectedSingleTargets.length === 0}
-                        onClick={() => setSelectedSingleTargets([])}
-                      >
-                        <div className="vote-card-header">
-                          <span className="vote-seat">—</span>
-                          <span className="vote-name">Bỏ qua / Không chọn ai</span>
-                          <span className="vote-check" aria-hidden="true">
-                            {selectedSingleTargets.length === 0 ? '✓' : '○'}
-                          </span>
-                        </div>
-                        <small className="abstain-badge">Không loại ai trong lượt này</small>
-                      </button>
+                    <CircularSeatMap
+                      targets={livingVoteTargetIds}
+                      players={circularPlayers}
+                      selectedIds={selectedSingleTargets}
+                      isSingleDevice
+                      allowGridToggle
+                      showOrderBadge={maxSingleTargets > 1}
+                      centerIcon={<GameIcon name={isMayorElectionPhase ? 'crown' : 'scale'} size={20} />}
+                      centerSubtext={
+                        maxSingleTargets > 1
+                          ? `${selectedSingleTargets.length}/${maxSingleTargets} đã chọn`
+                          : isMayorElectionPhase
+                          ? 'Bầu Trưởng làng'
+                          : isRunoffPhase
+                          ? `${livingVoteTargetIds.length} ứng viên`
+                          : `${livingVoteTargetIds.length} còn sống`
+                      }
+                      ariaLabel="Sơ đồ bàn tròn bỏ phiếu"
+                      disabled={effectiveVoteLocked || isSubmittingFinalize}
+                      variant={isMayorElectionPhase ? 'mayor' : 'day-vote'}
+                      onSelect={handleToggleSingleTarget}
+                    />
 
-                      {sortedCandidates.map((player) =>
-                        player.isAlive ? (
-                          (() => {
-                            const orderIdx = selectedSingleTargets.indexOf(player.id);
-                            const isSelected = orderIdx !== -1;
-                            return (
-                              <button
-                                type="button"
-                                key={player.id}
-                                disabled={effectiveVoteLocked || isSubmittingFinalize}
-                                aria-pressed={isSelected}
-                                onClick={() => handleToggleSingleTarget(player.id)}
-                                className={`day-vote-card ${isSelected ? 'selected' : ''}`}
-                              >
-                                <div className="vote-card-header">
-                                  <span className="vote-seat">#{String(player.seatIndex).padStart(2, '0')}</span>
-                                  <span className="vote-name">{player.name}</span>
-                                  <span className="vote-check" aria-hidden="true">
-                                    {isSelected
-                                      ? maxSingleTargets > 1
-                                        ? `#${orderIdx + 1}`
-                                        : '✓'
-                                      : '○'}
-                                  </span>
-                                </div>
-                                {(player.isMayor ||
-                                  player.voteWeight === 0 ||
-                                  neighborsFurySet.has(player.id) ||
-                                  (todayPenaltyVotes[player.id] ?? 0) > 0) && (
-                                  <div className="lunar-inline-badges">
-                                    {(player.isMayor || player.voteWeight === 0) && (
-                                      <small className="vote-weight">
-                                        {player.isMayor
-                                          ? player.voteWeight === 0
-                                            ? 'Trưởng làng · mất quyền'
-                                            : 'Trưởng làng (x2)'
-                                          : 'Mất quyền'}
-                                      </small>
-                                    )}
-                                    {neighborsFurySet.has(player.id) && (
-                                      <span className="lunar-badge fury-badge">2 phiếu</span>
-                                    )}
-                                    {(todayPenaltyVotes[player.id] ?? 0) > 0 && (
-                                      <span className="lunar-badge penalty-badge">
-                                        +{todayPenaltyVotes[player.id]} phiếu bất lợi
-                                      </span>
-                                    )}
-                                  </div>
-                                )}
-                              </button>
-                            );
-                          })()
-                        ) : (
-                          <div key={player.id} className="day-vote-card dead-vote-card">
-                            <div className="vote-card-header">
-                              <span className="vote-seat">#{String(player.seatIndex).padStart(2, '0')}</span>
-                              <span className="vote-name crossed-out">{player.name}</span>
-                            </div>
-                            <small className="dead-tag"><GameIcon name="skull" size={12} /> Đã chết</small>
-                          </div>
-                        )
-                      )}
-                    </div>
+                    <button
+                      type="button"
+                      className={`day-abstain-pill ${selectedSingleTargets.length === 0 ? 'is-selected' : ''}`}
+                      disabled={effectiveVoteLocked || isSubmittingFinalize}
+                      aria-pressed={selectedSingleTargets.length === 0}
+                      onClick={() => setSelectedSingleTargets([])}
+                    >
+                      <span className="day-abstain-left">
+                        <span className="day-abstain-icon" aria-hidden="true">
+                          {selectedSingleTargets.length === 0 ? '✓' : '○'}
+                        </span>
+                        <span className="day-abstain-copy">
+                          <strong>Bỏ qua / Không chọn ai</strong>
+                          <small>Không loại ai trong lượt này</small>
+                        </span>
+                      </span>
+                    </button>
                   </div>
                 );
               }
@@ -1872,128 +1849,54 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                     </div>
                   )}
 
-                  <div className="day-vote-grid">
-                    {/* Nút Bỏ phiếu trắng */}
-                    <button
-                      type="button"
-                      disabled={isVoteDisabled}
-                      aria-pressed={activeVoteSelection === null}
-                      onClick={() => {
-                        setSelectedPlayerId(null);
-                        setNotice('');
-                      }}
-                      className={`day-vote-card abstain-card ${activeVoteSelection === null ? 'vote-selected' : ''}`}
-                    >
-                      <div className="vote-card-header">
-                        <span className="vote-seat">○</span>
-                        <span className="vote-name">Bỏ phiếu trắng</span>
-                      </div>
-                      <small className="vote-weight">
-                        {isMayorElectionPhase ? 'Không bầu ai làm Trưởng làng' : 'Không muốn treo cổ ai hôm nay'}
-                      </small>
-                    </button>
+                  <CircularSeatMap
+                    targets={livingVoteTargetIds}
+                    players={circularPlayers}
+                    selectedIds={activeVoteSelection ? [activeVoteSelection] : []}
+                    myPlayerId={myPlayerId}
+                    isSingleDevice={false}
+                    allowGridToggle
+                    centerIcon={<GameIcon name={isMayorElectionPhase ? 'crown' : 'scale'} size={20} />}
+                    centerSubtext={
+                      isRunoffPhase
+                        ? `${livingVoteTargetIds.length} ứng viên`
+                        : isMayorElectionPhase
+                        ? 'Bầu Trưởng làng'
+                        : `${livingVoteTargetIds.length} còn sống`
+                    }
+                    ariaLabel="Sơ đồ bàn tròn bỏ phiếu"
+                    disabled={isVoteDisabled}
+                    variant={isMayorElectionPhase ? 'mayor' : 'day-vote'}
+                    onSelect={(playerId) => {
+                      setSelectedPlayerId(playerId);
+                      setNotice('');
+                    }}
+                  />
 
-                    {voteCandidates.map((player) =>
-                      player.isAlive ? (
-                        <button
-                          key={player.id}
-                          type="button"
-                          disabled={isVoteDisabled}
-                          aria-pressed={activeVoteSelection === player.id}
-                          onClick={() => {
-                            setSelectedPlayerId(player.id);
-                            setNotice('');
-                          }}
-                          className={`day-vote-card ${activeVoteSelection === player.id ? 'vote-selected' : ''}`}
-                        >
-                          <div className="vote-card-header">
-                            <span className="vote-seat">#{String(player.seatIndex).padStart(2, '0')}</span>
-                            <span className="vote-name">{player.name}</span>
-                          </div>
-                          {(isMayorElectionPhase || player.isMayor || player.voteWeight === 0) && (
-                            <small className="vote-weight">
-                              {isMayorElectionPhase
-                                ? 'Ứng viên Trưởng làng'
-                                : player.isMayor
-                                ? player.voteWeight === 0
-                                  ? <><GameIcon name="crown" size={14} /> Trưởng làng (0 phiếu · mất quyền)</>
-                                  : <><GameIcon name="crown" size={14} /> Trưởng làng (2 phiếu)</>
-                                : 'Đã mất quyền vote'}
-                            </small>
-                          )}
-                          {(neighborsFurySet.has(player.id) || (todayPenaltyVotes[player.id] ?? 0) > 0) && (
-                            <div className="lunar-inline-badges">
-                              {neighborsFurySet.has(player.id) && (
-                                <span className="lunar-badge fury-badge">2 phiếu</span>
-                              )}
-                              {(todayPenaltyVotes[player.id] ?? 0) > 0 && (
-                                <span className="lunar-badge penalty-badge">
-                                  +{todayPenaltyVotes[player.id]} phiếu bất lợi
-                                </span>
-                              )}
-                            </div>
-                          )}
-                        </button>
-                      ) : (
-                        <div key={player.id} className="day-vote-card dead-vote-card">
-                          <div className="vote-card-header">
-                            <span className="vote-seat">#{String(player.seatIndex).padStart(2, '0')}</span>
-                            <span className="vote-name crossed-out">{player.name}</span>
-                          </div>
-                          <small className="dead-tag"><GameIcon name="skull" size={12} /> Đã chết</small>
-                        </div>
-                      )
-                    )}
-                  </div>
-
-                  {!effectiveVoteLocked && !cannotVoteReason && (
-                    <div className="day-vote-submit-row is-sticky">
-                      <button
-                        type="button"
-                        disabled={
-                          activeVoteSelection === undefined ||
-                          isUnchangedServerVote ||
-                          isSubmittingVote ||
-                          (!isSingleDevice && !state.isConnected)
-                        }
-                        className={`cast-vote-button ${isUnchangedServerVote ? 'is-submitted' : ''}`}
-                        onClick={handleCastVote}
-                      >
-                        <span>
-                          {isSubmittingVote
-                            ? 'ĐANG GỬI PHIẾU...'
-                            : activeVoteSelection === undefined
-                            ? 'CHỌN MỘT NGƯỜI HOẶC PHIẾU TRẮNG'
-                            : isUnchangedServerVote
-                            ? (
-                              <>
-                                <GameIcon name="check" size={14} />{' '}
-                                {activeVoteSelection
-                                  ? `ĐÃ BỎ PHIẾU: ${players.find((p) => p.id === activeVoteSelection)?.name}`
-                                  : 'ĐÃ BỎ PHIẾU TRẮNG'}
-                              </>
-                            )
-                            : hasVotedOnServer
-                            ? activeVoteSelection
-                              ? `ĐỔI PHIẾU SANG: ${players.find((p) => p.id === activeVoteSelection)?.name}`
-                              : 'ĐỔI SANG PHIẾU TRẮNG'
-                            : isMayorElectionPhase
-                            ? activeVoteSelection
-                              ? `BẦU TRƯỞNG LÀNG: ${players.find((p) => p.id === activeVoteSelection)?.name}`
-                              : 'BỎ PHIẾU TRẮNG'
-                            : activeVoteSelection
-                            ? `BỎ PHIẾU TREO CỔ: ${players.find((p) => p.id === activeVoteSelection)?.name}`
-                            : 'BỎ PHIẾU TRẮNG'}
-                        </span>
-                      </button>
-                      {hasVotedOnServer && isUnchangedServerVote && (
-                        <small className="vote-change-hint">
-                          Chạm vào người khác nếu muốn đổi phiếu · Tự chốt khi đủ mọi người
+                  <button
+                    type="button"
+                    disabled={isVoteDisabled}
+                    aria-pressed={activeVoteSelection === null}
+                    onClick={() => {
+                      setSelectedPlayerId(null);
+                      setNotice('');
+                    }}
+                    className={`day-abstain-pill ${activeVoteSelection === null ? 'is-selected' : ''}`}
+                  >
+                    <span className="day-abstain-left">
+                      <span className="day-abstain-icon" aria-hidden="true">
+                        {activeVoteSelection === null ? '✓' : '○'}
+                      </span>
+                      <span className="day-abstain-copy">
+                        <strong>Bỏ phiếu trắng</strong>
+                        <small>
+                          {isMayorElectionPhase
+                            ? 'Không bầu ai làm Trưởng làng'
+                            : 'Không muốn treo cổ ai hôm nay'}
                         </small>
-                      )}
-                      {notice && <p role="status" className="vote-notice">{notice}</p>}
-                    </div>
-                  )}
+                      </span>
+                    </span>
+                  </button>
                 </>
               );
             })()}
@@ -2010,73 +1913,106 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
               </span>
             </div>
 
-            <div className="day-player-grid">
-              {players.map((player) => (
-                <div
-                  key={player.id}
-                  className={`day-player-card ${player.isAlive ? 'is-alive' : 'is-dead'}`}
-                >
-                  <div className="player-col-main">
-                    <span className="seat-badge">#{String(player.seatIndex).padStart(2, '0')}</span>
-                    <i className={player.isAlive ? 'alive-indicator' : 'dead-indicator'} />
-                    <span className={`player-title ${player.isAlive ? '' : 'crossed-out'}`}>
-                      {player.name}
-                    </span>
-                    {player.isAlive && (neighborsFurySet.has(player.id) || (todayPenaltyVotes[player.id] ?? 0) > 0) && (
-                      <div className="lunar-inline-badges">
-                        {neighborsFurySet.has(player.id) && (
-                          <span className="lunar-badge fury-badge">2 phiếu</span>
-                        )}
-                        {(todayPenaltyVotes[player.id] ?? 0) > 0 && (
-                          <span className="lunar-badge penalty-badge">
-                            +{todayPenaltyVotes[player.id]} phiếu bất lợi
-                          </span>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                  {player.isMayor ? (
-                    <b className="mayor-badge"><GameIcon name="crown" size={14} /> TRƯỞNG LÀNG</b>
-                  ) : (
-                    <span className={player.isAlive ? 'alive-label' : 'dead-label'}>
-                      {player.isAlive ? 'CÒN SỐNG' : <><GameIcon name="skull" size={12} /> ĐÃ CHẾT</>}
-                    </span>
-                  )}
-                </div>
-              ))}
-            </div>
+            <CircularSeatMap
+              players={circularPlayers}
+              myPlayerId={myPlayerId}
+              isSingleDevice={isSingleDevice}
+              selectable={false}
+              allowGridToggle
+              centerIcon={<GameIcon name="sun" size={20} />}
+              centerSubtext={`${livingPlayers.length}/${players.length} sống`}
+              ariaLabel="Sơ đồ bàn chơi dân làng"
+            />
           </section>
         ))}
+        </div>
+      </div>
 
-        {/* Khối 3: Nút hành động chính (chỉ hiển thị ở chế độ 1 máy; Nhiều máy tự động chốt) */}
-        {isSingleDevice && state.isHost && !isSpecialInstantPhase && !isVerdictPendingNextNight && (() => {
-          const pickedNames = singleVoteSummary.pickedPlayers.map((p) => p.name).join(' & ');
-          const primaryLabel = isSubmittingFinalize
-            ? 'Đang chốt kết quả...'
-            : isMayorElectionPhase
-            ? pickedNames
-              ? `Xác nhận bầu ${pickedNames}`
-              : 'Bỏ qua bầu Trưởng làng'
-            : pickedNames
-            ? `Xác nhận treo cổ ${pickedNames}`
-            : 'Bỏ qua treo cổ hôm nay';
+      {/* Thanh hành động bỏ phiếu ghim cố định ở cạnh dưới màn hình */}
+      {showMultiDeviceVoteDock && (
+        <div className="day-vote-dock" role="region" aria-label="Xác nhận bỏ phiếu">
+          <div className="day-vote-dock-inner">
+            <button
+              type="button"
+              disabled={
+                effectiveVoteLocked ||
+                activeVoteSelection === undefined ||
+                isUnchangedServerVote ||
+                isSubmittingVote ||
+                !state.isConnected
+              }
+              className={`cast-vote-button ${isUnchangedServerVote ? 'is-submitted' : ''}`}
+              onClick={handleCastVote}
+            >
+              <span>
+                {effectiveVoteLocked
+                  ? `MỞ PHIẾU SAU ${voteLockRemaining}S`
+                  : isSubmittingVote
+                  ? 'ĐANG GỬI PHIẾU...'
+                  : activeVoteSelection === undefined
+                  ? 'CHỌN MỘT NGƯỜI HOẶC PHIẾU TRẮNG'
+                  : isUnchangedServerVote
+                  ? (
+                    <>
+                      <GameIcon name="check" size={14} />{' '}
+                      {activeVoteSelection
+                        ? `ĐÃ BỎ PHIẾU: ${players.find((p) => p.id === activeVoteSelection)?.name}`
+                        : 'ĐÃ BỎ PHIẾU TRẮNG'}
+                    </>
+                  )
+                  : hasVotedOnServer
+                  ? activeVoteSelection
+                    ? `ĐỔI PHIẾU SANG: ${players.find((p) => p.id === activeVoteSelection)?.name}`
+                    : 'ĐỔI SANG PHIẾU TRẮNG'
+                  : isMayorElectionPhase
+                  ? activeVoteSelection
+                    ? `BẦU TRƯỞNG LÀNG: ${players.find((p) => p.id === activeVoteSelection)?.name}`
+                    : 'BỎ PHIẾU TRẮNG'
+                  : activeVoteSelection
+                  ? `BỎ PHIẾU TREO CỔ: ${players.find((p) => p.id === activeVoteSelection)?.name}`
+                  : 'BỎ PHIẾU TRẮNG'}
+              </span>
+            </button>
+            {hasVotedOnServer && isUnchangedServerVote && !effectiveVoteLocked && (
+              <small className="vote-change-hint">
+                Chạm vào người khác nếu muốn đổi phiếu · Tự chốt khi đủ mọi người
+              </small>
+            )}
+            {notice && <p role="status" className="vote-notice">{notice}</p>}
+          </div>
+        </div>
+      )}
 
-          return (
-            <div className="day-primary-action-bar">
+      {showSingleDeviceFinalizeDock && (() => {
+        const pickedNames = singleVoteSummary.pickedPlayers.map((p) => p.name).join(' & ');
+        const primaryLabel = isSubmittingFinalize
+          ? 'Đang chốt kết quả...'
+          : isMayorElectionPhase
+          ? pickedNames
+            ? `Xác nhận bầu ${pickedNames}`
+            : 'Bỏ qua bầu Trưởng làng'
+          : pickedNames
+          ? `Xác nhận treo cổ ${pickedNames}`
+          : 'Bỏ qua treo cổ hôm nay';
+
+        return (
+          <div className="day-vote-dock" role="region" aria-label="Chốt kết quả bỏ phiếu">
+            <div className="day-vote-dock-inner">
               <button
                 type="button"
                 className="finalize-button"
                 disabled={effectiveVoteLocked || isSubmittingFinalize}
                 onClick={() => void handleConfirmFinalizeVote(false)}
               >
-                <span>{primaryLabel}</span>
+                <span>
+                  {effectiveVoteLocked ? `Mở phiếu sau ${voteLockRemaining}s` : primaryLabel}
+                </span>
               </button>
               {notice && <p role="status" className="vote-notice">{notice}</p>}
             </div>
-          );
-        })()}
-        </div>
-      </div>
+          </div>
+        );
+      })()}
 
       {/* Hộp thoại xác nhận chốt kết quả bỏ phiếu */}
       {showConfirmFinalize && (
