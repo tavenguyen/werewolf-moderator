@@ -1843,6 +1843,26 @@ body.night-sleep-active {
   outline-offset: 2px;
 }
 
+.night-intro-audio-warn-btn {
+  margin-top: 14px;
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 158, 11, 0.72);
+  background: rgba(180, 83, 9, 0.28);
+  color: #fde68a;
+  font: 700 13px var(--font-body);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.night-intro-audio-warn-btn:hover {
+  background: rgba(217, 119, 6, 0.36);
+}
+
 /* Header Actions & Discreet Early Abort Menu */
 .night-header-actions {
   display: flex;

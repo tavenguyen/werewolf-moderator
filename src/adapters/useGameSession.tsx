@@ -582,11 +582,23 @@ export function GameSessionProvider({
     if (phase !== 'NIGHT' || state.publicView?.nightIntroUntil != null || !turnKey) return;
 
     const audioDurationMs = NARRATION_PROMPTS[turnKey]?.durationMs ?? 6000;
-    const timer = window.setTimeout(() => {
+    let cancelled = false;
+    let timer = 0;
+
+    const triggerHurry = () => {
+      if (cancelled) return;
+      const remainingVoiceMs = audioController.getActiveVoiceRemainingMs();
+      if (remainingVoiceMs > 0) {
+        timer = window.setTimeout(triggerHurry, remainingVoiceMs + 400);
+        return;
+      }
       audioController.playNarrationOverlay('night_hurry_up');
-    }, audioDurationMs + 18000);
+    };
+
+    timer = window.setTimeout(triggerHurry, audioDurationMs + 18000);
 
     return () => {
+      cancelled = true;
       window.clearTimeout(timer);
     };
   }, [

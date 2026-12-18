@@ -667,15 +667,16 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     audioController.resetLastPlayedTurn();
     audioController.stopNightBGM();
 
-    const introDurationMs = 7_000;
-    this.nightIntroUntil = Date.now() + introDurationMs;
+    const minIntroMs = 7_000;
+    const safetyIntroMs = 10_500;
+    this.nightIntroUntil = Date.now() + minIntroMs;
     this.roomState.timers.phase = 'NIGHT';
     this.roomState.timers.deadlineAt = this.nightIntroUntil;
 
     if (typeof window !== 'undefined') {
       this.nightIntroTimer = setTimeout(
         () => this.finishNightIntroAndAnnounceFirstTurn(seq),
-        introDurationMs
+        safetyIntroMs
       );
     }
 
@@ -704,7 +705,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       clearTimeout(this.nightIntroTimer);
       this.nightIntroTimer = null;
     }
-    const remainingBufferMs = Math.max(400, (this.nightIntroUntil ?? 0) - Date.now());
+    const remainingBufferMs = Math.max(800, (this.nightIntroUntil ?? 0) - Date.now());
     this.nightIntroUntil = Date.now() + remainingBufferMs;
     this.roomState.timers.deadlineAt = this.nightIntroUntil;
     this.emitState(false);
@@ -716,6 +717,18 @@ export class LocalEngineAdapter implements GameSessionAdapter {
 
   private finishNightIntroAndAnnounceFirstTurn(seq: number): void {
     if (seq !== this.nightIntroSeq || this.roomState.timers.isPaused) return;
+    const remainingVoiceMs = audioController.getActiveVoiceRemainingMs();
+    if (remainingVoiceMs > 0 && typeof window !== 'undefined') {
+      this.clearNightIntroTimer();
+      this.nightIntroUntil = Date.now() + remainingVoiceMs + 800;
+      this.roomState.timers.deadlineAt = this.nightIntroUntil;
+      this.emitState(false);
+      this.nightIntroTimer = setTimeout(
+        () => this.finishNightIntroAndAnnounceFirstTurn(seq),
+        remainingVoiceMs + 800
+      );
+      return;
+    }
     this.nightIntroSeq += 1;
     this.clearNightIntroTimer();
     this.nightIntroRemainingMs = null;

@@ -2565,6 +2565,156 @@ describe('AudioController & Fallbacks', () => {
       }
     }
   });
+
+  it('trả về đúng thời gian voice còn lại và chặn replay pendingTurnKey khi chạm màn hình ở SINGLE_DEVICE NIGHT', async () => {
+    const originalWindow = (globalThis as Record<string, unknown>).window;
+    const originalAudio = (globalThis as Record<string, unknown>).Audio;
+    const originalFetch = globalThis.fetch;
+
+    let currentTime = 10;
+    let ctxState: 'suspended' | 'running' = 'suspended';
+    let allowResume = false;
+    let startedSources = 0;
+
+    const fakeGainNode = () => ({
+      gain: {
+        value: 1,
+        setValueAtTime: () => {},
+        linearRampToValueAtTime: () => {},
+        cancelScheduledValues: () => {},
+      },
+      connect: () => {},
+      disconnect: () => {},
+    });
+
+    const fakeCtx = {
+      get state() {
+        return ctxState;
+      },
+      get currentTime() {
+        return currentTime;
+      },
+      sampleRate: 44100,
+      destination: {},
+      createGain: fakeGainNode,
+      createBiquadFilter: () => ({
+        type: 'highpass',
+        frequency: { value: 0, setValueAtTime: () => {} },
+        Q: { value: 1, setValueAtTime: () => {} },
+        gain: { value: 0, setValueAtTime: () => {} },
+        connect: () => {},
+      }),
+      createDynamicsCompressor: () => ({
+        threshold: { value: -24, setValueAtTime: () => {} },
+        knee: { value: 30, setValueAtTime: () => {} },
+        ratio: { value: 12, setValueAtTime: () => {} },
+        attack: { value: 0.003, setValueAtTime: () => {} },
+        release: { value: 0.25, setValueAtTime: () => {} },
+        connect: () => {},
+      }),
+      createWaveShaper: () => ({ curve: null, oversample: 'none', connect: () => {} }),
+      createBuffer: (_ch: number, len: number, sr: number) => ({
+        duration: len / sr,
+        numberOfChannels: 1,
+        getChannelData: () => new Float32Array(len),
+      }),
+      createBufferSource: () => ({
+        buffer: null,
+        loop: false,
+        onended: null,
+        connect: () => {},
+        disconnect: () => {},
+        start: () => {
+          startedSources += 1;
+        },
+        stop: () => {},
+      }),
+      resume: async () => {
+        if (!allowResume) {
+          throw new Error('NotAllowedError');
+        }
+        ctxState = 'running';
+      },
+    };
+
+    try {
+      (globalThis as Record<string, unknown>).window = {
+        AudioContext: function () {
+          return fakeCtx;
+        },
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      };
+      (globalThis as Record<string, unknown>).Audio = function () {
+        return {
+          preload: 'auto',
+          muted: false,
+          volume: 1,
+          setAttribute: () => {},
+          play: () => Promise.resolve(),
+          pause: () => {},
+        };
+      };
+
+      const controller = new AudioController();
+      controller.setDeviceMode('SINGLE_DEVICE');
+      controller.setPlaybackContext({ phase: 'NIGHT', isPaused: false });
+
+      // Khi AudioContext đang suspended, playTurnNarration xếp hàng pendingTurnKey
+      controller.playTurnNarration('seer');
+      await new Promise((r) => setTimeout(r, 10));
+      expect(controller.getActiveVoiceRemainingMs()).toBe(0);
+
+      // Giả lập pendingTurnKey đã cũ > 2s -> chạm mở lượt với replayPendingTurn: false KHÔNG được nổ loa bất ngờ
+      (controller as unknown as { pendingTurnSetAt: number }).pendingTurnSetAt = Date.now() - 4000;
+      allowResume = true;
+      const beforeStarts = startedSources;
+      await controller.unlockAudio(500, { replayPendingTurn: false });
+      expect((controller as unknown as { pendingTurnKey: string | null }).pendingTurnKey).toBeNull();
+      expect(controller.isVoicePlaying()).toBe(false);
+      // Tối đa chỉ có silent prime buffer + keep-alive loop, không phát lại voice seer
+      const afterSilentUnlockStarts = startedSources;
+      expect(afterSilentUnlockStarts - beforeStarts).toBeLessThanOrEqual(2);
+
+      // Nạp buffer seer dài 8.5s và phát -> getActiveVoiceRemainingMs() phản ánh đúng thời gian còn lại
+      const seerBuffer = {
+        duration: 8.5,
+        numberOfChannels: 1,
+        getChannelData: () => new Float32Array([0.1, -0.1]),
+      } as unknown as AudioBuffer;
+      (controller as unknown as { bufferCache: Map<string, AudioBuffer> }).bufferCache.set(
+        'seer',
+        seerBuffer
+      );
+      (controller as unknown as { bufferCache: Map<string, AudioBuffer> }).bufferCache.set(
+        'seer_v2',
+        seerBuffer
+      );
+
+      controller.playTurnNarration('seer', undefined, true);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(controller.isVoicePlaying()).toBe(true);
+      expect(controller.getActiveVoiceRemainingMs()).toBeGreaterThan(7500);
+
+      currentTime += 5;
+      expect(controller.getActiveVoiceRemainingMs()).toBeLessThanOrEqual(3600);
+
+      controller.stopAll();
+      expect(controller.getActiveVoiceRemainingMs()).toBe(0);
+    } finally {
+      if (originalWindow === undefined) {
+        delete (globalThis as Record<string, unknown>).window;
+      } else {
+        (globalThis as Record<string, unknown>).window = originalWindow;
+      }
+      if (originalAudio === undefined) {
+        delete (globalThis as Record<string, unknown>).Audio;
+      } else {
+        (globalThis as Record<string, unknown>).Audio = originalAudio;
+      }
+      globalThis.fetch = originalFetch;
+    }
+  });
 });
 
 describe('Screen Wake Lock Utility', () => {
