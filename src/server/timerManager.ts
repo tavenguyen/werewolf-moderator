@@ -85,8 +85,10 @@ export class TimerManager {
         ? room.nightTurnPlan[room.currentNightTurnIndex]
         : undefined;
 
+    const hideNightTurnTimer = gameState?.phase === 'NIGHT' && !isNightIntroActive;
+
     return {
-      deadlineAt: room.timers.deadlineAt,
+      deadlineAt: hideNightTurnTimer ? null : room.timers.deadlineAt,
       serverNow: this.getNow(),
       isPaused: room.timers.isPaused,
       phase: gameState?.phase ?? 'LOBBY',

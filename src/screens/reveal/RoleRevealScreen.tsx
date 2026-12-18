@@ -217,9 +217,12 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
     };
   }, []);
 
-  // Thông tin vai trò của người chơi đang cầm máy (không fallback sang vai khác khi chưa tải xong)
+  // Thông tin vai trò của người chơi đang cầm máy (chỉ đọc khi privateView.playerId khớp đúng người đang xác nhận)
   const rawRoleId = privateView?.roleId?.trim() ?? '';
-  const isRoleReady = rawRoleId.length > 0;
+  const isPrivateViewSynced =
+    !isSingleDevice ||
+    (Boolean(currentPlayer) && privateView?.playerId === currentPlayer?.id);
+  const isRoleReady = rawRoleId.length > 0 && isPrivateViewSynced;
   const myRoleId = isRoleReady ? rawRoleId : null;
   const roleImage = myRoleId ? getRoleImage(myRoleId) : undefined;
 
@@ -285,6 +288,9 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
   const handleConfirmReady = () => {
     if (handoffStage !== 'idle') return;
     setActionError(null);
+    if (isSingleDevice && currentPlayer) {
+      setLocalActivePlayer?.(currentPlayer.id);
+    }
     setIsConfirmedReady(true);
   };
 

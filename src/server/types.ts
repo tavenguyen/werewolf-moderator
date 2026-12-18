@@ -294,6 +294,8 @@ export interface PlayerPrivateView {
   hasVotedCurrentPhase?: boolean;
   myVoteTargetId?: PlayerId | null;
   turnKey: string | null;
+  turnDeadlineAt?: number | null;
+  turnPausedRemainingSeconds?: number | null;
   validTargets: PlayerId[];
   skills: {
     witchHealUsed?: boolean;

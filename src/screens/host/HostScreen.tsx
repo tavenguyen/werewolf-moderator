@@ -522,15 +522,13 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
           {isNightPhase ? (
             <div className="host-clock-block">
               <div
-                className={`host-clock ${!hasNightIntro && publicView?.deadlineAt != null && remainingTime <= 10 ? 'is-urgent' : ''}`}
+                className="host-clock"
                 aria-live="polite"
               >
                 {hasNightIntro
                   ? nightIntroSecondsLeft > 0
                     ? `${nightIntroSecondsLeft}s`
                     : 'Đang vào...'
-                  : publicView?.deadlineAt != null || publicView?.pausedRemainingSeconds != null
-                  ? formatTime(remainingTime)
                   : `${publicView?.currentTurnInfo?.turnIndex ?? 0}/${publicView?.currentTurnInfo?.totalTurns ?? 0}`}
               </div>
               <div className="host-lock locked">

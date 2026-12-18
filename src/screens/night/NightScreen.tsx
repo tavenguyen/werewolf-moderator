@@ -257,6 +257,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
   const autoAdvanceTimerRef = useRef<number | null>(null);
   const sleepNoticeTimerRef = useRef<number | null>(null);
   const hurryTimerRef = useRef<number | null>(null);
+  const peekHoldTimerRef = useRef<number | null>(null);
   const isAdvancingRef = useRef(false);
 
   useEffect(() => {
@@ -324,6 +325,9 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
       }
       if (hurryTimerRef.current !== null) {
         window.clearTimeout(hurryTimerRef.current);
+      }
+      if (peekHoldTimerRef.current !== null) {
+        window.clearTimeout(peekHoldTimerRef.current);
       }
     };
   }, []);
@@ -412,12 +416,13 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
     }
   }, [isPaused]);
 
-  // Tự động tắt trạng thái cooldown sau 6000-8000ms (đóng băng khi Pause) để màn hình ngủ Single-device trở về trạng thái trung tính
+  // Tự động tắt thông báo xác nhận sau 2.5s để màn hình ngủ 1 máy trở về trung tính giống hệt lượt giả
   useEffect(() => {
     if (!isCooldownAfterAction || isPaused) return;
     const elapsedMs =
       actionFinishedAtRef.current !== null ? Math.max(0, Date.now() - actionFinishedAtRef.current) : 0;
-    const remainingCooldownMs = Math.max(0, postConfirmDelayMsRef.current - elapsedMs);
+    const neutralDelayMs = Math.min(2500, postConfirmDelayMsRef.current);
+    const remainingCooldownMs = Math.max(0, neutralDelayMs - elapsedMs);
     const timerId = window.setTimeout(() => {
       setIsCooldownAfterAction(false);
     }, remainingCooldownMs);
@@ -441,18 +446,24 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
     fallbackSeconds: 0,
   });
 
+  const privateTurnDeadlineAt =
+    publicView?.phase === 'NIGHT' && !isNightIntroActive
+      ? (privateView?.turnDeadlineAt ?? null)
+      : null;
+  const privateTurnPausedSec = privateView?.turnPausedRemainingSeconds ?? null;
+
   const rawNightTurnSecondsLeft = useServerCountdown({
-    deadlineAt:
-      publicView?.phase === 'NIGHT' && !isNightIntroActive ? publicView?.deadlineAt : null,
+    deadlineAt: privateTurnDeadlineAt,
     serverClockOffsetMs,
     isPaused,
-    pausedRemainingSeconds: publicView?.pausedRemainingSeconds,
+    pausedRemainingSeconds: privateTurnPausedSec,
     fallbackSeconds: 0,
   });
   const nightTurnSecondsLeft =
+    !isSingleDevice &&
     publicView?.phase === 'NIGHT' &&
     !isNightIntroActive &&
-    (publicView?.deadlineAt != null || (isPaused && publicView?.pausedRemainingSeconds != null))
+    (privateTurnDeadlineAt != null || (isPaused && privateTurnPausedSec != null))
       ? rawNightTurnSecondsLeft
       : null;
 
@@ -540,27 +551,24 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
 
   const [multiTurnUnlocked, setMultiTurnUnlocked] = useState(false);
 
+  // Giữ màn hình tối (sleep) khi sang lượt mới ở MULTI_DEVICE; không rung và không tự bật sáng bài trước mặt cả bàn
   useEffect(() => {
-    if (!isSingleDevice && (canAct || isWolfWaitingTeammates) && !showingResult) {
-      setMultiTurnUnlocked(true);
-      if (canAct) {
-        navigator.vibrate?.(120);
-      }
-    } else {
-      setMultiTurnUnlocked(false);
-    }
+    setMultiTurnUnlocked(false);
   }, [
     isSingleDevice,
-    canAct,
-    isWolfWaitingTeammates,
-    showingResult,
     currentTurnInfo?.turnIndex,
     privateView?.turnKey,
     publicView?.roundNumber,
+    publicView?.gameGeneration,
   ]);
 
-  // Multi-device: Mở thẳng màn hình chức năng khi đến lượt hoặc đang chờ đồng đội Sói thống nhất
-  // Single-device: Luôn giữ Sleep Overlay cho đến khi người chơi chủ động chạm "Chạm để thực hiện lượt"
+  useEffect(() => {
+    if (!isSingleDevice && !canAct && !isWolfWaitingTeammates && !showingResult) {
+      setMultiTurnUnlocked(false);
+    }
+  }, [isSingleDevice, canAct, isWolfWaitingTeammates, showingResult]);
+
+  // Luôn giữ Sleep Overlay ở cả Single-device lẫn Multi-device cho tới khi người chơi chủ động chạm mở lượt
   useEffect(() => {
     if (isSingleDevice) {
       if (showingResult) {
@@ -571,7 +579,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
       return;
     }
 
-    if (showingResult || isWolfWaitingTeammates || (canAct && multiTurnUnlocked)) {
+    if (showingResult || ((canAct || isWolfWaitingTeammates) && multiTurnUnlocked)) {
       if (submitSleepTimerRef.current !== null) {
         window.clearTimeout(submitSleepTimerRef.current);
         submitSleepTimerRef.current = null;
@@ -1169,9 +1177,10 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
         } else if (!isWolfPack) {
           submitSleepTimerRef.current = window.setTimeout(() => {
             submitSleepTimerRef.current = null;
+            setMultiTurnUnlocked(false);
             setMode('sleep');
             setNotice('');
-          }, 1000);
+          }, 250);
         }
       }
     } catch (err) {
@@ -1204,11 +1213,11 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
       return;
     }
 
-    if (isCooldownAfterAction || hasSubmitted || isNightIntroActive) {
+    if (isCooldownAfterAction || isNightIntroActive) {
       return;
     }
 
-    if (canAct) {
+    if (canAct && !hasSubmitted) {
       if (autoAdvanceTimerRef.current !== null) {
         window.clearTimeout(autoAdvanceTimerRef.current);
         autoAdvanceTimerRef.current = null;
@@ -1724,7 +1733,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
             </p>
           </div>
 
-          {!isSingleDevice && canAct && !multiTurnUnlocked && (
+          {!isSingleDevice && (canAct || isWolfWaitingTeammates) && !multiTurnUnlocked && (
             <button
               type="button"
               className="jump-to-action-btn neutral-tap-btn"
@@ -1733,7 +1742,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                 setMultiTurnUnlocked(true);
               }}
             >
-              <span>Chạm để mở lượt của bạn</span>
+              <span>{isWolfWaitingTeammates ? 'Chạm để xem trạng thái bầy Sói' : 'Chạm để mở lượt của bạn'}</span>
             </button>
           )}
 
@@ -1751,7 +1760,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                 </button>
               )}
 
-              {(isCooldownAfterAction || hasSubmitted) && (
+              {isCooldownAfterAction && (
                 <p className="sleep-turn-confirmation" role="status">
                   ✓ Đã ghi nhận · Hãy đặt máy xuống và nhắm mắt lại
                 </p>
@@ -1760,15 +1769,13 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
               <button
                 type="button"
                 className="jump-to-action-btn neutral-tap-btn"
-                disabled={isCooldownAfterAction || hasSubmitted}
+                disabled={isCooldownAfterAction}
                 onClick={handleTapToAct}
               >
-                {isCooldownAfterAction || hasSubmitted
-                  ? 'Đang chờ cả làng nhắm mắt...'
-                  : 'Chạm để thực hiện lượt'}
+                {isCooldownAfterAction ? 'Đang chờ cả làng nhắm mắt...' : 'Chạm để thực hiện lượt'}
               </button>
 
-              {sleepNotice && !isCooldownAfterAction && !hasSubmitted && (
+              {sleepNotice && !isCooldownAfterAction && (
                 <p className="sleep-turn-notice" role="status">
                   {sleepNotice}
                 </p>
@@ -1787,12 +1794,42 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                     aria-label="Giữ để xem vai trò bí mật của bạn"
                     onPointerDown={(e) => {
                       if (e.button !== undefined && e.button !== 0) return;
-                      setIsPeekingRole(true);
+                      if (peekHoldTimerRef.current !== null) {
+                        window.clearTimeout(peekHoldTimerRef.current);
+                      }
+                      peekHoldTimerRef.current = window.setTimeout(() => {
+                        peekHoldTimerRef.current = null;
+                        setIsPeekingRole(true);
+                      }, 200);
                     }}
-                    onPointerUp={() => setIsPeekingRole(false)}
-                    onPointerLeave={() => setIsPeekingRole(false)}
-                    onPointerCancel={() => setIsPeekingRole(false)}
-                    onBlur={() => setIsPeekingRole(false)}
+                    onPointerUp={() => {
+                      if (peekHoldTimerRef.current !== null) {
+                        window.clearTimeout(peekHoldTimerRef.current);
+                        peekHoldTimerRef.current = null;
+                      }
+                      setIsPeekingRole(false);
+                    }}
+                    onPointerLeave={() => {
+                      if (peekHoldTimerRef.current !== null) {
+                        window.clearTimeout(peekHoldTimerRef.current);
+                        peekHoldTimerRef.current = null;
+                      }
+                      setIsPeekingRole(false);
+                    }}
+                    onPointerCancel={() => {
+                      if (peekHoldTimerRef.current !== null) {
+                        window.clearTimeout(peekHoldTimerRef.current);
+                        peekHoldTimerRef.current = null;
+                      }
+                      setIsPeekingRole(false);
+                    }}
+                    onBlur={() => {
+                      if (peekHoldTimerRef.current !== null) {
+                        window.clearTimeout(peekHoldTimerRef.current);
+                        peekHoldTimerRef.current = null;
+                      }
+                      setIsPeekingRole(false);
+                    }}
                     onKeyDown={(e) => {
                       if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
                         e.preventDefault();
@@ -2071,6 +2108,16 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                   }}
                 >
                   ↩ Quay lại chọn lại
+                </button>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => {
+                    setMultiTurnUnlocked(false);
+                    setMode('sleep');
+                  }}
+                >
+                  ☾ Ẩn màn hình chờ đồng đội
                 </button>
               </div>
             </div>

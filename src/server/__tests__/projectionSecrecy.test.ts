@@ -905,4 +905,45 @@ describe('Realtime Backend - Projection Secrecy & Information Hiding', () => {
     expect(roomCode).toBeDefined();
     expect(players.length).toBe(6);
   });
+
+  it('ẩn hoàn toàn deadlineAt lượt đêm khỏi PublicRoomView & TimerSnapshot để chống lộ vai sống/chết', async () => {
+    const { roomCode } = await setupGame([
+      'werewolf',
+      'werewolf',
+      'seer',
+      'bodyguard',
+      'villager',
+      'villager',
+    ]);
+    const room = roomService.getRoom(roomCode)!;
+    const gs = room.gameState!;
+    const seer = gs.players.find((p) => p.roleId === 'seer')!;
+    const villager = gs.players.find((p) => p.roleId === 'villager')!;
+
+    // Đặt trạng thái đang ở lượt Tiên tri (sau Night Intro) với deadline thật 30s
+    const seerTurnIdx = room.nightTurnPlan.findIndex((t) => t.turnKey === 'seer');
+    expect(seerTurnIdx).toBeGreaterThanOrEqual(0);
+    room.nightIntroUntil = null;
+    room.nightIntroRemainingMs = null;
+    room.currentNightTurnIndex = seerTurnIdx;
+    room.timers.phase = 'NIGHT';
+    room.timers.deadlineAt = Date.now() + 30_000;
+    room.timers.isPaused = false;
+
+    const publicView = createPublicRoomView(room);
+    const timerSnap = timerManager.createTimerSnapshot(room);
+    const seerPrivate = createPlayerPrivateView(room, seer.id);
+    const villagerPrivate = createPlayerPrivateView(room, villager.id);
+
+    // Public & TimerSnapshot KHÔNG được lộ deadline 30s vs 11s
+    expect(publicView.deadlineAt).toBeNull();
+    expect(publicView.pausedRemainingSeconds).toBeNull();
+    expect(timerSnap.deadlineAt).toBeNull();
+
+    // Chỉ đúng Tiên tri nhận được turnDeadlineAt, Dân làng nhận null
+    expect(seerPrivate?.canActCurrentTurn).toBe(true);
+    expect(seerPrivate?.turnDeadlineAt).toBe(room.timers.deadlineAt);
+    expect(villagerPrivate?.canActCurrentTurn).toBe(false);
+    expect(villagerPrivate?.turnDeadlineAt).toBeNull();
+  });
 });
