@@ -2921,7 +2921,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                       </div>
                     )}
                     <CircularSeatMap
-                      targets={validTargets}
+                      targets={validTargets.filter((id) => id !== (privateView?.playerId ?? state.playerId))}
                       players={publicView?.players ?? []}
                       myPlayerId={
                         isSingleDevice

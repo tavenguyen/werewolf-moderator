@@ -1138,5 +1138,78 @@ describe('Realtime Backend - Projections & Targets for Phase 3 (wolf_accursed, b
       const view = createPlayerPrivateView(room, accursedWolf.id);
       expect(view!.validTargets).toEqual([]);
     });
+
+    it('Phù thủy không nhận chính mình trong validTargets (Bình Độc); Bầy Sói bật friendlyFire loại trừ chính mình nhưng giữ đồng đội; Kẻ Phù Phép vẫn được tự câm lặng', async () => {
+      const { roomCode } = await setupGame([
+        'werewolf',
+        'werewolf',
+        'witch',
+        'spellcaster',
+        'villager',
+        'villager',
+      ]);
+      const room = roomService.getRoom(roomCode)!;
+      const wolves = room.gameState!.players.filter((p) => p.roleId === 'werewolf');
+      const witch = room.gameState!.players.find((p) => p.roleId === 'witch')!;
+      const spellcaster = room.gameState!.players.find((p) => p.roleId === 'spellcaster')!;
+      const villager = room.gameState!.players.find((p) => p.roleId === 'villager')!;
+
+      // 1. Witch validTargets excludes witch
+      room.nightTurnPlan = [
+        {
+          roleId: 'witch',
+          turnKey: 'witch',
+          priority: 40,
+          titleVi: 'Phù thủy',
+          titleEn: 'Witch',
+          activePlayerIds: [witch.id],
+          isFake: false,
+          canAct: true,
+          audioKey: 'night_witch',
+        },
+      ];
+      room.currentNightTurnIndex = 0;
+      const witchView = createPlayerPrivateView(room, witch.id);
+      expect(witchView!.validTargets).not.toContain(witch.id);
+      expect(witchView!.validTargets).toContain(villager.id);
+
+      // 2. Wolf Pack with allowWolfFriendlyFire = true excludes self, includes teammate
+      room.settings.allowWolfFriendlyFire = true;
+      room.nightTurnPlan = [
+        {
+          roleId: 'werewolf',
+          turnKey: 'wolf_pack',
+          priority: 30,
+          titleVi: 'Bầy Ma Sói',
+          titleEn: 'Werewolves',
+          activePlayerIds: wolves.map((w) => w.id),
+          isFake: false,
+          canAct: true,
+          audioKey: 'night_werewolf',
+        },
+      ];
+      const wolfView = createPlayerPrivateView(room, wolves[0].id);
+      expect(wolfView!.validTargets).not.toContain(wolves[0].id);
+      expect(wolfView!.validTargets).toContain(wolves[1].id);
+
+      // 3. Spellcaster allows self, excludes lastMutedPlayerId
+      room.gameState!.lastMutedPlayerId = villager.id;
+      room.nightTurnPlan = [
+        {
+          roleId: 'spellcaster',
+          turnKey: 'spellcaster',
+          priority: 50,
+          titleVi: 'Kẻ phù phép',
+          titleEn: 'Spellcaster',
+          activePlayerIds: [spellcaster.id],
+          isFake: false,
+          canAct: true,
+          audioKey: 'night_spellcaster',
+        },
+      ];
+      const spellView = createPlayerPrivateView(room, spellcaster.id);
+      expect(spellView!.validTargets).toContain(spellcaster.id);
+      expect(spellView!.validTargets).not.toContain(villager.id);
+    });
   });
 });

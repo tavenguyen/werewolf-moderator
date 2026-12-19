@@ -817,13 +817,14 @@ function calculateNightValidTargets(
 
     case 'wolf_pack':
       if (room.settings.allowWolfFriendlyFire) {
-        return livingPlayers.map((p) => p.id);
+        return livingPlayers.filter((p) => p.id !== playerId).map((p) => p.id);
       }
       return livingPlayers
         .filter((p) => p.faction !== 'WEREWOLF' && !isWolfSpeciesPlayer(p, gameState.roundNumber))
         .map((p) => p.id);
 
     case 'white_wolf':
+    case 'night_white_wolf':
       // Sói trắng cắn các Sói khác (kể cả shadow_wolf)
       return livingPlayers
         .filter(
@@ -848,12 +849,14 @@ function calculateNightValidTargets(
       return livingPlayers.filter((p) => p.id !== playerId).map((p) => p.id);
 
     case 'seer':
+    case 'apprentice_seer':
     case 'sorcerer':
       // Soi người khác còn sống
       return livingPlayers.filter((p) => p.id !== playerId).map((p) => p.id);
 
     case 'witch':
-      return livingPlayers.map((p) => p.id);
+      // Khóa Bình Độc không tự đầu độc chính mình (Bình Cứu dùng witchVictims & allowWitchSelfHeal)
+      return livingPlayers.filter((p) => p.id !== playerId).map((p) => p.id);
 
     case 'wild_child':
     case 'night_wild_child':
