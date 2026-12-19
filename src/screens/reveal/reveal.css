@@ -166,12 +166,12 @@
 /* Tên người nhận máy (ví dụ: Minh Khang) */
 .ritual-recipient-name {
   font-family: "Playfair Display", Georgia, "Times New Roman", serif;
-  font-size: 1.45rem;
+  font-size: 1.35rem;
   font-weight: 600;
   letter-spacing: 0.06em;
   color: #d8cebe;
   text-align: center;
-  margin-bottom: 24px;
+  margin-bottom: 12px;
   max-width: 100%;
   overflow-wrap: anywhere;
   text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9);
@@ -181,8 +181,10 @@
 .ritual-card-stage {
   perspective: 1200px;
   -webkit-perspective: 1200px;
-  width: min(72vw, 245px);
-  height: min(108vw, 368px);
+  height: clamp(235px, 44dvh, 360px);
+  aspect-ratio: 2 / 3;
+  width: auto;
+  max-width: 82vw;
   cursor: pointer;
   position: relative;
   display: block;
@@ -445,7 +447,7 @@
   pointer-events: none;
 }
 
-/* Khung ảnh tràn 100% chiều rộng bài, tận dụng lề đen có sẵn trong file ảnh làm khoảng thở tự nhiên */
+/* Khung ảnh tràn 100% chiều rộng bài, dùng gradient ::after an toàn cho GPU WebView */
 .ritual-portrait-frame {
   width: 100%;
   aspect-ratio: 1 / 1;
@@ -453,6 +455,22 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
+  border-radius: 12px;
+}
+
+.ritual-portrait-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    rgba(11, 14, 20, 0.15) 0%,
+    transparent 24%,
+    transparent 68%,
+    rgba(11, 14, 20, 0.92) 100%
+  );
+  pointer-events: none;
 }
 
 .ritual-portrait-img {
@@ -460,68 +478,33 @@
   height: 100%;
   object-fit: contain;
   display: block;
-  /* Hòa trộn triệt tiêu hoàn toàn nền đen #0B0E14 của file ảnh vào nền thẻ bài */
-  mix-blend-mode: screen;
-  /* Mask làm mềm nhẹ 4 góc để hòa tuyệt đối vào quầng sáng thẻ bài */
-  -webkit-mask-image: radial-gradient(circle at 50% 50%, black 60%, rgba(0, 0, 0, 0.85) 78%, transparent 100%);
-  mask-image: radial-gradient(circle at 50% 50%, black 60%, rgba(0, 0, 0, 0.85) 78%, transparent 100%);
-  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), filter 0.4s ease;
+  opacity: 0;
+  transition: opacity 0.2s ease, transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Lớp chuyển tiếp mờ dần đáy chân dung */
-.ritual-portrait-fade {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 28%;
-  background: linear-gradient(to bottom, transparent, rgba(11, 14, 20, 0.85));
-  pointer-events: none;
+.ritual-portrait-img.is-loaded {
+  opacity: 1;
 }
 
-/* Hào quang & viền bóng theo phe (side-VILLAGER: Vàng/Ngọc, side-WEREWOLF: Đỏ thẫm, side-THIRD_PARTY: Tím) */
-.faction-VILLAGER .ritual-portrait-img,
-.side-VILLAGER .ritual-portrait-img {
-  filter: drop-shadow(0 0 16px rgba(236, 201, 75, 0.45)) drop-shadow(0 0 8px rgba(56, 178, 172, 0.35));
-}
-
-.is-holding .faction-VILLAGER .ritual-portrait-img,
-.is-holding .side-VILLAGER .ritual-portrait-img {
+.is-holding .ritual-portrait-img.is-loaded {
   transform: scale(1.04);
-  filter: drop-shadow(0 0 26px rgba(236, 201, 75, 0.7)) drop-shadow(0 0 12px rgba(56, 178, 172, 0.5));
 }
 
-.faction-WEREWOLF .ritual-portrait-img,
-.side-WEREWOLF .ritual-portrait-img {
-  filter: drop-shadow(0 0 18px rgba(220, 38, 38, 0.5)) drop-shadow(0 0 8px rgba(153, 27, 27, 0.4));
-}
-
-.is-holding .faction-WEREWOLF .ritual-portrait-img,
-.is-holding .side-WEREWOLF .ritual-portrait-img {
-  transform: scale(1.04);
-  filter: drop-shadow(0 0 28px rgba(239, 68, 68, 0.75)) drop-shadow(0 0 12px rgba(185, 28, 28, 0.55));
-}
-
-.faction-THIRD_PARTY .ritual-portrait-img,
-.side-THIRD_PARTY .ritual-portrait-img {
-  filter: drop-shadow(0 0 18px rgba(168, 85, 247, 0.5)) drop-shadow(0 0 8px rgba(126, 34, 206, 0.4));
-}
-
-.is-holding .faction-THIRD_PARTY .ritual-portrait-img,
-.is-holding .side-THIRD_PARTY .ritual-portrait-img {
-  transform: scale(1.04);
-  filter: drop-shadow(0 0 28px rgba(168, 85, 247, 0.75)) drop-shadow(0 0 12px rgba(147, 51, 234, 0.55));
-}
-
-/* Fallback icon khi role chưa có ảnh minh họa */
+/* Fallback icon khi ảnh đang tải hoặc chưa có ảnh minh họa */
 .ritual-role-icon {
   font-size: 58px;
   line-height: 1;
   margin-top: 50px;
-  filter: drop-shadow(0 4px 16px rgba(0, 0, 0, 0.8));
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.ritual-role-icon-fallback {
+  position: absolute;
+  inset: 0;
+  margin-top: 0;
+  z-index: 1;
 }
 
 /* 3. VÙNG DƯỚI: Nằm ở 1/3 đáy thẻ với gradient fade mượt mà nâng chữ */
@@ -747,9 +730,21 @@
    MULTI-DEVICE ROLE REVEAL (CENTER BOARD HOST + PLAYER / PLAYER_HOST)
    ========================================================================= */
 
+.ritual-multi-screen {
+  padding: 0 0 calc(20px + env(safe-area-inset-bottom, 0px));
+  gap: 8px;
+}
+
 .ritual-multi-screen > .compact-host-bar {
-  width: calc(100% + 40px);
-  margin: calc(-1 * max(20px, env(safe-area-inset-top))) -20px 10px;
+  width: 100%;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.ritual-multi-screen > .ritual-multi-topbar,
+.ritual-multi-screen > .ritual-center-container,
+.ritual-multi-screen > .ritual-bottom-area {
+  padding-inline: 16px;
   box-sizing: border-box;
 }
 
@@ -761,7 +756,18 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 10px;
+  margin-top: 4px;
+  margin-bottom: 4px;
+}
+
+.ritual-multi-topbar.is-player-host {
+  justify-content: center;
+  margin-top: 2px;
+  margin-bottom: 0;
+}
+
+.ritual-multi-topbar.is-player-host > span[aria-hidden="true"] {
+  display: none;
 }
 
 .ritual-multi-topbar-left {

@@ -61,6 +61,8 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
   const [closeRoomModalOpen, setCloseRoomModalOpen] = useState(false);
   const [isLifecycleBusy, setIsLifecycleBusy] = useState(false);
   const [isProceedingNextNight, setIsProceedingNextNight] = useState(false);
+  const [mobileTab, setMobileTab] = useState<'controls' | 'players' | 'audio'>('controls');
+  const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
 
   const qrTrigger = useRef<HTMLButtonElement>(null);
   const qrClose = useRef<HTMLButtonElement>(null);
@@ -360,37 +362,39 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
           <span className="host-candle-flame" aria-hidden="true"><GameIcon name="candle" size={16} /></span>
           <div>
             <h1>
-              BÀN ĐIỀU PHỐI QUẢN TRÒ <span>• PHÒNG #{roomCode}</span>
+              <span className="host-title-full">BÀN ĐIỀU PHỐI QUẢN TRÒ </span>
+              <span className="host-title-room">PHÒNG #{roomCode}</span>
             </h1>
-            <p>Màn hình trung tâm đặt giữa bàn hoặc chiếu Smart TV / iPad (Bảo mật vai trò)</p>
+            <p className="host-brand-sub">Màn hình trung tâm đặt giữa bàn hoặc chiếu Smart TV / iPad (Bảo mật vai trò)</p>
           </div>
         </div>
         <div className="host-header-actions">
           <button
-            className="host-button"
+            className="host-button host-desktop-only"
             onClick={() => onOpenRules?.('roles')}
             title="Tra cứu luật làng và 10 vai trò thực chiến"
           >
             <span aria-hidden="true"><GameIcon name="scroll" size={14} /></span>
             <span>Luật &amp; Vai trò</span>
           </button>
-          <button ref={qrTrigger} className="host-button" onClick={() => setQrOpen(true)} aria-haspopup="dialog">
+          <button ref={qrTrigger} className="host-button host-qr-btn" onClick={() => setQrOpen(true)} aria-haspopup="dialog">
             <span aria-hidden="true">▦</span>
-            <span>Mật Mã QR</span>
+            <span className="host-qr-label-full">Mật Mã QR</span>
+            <span className="host-qr-label-short">QR</span>
           </button>
-          <button className="host-button" onClick={toggleFullscreen} title="Bật/Tắt toàn màn hình">
+          <button className="host-button host-desktop-only" onClick={toggleFullscreen} title="Bật/Tắt toàn màn hình">
             <span aria-hidden="true"><GameIcon name="expand" size={14} /></span>
             <span>Toàn màn hình</span>
           </button>
           {isHostPlayer && (
-            <button className="host-mobile-nav" onClick={() => onNavigate?.('day')}>
+            <button className="host-mobile-nav host-desktop-only" onClick={() => onNavigate?.('day')}>
               Xem màn ngày ➔
             </button>
           )}
           {isInActiveMatch && (
             <button
               type="button"
-              className="host-button host-button-warn"
+              className="host-button host-button-warn host-desktop-only"
               onClick={() => setEndGameModalOpen(true)}
             >
               <span>Kết thúc ván...</span>
@@ -398,17 +402,141 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
           )}
           <button
             type="button"
-            className="host-button host-button-danger"
+            className="host-button host-button-danger host-desktop-only"
             onClick={() => setCloseRoomModalOpen(true)}
           >
             <span>Đóng phòng</span>
           </button>
+
+          {/* Menu ⋮ trên mobile */}
+          <div className="host-more-wrapper">
+            <button
+              type="button"
+              className="host-button host-more-btn"
+              aria-label="Tùy chọn quản trò"
+              aria-expanded={headerMenuOpen}
+              aria-haspopup="menu"
+              onClick={() => setHeaderMenuOpen((prev) => !prev)}
+            >
+              <span aria-hidden="true">⋮</span>
+            </button>
+            {headerMenuOpen && (
+              <>
+                <button
+                  type="button"
+                  className="host-more-backdrop"
+                  aria-label="Đóng tùy chọn"
+                  onClick={() => setHeaderMenuOpen(false)}
+                />
+                <div className="host-more-menu" role="menu" aria-label="Tùy chọn quản trò">
+                  <div className="host-more-head">
+                    <span>Phòng #{roomCode}</span>
+                    <button
+                      type="button"
+                      className="host-more-close"
+                      aria-label="Đóng"
+                      onClick={() => setHeaderMenuOpen(false)}
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="host-more-item"
+                    onClick={() => {
+                      setHeaderMenuOpen(false);
+                      onOpenRules?.('roles');
+                    }}
+                  >
+                    <GameIcon name="scroll" size={14} /> Luật &amp; Vai trò
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="host-more-item"
+                    onClick={() => {
+                      setHeaderMenuOpen(false);
+                      toggleFullscreen();
+                    }}
+                  >
+                    <GameIcon name="expand" size={14} /> Toàn màn hình
+                  </button>
+                  {isHostPlayer && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="host-more-item"
+                      onClick={() => {
+                        setHeaderMenuOpen(false);
+                        onNavigate?.('day');
+                      }}
+                    >
+                      Xem màn ngày ➔
+                    </button>
+                  )}
+                  {isInActiveMatch && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="host-more-item"
+                      onClick={() => {
+                        setHeaderMenuOpen(false);
+                        setEndGameModalOpen(true);
+                      }}
+                    >
+                      Kết thúc ván...
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="host-more-item is-danger"
+                    onClick={() => {
+                      setHeaderMenuOpen(false);
+                      setCloseRoomModalOpen(true);
+                    }}
+                  >
+                    Đóng phòng
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </header>
 
+      {/* 3 Tab gọn trên mobile <= 768px */}
+      <nav className="host-mobile-tabs" aria-label="Phân khu điều phối">
+        <button
+          type="button"
+          className={`host-mobile-tab ${mobileTab === 'controls' ? 'is-active' : ''}`}
+          aria-pressed={mobileTab === 'controls'}
+          onClick={() => setMobileTab('controls')}
+        >
+          Điều khiển
+        </button>
+        <button
+          type="button"
+          className={`host-mobile-tab ${mobileTab === 'players' ? 'is-active' : ''}`}
+          aria-pressed={mobileTab === 'players'}
+          onClick={() => setMobileTab('players')}
+        >
+          Người chơi ({livingPlayers.length})
+        </button>
+        <button
+          type="button"
+          className={`host-mobile-tab ${mobileTab === 'audio' ? 'is-active' : ''}`}
+          aria-pressed={mobileTab === 'audio'}
+          onClick={() => setMobileTab('audio')}
+        >
+          Âm thanh &amp; Log
+        </button>
+      </nav>
+
       <div className="host-layout">
         {/* Left Column: Player Roster */}
-        <aside className="host-panel host-roster">
+        <aside className={`host-panel host-roster ${mobileTab === 'players' ? 'is-mobile-active' : ''}`}>
           <div className="host-panel-title">
             <strong>CHIẾU BÀN DÂN LÀNG</strong>
             <span className="host-alive-tag">{livingPlayers.length} SỐNG · {deadPlayers.length} CHẾT</span>
@@ -536,7 +664,7 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
         </aside>
 
         {/* Center Column: Phase-Aware Big Clock & Controls */}
-        <section className={`host-panel host-main-panel ${isUrgent && isTimedDayPhase ? 'host-urgent' : ''}`}>
+        <section className={`host-panel host-main-panel ${isUrgent && isTimedDayPhase ? 'host-urgent' : ''} ${mobileTab === 'controls' ? 'is-mobile-active' : ''}`}>
           {wakeLockBlocked && !wakeLockDismissed && (
             <div className="wake-lock-warning-banner" role="status">
               <span>
@@ -934,7 +1062,7 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
         </section>
 
         {/* Right Column: Audio & Privacy Guard & Timeline Logs */}
-        <aside className="host-panel host-audio-panel">
+        <aside className={`host-panel host-audio-panel ${mobileTab === 'audio' ? 'is-mobile-active' : ''}`}>
           <div className="host-panel-title">
             <strong>ÂM HƯỞNG &amp; NHẬT KÝ LÀNG</strong>
             <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>

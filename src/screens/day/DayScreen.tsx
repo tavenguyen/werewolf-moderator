@@ -566,8 +566,26 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
   const strokeDashoffset =
     circumference - (Math.min(remainingTime, progressMax) / progressMax) * circumference;
 
+  const handlePeekStart = () => {
+    if (peekHoldTimerRef.current !== null) {
+      window.clearTimeout(peekHoldTimerRef.current);
+    }
+    peekHoldTimerRef.current = window.setTimeout(() => {
+      peekHoldTimerRef.current = null;
+      setIsPeekingRole(true);
+    }, 200);
+  };
+
+  const handlePeekEnd = () => {
+    if (peekHoldTimerRef.current !== null) {
+      window.clearTimeout(peekHoldTimerRef.current);
+      peekHoldTimerRef.current = null;
+    }
+    setIsPeekingRole(false);
+  };
+
   return (
-    <main className={`day-screen app-page ${hasPinnedVoteDock ? 'has-vote-dock' : ''}`}>
+    <main className={`day-screen app-page ${hasPinnedVoteDock ? 'has-vote-dock' : ''} ${isPlayerHost ? 'has-host-bar' : ''}`}>
       {/* Compact Host Bar cho Host kiêm Người chơi */}
       {isPlayerHost && <CompactHostControlBar onNavigate={onNavigate} />}
 
@@ -592,6 +610,39 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
         </div>
 
         <div className="day-header-actions">
+          {!isSingleDevice && privateView?.roleId && (
+            <button
+              type="button"
+              className={`day-role-peek-pill day-header-peek-btn ${isPeekingRole ? 'is-peeking' : ''}`}
+              aria-pressed={isPeekingRole}
+              aria-expanded={isPeekingRole}
+              aria-label="Giữ để xem vai trò bí mật của bạn"
+              onPointerDown={(e) => {
+                if (e.button !== undefined && e.button !== 0) return;
+                handlePeekStart();
+              }}
+              onPointerUp={handlePeekEnd}
+              onPointerLeave={handlePeekEnd}
+              onPointerCancel={handlePeekEnd}
+              onBlur={handlePeekEnd}
+              onKeyDown={(e) => {
+                if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+                  e.preventDefault();
+                  setIsPeekingRole(true);
+                }
+              }}
+              onKeyUp={(e) => {
+                if (e.key === ' ' || e.key === 'Enter') {
+                  e.preventDefault();
+                  setIsPeekingRole(false);
+                }
+              }}
+              onContextMenu={(e) => e.preventDefault()}
+            >
+              <span aria-hidden="true"><GameIcon name="eye" size={14} /></span>
+              <span>{isPeekingRole ? 'Ẩn vai' : 'Xem vai'}</span>
+            </button>
+          )}
           {!isSingleDevice && (
             <nav aria-label="Chế độ xem ban ngày" className="day-mode-switch">
               <button
@@ -618,7 +669,8 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
             onClick={() => onOpenRules?.('roles')}
             title="Tra cứu luật làng và vai trò"
           >
-            <span>Luật &amp; Vai trò</span>
+            <span className="day-rules-label-full">Luật &amp; Vai trò</span>
+            <span className="day-rules-label-short">Luật</span>
           </button>
           {!isSingleDevice && !state.isHost && (
             <>
@@ -638,7 +690,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                 }}
               >
                 <GameIcon name={voiceState.isVoiceMuted ? 'micOff' : 'mic'} size={14} />
-                <span>{voiceState.isVoiceMuted ? 'Giọng: TẮT' : 'Giọng: BẬT'}</span>
+                <span className="day-voice-label">{voiceState.isVoiceMuted ? 'Giọng: TẮT' : 'Giọng: BẬT'}</span>
               </button>
               {!voiceState.isVoiceMuted && audioStatus !== 'unlocked' && (
                 <button
@@ -703,7 +755,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                               setShowPriestModal(true);
                             }}
                           >
-                            ✝️ Tạt Nước Thánh (Mục sư · 1 lần)
+                            <GameIcon name="flask" size={14} /> Tạt Nước Thánh (Mục sư · 1 lần)
                           </button>
                         )}
                       <button
@@ -761,7 +813,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                           setShowPriestModal(true);
                         }}
                       >
-                        ✝️ Tạt Nước Thánh (Mục sư · 1 lần)
+                        <GameIcon name="flask" size={14} /> Tạt Nước Thánh (Mục sư · 1 lần)
                       </button>
                     </div>
                   </>
@@ -786,7 +838,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                 }}
               >
                 <GameIcon name={isPaused ? 'play' : 'pause'} size={14} />
-                <span>{isPaused ? 'Tiếp tục' : 'Tạm dừng'}</span>
+                <span className="day-pause-label">{isPaused ? 'Tiếp tục' : 'Tạm dừng'}</span>
               </button>
               <button
                 type="button"
@@ -801,7 +853,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                 onClick={() => audioController.toggleVoiceMute()}
               >
                 <GameIcon name={voiceState.isVoiceMuted ? 'micOff' : 'mic'} size={14} />
-                <span>{voiceState.isVoiceMuted ? 'Giọng: TẮT' : 'Giọng: BẬT'}</span>
+                <span className="day-voice-label">{voiceState.isVoiceMuted ? 'Giọng: TẮT' : 'Giọng: BẬT'}</span>
               </button>
               <div className="day-more-menu-wrap" ref={headerMenuRef}>
                 <button
@@ -870,7 +922,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                               setShowPriestModal(true);
                             }}
                           >
-                            ✝️ Tạt Nước Thánh (Mục sư · 1 lần)
+                            <GameIcon name="flask" size={14} /> Tạt Nước Thánh (Mục sư · 1 lần)
                           </button>
                         )}
                       <button
@@ -926,73 +978,6 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
       >
         {(!isVerdictPendingNextNight && !isSpecialInstantPhase) && (
         <div className="day-col-status">
-        {/* Nút giữ để xem vai bí mật của bản thân (Multi-device) */}
-        {!isSingleDevice && privateView?.roleId && (
-          <div className="day-role-peek-bar">
-            <button
-              type="button"
-              className={`day-role-peek-pill ${isPeekingRole ? 'is-peeking' : ''}`}
-              aria-pressed={isPeekingRole}
-              aria-expanded={isPeekingRole}
-              aria-label="Giữ để xem vai trò bí mật của bạn"
-              onPointerDown={(e) => {
-                if (e.button !== undefined && e.button !== 0) return;
-                if (peekHoldTimerRef.current !== null) {
-                  window.clearTimeout(peekHoldTimerRef.current);
-                }
-                peekHoldTimerRef.current = window.setTimeout(() => {
-                  peekHoldTimerRef.current = null;
-                  setIsPeekingRole(true);
-                }, 200);
-              }}
-              onPointerUp={() => {
-                if (peekHoldTimerRef.current !== null) {
-                  window.clearTimeout(peekHoldTimerRef.current);
-                  peekHoldTimerRef.current = null;
-                }
-                setIsPeekingRole(false);
-              }}
-              onPointerLeave={() => {
-                if (peekHoldTimerRef.current !== null) {
-                  window.clearTimeout(peekHoldTimerRef.current);
-                  peekHoldTimerRef.current = null;
-                }
-                setIsPeekingRole(false);
-              }}
-              onPointerCancel={() => {
-                if (peekHoldTimerRef.current !== null) {
-                  window.clearTimeout(peekHoldTimerRef.current);
-                  peekHoldTimerRef.current = null;
-                }
-                setIsPeekingRole(false);
-              }}
-              onBlur={() => {
-                if (peekHoldTimerRef.current !== null) {
-                  window.clearTimeout(peekHoldTimerRef.current);
-                  peekHoldTimerRef.current = null;
-                }
-                setIsPeekingRole(false);
-              }}
-              onKeyDown={(e) => {
-                if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
-                  e.preventDefault();
-                  setIsPeekingRole(true);
-                }
-              }}
-              onKeyUp={(e) => {
-                if (e.key === ' ' || e.key === 'Enter') {
-                  e.preventDefault();
-                  setIsPeekingRole(false);
-                }
-              }}
-              onContextMenu={(e) => e.preventDefault()}
-            >
-              <span aria-hidden="true"><GameIcon name="eye" size={16} /></span>
-              <span>{isPeekingRole ? 'Thả tay để ẩn vai' : 'Giữ để xem vai'}</span>
-            </button>
-          </div>
-        )}
-
         {/* Khối 1: Đồng hồ & 1 dòng thông báo sáng duy nhất */}
         {!isVerdictPendingNextNight && (
           <section className={`day-clock-card ${isUrgent ? 'is-urgent' : ''}`}>
@@ -1028,26 +1013,35 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
               </div>
             </div>
 
-            {/* Điều khiển cho Host */}
+            {/* Điều khiển cho Host (1 nút = 1 vị trí: ẩn Tạm dừng nếu đã có ở header Single-Device hoặc CompactHostControlBar; ẩn +30s nếu PLAYER_HOST đã có ở CompactHostControlBar) */}
             {state.isHost && (
-              <div className="day-timer-actions">
-                <button
-                  type="button"
-                  className="action-btn-pause"
-                  onClick={() => (isPaused ? actions.hostResume() : actions.hostPause())}
-                >
-                  <span>{isPaused ? 'Tiếp tục' : 'Tạm dừng'}</span>
-                </button>
-                {(publicView?.extensionsUsed ?? 0) < 2 && (
-                  <button
-                    type="button"
-                    className="action-btn-extend"
-                    onClick={() => actions.hostExtendTime()}
-                  >
-                    <span>+30s</span>
-                  </button>
-                )}
-              </div>
+              (() => {
+                const showPauseUnderClock = !isSingleDevice && !isPlayerHost;
+                const showExtendUnderClock = !isPlayerHost && (publicView?.extensionsUsed ?? 0) < 2;
+                if (!showPauseUnderClock && !showExtendUnderClock) return null;
+                return (
+                  <div className="day-timer-actions">
+                    {showPauseUnderClock && (
+                      <button
+                        type="button"
+                        className="action-btn-pause"
+                        onClick={() => (isPaused ? actions.hostResume() : actions.hostPause())}
+                      >
+                        <span>{isPaused ? 'Tiếp tục' : 'Tạm dừng'}</span>
+                      </button>
+                    )}
+                    {showExtendUnderClock && (
+                      <button
+                        type="button"
+                        className="action-btn-extend"
+                        onClick={() => actions.hostExtendTime()}
+                      >
+                        <span>+30s</span>
+                      </button>
+                    )}
+                  </div>
+                );
+              })()
             )}
 
             {/* Nút kích hoạt kỹ năng ban ngày: Mục Sư tạt Nước Thánh (1 máy hiện công khai; Nhiều máy ẩn vào menu ⋮ để chống lộ vai) */}
@@ -1069,7 +1063,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                       setShowPriestModal(true);
                     }}
                   >
-                    <span aria-hidden="true">✝️</span>
+                    <span aria-hidden="true"><GameIcon name="flask" size={14} /></span>
                     <span>Nước Thánh (Mục sư)</span>
                   </button>
                 </div>
@@ -1261,6 +1255,23 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
               </div>
             )}
             {dayVerdict.detail && <p className="day-verdict-detail">{dayVerdict.detail}</p>}
+            {lastVoteTally && (
+              <div className="day-verdict-tally" aria-label="Tóm tắt phiếu bầu">
+                {Object.entries(lastVoteTally.tallies).map(([pId, count]) => {
+                  const p = players.find((pl) => pl.id === pId);
+                  return (
+                    <span key={pId} className="day-verdict-tally-chip">
+                      #{p?.seatIndex ?? '?'} {p?.name ?? pId}: <b>{count}</b>
+                    </span>
+                  );
+                })}
+                {lastVoteTally.abstainCount > 0 && (
+                  <span className="day-verdict-tally-chip is-abstain">
+                    Trắng: <b>{lastVoteTally.abstainCount}</b>
+                  </span>
+                )}
+              </div>
+            )}
             {!isSingleDevice && (
               <p className="day-verdict-detail">
                 {publicView?.isPaused
@@ -1992,7 +2003,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                 {effectiveVoteLocked ? (
                   <span className="locked-label">
                     Mở phiếu sau {voteLockRemaining}s
-                    {state.isHost && (
+                    {state.isHost && !isPlayerHost && (
                       <button
                         type="button"
                         className="day-early-unlock-link"
@@ -2211,7 +2222,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
             >
               <span>
                 {effectiveVoteLocked
-                  ? `MỞ PHIẾU SAU ${voteLockRemaining}S`
+                  ? 'HÒM PHIẾU ĐANG KHÓA'
                   : isSubmittingVote
                   ? 'ĐANG GỬI PHIẾU...'
                   : activeVoteSelection === undefined
@@ -2270,7 +2281,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                 onClick={() => void handleConfirmFinalizeVote(false)}
               >
                 <span>
-                  {effectiveVoteLocked ? `Mở phiếu sau ${voteLockRemaining}s` : primaryLabel}
+                  {effectiveVoteLocked ? 'Hòm phiếu đang khóa' : primaryLabel}
                 </span>
               </button>
               {notice && <p role="status" className="vote-notice">{notice}</p>}
@@ -2488,7 +2499,9 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="day-priest-modal-head">
-              <h2 id="day-priest-modal-title">✝️ Tạt Nước Thánh (Mục Sư)</h2>
+              <h2 id="day-priest-modal-title">
+                <GameIcon name="flask" size={16} /> Tạt Nước Thánh (Mục Sư)
+              </h2>
               <button
                 type="button"
                 disabled={isSubmittingPriest}
@@ -2589,8 +2602,8 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                     setShowPriestModal(false);
                     setNotice(
                       res.hitWolf
-                        ? `✝️ Nước Thánh trúng Ma Sói! #${killedPlayer?.seatIndex ?? '?'} ${killedPlayer?.name ?? ''} đã bị tiêu diệt ngay lập tức!`
-                        : `✝️ Nước Thánh tạt nhầm người vô tội! Mục sư #${killedPlayer?.seatIndex ?? '?'} ${killedPlayer?.name ?? ''} đã ngã xuống!`
+                        ? `Nước Thánh trúng Ma Sói! #${killedPlayer?.seatIndex ?? '?'} ${killedPlayer?.name ?? ''} đã bị tiêu diệt ngay lập tức!`
+                        : `Nước Thánh tạt nhầm người vô tội! Mục sư #${killedPlayer?.seatIndex ?? '?'} ${killedPlayer?.name ?? ''} đã ngã xuống!`
                     );
                   } catch (err) {
                     const msg = err instanceof Error ? err.message : 'Thao tác không hợp lệ.';
