@@ -373,6 +373,9 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
     .filter((p): p is NonNullable<typeof p> => Boolean(p));
   const primaryVictimId = witchVictimIds[0] ?? null;
   const disallowBothWitchPotions = publicView?.settings?.allowWitchBothPotionsSameNight === false;
+  const witchHealUsed = Boolean(privateView?.skills?.witchHealUsed);
+  const witchPoisonUsed = Boolean(privateView?.skills?.witchPoisonUsed);
+  const witchBothUsed = witchHealUsed && witchPoisonUsed;
   const witchHealMode = publicView?.settings?.witchHealMode ?? 'AOE';
   const witchKnowsVictim = publicView?.settings?.witchKnowsVictim !== false;
   const isWitchSingleVictimChoice =
@@ -386,6 +389,15 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
   const accursedVictim = accursedVictimId
     ? publicView?.players.find((p) => p.id === accursedVictimId)
     : null;
+  const isAccursedVictimWolfTeammate = Boolean(
+    isWolfAccursed &&
+      accursedVictimId &&
+      (accursedVictimId === privateView?.playerId ||
+        (privateView?.teammates ?? []).some((t) => t.id === accursedVictimId))
+  );
+  const isAccursedCurseBlocked = Boolean(
+    isAccursedVictimWolfTeammate && publicView?.settings?.allowWolfFriendlyFire === true
+  );
 
   // Đóng thẻ kết quả điều tra khi đổi lượt hoặc đổi người chơi
   useEffect(() => {
@@ -409,7 +421,11 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
     setIsSubmitting(false);
     setIsCooldownAfterAction(false);
     setHasSubmitted(false);
-    setWitchTab('heal');
+    setWitchTab(
+      privateView?.skills?.witchHealUsed && !privateView?.skills?.witchPoisonUsed
+        ? 'poison'
+        : 'heal'
+    );
     if (resultTimerRef.current !== null) {
       window.clearTimeout(resultTimerRef.current);
       resultTimerRef.current = null;
@@ -422,6 +438,12 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
     publicView?.gameGeneration,
     isSingleDevice,
   ]);
+
+  useEffect(() => {
+    if (isWitch && witchHealUsed && !witchPoisonUsed) {
+      setWitchTab('poison');
+    }
+  }, [isWitch, witchHealUsed, witchPoisonUsed]);
 
   // Đóng băng mốc thời gian local khi Pause để auto-advance không nhảy sớm khi Resume
   useEffect(() => {
@@ -794,6 +816,10 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
 
   const handleConfirmAction = async (overrideSkip = false) => {
     if (!privateView || isSubmittingRef.current) return;
+    if (isPaused) {
+      setNotice('Ván đấu đang tạm dừng. Vui lòng chờ Quản trò tiếp tục.');
+      return;
+    }
     if (!isSingleDevice && !state.isConnected) {
       setNotice('Mất kết nối máy chủ. Vui lòng chờ kết nối lại.');
       return;
@@ -884,6 +910,10 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
           });
         }
       } else if (isWolfAccursed) {
+        if (!overrideSkip && isCurseAction && isAccursedCurseBlocked) {
+          setNotice('Nạn nhân là Sói đồng đội — không thể dùng phép Nguyền hóa Sói.');
+          return;
+        }
         const curseTargetId =
           !overrideSkip && isCurseAction && accursedVictimId ? accursedVictimId : null;
         await actions.sendNightAction('wolf_accursed', {
@@ -1382,6 +1412,10 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
       ? dousedPlayerIds.length > 0
       : arsonistTargets.length >= 1 && arsonistTargets.length <= arsonistMaxDouse;
   const isWolfDoubleValid = wolfTargets.length === 2 && wolfTargets[0] !== wolfTargets[1];
+  const isWitchHealSelectionValid =
+    !isWitchHeal || !isWitchSingleVictimChoice || Boolean(validWitchHealTargetId);
+  const isWitchHasSelection = isWitchHeal || Boolean(witchPoisonTargetId);
+  const isWitchValid = witchBothUsed || (isWitchHasSelection && isWitchHealSelectionValid);
   const canConfirm =
     isMason || isMinion
       ? true
@@ -1390,9 +1424,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
       : isWolfPack
       ? selectedTargetId !== null || wolfTargets.length > 0
       : isWitch
-      ? isWitchHeal
-        ? !isWitchSingleVictimChoice || Boolean(validWitchHealTargetId)
-        : Boolean(witchPoisonTargetId)
+      ? isWitchValid
       : isCupid
       ? isCupidValid
       : isHoodlum
@@ -1404,7 +1436,9 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
       : isPiedPiper
       ? isPiedPiperValid
       : isWolfAccursed
-      ? isCurseAction !== null || !accursedVictim
+      ? isCurseAction === true
+        ? !isAccursedCurseBlocked
+        : isCurseAction === false || !accursedVictim
       : isTroublemaker
       ? isTroublemakerActive !== null
       : isFox
@@ -1759,16 +1793,31 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
           </div>
 
           {!isSingleDevice && (canAct || isWolfWaitingTeammates) && !multiTurnUnlocked && (
-            <button
-              type="button"
-              className="jump-to-action-btn neutral-tap-btn"
-              onClick={() => {
-                void audioController.unlockAudio(2500, { replayPendingTurn: false });
-                setMultiTurnUnlocked(true);
-              }}
-            >
-              <span>{isWolfWaitingTeammates ? 'Chạm để xem trạng thái bầy Sói' : 'Chạm để mở lượt của bạn'}</span>
-            </button>
+            <div className="multi-unlock-wrap">
+              {isPaused && (
+                <p className="night-paused-inline-notice" role="status">
+                  <GameIcon name="pause" size={14} /> Ván đấu đang tạm dừng — tạm khóa mở lượt.
+                </p>
+              )}
+              <button
+                type="button"
+                className="jump-to-action-btn neutral-tap-btn"
+                disabled={isPaused}
+                onClick={() => {
+                  if (isPaused) return;
+                  void audioController.unlockAudio(2500, { replayPendingTurn: false });
+                  setMultiTurnUnlocked(true);
+                }}
+              >
+                <span>
+                  {isPaused
+                    ? 'Đang tạm dừng — Tạm khóa mở lượt'
+                    : isWolfWaitingTeammates
+                    ? 'Chạm để xem trạng thái bầy Sói'
+                    : 'Chạm để mở lượt của bạn'}
+                </span>
+              </button>
+            </div>
           )}
 
           {isSingleDevice ? (
@@ -2155,7 +2204,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
           ) : isMason ? (
             <div className="mason-turn-panel">
               <div className="mason-header-badge">
-                <span className="mason-symbol" aria-hidden="true">🏛️</span>
+                <span className="mason-symbol" aria-hidden="true"><GameIcon name="shield" size={18} /></span>
                 <div>
                   <strong>HỘI TAM ĐIỂM</strong>
                   <p>
@@ -2177,7 +2226,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                       if (!partner) return null;
                       return (
                         <div key={partnerId} className="mason-card">
-                          <div className="mason-card-avatar" aria-hidden="true">🤝</div>
+                          <div className="mason-card-avatar" aria-hidden="true"><GameIcon name="link" size={18} /></div>
                           <div className="mason-card-info">
                             <span className="mason-seat-badge">Ghế #{partner.seatIndex}</span>
                             <span className="mason-name">{partner.name}</span>
@@ -2284,17 +2333,26 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                     </div>
                   </div>
 
+                  {isAccursedCurseBlocked && (
+                    <p className="accursed-teammate-warning" role="alert">
+                      <GameIcon name="alert" size={14} /> Nạn nhân đang là Sói đồng đội — không thể dùng phép Nguyền hóa Sói lên đồng đội.
+                    </p>
+                  )}
+
                   <div className="accursed-decision-actions">
                     <button
                       type="button"
+                      disabled={isAccursedCurseBlocked || isPaused || isSubmitting || (!isSingleDevice && !state.isConnected)}
                       className={`curse-button ${isCurseAction === true ? 'is-complete' : ''}`}
-                      onClick={() => setIsCurseAction(true)}
+                      onClick={() => {
+                        if (!isAccursedCurseBlocked) setIsCurseAction(true);
+                      }}
                     >
                       <span>{isCurseAction === true ? <><GameIcon name="check" size={14} /> ĐÃ CHỌN NGUYỀN (HÓA SÓI)</> : 'NGUYỀN NẠN NHÂN (HÓA SÓI)'}</span>
                     </button>
                     <button
                       type="button"
-                      disabled={isSubmitting || (!isSingleDevice && !state.isConnected)}
+                      disabled={isPaused || isSubmitting || (!isSingleDevice && !state.isConnected)}
                       className={`skip-curse-button ${isCurseAction === false ? 'is-complete' : ''}`}
                       onClick={() => void handleConfirmAction(true)}
                     >
@@ -2319,8 +2377,8 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
               <div className="role-actions">
                 <button
                   type="button"
-                  className={`primary-confirm-btn ${!canConfirm || isSubmitting || (!isSingleDevice && !state.isConnected) ? 'disabled' : ''}`}
-                  disabled={!canConfirm || isSubmitting || (!isSingleDevice && !state.isConnected)}
+                  className={`primary-confirm-btn ${!canConfirm || isPaused || isSubmitting || (!isSingleDevice && !state.isConnected) ? 'disabled' : ''}`}
+                  disabled={!canConfirm || isPaused || isSubmitting || (!isSingleDevice && !state.isConnected)}
                   onClick={() => void handleConfirmAction(false)}
                 >
                   <span>
@@ -2366,8 +2424,8 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
               <div className="role-actions">
                 <button
                   type="button"
-                  className={`primary-confirm-btn ${!canConfirm || isSubmitting || (!isSingleDevice && !state.isConnected) ? 'disabled' : ''}`}
-                  disabled={!canConfirm || isSubmitting || (!isSingleDevice && !state.isConnected)}
+                  className={`primary-confirm-btn ${!canConfirm || isPaused || isSubmitting || (!isSingleDevice && !state.isConnected) ? 'disabled' : ''}`}
+                  disabled={!canConfirm || isPaused || isSubmitting || (!isSingleDevice && !state.isConnected)}
                   onClick={() => void handleConfirmAction(false)}
                 >
                   <span>
@@ -2383,7 +2441,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
           ) : (
             <>
               {/* Nạn nhân Phù Thủy / Bình thuốc cứu */}
-              {isSingleDevice && isWitch && !privateView?.skills?.witchHealUsed && !privateView?.skills?.witchPoisonUsed && (
+              {isWitch && !witchHealUsed && !witchPoisonUsed && (
                 <div className="witch-potion-tabs" role="tablist" aria-label="Chọn bình thuốc Phù Thủy">
                   <button
                     type="button"
@@ -2406,8 +2464,8 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                 </div>
               )}
               {isWitch &&
-                !privateView?.skills?.witchHealUsed &&
-                (!isSingleDevice || Boolean(privateView?.skills?.witchPoisonUsed) || witchTab === 'heal') && (() => {
+                !witchHealUsed &&
+                (witchPoisonUsed || witchTab === 'heal') && (() => {
                 const isHealBlockedByPoison = disallowBothWitchPotions && witchPoisonTargetId !== null;
                 const isEmptyKnownVictim = witchKnowsVictim && victimPlayers.length === 0;
                 const selectedHealVictim = validWitchHealTargetId
@@ -2745,7 +2803,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                     className={`arsonist-mode-btn ${arsonistMode === 'DOUSE' ? 'is-active' : ''}`}
                     onClick={() => setArsonistMode('DOUSE')}
                   >
-                    🛢️ Tưới xăng ({arsonistTargetLabel})
+                    <GameIcon name="flask" size={14} /> Tưới xăng ({arsonistTargetLabel})
                   </button>
                   <button
                     type="button"
@@ -2758,7 +2816,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                       setArsonistMode('IGNITE');
                     }}
                   >
-                    🔥 Châm lửa ({dousedPlayerIds.length})
+                    <GameIcon name="candle" size={14} /> Châm lửa ({dousedPlayerIds.length})
                   </button>
                 </div>
               )}
@@ -2839,16 +2897,28 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
 
               {/* Bình thuốc độc cho Phù Thủy */}
               {isWitch &&
-                !privateView?.skills?.witchPoisonUsed &&
-                (!isSingleDevice || Boolean(privateView?.skills?.witchHealUsed) || witchTab === 'poison') && (() => {
+                !witchPoisonUsed &&
+                (witchHealUsed || witchTab === 'poison') && (() => {
                 const isPoisonBlockedByHeal = disallowBothWitchPotions && isWitchHeal;
                 return (
                   <div className="witch-poison-section">
                     <strong>BÌNH THUỐC ĐỘC</strong>
                     {isPoisonBlockedByHeal && (
-                      <p className="witch-potion-rule-note" role="status">
-                        Đã chọn dùng Bình Cứu — luật phòng không cho dùng thêm Bình Độc trong cùng đêm.
-                      </p>
+                      <div className="witch-potion-rule-banner" role="status">
+                        <p className="witch-potion-rule-note">
+                          Đã chọn dùng Bình Cứu — luật phòng không cho dùng thêm Bình Độc trong cùng đêm.
+                        </p>
+                        <button
+                          type="button"
+                          className="secondary-button witch-unselect-heal-btn"
+                          onClick={() => {
+                            setIsWitchHeal(false);
+                            setWitchHealTargetId(null);
+                          }}
+                        >
+                          Bỏ chọn Bình Cứu để dùng Bình Độc
+                        </button>
+                      </div>
                     )}
                     <CircularSeatMap
                       targets={validTargets}
@@ -2872,9 +2942,17 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                 );
               })()}
 
-              {isWitch && privateView?.skills?.witchPoisonUsed && (
+              {isWitch && witchPoisonUsed && (
                 <div className="witch-used-note" role="status">
                   <span><GameIcon name="skull" /> Bình thuốc độc đã được sử dụng trong ván này.</span>
+                </div>
+              )}
+
+              {isWitch && witchBothUsed && (
+                <div className="witch-used-note witch-both-used-note" role="status">
+                  <span>
+                    <GameIcon name="flask" size={14} /> Bạn đã dùng hết cả Bình Cứu và Bình Độc. Bấm <strong>XÁC NHẬN</strong> để bỏ qua lượt.
+                  </span>
                 </div>
               )}
 
@@ -2947,8 +3025,8 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                     </span>
                   </button>
                 ) : (
-                  <div className={isSingleDevice && isWitch ? 'role-actions-stack witch-sticky-confirm' : 'role-actions-stack'}>
-                    {isSingleDevice && isWitch && (() => {
+                  <div className={isWitch ? 'role-actions-stack witch-sticky-confirm' : 'role-actions-stack'}>
+                    {isWitch && !witchBothUsed && (() => {
                       const healVictim = validWitchHealTargetId
                         ? victimPlayers.find((vp) => vp.id === validWitchHealTargetId)
                         : null;
@@ -2971,8 +3049,8 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                     })()}
                     <button
                       type="button"
-                      className={`primary-confirm-btn ${!canConfirm || isSubmitting || (!isSingleDevice && !state.isConnected) ? 'disabled' : ''}`}
-                      disabled={!canConfirm || isSubmitting || (!isSingleDevice && !state.isConnected)}
+                      className={`primary-confirm-btn ${!canConfirm || isPaused || isSubmitting || (!isSingleDevice && !state.isConnected) ? 'disabled' : ''}`}
+                      disabled={!canConfirm || isPaused || isSubmitting || (!isSingleDevice && !state.isConnected)}
                       onClick={() => void handleConfirmAction(false)}
                     >
                       <span>
@@ -2982,10 +3060,14 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                             : `CHỌN ĐỦ 2 NẠN NHÂN (${wolfTargets.length}/2)`
                           : isWolfPack && selectedTargetId === null && wolfTargets.length === 0
                           ? 'CHỌN 1 NẠN NHÂN ĐỂ CẮN'
-                          : isWitch && isWitchHeal && isWitchSingleVictimChoice && !validWitchHealTargetId
-                          ? 'CHỌN 1 NẠN NHÂN ĐỂ CỨU'
-                          : isWitch && !isWitchHeal && !witchPoisonTargetId
-                          ? 'CHỌN BÌNH CỨU HOẶC ĐỘC'
+                          : isWitch
+                          ? witchBothUsed
+                            ? 'XÁC NHẬN'
+                            : isWitchHeal && isWitchSingleVictimChoice && !validWitchHealTargetId
+                            ? 'CHỌN 1 NẠN NHÂN ĐỂ CỨU'
+                            : isWitchHeal || witchPoisonTargetId
+                            ? 'XÁC NHẬN'
+                            : 'CHỌN BÌNH CỨU HOẶC ĐỘC'
                           : isCupid
                           ? isCupidValid
                             ? 'XÁC NHẬN GHÉP ĐÔI'
@@ -3052,11 +3134,12 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
 
                     {skipPolicy.canSkip &&
                       !skipPolicy.hasDedicatedSkipUi &&
+                      !(isWitch && witchBothUsed) &&
                       !(isFox && privateView?.skills?.foxLostPower) && (
                         <button
                           type="button"
                           className="secondary-button"
-                          disabled={isSubmitting || (!isSingleDevice && !state.isConnected)}
+                          disabled={isPaused || isSubmitting || (!isSingleDevice && !state.isConnected)}
                           onClick={() => {
                             setSelectedTargetId(null);
                             setWolfTargets([]);
