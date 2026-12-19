@@ -293,7 +293,7 @@ describe('Realtime Backend - Secret Voting & Tally Secrecy', () => {
     expect(room.gameState!.eventLog.some((e) => e.stage === 'DAY_ANNOUNCEMENT')).toBe(false);
   });
 
-  it('finalizeRunoffVote chuyển MAYOR_SUCCESSION và khởi động timer khi Trưởng làng bị treo cổ', async () => {
+  it('finalizeRunoffVote chuyển MAYOR_SUCCESSION không giới hạn thời gian khi Trưởng làng bị treo cổ', async () => {
     const { players, room } = await setupDayGame();
     room.gameState!.mayorId = players[1].id;
     room.gameState!.players.find((p) => p.id === players[1].id)!.voteWeight = 2;
@@ -313,10 +313,10 @@ describe('Realtime Backend - Secret Voting & Tally Secrecy', () => {
     expect(room.gameState!.phase).toBe('MAYOR_SUCCESSION');
     expect(room.gameState!.pendingMayorSuccessionPlayerId).toBe(players[1].id);
     expect(room.timers.phase).toBe('MAYOR_SUCCESSION');
-    expect(room.timers.deadlineAt).not.toBeNull();
+    expect(room.timers.deadlineAt).toBeNull();
   });
 
-  it('emergencyEliminate qua SocketGateway chuyển HUNTER_SHOT và khởi động timer', async () => {
+  it('emergencyEliminate qua SocketGateway chuyển HUNTER_SHOT không giới hạn thời gian', async () => {
     const { hostClient, roomCode, hostToken, room } = await setupDayGame();
     // Thay một villager thành hunter
     const villager = room.gameState!.players.find((p) => p.roleId === 'villager')!;
@@ -333,7 +333,7 @@ describe('Realtime Backend - Secret Voting & Tally Secrecy', () => {
     expect(res.ok).toBe(true);
     expect(room.gameState!.phase).toBe('HUNTER_SHOT');
     expect(room.timers.phase).toBe('HUNTER_SHOT');
-    expect(room.timers.deadlineAt).not.toBeNull();
+    expect(room.timers.deadlineAt).toBeNull();
   });
 
   it('bảo vệ phase & generation cho double-finalize và stale timer callbacks', async () => {
@@ -390,7 +390,7 @@ describe('Realtime Backend - Secret Voting & Tally Secrecy', () => {
     expect(room.currentNightTurnIndex).toBe(turnIdxBefore);
   });
 
-  it('chained HUNTER_SHOT qua SocketGateway khởi động lại HunterShotTimer cho Thợ săn kế tiếp (không soft-lock)', async () => {
+  it('chained HUNTER_SHOT qua SocketGateway chuyển tiếp đúng cho Thợ săn kế tiếp (không timer, không soft-lock)', async () => {
     const { hostClient, roomCode, hostToken, players, room } = await setupDayGame();
     // Chừa đúng 1 Ma sói và gán 2 Thợ săn ở phe Dân để sau 2 mạng ngã xuống ván chưa thắng ngay
     const wolves = room.gameState!.players.filter((p) => p.faction === 'WEREWOLF');
@@ -450,7 +450,7 @@ describe('Realtime Backend - Secret Voting & Tally Secrecy', () => {
     expect(room.gameState!.phase).toBe('HUNTER_SHOT');
     expect(room.gameState!.pendingHunterShotPlayerId).toBe(hunter2.id);
     expect(room.timers.phase).toBe('HUNTER_SHOT');
-    expect(room.timers.deadlineAt).not.toBeNull();
+    expect(room.timers.deadlineAt).toBeNull();
   });
 
   it('executeFinalizeMayorElection cập nhật lastVoteTally và ẩn/hiện voterDetails theo revealVoterIdentities', async () => {
