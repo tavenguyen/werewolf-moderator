@@ -39,7 +39,7 @@ describe('SocketAdapter - Multi Device Mode', () => {
 
   it('joinRoom báo lỗi ngay lập tức khi không thể kết nối hoặc bàn không tồn tại', async () => {
     // Cố ý kết nối đến port không tồn tại
-    const adapter = new SocketAdapter('http://127.0.0.1:59999');
+    const adapter = new SocketAdapter('http://127.0.0.1:59999', { requestTimeoutMs: 200 });
     let error: Error | null = null;
     try {
       await adapter.joinRoom('9999', 'PlayerOne');
@@ -345,7 +345,7 @@ describe('SocketAdapter - Multi Device Mode', () => {
     expect(adapter.getState().onlineCount).toBe(9);
   });
 
-  it('getRecoverableSessionSummary bỏ qua GAME_OVER và đánh dấu stale khi phiên lưu > 15 phút', () => {
+  it('getRecoverableSessionSummary bỏ qua GAME_OVER và đánh dấu stale khi phiên lưu > 10 phút', () => {
     const store = new Map<string, string>();
     const originalStorage = (globalThis as Record<string, unknown>).localStorage;
     (globalThis as Record<string, unknown>).localStorage = {
@@ -357,7 +357,7 @@ describe('SocketAdapter - Multi Device Mode', () => {
     try {
       const adapter = new SocketAdapter('http://localhost:3001');
 
-      // 1. Phiên đang chơi dở > 15 phút -> isStale = true
+      // 1. Phiên đang chơi dở > 10 phút -> isStale = true
       store.set(
         'werewolf_socket_session',
         JSON.stringify({

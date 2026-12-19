@@ -79,7 +79,7 @@ export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
   dayDiscussionSeconds: 180,
   dayVoteLockSeconds: 60,
   revealVoterIdentities: false,
-  lynchThreshold: 'PLURALITY',
+  lynchThreshold: 'MAJORITY',
   hunterShootsOnPoison: true,
   allowHunterSkipShot: true,
   lunarEventsEnabled: false,

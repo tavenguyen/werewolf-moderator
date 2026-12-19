@@ -427,11 +427,23 @@ export function createServerApp(options: ServerAppOptions = {}): ServerAppInstan
   });
 
   const io = new SocketIOServer(httpServer, {
-    cors: {
-      origin: corsOrigin === '*' ? '*' : corsOrigin.split(','),
-      methods: ['GET', 'POST'],
-      credentials: true,
+    connectionStateRecovery: {
+      maxDisconnectionDuration: 2 * 60 * 1000,
+      skipMiddlewares: true,
     },
+    pingInterval: 15000,
+    pingTimeout: 25000,
+    cors:
+      corsOrigin === '*'
+        ? {
+            origin: '*',
+            methods: ['GET', 'POST'],
+          }
+        : {
+            origin: corsOrigin.split(','),
+            methods: ['GET', 'POST'],
+            credentials: true,
+          },
   });
 
   const roomService = new RoomService();

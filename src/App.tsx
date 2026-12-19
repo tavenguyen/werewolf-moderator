@@ -80,7 +80,7 @@ function AppContent() {
       if (phase === 'LOBBY') {
         if (
           (currentScreen !== 'home' && currentScreen !== 'lobby') ||
-          (currentScreen === 'home' && isAutoResumed)
+          (currentScreen === 'home' && (isAutoResumed || roomChanged))
         ) {
           return 'lobby';
         }
@@ -99,7 +99,9 @@ function AppContent() {
         phase === 'DAY_RUNOFF' ||
         phase === 'DAY_MAYOR_ELECTION' ||
         phase === 'HUNTER_SHOT' ||
-        phase === 'MAYOR_SUCCESSION'
+        phase === 'MAYOR_SUCCESSION' ||
+        phase === 'LUNAR_SEANCE' ||
+        phase === 'LAST_ECHO_MARK'
       ) {
         const targetScreen = isCenterBoardHost ? 'host' : 'day';
         return currentScreen !== targetScreen ? targetScreen : currentScreen;

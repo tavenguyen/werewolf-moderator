@@ -5,10 +5,23 @@ import type {
   PublicRoomView,
   TimerSnapshotPayload,
 } from '../server/types';
-import type { PlayerId, RoomSettings, SeanceQuestionId } from '../engine/types';
+import type { GamePhase, PlayerId, RoomSettings, SeanceQuestionId } from '../engine/types';
 
 export type DeviceMode = 'SINGLE_DEVICE' | 'MULTI_DEVICE';
 export type HostMode = 'CENTER_BOARD' | 'PLAYER_HOST';
+
+export type ResumeFailureReason =
+  | 'NO_SESSION'
+  | 'ROOM_NOT_FOUND'
+  | 'INVALID_TOKEN'
+  | 'NETWORK'
+  | 'TIMEOUT'
+  | 'CANCELLED'
+  | 'UNKNOWN';
+
+export type ResumeSessionResult =
+  | { ok: true }
+  | { ok: false; reason: ResumeFailureReason; message?: string };
 
 export interface GameSessionState {
   roomCode: string;
@@ -59,9 +72,15 @@ export interface GameSessionAdapter {
   createRoom(options: CreateRoomOptions): Promise<{ roomCode: string }>;
   joinRoom(roomCode: string, username: string): Promise<{ playerId: PlayerId; seatIndex: number }>;
   resumeSession(): Promise<boolean>;
+  resumeSessionWithResult?(): Promise<ResumeSessionResult>;
   hasRecoverableSession?(): boolean;
   connectPresence?(): void;
   leaveRoom(): Promise<void>;
+  issueReclaimTicket?(targetPlayerId: PlayerId): Promise<{ ticket: string; expiresAt: number }>;
+  reclaimSeat?(
+    roomCode: string,
+    ticket: string
+  ): Promise<{ playerId: PlayerId; seatIndex: number; name: string }>;
 
   updateSettings(settings: Partial<RoomSettings>): Promise<void>;
   startGame(customRoleIds?: string[]): Promise<void>;
@@ -91,6 +110,10 @@ export interface GameSessionAdapter {
   hostExtendTime(): Promise<void>;
   hostUnlockVote?(): Promise<void>;
   hostSkipNightTurn?(): Promise<void>;
+  hostSkipSpecialPhase?(params: {
+    expectedPhase: GamePhase;
+    expectedActorId?: PlayerId | null;
+  }): Promise<void>;
   hostEmergencyEliminate(targetPlayerId: PlayerId): Promise<void>;
   hostRematch(): Promise<void>;
   abortGameToLobby(): Promise<void>;

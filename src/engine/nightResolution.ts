@@ -347,18 +347,8 @@ export function getWitchVictimsPreview(
     (silverShield || rawBgTargetId !== state.lastProtectedPlayerId);
   const protectedId = isProtectedValid && rawBgTargetId ? swap(rawBgTargetId) : undefined;
 
-  const accursedAlive = state.players.some(
-    (p) => p.isAlive && p.roleId === 'wolf_accursed'
-  );
-  const isCurseValid = accursedAlive && !state.accursedWolfUsed;
-  const cursedId =
-    isCurseValid && actions.accursedWolf?.curseTargetId
-      ? swap(actions.accursedWolf.curseTargetId)
-      : undefined;
-
   return rawTargets.filter((id) => {
     if (protectedId && id === protectedId) return false;
-    if (cursedId && id === cursedId) return false;
     return true;
   });
 }
@@ -965,13 +955,15 @@ export function resolveNight(
     }
   }
 
-  // 4b. SÓI NGUYỀN (Accursed Wolf)
+  // 4b. SÓI NGUYỀN (Accursed Wolf) — kiểm tra Bảo vệ trước, trì hoãn hóa Sói đến sau bước Bình cứu Phù thủy
   const accursedWolfPlayer = nextState.players.find(
     (p) => p.isAlive && p.roleId === 'wolf_accursed'
   );
   let cursedBlockedByBg = false;
+  let cursedBlockedByWitch = false;
   let cursedSucceededId: PlayerId | null = null;
   let cursedTargetPreSnap: EventParticipantSnapshot | null = null;
+  let pendingCurseTargetId: PlayerId | null = null;
 
   if (
     accursedWolfPlayer &&
@@ -986,51 +978,13 @@ export function resolveNight(
       if (curseTargetId === protectedPlayerId) {
         cursedBlockedByBg = true;
         bodyguardBlockedAny = true;
-        nextState.accursedWolfUsed = false;
+        nextState.accursedWolfUsed = true;
         nextState.historyLogs.push(
-          `Bảo vệ đã che chở cho mục tiêu [${curseTargetId}], lời nguyền của Sói nguyền bị chặn và được hoàn trả!`
+          `Bảo vệ đã che chở cho mục tiêu [${curseTargetId}], lời nguyền của Sói nguyền bị chặn (mất lượt nguyền)!`
         );
       } else {
-        cursedSucceededId = curseTarget.id;
-        nextState.accursedWolfUsed = true;
-        wolfVictims = wolfVictims.filter((id) => id !== curseTargetId);
-        const cursedWasPiedPiper = curseTarget.roleId === 'pied_piper';
-        const cursedWasCultLeader = curseTarget.roleId === 'cult_leader';
-        const cursedWasArsonist = curseTarget.roleId === 'arsonist';
-        curseTarget.faction = 'WEREWOLF';
-        curseTarget.roleId = 'werewolf';
-        if (
-          cursedWasPiedPiper &&
-          !nextState.players.some((p) => p.isAlive && p.roleId === 'pied_piper')
-        ) {
-          for (const p of nextState.players) {
-            p.isEnchanted = false;
-          }
-        }
-        if (
-          cursedWasCultLeader &&
-          !nextState.players.some((p) => p.isAlive && p.roleId === 'cult_leader')
-        ) {
-          for (const p of nextState.players) {
-            p.isCultMember = false;
-          }
-        }
-        if (
-          cursedWasArsonist &&
-          !nextState.players.some((p) => p.isAlive && p.roleId === 'arsonist')
-        ) {
-          for (const p of nextState.players) {
-            p.isDoused = false;
-          }
-        }
-        events.push({
-          type: 'AWAKENED',
-          sourceRole: 'wolf_accursed',
-          targetPlayerId: curseTargetId,
-          isPublic: false,
-          details: 'Đã bị Sói nguyền biến thành Ma sói!',
-        });
-        nextState.historyLogs.push(`Sói nguyền đã biến [${curseTarget.name}] thành Ma sói!`);
+        // Trì hoãn hóa Sói đến sau bước Phù thủy để Phù thủy thấy nạn nhân trong wolfVictims và có thể cứu
+        pendingCurseTargetId = curseTarget.id;
       }
     }
   }
@@ -1234,6 +1188,61 @@ export function resolveNight(
           });
           nextState.historyLogs.push(`Phù thủy ném bình Độc vào mục tiêu [${poisonVictim}]!`);
         }
+      }
+    }
+  }
+
+  // 5b. Hoàn tất SÓI NGUYỀN sau bước Bình cứu Phù thủy
+  if (pendingCurseTargetId) {
+    const curseTarget = nextState.players.find((p) => p.id === pendingCurseTargetId && p.isAlive);
+    if (curseTarget) {
+      if (witchSavedIds.has(pendingCurseTargetId)) {
+        cursedBlockedByWitch = true;
+        nextState.accursedWolfUsed = true;
+        nextState.historyLogs.push(
+          `Phù thủy đã dùng bình cứu giải cứu mục tiêu [${pendingCurseTargetId}], lời nguyền của Sói nguyền bị chặn (mất lượt nguyền)!`
+        );
+      } else {
+        cursedSucceededId = curseTarget.id;
+        nextState.accursedWolfUsed = true;
+        wolfVictims = wolfVictims.filter((id) => id !== pendingCurseTargetId);
+        const cursedWasPiedPiper = curseTarget.roleId === 'pied_piper';
+        const cursedWasCultLeader = curseTarget.roleId === 'cult_leader';
+        const cursedWasArsonist = curseTarget.roleId === 'arsonist';
+        curseTarget.faction = 'WEREWOLF';
+        curseTarget.roleId = 'werewolf';
+        if (
+          cursedWasPiedPiper &&
+          !nextState.players.some((p) => p.isAlive && p.roleId === 'pied_piper')
+        ) {
+          for (const p of nextState.players) {
+            p.isEnchanted = false;
+          }
+        }
+        if (
+          cursedWasCultLeader &&
+          !nextState.players.some((p) => p.isAlive && p.roleId === 'cult_leader')
+        ) {
+          for (const p of nextState.players) {
+            p.isCultMember = false;
+          }
+        }
+        if (
+          cursedWasArsonist &&
+          !nextState.players.some((p) => p.isAlive && p.roleId === 'arsonist')
+        ) {
+          for (const p of nextState.players) {
+            p.isDoused = false;
+          }
+        }
+        events.push({
+          type: 'AWAKENED',
+          sourceRole: 'wolf_accursed',
+          targetPlayerId: pendingCurseTargetId,
+          isPublic: false,
+          details: 'Đã bị Sói nguyền biến thành Ma sói!',
+        });
+        nextState.historyLogs.push(`Sói nguyền đã biến [${curseTarget.name}] thành Ma sói!`);
       }
     }
   }
@@ -1555,7 +1564,9 @@ export function resolveNight(
       emitAndQueueWolfBite(tId, {
         isBigBadWolfExtra: false,
         wasBlockedByBodyguard: blockedPackTargets.has(tId),
-        wasCursedInstead: cursedSucceededId === tId,
+        wasCursedInstead:
+          cursedSucceededId === tId ||
+          ((cursedBlockedByBg || cursedBlockedByWitch) && cursedTargetPreSnap?.playerId === tId),
       });
     }
   }
@@ -1572,7 +1583,23 @@ export function resolveNight(
         targets: [cursedTargetPreSnap],
         outcome: 'BLOCKED_BY_BODYGUARD',
         involvedPlayerIds: bodyguardSnap ? [bodyguardSnap.playerId] : [],
-        metadata: bodyguardSnap ? { protector: bodyguardSnap } : undefined,
+        metadata: bodyguardSnap
+          ? { protector: bodyguardSnap, note: 'lost_curse_power' }
+          : { note: 'lost_curse_power' },
+      });
+    } else if (cursedBlockedByWitch) {
+      appendMatchEvent(nextState, {
+        roundNumber: round,
+        stage: 'NIGHT',
+        actionType: 'CURSE',
+        visibility: 'SECRET_NIGHT',
+        actor: snapshotPlayer(accursedWolfPlayer),
+        targets: [cursedTargetPreSnap],
+        outcome: 'SAVED_BY_WITCH',
+        involvedPlayerIds: witchSnap ? [witchSnap.playerId] : [],
+        metadata: witchSnap
+          ? { healer: witchSnap, note: 'lost_curse_power' }
+          : { note: 'lost_curse_power' },
       });
     } else if (cursedSucceededId) {
       const curseEvt = appendMatchEvent(nextState, {

@@ -10,11 +10,14 @@ import {
 import { AMPLIFIER_PRESETS } from '../../audio/audioAmplifierEffect';
 import { isPausablePhase } from '../../effects/pauseMachine';
 import { formatTime } from '../../utils/formatTime';
+import { getSpecialPhaseSkipTarget } from '../../utils/specialPhaseSkip';
 import { useServerCountdown } from '../../utils/useServerCountdown';
 import { generateQrSvgString } from '../../utils/qrCodeSvg';
+import { getAfkMinutes } from '../../utils/mobileEnv';
 import { GameIcon } from '../../components/GameIcons';
 import QuickEndGameModal from '../../components/QuickEndGameModal';
 import LeaveOrCloseRoomModal from '../../components/LeaveOrCloseRoomModal';
+import ReclaimTicketModal from '../../components/ReclaimTicketModal';
 import type { PlayerId, PublicMatchLogItem } from '../../engine/types';
 import './host.css';
 
@@ -25,6 +28,10 @@ type HostScreenProps = {
 
 export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps) {
   const { state, actions, wakeLockBlocked } = useGameSession();
+  const [reclaimModalData, setReclaimModalData] = useState<{
+    playerName: string;
+    reclaimUrl: string;
+  } | null>(null);
 
   const publicView = state.publicView;
   const hostView = state.hostView;
@@ -54,6 +61,8 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
   const [closeRoomModalOpen, setCloseRoomModalOpen] = useState(false);
   const [isLifecycleBusy, setIsLifecycleBusy] = useState(false);
   const [isProceedingNextNight, setIsProceedingNextNight] = useState(false);
+  const [mobileTab, setMobileTab] = useState<'controls' | 'players' | 'audio'>('controls');
+  const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
 
   const qrTrigger = useRef<HTMLButtonElement>(null);
   const qrClose = useRef<HTMLButtonElement>(null);
@@ -89,17 +98,16 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
     ? 45
     : isRunoffPhase
     ? 30
-    : isHunterShotPhase
-    ? 15
-    : isMayorSuccessionPhase
-    ? 10
-    : isLunarSeancePhase
-    ? 20
-    : isLastEchoMarkPhase
-    ? 10
-    : isDayVoteLunarPhase
-    ? 15
+    : isHunterShotPhase ||
+      isMayorSuccessionPhase ||
+      isLunarSeancePhase ||
+      isLastEchoMarkPhase ||
+      isDayVoteLunarPhase
+    ? 0
     : (publicView?.settings?.dayDiscussionSeconds ?? 180);
+
+  const [isConfirmingSpecialSkip, setIsConfirmingSpecialSkip] = useState(false);
+  const specialSkipTarget = getSpecialPhaseSkipTarget(publicView);
 
   const remainingTime = useServerCountdown({
     deadlineAt: publicView?.deadlineAt,
@@ -166,7 +174,14 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
   useEffect(() => {
     setEmergencyOpen(false);
     setIsProceedingNextNight(false);
-  }, [publicView?.phase, publicView?.roundNumber, isVerdictPendingNextNight]);
+    setIsConfirmingSpecialSkip(false);
+  }, [
+    publicView?.phase,
+    publicView?.roundNumber,
+    isVerdictPendingNextNight,
+    specialSkipTarget?.expectedActorId,
+    specialSkipTarget?.label,
+  ]);
 
   useEffect(() => {
     if (!qrOpen && !emergencyOpen) return;
@@ -257,6 +272,25 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
     }
   };
 
+  const handleSkipSpecialPhase = async () => {
+    if (isLifecycleBusy || !specialSkipTarget) return;
+    setIsLifecycleBusy(true);
+    try {
+      await actions.hostSkipSpecialPhase({
+        expectedPhase: specialSkipTarget.expectedPhase,
+        expectedActorId: specialSkipTarget.expectedActorId,
+      });
+      setIsConfirmingSpecialSkip(false);
+      setAnnouncement('Đã bỏ qua lượt pha đặc biệt.');
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : 'Không thể bỏ qua lượt pha đặc biệt lúc này.';
+      setAnnouncement(msg);
+    } finally {
+      setIsLifecycleBusy(false);
+    }
+  };
+
   const handleExtendTime = async () => {
     await actions.hostExtendTime();
   };
@@ -328,37 +362,39 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
           <span className="host-candle-flame" aria-hidden="true"><GameIcon name="candle" size={16} /></span>
           <div>
             <h1>
-              BÀN ĐIỀU PHỐI QUẢN TRÒ <span>• PHÒNG #{roomCode}</span>
+              <span className="host-title-full">BÀN ĐIỀU PHỐI QUẢN TRÒ </span>
+              <span className="host-title-room">PHÒNG #{roomCode}</span>
             </h1>
-            <p>Màn hình trung tâm đặt giữa bàn hoặc chiếu Smart TV / iPad (Bảo mật vai trò)</p>
+            <p className="host-brand-sub">Màn hình trung tâm đặt giữa bàn hoặc chiếu Smart TV / iPad (Bảo mật vai trò)</p>
           </div>
         </div>
         <div className="host-header-actions">
           <button
-            className="host-button"
+            className="host-button host-desktop-only"
             onClick={() => onOpenRules?.('roles')}
             title="Tra cứu luật làng và 10 vai trò thực chiến"
           >
             <span aria-hidden="true"><GameIcon name="scroll" size={14} /></span>
             <span>Luật &amp; Vai trò</span>
           </button>
-          <button ref={qrTrigger} className="host-button" onClick={() => setQrOpen(true)} aria-haspopup="dialog">
+          <button ref={qrTrigger} className="host-button host-qr-btn" onClick={() => setQrOpen(true)} aria-haspopup="dialog">
             <span aria-hidden="true">▦</span>
-            <span>Mật Mã QR</span>
+            <span className="host-qr-label-full">Mật Mã QR</span>
+            <span className="host-qr-label-short">QR</span>
           </button>
-          <button className="host-button" onClick={toggleFullscreen} title="Bật/Tắt toàn màn hình">
+          <button className="host-button host-desktop-only" onClick={toggleFullscreen} title="Bật/Tắt toàn màn hình">
             <span aria-hidden="true"><GameIcon name="expand" size={14} /></span>
             <span>Toàn màn hình</span>
           </button>
           {isHostPlayer && (
-            <button className="host-mobile-nav" onClick={() => onNavigate?.('day')}>
+            <button className="host-mobile-nav host-desktop-only" onClick={() => onNavigate?.('day')}>
               Xem màn ngày ➔
             </button>
           )}
           {isInActiveMatch && (
             <button
               type="button"
-              className="host-button host-button-warn"
+              className="host-button host-button-warn host-desktop-only"
               onClick={() => setEndGameModalOpen(true)}
             >
               <span>Kết thúc ván...</span>
@@ -366,24 +402,150 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
           )}
           <button
             type="button"
-            className="host-button host-button-danger"
+            className="host-button host-button-danger host-desktop-only"
             onClick={() => setCloseRoomModalOpen(true)}
           >
             <span>Đóng phòng</span>
           </button>
+
+          {/* Menu ⋮ trên mobile */}
+          <div className="host-more-wrapper">
+            <button
+              type="button"
+              className="host-button host-more-btn"
+              aria-label="Tùy chọn quản trò"
+              aria-expanded={headerMenuOpen}
+              aria-haspopup="menu"
+              onClick={() => setHeaderMenuOpen((prev) => !prev)}
+            >
+              <span aria-hidden="true">⋮</span>
+            </button>
+            {headerMenuOpen && (
+              <>
+                <button
+                  type="button"
+                  className="host-more-backdrop"
+                  aria-label="Đóng tùy chọn"
+                  onClick={() => setHeaderMenuOpen(false)}
+                />
+                <div className="host-more-menu" role="menu" aria-label="Tùy chọn quản trò">
+                  <div className="host-more-head">
+                    <span>Phòng #{roomCode}</span>
+                    <button
+                      type="button"
+                      className="host-more-close"
+                      aria-label="Đóng"
+                      onClick={() => setHeaderMenuOpen(false)}
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="host-more-item"
+                    onClick={() => {
+                      setHeaderMenuOpen(false);
+                      onOpenRules?.('roles');
+                    }}
+                  >
+                    <GameIcon name="scroll" size={14} /> Luật &amp; Vai trò
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="host-more-item"
+                    onClick={() => {
+                      setHeaderMenuOpen(false);
+                      toggleFullscreen();
+                    }}
+                  >
+                    <GameIcon name="expand" size={14} /> Toàn màn hình
+                  </button>
+                  {isHostPlayer && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="host-more-item"
+                      onClick={() => {
+                        setHeaderMenuOpen(false);
+                        onNavigate?.('day');
+                      }}
+                    >
+                      Xem màn ngày ➔
+                    </button>
+                  )}
+                  {isInActiveMatch && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="host-more-item"
+                      onClick={() => {
+                        setHeaderMenuOpen(false);
+                        setEndGameModalOpen(true);
+                      }}
+                    >
+                      Kết thúc ván...
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="host-more-item is-danger"
+                    onClick={() => {
+                      setHeaderMenuOpen(false);
+                      setCloseRoomModalOpen(true);
+                    }}
+                  >
+                    Đóng phòng
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </header>
 
+      {/* 3 Tab gọn trên mobile <= 768px */}
+      <nav className="host-mobile-tabs" aria-label="Phân khu điều phối">
+        <button
+          type="button"
+          className={`host-mobile-tab ${mobileTab === 'controls' ? 'is-active' : ''}`}
+          aria-pressed={mobileTab === 'controls'}
+          onClick={() => setMobileTab('controls')}
+        >
+          Điều khiển
+        </button>
+        <button
+          type="button"
+          className={`host-mobile-tab ${mobileTab === 'players' ? 'is-active' : ''}`}
+          aria-pressed={mobileTab === 'players'}
+          onClick={() => setMobileTab('players')}
+        >
+          Người chơi ({livingPlayers.length})
+        </button>
+        <button
+          type="button"
+          className={`host-mobile-tab ${mobileTab === 'audio' ? 'is-active' : ''}`}
+          aria-pressed={mobileTab === 'audio'}
+          onClick={() => setMobileTab('audio')}
+        >
+          Âm thanh &amp; Log
+        </button>
+      </nav>
+
       <div className="host-layout">
         {/* Left Column: Player Roster */}
-        <aside className="host-panel host-roster">
+        <aside className={`host-panel host-roster ${mobileTab === 'players' ? 'is-mobile-active' : ''}`}>
           <div className="host-panel-title">
             <strong>CHIẾU BÀN DÂN LÀNG</strong>
             <span className="host-alive-tag">{livingPlayers.length} SỐNG · {deadPlayers.length} CHẾT</span>
           </div>
 
           <div className="host-player-list">
-            {players.map((player) => (
+            {players.map((player) => {
+              const afkMinutes = !player.isConnected ? getAfkMinutes(player.disconnectedAt) : null;
+              return (
               <div
                 className={`host-player ${!player.isAlive ? 'is-dead' : ''} ${player.isMayor ? 'is-mayor' : ''}`}
                 key={player.id}
@@ -407,16 +569,52 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
                       (Đã rời phòng)
                     </span>
                   )}
+                  {afkMinutes !== null && (
+                    <span
+                      className="host-left-tag"
+                      style={{ color: '#fbbf24' }}
+                      title={`Mất kết nối ${afkMinutes} phút`}
+                    >
+                      AFK ({afkMinutes}p+)
+                    </span>
+                  )}
                 </div>
-                {player.isMayor ? (
-                  <span className="host-mayor-tag"><GameIcon name="crown" size={13} /> TRƯỞNG LÀNG</span>
-                ) : (
-                  <span className={player.isAlive ? 'host-alive' : 'host-dead'}>
-                    {player.isAlive ? 'SỐNG' : <><GameIcon name="skull" size={13} /> TỬ VONG</>}
-                  </span>
-                )}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  {!player.isConnected && state.deviceMode === 'MULTI_DEVICE' && (
+                    <button
+                      type="button"
+                      className="host-header-btn"
+                      style={{ padding: '3px 8px', fontSize: '11px' }}
+                      onClick={async () => {
+                        try {
+                          const { ticket } = await actions.issueReclaimTicket(player.id);
+                          const origin =
+                            typeof window !== 'undefined' ? window.location.origin : '';
+                          const code = state.roomCode || publicView?.roomCode || '';
+                          setReclaimModalData({
+                            playerName: player.name,
+                            reclaimUrl: `${origin}/?room=${code}&reclaim=${encodeURIComponent(ticket)}`,
+                          });
+                        } catch {
+                          // ignore if player reconnected or eliminated
+                        }
+                      }}
+                      title="Cấp link vào lại ghế (10 phút)"
+                    >
+                      Cấp link vào lại
+                    </button>
+                  )}
+                  {player.isMayor ? (
+                    <span className="host-mayor-tag"><GameIcon name="crown" size={13} /> TRƯỞNG LÀNG</span>
+                  ) : (
+                    <span className={player.isAlive ? 'host-alive' : 'host-dead'}>
+                      {player.isAlive ? 'SỐNG' : <><GameIcon name="skull" size={13} /> TỬ VONG</>}
+                    </span>
+                  )}
+                </div>
               </div>
-            ))}
+              );
+            })}
           </div>
 
           <div className="host-emergency-wrap">
@@ -466,7 +664,7 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
         </aside>
 
         {/* Center Column: Phase-Aware Big Clock & Controls */}
-        <section className={`host-panel host-main-panel ${isUrgent && isTimedDayPhase ? 'host-urgent' : ''}`}>
+        <section className={`host-panel host-main-panel ${isUrgent && isTimedDayPhase ? 'host-urgent' : ''} ${mobileTab === 'controls' ? 'is-mobile-active' : ''}`}>
           {wakeLockBlocked && !wakeLockDismissed && (
             <div className="wake-lock-warning-banner" role="status">
               <span>
@@ -576,7 +774,9 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
             isLastEchoMarkPhase ||
             isDayVoteLunarPhase ? (
             <div className="host-clock-block">
-              <div className="host-clock" aria-live="off">{formatTime(remainingTime)}</div>
+              <div className="host-clock" aria-live="off">
+                {publicView?.deadlineAt != null ? formatTime(remainingTime) : 'ĐANG CHỜ'}
+              </div>
               <div className="host-lock locked">
                 <span aria-hidden="true">
                   <GameIcon
@@ -604,6 +804,39 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
                     : 'ĐANG XỬ LÝ SỰ KIỆN TUẦN TRĂNG'}
                 </span>
               </div>
+              {specialSkipTarget && (
+                <div style={{ marginTop: '12px', display: 'flex', justifyContent: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  {!isConfirmingSpecialSkip ? (
+                    <button
+                      type="button"
+                      className="host-button host-control"
+                      disabled={isLifecycleBusy || isPaused}
+                      onClick={() => setIsConfirmingSpecialSkip(true)}
+                    >
+                      <span>{specialSkipTarget.label}</span>
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="host-button host-control host-extend"
+                        disabled={isLifecycleBusy || isPaused}
+                        onClick={() => void handleSkipSpecialPhase()}
+                      >
+                        <span>{specialSkipTarget.confirmLabel}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="host-button host-control"
+                        disabled={isLifecycleBusy}
+                        onClick={() => setIsConfirmingSpecialSkip(false)}
+                      >
+                        <span>Hủy</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           ) : (
             <div className="host-clock-block">
@@ -637,6 +870,30 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
               )}
             </div>
           )}
+
+          {/* Nhắc nhở cố định khi ván có Sói nguyền */}
+          {publicView?.hasAccursedWolfInGame === true &&
+            (phase === 'DAY_DISCUSS' || phase === 'DAY_MAYOR_ELECTION') && (
+              <div className="host-lock" role="status" style={{ marginTop: '8px', justifyContent: 'center' }}>
+                <span>Xem lại vai của bạn mỗi sáng nhé.</span>
+              </div>
+            )}
+
+          {/* Banner nổi bật sự kiện Nước Thánh (Mục sư) */}
+          {(publicView?.publicTimeline ?? [])
+            .filter((ev) => ev.actionType === 'HOLY_WATER')
+            .map((ev) => (
+              <div
+                key={`holy-water-${ev.id}`}
+                className="host-lock unlocked"
+                role="status"
+                style={{ marginTop: '8px', justifyContent: 'center', borderColor: '#f59e0b' }}
+              >
+                <span>
+                  <b className="unlocked-highlight">Nước Thánh:</b> {ev.text}
+                </span>
+              </div>
+            ))}
 
           {/* Cảnh báo âm thanh bị chặn bởi Autoplay chính sách trình duyệt di động */}
           {audioStatus !== 'unlocked' && (
@@ -805,7 +1062,7 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
         </section>
 
         {/* Right Column: Audio & Privacy Guard & Timeline Logs */}
-        <aside className="host-panel host-audio-panel">
+        <aside className={`host-panel host-audio-panel ${mobileTab === 'audio' ? 'is-mobile-active' : ''}`}>
           <div className="host-panel-title">
             <strong>ÂM HƯỞNG &amp; NHẬT KÝ LÀNG</strong>
             <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
@@ -948,7 +1205,15 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
                     <div key={groupKey} className="host-log-round-group">
                       <span className="host-log-round-label">{group.label}</span>
                       {group.items.map((item) => (
-                        <div key={item.id} className="log-entry">
+                        <div
+                          key={item.id}
+                          className={`log-entry${item.actionType === 'HOLY_WATER' ? ' log-entry-holy-water' : ''}`}
+                          style={
+                            item.actionType === 'HOLY_WATER'
+                              ? { color: '#fde68a', fontWeight: 600 }
+                              : undefined
+                          }
+                        >
                           <span className="log-bullet">•</span>
                           <span>{item.text}</span>
                         </div>
@@ -1081,6 +1346,13 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
           setEndGameModalOpen(true);
         }}
         onConfirm={handleHostCloseRoom}
+      />
+
+      <ReclaimTicketModal
+        isOpen={reclaimModalData !== null}
+        playerName={reclaimModalData?.playerName ?? ''}
+        reclaimUrl={reclaimModalData?.reclaimUrl ?? ''}
+        onClose={() => setReclaimModalData(null)}
       />
     </main>
   );

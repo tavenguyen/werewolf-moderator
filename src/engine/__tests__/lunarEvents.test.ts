@@ -319,13 +319,12 @@ describe('Engine - Lunar Events (Wave 1A)', () => {
     );
   });
 
-  it('tallyDayVotes handles 0 voter ballots + 1 penalty vote in PLURALITY and MAJORITY', () => {
+  it('tallyDayVotes handles 0 voter ballots + 1 penalty vote (always enforces MAJORITY)', () => {
     const pluralityGame = makeLunarGame(undefined, 2, { lynchThreshold: 'PLURALITY' });
     pluralityGame.lunarState!.todayPenaltyVotes = { p6: 1 };
 
     const resPlurality = tallyDayVotes(pluralityGame);
-    expect(resPlurality.outcome.type).toBe('EXECUTE');
-    expect(resPlurality.outcome.targetPlayerId).toBe('p6');
+    expect(resPlurality.outcome.type).toBe('ESCAPE');
 
     const majorityGame = makeLunarGame(undefined, 2, { lynchThreshold: 'MAJORITY' });
     majorityGame.lunarState!.todayPenaltyVotes = { p6: 1 };
@@ -358,9 +357,9 @@ describe('Engine - Lunar Events (Wave 1A)', () => {
     const p1Tally = tallyEvt?.metadata?.vote?.tallies.find((t) => t.target.playerId === 'p1');
     expect(p1Tally?.voters?.map((v) => v.playerId)).toEqual(['p3']);
 
-    // Runoff also respects Neighbors Fury (2 votes for p3)
+    // Runoff also respects Neighbors Fury (2 votes for p3 + 2 villagers = 4 > 6/2)
     let runoff = tallied.nextState;
-    runoff.dayState!.runoffBallots = { p3: 'p1', p4: 'p6' };
+    runoff.dayState!.runoffBallots = { p3: 'p1', p4: 'p1', p5: 'p1', p6: 'p6' };
     const runoffRes = tallyRunoffVotes(runoff);
     expect(runoffRes.outcome.type).toBe('EXECUTE');
     expect(runoffRes.outcome.targetPlayerId).toBe('p1');
@@ -787,5 +786,48 @@ describe('Engine - Lunar Events (Wave 1A)', () => {
     );
     expect(nonMultiDevice.length).toBe(18);
     expect(nonMultiDevice.every((ev) => !ev.multiDeviceOnly)).toBe(true);
+  });
+
+  it('resolveSeanceTimeout uses HOST_SKIP wording when reason is HOST_SKIP', () => {
+    const game = makeLunarGame();
+    game.phase = 'LUNAR_SEANCE';
+    game.players[5].isAlive = false;
+    game.lunarState!.seanceState = {
+      mediumPlayerId: game.players[2].id,
+      targetDeadPlayerId: game.players[5].id,
+      selectedQuestionId: null,
+      selectedQuestionText: null,
+      answer: null,
+      stage: 'PICK_QUESTION',
+    };
+
+    const skipped = resolveSeanceTimeout(game, { reason: 'HOST_SKIP' });
+    expect(skipped.phase).toBe('DAY_DISCUSS');
+    expect(skipped.historyLogs.at(-1)).toBe(
+      'Quản trò đã bỏ qua lượt Cầu Hồn, linh hồn đã tan biến.'
+    );
+
+    const timedOut = resolveSeanceTimeout(game);
+    expect(timedOut.historyLogs.at(-1)).toBe('Cầu Hồn hết thời gian, linh hồn đã tan biến.');
+  });
+
+  it('resolveRetributionTimeout uses the passed randomSeed instead of hardcoded 42', () => {
+    const game = makeLunarGame();
+    game.phase = 'DAY_VOTE';
+    game.players[0].isAlive = false;
+    game.lunarState!.retributionState = {
+      accuserId: game.players[0].id,
+      targetId: null,
+      guarantorIds: [],
+      stage: 'PICK_TARGET',
+    };
+
+    const chosenIds = new Set<string>();
+    for (let seed = 1; seed <= 25; seed++) {
+      const next = resolveRetributionTimeout(game, seed);
+      const targetId = next.lunarState?.retributionState?.targetId;
+      if (targetId) chosenIds.add(targetId);
+    }
+    expect(chosenIds.size).toBeGreaterThan(1);
   });
 });

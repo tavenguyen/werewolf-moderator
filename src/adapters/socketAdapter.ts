@@ -5,6 +5,8 @@ import type {
   GameSessionState,
   HostMode,
   NightActionInput,
+  ResumeFailureReason,
+  ResumeSessionResult,
 } from './types';
 import type {
   ClientCreateRoomPayload,
@@ -12,16 +14,19 @@ import type {
   ClientEmergencyEliminatePayload,
   ClientHostControlPayload,
   ClientHunterShotPayload,
+  ClientIssueReclaimTicketPayload,
   ClientJoinRoomPayload,
   ClientLastEchoSubmitPayload,
   ClientMayorElectPayload,
   ClientMayorTransferPayload,
   ClientNightActionPayload,
   ClientPriestActionPayload,
+  ClientReclaimSeatPayload,
   ClientResumePayload,
   ClientRevealConfirmPayload,
   ClientSeanceAnswerPayload,
   ClientSeancePickQuestionPayload,
+  ClientSkipSpecialPhasePayload,
   ClientStartGamePayload,
   ClientUpdateSettingsPayload,
   HostBoardView,
@@ -36,9 +41,27 @@ import type { GamePhase, PlayerId, RoomSettings, SeanceQuestionId } from '../eng
 import type { RecoverableSessionSummary } from './localEngineAdapter';
 
 const STORAGE_KEY = 'werewolf_socket_session';
-const ONLINE_SESSION_TTL_MS = 60 * 60 * 1000; // 1 giờ cho ván đang chơi dở
-const ONLINE_LOBBY_TTL_MS = 5 * 60 * 1000; // 5 phút cho sảnh chờ chưa bắt đầu
-const AUTO_RESUME_IMMEDIATE_MS = 15 * 60 * 1000; // >15 phút sẽ hỏi trên Trang chủ thay vì tự kéo vào phòng
+const ONLINE_SESSION_TTL_MS = 3 * 60 * 60 * 1000; // 3 giờ cho ván đang chơi dở (khớp ROOM_IDLE_TIMEOUT_MS)
+const ONLINE_LOBBY_TTL_MS = 30 * 60 * 1000; // 30 phút cho sảnh chờ chưa bắt đầu
+const AUTO_RESUME_IMMEDIATE_MS = 10 * 60 * 1000; // 10 phút (khớp ngưỡng AFK 10p)
+const JOIN_CREATE_TIMEOUT_MS = 40000; // 40s hỗ trợ cold-start Render
+
+class AdapterAckError extends Error {
+  public readonly code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = 'AdapterAckError';
+    this.code = code;
+  }
+}
+
+function generateRequestId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
 interface StoredSession {
   roomCode: string;
@@ -64,18 +87,27 @@ export class SocketAdapter implements GameSessionAdapter {
   private socket: Socket | null = null;
   private serverUrl: string;
   private resumeTimeoutMs: number;
+  private requestTimeoutMs: number;
   private socketFactory?: (url: string) => Socket;
   private state: GameSessionState;
   private listeners: Set<(state: GameSessionState) => void> = new Set();
   private token: string | null = null;
+  private pendingRoomCode: string | null = null;
+  private pendingJoinOrCreate = false;
   private sessionEpoch = 0;
   private isSelfClosingRoom = false;
+  private lifecycleCleanup: (() => void) | null = null;
 
   constructor(
     serverUrl?: string,
-    options?: { resumeTimeoutMs?: number; socketFactory?: (url: string) => Socket }
+    options?: {
+      resumeTimeoutMs?: number;
+      requestTimeoutMs?: number;
+      socketFactory?: (url: string) => Socket;
+    }
   ) {
-    this.resumeTimeoutMs = options?.resumeTimeoutMs ?? 15000;
+    this.resumeTimeoutMs = options?.resumeTimeoutMs ?? JOIN_CREATE_TIMEOUT_MS;
+    this.requestTimeoutMs = options?.requestTimeoutMs ?? JOIN_CREATE_TIMEOUT_MS;
     this.socketFactory = options?.socketFactory;
     if (serverUrl) {
       this.serverUrl = serverUrl;
@@ -145,10 +177,14 @@ export class SocketAdapter implements GameSessionAdapter {
       : io(this.serverUrl, {
           autoConnect: true,
           reconnection: true,
-          reconnectionAttempts: 10,
+          reconnectionAttempts: Infinity,
           reconnectionDelay: 1000,
-          transports: ['websocket', 'polling'],
+          reconnectionDelayMax: 5000,
+          randomizationFactor: 0.5,
+          transports: ['polling', 'websocket'],
         });
+
+    this.attachLifecycleListeners();
 
     this.socket.on('connect', () => {
       const hadActiveSession = Boolean(this.state.roomCode && this.hasRecoverableSession());
@@ -161,8 +197,14 @@ export class SocketAdapter implements GameSessionAdapter {
       }
     });
 
-    this.socket.on('disconnect', () => {
+    this.socket.on('disconnect', (reason?: string) => {
       this.updateState({ isConnected: false, isConnecting: false, onlineCount: null });
+      if (
+        reason === 'io server disconnect' &&
+        (this.state.roomCode || this.hasRecoverableSession())
+      ) {
+        this.socket?.connect();
+      }
     });
 
     this.socket.on('connect_error', (err) => {
@@ -183,6 +225,7 @@ export class SocketAdapter implements GameSessionAdapter {
 
     // Projections
     this.socket.on('room:publicSnapshot', (view: PublicRoomView) => {
+      if (this.shouldIgnoreRoomEvent(view.roomCode)) return;
       this.syncStoredSessionPhase(view.phase);
       const clockOffsetPatch =
         typeof view.serverNow === 'number' && Number.isFinite(view.serverNow)
@@ -202,6 +245,7 @@ export class SocketAdapter implements GameSessionAdapter {
     });
 
     this.socket.on('timer:snapshot', (snapshot: TimerSnapshotPayload) => {
+      if (this.shouldIgnoreRoomEvent()) return;
       const clockOffsetPatch =
         typeof snapshot.serverNow === 'number' && Number.isFinite(snapshot.serverNow)
           ? { serverClockOffsetMs: snapshot.serverNow - Date.now() }
@@ -210,10 +254,20 @@ export class SocketAdapter implements GameSessionAdapter {
     });
 
     this.socket.on('room:hostSnapshot', (hostView: HostBoardView) => {
+      if (this.shouldIgnoreRoomEvent(hostView.publicRoom?.roomCode)) return;
       this.updateState({ hostView });
     });
 
     this.socket.on('room:playerSnapshot', (privateView: PlayerPrivateView) => {
+      // Cho phép snapshot về trước ack của createRoom/joinRoom/resumeSession/reclaimSeat
+      if (
+        !this.state.roomCode &&
+        !this.token &&
+        !this.pendingRoomCode &&
+        !this.pendingJoinOrCreate
+      ) {
+        return;
+      }
       this.updateState({
         privateView,
         playerId: privateView.playerId,
@@ -227,11 +281,14 @@ export class SocketAdapter implements GameSessionAdapter {
       this.sessionEpoch += 1;
       this.clearStoredSession();
       this.token = null;
+      this.pendingRoomCode = null;
+      this.pendingJoinOrCreate = false;
       this.updateState({
         roomCode: '',
         playerId: undefined,
         mySeatIndex: undefined,
         isHost: false,
+        hostMode: 'CENTER_BOARD',
         publicView: null,
         hostView: null,
         privateView: null,
@@ -245,10 +302,89 @@ export class SocketAdapter implements GameSessionAdapter {
     });
 
     this.socket.on('game:postGame', (postGameView: PostGameView) => {
+      if (this.shouldIgnoreRoomEvent()) return;
       this.updateState({ postGameView });
     });
 
     return this.socket;
+  }
+
+  private shouldIgnoreRoomEvent(payloadRoomCode?: string): boolean {
+    if (this.pendingJoinOrCreate) {
+      return false;
+    }
+    const activeRoomCode = this.pendingRoomCode || this.state.roomCode;
+    if (!this.token && !activeRoomCode) {
+      return true;
+    }
+    if (payloadRoomCode && activeRoomCode && payloadRoomCode !== activeRoomCode) {
+      return true;
+    }
+    return false;
+  }
+
+  private attachLifecycleListeners(): void {
+    if (
+      typeof window === 'undefined' ||
+      typeof document === 'undefined' ||
+      this.lifecycleCleanup !== null
+    ) {
+      return;
+    }
+
+    const handleResumeTrigger = () => {
+      if (!this.state.roomCode && !this.hasRecoverableSession()) {
+        return;
+      }
+      if (!this.socket || this.socket.disconnected) {
+        if (this.socket) {
+          this.socket.connect();
+        }
+        return;
+      }
+      if (this.socket.connected && this.state.roomCode && this.token) {
+        void this.resumeSession().catch(() => {
+          // ignore silent re-sync error
+        });
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        handleResumeTrigger();
+      }
+    };
+
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted || document.visibilityState === 'visible') {
+        handleResumeTrigger();
+      }
+    };
+
+    const onOnline = () => {
+      handleResumeTrigger();
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pageshow', onPageShow);
+    window.addEventListener('online', onOnline);
+
+    this.lifecycleCleanup = () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pageshow', onPageShow);
+      window.removeEventListener('online', onOnline);
+    };
+  }
+
+  public destroy(): void {
+    if (this.lifecycleCleanup) {
+      this.lifecycleCleanup();
+      this.lifecycleCleanup = null;
+    }
+    if (this.socket) {
+      this.socket.disconnect();
+      this.socket = null;
+    }
   }
 
   public connectPresence(): void {
@@ -282,12 +418,13 @@ export class SocketAdapter implements GameSessionAdapter {
     const socket = this.ensureSocket();
 
     // Nếu socket chưa kết nối, chờ kết nối với thông báo tiến trình (hỗ trợ cold-start Render)
+    // Không reject ngay ở connect_error thoáng qua để Socket.IO tự retry đến hết timeoutMs
     if (!socket.connected) {
       if (socket.disconnected) {
         socket.connect();
       }
       await new Promise<void>((resolve, reject) => {
-        let progressiveTimer: ReturnType<typeof setTimeout> | null =
+        const progressiveTimer: ReturnType<typeof setTimeout> | null =
           timeoutMs > 3200
             ? setTimeout(() => {
                 const msg = 'Đang đánh thức máy chủ, vui lòng đợi trong giây lát...';
@@ -301,7 +438,6 @@ export class SocketAdapter implements GameSessionAdapter {
         const connectTimer = setTimeout(() => {
           if (progressiveTimer) clearTimeout(progressiveTimer);
           socket.off('connect', onConnect);
-          socket.off('connect_error', onError);
           const errMsg = 'Không thể kết nối đến máy chủ. Vui lòng thử lại sau vài giây.';
           if (this.isEpochActive(expectedEpoch)) {
             this.updateState({
@@ -309,43 +445,40 @@ export class SocketAdapter implements GameSessionAdapter {
               error: { code: 'CONNECT_TIMEOUT', message: errMsg },
             });
           }
-          reject(new Error(errMsg));
+          reject(new AdapterAckError('CONNECT_TIMEOUT', errMsg));
         }, timeoutMs);
 
         const onConnect = () => {
           if (progressiveTimer) clearTimeout(progressiveTimer);
           clearTimeout(connectTimer);
-          socket.off('connect_error', onError);
           if (this.isEpochActive(expectedEpoch)) {
             this.updateState({ isConnecting: false, error: null });
           }
           resolve();
         };
 
-        const onError = (err: Error) => {
-          if (progressiveTimer) clearTimeout(progressiveTimer);
-          clearTimeout(connectTimer);
-          socket.off('connect', onConnect);
-          const errMsg = `Không thể kết nối đến máy chủ: ${err.message}`;
-          if (this.isEpochActive(expectedEpoch)) {
-            this.updateState({
-              isConnecting: false,
-              error: { code: 'CONNECT_ERROR', message: errMsg },
-            });
-          }
-          reject(new Error(errMsg));
-        };
-
         socket.once('connect', onConnect);
-        socket.once('connect_error', onError);
       });
     }
 
     return new Promise((resolve, reject) => {
       let settled = false;
+      const progressiveAckTimer: ReturnType<typeof setTimeout> | null =
+        timeoutMs > 3200
+          ? setTimeout(() => {
+              if (settled) return;
+              const msg = 'Đang đánh thức máy chủ, vui lòng đợi trong giây lát...';
+              if (this.isEpochActive(expectedEpoch)) {
+                this.updateState({ error: { code: 'COLD_START_WAKING', message: msg } });
+              }
+              onProgress?.(msg);
+            }, 3200)
+          : null;
+
       const ackTimer = setTimeout(() => {
         if (!settled) {
           settled = true;
+          if (progressiveAckTimer) clearTimeout(progressiveAckTimer);
           const errMsg = 'Máy chủ chưa phản hồi. Vui lòng thử lại.';
           if (this.isEpochActive(expectedEpoch)) {
             this.updateState({
@@ -353,7 +486,7 @@ export class SocketAdapter implements GameSessionAdapter {
               error: { code: 'TIMEOUT', message: errMsg },
             });
           }
-          reject(new Error(errMsg));
+          reject(new AdapterAckError('TIMEOUT', errMsg));
         }
       }, timeoutMs);
 
@@ -361,13 +494,14 @@ export class SocketAdapter implements GameSessionAdapter {
         if (settled) return;
         settled = true;
         clearTimeout(ackTimer);
+        if (progressiveAckTimer) clearTimeout(progressiveAckTimer);
 
         if (!res) {
           const errMsg = 'Máy chủ không phản hồi';
           if (this.isEpochActive(expectedEpoch)) {
             this.updateState({ error: { code: 'NO_RESPONSE', message: errMsg } });
           }
-          reject(new Error(errMsg));
+          reject(new AdapterAckError('NO_RESPONSE', errMsg));
           return;
         }
         if (res.ok) {
@@ -376,7 +510,7 @@ export class SocketAdapter implements GameSessionAdapter {
           if (this.isEpochActive(expectedEpoch)) {
             this.updateState({ error: { code: res.error.code, message: res.error.message } });
           }
-          reject(new Error(res.error.message));
+          reject(new AdapterAckError(res.error.code, res.error.message));
         }
       });
     });
@@ -407,9 +541,7 @@ export class SocketAdapter implements GameSessionAdapter {
     }
     const existing = this.getStoredSession();
     if (!existing) return;
-    if (existing.lastPhase !== phase) {
-      this.saveSession({ ...existing, lastPhase: phase });
-    }
+    this.saveSession({ ...existing, lastPhase: phase });
   }
 
   public clearStoredSession(): void {
@@ -463,6 +595,7 @@ export class SocketAdapter implements GameSessionAdapter {
     const payload: ClientCreateRoomPayload = {
       isPlayer: options.isPlayer,
       username: options.username,
+      clientRequestId: generateRequestId(),
     };
 
     interface CreateResponse {
@@ -472,13 +605,29 @@ export class SocketAdapter implements GameSessionAdapter {
       playerToken?: string;
     }
 
-    const data = await this.emitWithAck<CreateResponse>(
-      'room:create',
-      payload,
-      undefined,
-      undefined,
-      epoch
-    );
+    this.pendingJoinOrCreate = true;
+    this.updateState({
+      publicView: null,
+      privateView: null,
+      hostView: null,
+      postGameView: null,
+      timerSnapshot: null,
+      error: null,
+    });
+    let data: CreateResponse;
+    try {
+      data = await this.emitWithAck<CreateResponse>(
+        'room:create',
+        payload,
+        this.requestTimeoutMs,
+        undefined,
+        epoch
+      );
+    } finally {
+      if (epoch === this.sessionEpoch) {
+        this.pendingJoinOrCreate = false;
+      }
+    }
 
     if (epoch !== this.sessionEpoch) {
       return { roomCode: data.roomCode };
@@ -492,6 +641,7 @@ export class SocketAdapter implements GameSessionAdapter {
       isHost: true,
       hostMode,
       playerId: data.playerId,
+      mySeatIndex: options.isPlayer ? 0 : undefined,
       deviceMode: 'MULTI_DEVICE',
       error: null,
       roomClosedNotice: null,
@@ -503,6 +653,7 @@ export class SocketAdapter implements GameSessionAdapter {
       isHost: true,
       hostMode,
       playerId: data.playerId,
+      mySeatIndex: options.isPlayer ? 0 : undefined,
     });
 
     return { roomCode: data.roomCode };
@@ -512,9 +663,14 @@ export class SocketAdapter implements GameSessionAdapter {
     roomCode: string,
     username: string
   ): Promise<{ playerId: PlayerId; seatIndex: number }> {
+    const cleanRoomCode = roomCode.trim();
     const epoch = ++this.sessionEpoch;
     this.ensureSocket();
-    const payload: ClientJoinRoomPayload = { roomCode, username };
+    const payload: ClientJoinRoomPayload = {
+      roomCode: cleanRoomCode,
+      username,
+      clientRequestId: generateRequestId(),
+    };
 
     interface JoinResponse {
       playerId: PlayerId;
@@ -522,13 +678,29 @@ export class SocketAdapter implements GameSessionAdapter {
       seatIndex: number;
     }
 
-    const data = await this.emitWithAck<JoinResponse>(
-      'room:join',
-      payload,
-      undefined,
-      undefined,
-      epoch
-    );
+    this.pendingRoomCode = cleanRoomCode;
+    this.updateState({
+      publicView: null,
+      privateView: null,
+      hostView: null,
+      postGameView: null,
+      timerSnapshot: null,
+      error: null,
+    });
+    let data: JoinResponse;
+    try {
+      data = await this.emitWithAck<JoinResponse>(
+        'room:join',
+        payload,
+        this.requestTimeoutMs,
+        undefined,
+        epoch
+      );
+    } finally {
+      if (epoch === this.sessionEpoch) {
+        this.pendingRoomCode = null;
+      }
+    }
 
     if (epoch !== this.sessionEpoch) {
       return { playerId: data.playerId, seatIndex: data.seatIndex };
@@ -537,7 +709,7 @@ export class SocketAdapter implements GameSessionAdapter {
     this.token = data.playerToken;
 
     this.updateState({
-      roomCode,
+      roomCode: cleanRoomCode,
       isHost: false,
       hostMode: 'CENTER_BOARD',
       playerId: data.playerId,
@@ -548,7 +720,7 @@ export class SocketAdapter implements GameSessionAdapter {
     });
 
     this.saveSession({
-      roomCode,
+      roomCode: cleanRoomCode,
       token: data.playerToken,
       isHost: false,
       hostMode: 'CENTER_BOARD',
@@ -560,10 +732,15 @@ export class SocketAdapter implements GameSessionAdapter {
   }
 
   public async resumeSession(): Promise<boolean> {
+    const result = await this.resumeSessionWithResult();
+    return result.ok;
+  }
+
+  public async resumeSessionWithResult(): Promise<ResumeSessionResult> {
     const myEpoch = this.sessionEpoch;
     const saved = this.getStoredSession();
     if (!saved || !saved.roomCode || !saved.token) {
-      return false;
+      return { ok: false, reason: 'NO_SESSION' };
     }
 
     this.ensureSocket();
@@ -579,6 +756,7 @@ export class SocketAdapter implements GameSessionAdapter {
       playerId?: PlayerId;
     }
 
+    this.pendingRoomCode = saved.roomCode;
     let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
     try {
       const data = await Promise.race([
@@ -591,40 +769,152 @@ export class SocketAdapter implements GameSessionAdapter {
         ),
         new Promise<never>((_, reject) => {
           fallbackTimer = setTimeout(() => {
-            reject(new Error('RESUME_TIMEOUT'));
+            reject(new AdapterAckError('TIMEOUT', 'Máy chủ chưa phản hồi. Vui lòng thử lại.'));
           }, this.resumeTimeoutMs);
         }),
       ]);
       if (myEpoch !== this.sessionEpoch) {
-        return false;
+        return { ok: false, reason: 'CANCELLED' };
       }
       this.token = saved.token;
+      const nextPlayerId = data.playerId ?? saved.playerId;
       this.updateState({
         roomCode: saved.roomCode,
         isHost: data.isHost,
         hostMode: saved.hostMode,
-        playerId: data.playerId ?? saved.playerId,
+        playerId: nextPlayerId,
         mySeatIndex: saved.mySeatIndex,
         deviceMode: 'MULTI_DEVICE',
         isConnecting: false,
         error: null,
       });
-      return true;
-    } catch {
+      this.saveSession({
+        ...saved,
+        isHost: data.isHost,
+        playerId: nextPlayerId,
+      });
+      return { ok: true };
+    } catch (err: unknown) {
       if (myEpoch !== this.sessionEpoch) {
-        return false;
+        return { ok: false, reason: 'CANCELLED' };
       }
-      const errorCode = this.state.error?.code;
-      if (errorCode === 'ROOM_NOT_FOUND' || errorCode === 'INVALID_TOKEN') {
+      const errorCode = err instanceof AdapterAckError ? err.code : '';
+      let reason: ResumeFailureReason = 'UNKNOWN';
+      if (errorCode === 'ROOM_NOT_FOUND') {
+        reason = 'ROOM_NOT_FOUND';
         this.clearStoredSession();
+      } else if (errorCode === 'INVALID_TOKEN') {
+        reason = 'INVALID_TOKEN';
+        this.clearStoredSession();
+      } else if (errorCode === 'TIMEOUT' || errorCode === 'CONNECT_TIMEOUT') {
+        reason = 'TIMEOUT';
+      } else if (errorCode === 'CONNECT_ERROR' || errorCode === 'NO_RESPONSE') {
+        reason = 'NETWORK';
       }
       this.updateState({ isConnecting: false });
-      return false;
+      return {
+        ok: false,
+        reason,
+        message: err instanceof Error ? err.message : undefined,
+      };
     } finally {
+      if (myEpoch === this.sessionEpoch) {
+        this.pendingRoomCode = null;
+      }
       if (fallbackTimer !== null) {
         clearTimeout(fallbackTimer);
       }
     }
+  }
+
+  public async issueReclaimTicket(
+    targetPlayerId: PlayerId
+  ): Promise<{ ticket: string; expiresAt: number }> {
+    if (!this.token) throw new Error('Chưa xác thực');
+    const payload: ClientIssueReclaimTicketPayload = {
+      roomCode: this.state.roomCode,
+      token: this.token,
+      targetPlayerId,
+    };
+    return this.emitWithAck<{ ticket: string; expiresAt: number }>(
+      'host:issueReclaimTicket',
+      payload
+    );
+  }
+
+  public async reclaimSeat(
+    roomCode: string,
+    ticket: string
+  ): Promise<{ playerId: PlayerId; seatIndex: number; name: string }> {
+    const cleanRoomCode = roomCode.trim();
+    const epoch = ++this.sessionEpoch;
+    this.ensureSocket();
+    const payload: ClientReclaimSeatPayload = {
+      roomCode: cleanRoomCode,
+      ticket: ticket.trim(),
+    };
+
+    interface ReclaimResponse {
+      playerId: PlayerId;
+      playerToken: string;
+      seatIndex: number;
+      name: string;
+    }
+
+    this.pendingRoomCode = cleanRoomCode;
+    this.updateState({
+      publicView: null,
+      privateView: null,
+      hostView: null,
+      postGameView: null,
+      timerSnapshot: null,
+      error: null,
+    });
+    let data: ReclaimResponse;
+    try {
+      data = await this.emitWithAck<ReclaimResponse>(
+        'room:reclaim',
+        payload,
+        this.requestTimeoutMs,
+        undefined,
+        epoch
+      );
+    } finally {
+      if (epoch === this.sessionEpoch) {
+        this.pendingRoomCode = null;
+      }
+    }
+
+    if (epoch !== this.sessionEpoch) {
+      return { playerId: data.playerId, seatIndex: data.seatIndex, name: data.name };
+    }
+
+    this.token = data.playerToken;
+    this.updateState({
+      roomCode: cleanRoomCode,
+      isHost: false,
+      hostMode: 'CENTER_BOARD',
+      playerId: data.playerId,
+      mySeatIndex: data.seatIndex,
+      deviceMode: 'MULTI_DEVICE',
+      error: null,
+      roomClosedNotice: null,
+    });
+
+    this.saveSession({
+      roomCode: cleanRoomCode,
+      token: data.playerToken,
+      isHost: false,
+      hostMode: 'CENTER_BOARD',
+      playerId: data.playerId,
+      mySeatIndex: data.seatIndex,
+    });
+
+    return {
+      playerId: data.playerId,
+      seatIndex: data.seatIndex,
+      name: data.name,
+    };
   }
 
   public async leaveRoom(): Promise<void> {
@@ -633,6 +923,8 @@ export class SocketAdapter implements GameSessionAdapter {
     const token = this.token;
     this.clearStoredSession();
     this.token = null;
+    this.pendingRoomCode = null;
+    this.pendingJoinOrCreate = false;
     if (roomCode && token) {
       try {
         await this.emitWithAck('room:leave', {
@@ -647,6 +939,9 @@ export class SocketAdapter implements GameSessionAdapter {
     this.updateState({
       roomCode: '',
       isHost: false,
+      hostMode: 'CENTER_BOARD',
+      playerId: undefined,
+      mySeatIndex: undefined,
       publicView: null,
       privateView: null,
       hostView: null,
@@ -882,6 +1177,20 @@ export class SocketAdapter implements GameSessionAdapter {
       token: this.token,
     };
     await this.emitWithAck('host:skipNightTurn', payload);
+  }
+
+  public async hostSkipSpecialPhase(params: {
+    expectedPhase: GamePhase;
+    expectedActorId?: PlayerId | null;
+  }): Promise<void> {
+    if (!this.token) throw new Error('Chưa xác thực');
+    const payload: ClientSkipSpecialPhasePayload = {
+      roomCode: this.state.roomCode,
+      token: this.token,
+      expectedPhase: params.expectedPhase,
+      expectedActorId: params.expectedActorId,
+    };
+    await this.emitWithAck('host:skipSpecialPhase', payload);
   }
 
   public async hostEmergencyEliminate(targetPlayerId: PlayerId): Promise<void> {

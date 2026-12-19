@@ -165,8 +165,9 @@ export function applyAndValidateNightAction(
       const validWolfTargetCount = gameState.players.filter(
         (p) =>
           p.isAlive &&
-          (settings.allowWolfFriendlyFire ||
-            (p.faction !== 'WEREWOLF' && p.roleId !== 'white_wolf'))
+          (settings.allowWolfFriendlyFire
+            ? p.id !== playerId
+            : p.faction !== 'WEREWOLF' && p.roleId !== 'white_wolf')
       ).length;
       const targetsToValidate = action.isSkip
         ? []
@@ -193,6 +194,9 @@ export function applyAndValidateNightAction(
 
       for (const targetId of targetsToValidate) {
         const target = assertAliveTarget(gameState, targetId, 'Mục tiêu bầy Sói không hợp lệ.');
+        if (target.id === playerId) {
+          throw new NightActionValidationError('Không thể tự cắn chính mình.');
+        }
         if (
           !settings.allowWolfFriendlyFire &&
           (target.faction === 'WEREWOLF' || target.roleId === 'white_wolf')
@@ -357,7 +361,12 @@ export function applyAndValidateNightAction(
         throw new NightActionValidationError('Không được dùng cả hai bình trong cùng một đêm.');
       }
       if (action.poisonTargetId) {
-        assertAliveTarget(gameState, action.poisonTargetId, 'Mục tiêu Bình Độc không hợp lệ.');
+        assertAliveTarget(
+          gameState,
+          action.poisonTargetId,
+          'Mục tiêu Bình Độc không hợp lệ (không thể tự đầu độc chính mình).',
+          playerId
+        );
       }
       acc.witch = {
         heal: action.heal,
@@ -515,6 +524,9 @@ export function applyAndValidateNightAction(
         break;
       }
       assertAliveTarget(gameState, action.targetId, 'Mục tiêu Kẻ Phù Phép không hợp lệ.');
+      if (gameState.lastMutedPlayerId && action.targetId === gameState.lastMutedPlayerId) {
+        throw new NightActionValidationError('Không thể cấm nói cùng một người hai đêm liên tiếp.');
+      }
       acc.spellcaster = { targetId: action.targetId };
       break;
 

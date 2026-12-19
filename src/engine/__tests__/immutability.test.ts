@@ -118,10 +118,12 @@ describe('Engine - Pure Functions & State Immutability', () => {
     expect(s5.mayorId).toBe('p1');
     expect(s4.mayorId).toBeNull();
 
-    // 5. castDayVote & tally: s5 is unchanged
+    // 5. castDayVote & tally: s5 is unchanged (cần > 3/6 phiếu -> Mayor p1 (2) + p2 (1) + p3 (1) = 4)
     const snapshotS5 = JSON.stringify(s5);
-    const s6 = castDayVote(s5, 'p1', 'p4');
+    let s6 = castDayVote(s5, 'p1', 'p4');
     expect(JSON.stringify(s5)).toBe(snapshotS5);
+    s6 = castDayVote(s6, 'p2', 'p4');
+    s6 = castDayVote(s6, 'p3', 'p4');
     const snapshotS6 = JSON.stringify(s6);
     const { outcome } = tallyDayVotes(s6);
     expect(JSON.stringify(s6)).toBe(snapshotS6);

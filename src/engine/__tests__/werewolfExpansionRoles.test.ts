@@ -386,7 +386,7 @@ describe('Engine - Werewolf Expansion Roles (lone_wolf, big_bad_wolf, wolf_accur
       expect(rawTargets).toEqual(['p4']);
     });
 
-    it('Scenario 4: wolf_accursed + witch preview (Phù thủy thấy đêm bình yên)', () => {
+    it('Scenario 4: wolf_accursed + witch preview (Phù thủy vẫn thấy nạn nhân bị Sói nguyền chọn)', () => {
       const game = createTestGame([
         'wolf_accursed', // p1
         'witch',         // p2
@@ -402,7 +402,7 @@ describe('Engine - Werewolf Expansion Roles (lone_wolf, big_bad_wolf, wolf_accur
       };
 
       const preview = getWitchVictimsPreview(game, actions);
-      expect(preview).toEqual([]);
+      expect(preview).toEqual(['p4']);
     });
 
     it('Scenario 18: big_bad_wolf + bodyguard + witch preview (Bảo vệ đỡ A, Phù thủy thấy B)', () => {
@@ -425,7 +425,7 @@ describe('Engine - Werewolf Expansion Roles (lone_wolf, big_bad_wolf, wolf_accur
       expect(preview).toEqual(['p5']);
     });
 
-    it('Scenario 3: wolf_accursed + bodyguard (Bảo vệ đỡ trúng -> nguyền thất bại và HOÀN TRẢ)', () => {
+    it('Scenario 3: wolf_accursed + bodyguard (Bảo vệ đỡ trúng -> nguyền thất bại và MẤT lượt nguyền)', () => {
       const game = createTestGame([
         'wolf_accursed', // p1
         'bodyguard',     // p2
@@ -448,8 +448,137 @@ describe('Engine - Werewolf Expansion Roles (lone_wolf, big_bad_wolf, wolf_accur
       // p3 KHÔNG bị biến thành Ma sói
       expect(nextState.players.find((p) => p.id === 'p3')!.faction).toBe('VILLAGER');
       expect(nextState.players.find((p) => p.id === 'p3')!.roleId).toBe('villager');
-      // Lời nguyền thất bại và được HOÀN TRẢ
-      expect(nextState.accursedWolfUsed).toBe(false);
+      // Lời nguyền thất bại và MẤT lượt nguyền
+      expect(nextState.accursedWolfUsed).toBe(true);
+      const curseEvt = nextState.eventLog.find((e) => e.actionType === 'CURSE');
+      expect(curseEvt?.outcome).toBe('BLOCKED_BY_BODYGUARD');
+      expect(nextState.eventLog.some((e) => e.actionType === 'ATTACK')).toBe(false);
+    });
+
+    it('wolf_accursed + witch (AOE & SINGLE): Bình cứu chặn cả vết cắn lẫn lời nguyền, mất lượt nguyền và không trùng ATTACK', () => {
+      for (const healMode of ['AOE', 'SINGLE'] as const) {
+        const game = createTestGame(
+          [
+            'wolf_accursed', // p1
+            'witch',         // p2
+            'villager',      // p3
+            'villager',      // p4
+            'villager',      // p5
+            'villager',      // p6
+          ],
+          { witchHealMode: healMode, witchKnowsVictim: healMode === 'SINGLE' }
+        );
+
+        const { nextState } = resolveNight(game, {
+          wolfPack: { targets: ['p3'] },
+          accursedWolf: { curseTargetId: 'p3' },
+          witch: { heal: true, ...(healMode === 'SINGLE' ? { healTargetId: 'p3' } : {}) },
+        });
+
+        const p3 = nextState.players.find((p) => p.id === 'p3')!;
+        expect(p3.isAlive).toBe(true);
+        expect(p3.faction).toBe('VILLAGER');
+        expect(p3.roleId).toBe('villager');
+        expect(nextState.witchHealUsed).toBe(true);
+        expect(nextState.accursedWolfUsed).toBe(true);
+
+        const curseEvt = nextState.eventLog.find((e) => e.actionType === 'CURSE');
+        expect(curseEvt?.outcome).toBe('SAVED_BY_WITCH');
+        expect(nextState.eventLog.some((e) => e.actionType === 'ATTACK')).toBe(false);
+      }
+    });
+
+    it('wolf_accursed + witch SINGLE: cứu nạn nhân B không chặn nhầm lời nguyền trên nạn nhân A', () => {
+      const game = createTestGame(
+        [
+          'wolf_accursed', // p1
+          'witch',         // p2
+          'villager',      // p3 (A - bị cắn & bị nguyền)
+          'villager',      // p4 (B - bị cắn thêm đêm cắn đôi & được cứu)
+          'villager',      // p5
+          'villager',      // p6
+        ],
+        { witchHealMode: 'SINGLE', witchKnowsVictim: true }
+      );
+      game.wolfCubDoubleKillNextNight = true;
+
+      const { nextState } = resolveNight(game, {
+        wolfPack: { targets: ['p3', 'p4'] },
+        accursedWolf: { curseTargetId: 'p3' },
+        witch: { heal: true, healTargetId: 'p4' },
+      });
+
+      const p3 = nextState.players.find((p) => p.id === 'p3')!;
+      const p4 = nextState.players.find((p) => p.id === 'p4')!;
+      expect(p4.isAlive).toBe(true);
+      expect(p4.faction).toBe('VILLAGER');
+      expect(p3.isAlive).toBe(true);
+      expect(p3.faction).toBe('WEREWOLF');
+      expect(p3.roleId).toBe('werewolf');
+      expect(nextState.accursedWolfUsed).toBe(true);
+      expect(nextState.eventLog.find((e) => e.actionType === 'CURSE')?.outcome).toBe('SUCCESS');
+    });
+
+    it('wolf_accursed + transporter + witch: tráo mục tiêu vẫn chặn đúng lời nguyền trên nạn nhân sau tráo', () => {
+      const game = createTestGame(
+        [
+          'wolf_accursed', // p1
+          'transporter',   // p2
+          'witch',         // p3
+          'villager',      // p4 (A)
+          'villager',      // p5 (B)
+          'villager',      // p6
+        ],
+        { witchHealMode: 'SINGLE', witchKnowsVictim: true }
+      );
+
+      // Sói chọn p4, nhưng Transporter tráo p4 <-> p5 => p5 là nạn nhân thực sự
+      const actions = {
+        wolfPack: { targets: ['p4'] },
+        accursedWolf: { curseTargetId: 'p4' },
+        transporter: { target1: 'p4', target2: 'p5' },
+        witch: { heal: true, healTargetId: 'p5' },
+      };
+
+      expect(getWitchVictimsPreview(game, actions)).toEqual(['p5']);
+
+      const { nextState } = resolveNight(game, actions);
+      const p4 = nextState.players.find((p) => p.id === 'p4')!;
+      const p5 = nextState.players.find((p) => p.id === 'p5')!;
+      expect(p4.isAlive).toBe(true);
+      expect(p4.faction).toBe('VILLAGER');
+      expect(p5.isAlive).toBe(true);
+      expect(p5.faction).toBe('VILLAGER');
+      expect(nextState.accursedWolfUsed).toBe(true);
+      expect(nextState.eventLog.find((e) => e.actionType === 'CURSE')?.outcome).toBe('SAVED_BY_WITCH');
+      expect(nextState.eventLog.some((e) => e.actionType === 'ATTACK')).toBe(false);
+    });
+
+    it('wolf_accursed + witch (allowWitchSelfHeal = false): Phù thủy bị nguyền không được tự cứu và vẫn hóa Sói', () => {
+      const game = createTestGame(
+        [
+          'wolf_accursed', // p1
+          'witch',         // p2
+          'villager',      // p3
+          'villager',      // p4
+          'villager',      // p5
+          'villager',      // p6
+        ],
+        { allowWitchSelfHeal: false, witchHealMode: 'AOE' }
+      );
+
+      const { nextState } = resolveNight(game, {
+        wolfPack: { targets: ['p2'] },
+        accursedWolf: { curseTargetId: 'p2' },
+        witch: { heal: true },
+      });
+
+      const witch = nextState.players.find((p) => p.id === 'p2')!;
+      expect(witch.isAlive).toBe(true);
+      expect(witch.faction).toBe('WEREWOLF');
+      expect(witch.roleId).toBe('werewolf');
+      expect(nextState.accursedWolfUsed).toBe(true);
+      expect(nextState.eventLog.find((e) => e.actionType === 'CURSE')?.outcome).toBe('SUCCESS');
     });
 
     it('wolf_accursed successfully curses victim: transforms immediately and consumes power', () => {

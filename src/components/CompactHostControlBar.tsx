@@ -3,9 +3,11 @@ import { useGameSession } from '../adapters/useGameSession';
 import type { ScreenName } from '../navigation';
 import {
   audioController,
+  type AudioAmplifierState,
   type AudioStatus,
   type VoicePlaybackState,
 } from '../audio/audioController';
+import { AMPLIFIER_PRESETS } from '../audio/audioAmplifierEffect';
 import { generateQrSvgString } from '../utils/qrCodeSvg';
 import { isPausablePhase } from '../effects/pauseMachine';
 import { GameIcon } from './GameIcons';
@@ -26,6 +28,9 @@ export default function CompactHostControlBar({ onNavigate }: CompactHostControl
   );
   const [subtitle, setSubtitle] = useState(() => audioController.getCurrentSubtitle());
   const [audioStatus, setAudioStatus] = useState<AudioStatus>(() => audioController.getAudioStatus());
+  const [ampState, setAmpState] = useState<AudioAmplifierState>(() =>
+    audioController.getAmplifierState()
+  );
   const [emergencyOpen, setEmergencyOpen] = useState(false);
   const [confirmEliminateId, setConfirmEliminateId] = useState<PlayerId | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
@@ -45,10 +50,14 @@ export default function CompactHostControlBar({ onNavigate }: CompactHostControl
     const unsubVoice = audioController.subscribeVoiceState((nextVoiceState) => {
       setVoiceState(nextVoiceState);
     });
+    const unsubAmp = audioController.subscribeAmplifierState((nextAmpState) => {
+      setAmpState(nextAmpState);
+    });
     return () => {
       unsubSub();
       unsubStatus();
       unsubVoice();
+      unsubAmp();
     };
   }, []);
 
@@ -205,9 +214,10 @@ export default function CompactHostControlBar({ onNavigate }: CompactHostControl
     >
       <div className="compact-host-inner">
         {/* Tag Host Badge */}
-        <div className="compact-host-badge" title="Bạn là Quản trò kiêm Người chơi">
+        <div className="compact-host-badge" title={`Bạn là Quản trò kiêm Người chơi · Bàn #${state.roomCode}`}>
           <span className="compact-host-dot" aria-hidden="true" />
           <span>HOST</span>
+          {state.roomCode && <span className="compact-host-room">#{state.roomCode}</span>}
         </div>
 
         {/* Dynamic Subtitle / Announcement Bar */}
@@ -256,17 +266,21 @@ export default function CompactHostControlBar({ onNavigate }: CompactHostControl
             <span aria-hidden="true">
               <GameIcon name={voiceState.isVoiceMuted ? 'micOff' : 'mic'} size={14} />
             </span>
-            <span>{voiceState.isVoiceMuted ? 'Giọng: TẮT' : 'Giọng: BẬT'}</span>
+            <span className="compact-voice-label">
+              {voiceState.isVoiceMuted ? 'Giọng: TẮT' : 'Giọng: BẬT'}
+            </span>
           </button>
 
-          {/* Loa & khuếch đại giọng Quản trò */}
-          <SpeakerAmplifierControl variant="compact" allowTestSample={!isNightPhase} />
+          {/* Loa & khuếch đại giọng Quản trò (Desktop) */}
+          <div className="compact-desktop-only">
+            <SpeakerAmplifierControl variant="compact" allowTestSample={!isNightPhase} />
+          </div>
 
           {/* Pause / Resume (khả dụng ở mọi pha đang chơi) */}
           {canPausePhase && (
             <button
               type="button"
-              className={`compact-btn ${isPaused ? 'is-paused' : ''}`}
+              className={`compact-btn compact-btn-pause ${isPaused ? 'is-paused' : ''}`}
               disabled={isLifecycleBusy}
               onClick={() => void handleTogglePause()}
               title={isPaused ? 'Tiếp tục ván đấu' : 'Tạm dừng ván đấu'}
@@ -280,7 +294,7 @@ export default function CompactHostControlBar({ onNavigate }: CompactHostControl
           {isTimedDayPhase && extensionsUsed < 2 && (
             <button
               type="button"
-              className="compact-btn compact-btn-extend"
+              className="compact-btn compact-btn-extend compact-desktop-only"
               disabled={isLifecycleBusy}
               onClick={() => void handleExtendTime()}
               title={`Gia hạn +30 giây (đã dùng ${extensionsUsed}/2 lần)`}
@@ -294,7 +308,7 @@ export default function CompactHostControlBar({ onNavigate }: CompactHostControl
           {phase === 'DAY_DISCUSS' && state.publicView?.voteLocked && (
             <button
               type="button"
-              className="compact-btn compact-btn-extend"
+              className="compact-btn compact-btn-extend compact-desktop-only"
               disabled={isLifecycleBusy}
               onClick={() => void handleUnlockVote()}
               title="Mở khóa hòm phiếu ngay lập tức"
@@ -308,7 +322,7 @@ export default function CompactHostControlBar({ onNavigate }: CompactHostControl
           {isMultiDevice && (
             <button
               type="button"
-              className="compact-btn"
+              className="compact-btn compact-btn-qr compact-desktop-only"
               onClick={() => {
                 setEmergencyOpen(false);
                 setMoreMenuOpen(false);
@@ -321,11 +335,11 @@ export default function CompactHostControlBar({ onNavigate }: CompactHostControl
             </button>
           )}
 
-          {/* Trục xuất khẩn cấp */}
+          {/* Trục xuất khẩn cấp (Desktop trigger; Mobile dùng trong bottom sheet ⋮) */}
           <div className="compact-emergency-wrapper">
             <button
               type="button"
-              className="compact-btn compact-btn-emergency"
+              className="compact-btn compact-btn-emergency compact-desktop-only"
               onClick={() => {
                 setConfirmEliminateId(null);
                 setMoreMenuOpen(false);
@@ -390,45 +404,107 @@ export default function CompactHostControlBar({ onNavigate }: CompactHostControl
           </div>
 
           {/* Menu ⋮ Tùy chọn quản trò */}
-          {(canPausePhase || isInActiveMatch || isMultiDevice) && (
-            <div className="compact-more-wrapper">
-              <button
-                type="button"
-                className="compact-btn compact-btn-more"
-                aria-label="Tùy chọn quản trò"
-                title="Tùy chọn quản trò"
-                aria-expanded={moreMenuOpen}
-                aria-haspopup="menu"
-                onClick={() => {
-                  setEmergencyOpen(false);
-                  setConfirmEliminateId(null);
-                  setQrOpen(false);
-                  setMoreMenuOpen((prev) => !prev);
-                }}
-              >
-                <span aria-hidden="true">⋮</span>
-              </button>
+          <div className="compact-more-wrapper">
+            <button
+              type="button"
+              className="compact-btn compact-btn-more"
+              aria-label={audioStatus !== 'unlocked' ? 'Tùy chọn quản trò (cần bật loa)' : 'Tùy chọn quản trò'}
+              title="Tùy chọn quản trò"
+              aria-expanded={moreMenuOpen}
+              aria-haspopup="menu"
+              onClick={() => {
+                setEmergencyOpen(false);
+                setConfirmEliminateId(null);
+                setQrOpen(false);
+                setMoreMenuOpen((prev) => !prev);
+              }}
+            >
+              <span aria-hidden="true">⋮</span>
+              {audioStatus !== 'unlocked' && (
+                <span className="compact-more-attention-dot" aria-hidden="true" />
+              )}
+            </button>
 
-              {moreMenuOpen && (
-                <>
-                  <button
-                    type="button"
-                    className="compact-more-backdrop"
-                    aria-label="Đóng tùy chọn quản trò"
-                    onClick={() => setMoreMenuOpen(false)}
-                  />
-                  <div className="compact-more-menu" role="menu" aria-label="Tùy chọn quản trò">
-                    <div className="compact-more-head">
-                      <span>Tùy chọn quản trò</span>
+            {moreMenuOpen && (
+              <>
+                <button
+                  type="button"
+                  className="compact-more-backdrop"
+                  aria-label="Đóng tùy chọn quản trò"
+                  onClick={() => setMoreMenuOpen(false)}
+                />
+                <div className="compact-more-menu" role="menu" aria-label="Tùy chọn quản trò">
+                  <div className="compact-more-head">
+                    <span>Tùy chọn quản trò · #{state.roomCode}</span>
+                    <button
+                      type="button"
+                      className="compact-more-close"
+                      aria-label="Đóng menu"
+                      onClick={() => setMoreMenuOpen(false)}
+                    >
+                      ×
+                    </button>
+                  </div>
+
+                  {/* Phụ đề / trạng thái hiện tại */}
+                  <div className="compact-more-status" aria-live="polite">
+                    <GameIcon name="megaphone" size={14} />
+                    <span>{subtitle || `Bàn #${state.roomCode} · Quản trò sẵn sàng`}</span>
+                  </div>
+
+                  {/* Âm thanh & khuếch đại loa 100%-350% */}
+                  <div className="compact-more-section">
+                    {audioStatus !== 'unlocked' && (
                       <button
                         type="button"
-                        className="compact-more-close"
-                        aria-label="Đóng menu"
-                        onClick={() => setMoreMenuOpen(false)}
+                        role="menuitem"
+                        className="compact-more-item is-attention"
+                        onClick={() => {
+                          void audioController.unlockAudio();
+                        }}
                       >
-                        ×
+                        <GameIcon name="volumeOn" size={14} /> Bật loa (Trình duyệt đang chặn)
                       </button>
+                    )}
+
+                    <div className="compact-more-amp-block">
+                      <div className="compact-more-amp-head">
+                        <span>Khuếch đại loa: {ampState.isMuted ? 'TẮT' : `${ampState.levelPercent}%`}</span>
+                        <button
+                          type="button"
+                          className={`compact-more-amp-mute ${ampState.isMuted ? 'is-muted' : ''}`}
+                          onClick={() => {
+                            void audioController.unlockAudio();
+                            audioController.toggleMute();
+                          }}
+                        >
+                          {ampState.isMuted ? 'Bật tiếng' : 'Tắt tiếng'}
+                        </button>
+                      </div>
+                      <div className="compact-more-amp-presets" role="group" aria-label="Mức khuếch đại loa">
+                        {AMPLIFIER_PRESETS.map((preset) => {
+                          const isSelected = !ampState.isMuted && ampState.levelPercent === preset;
+                          return (
+                            <button
+                              key={preset}
+                              type="button"
+                              className={`compact-more-amp-btn ${isSelected ? 'is-selected' : ''}`}
+                              aria-pressed={isSelected}
+                              onClick={() => {
+                                void audioController.unlockAudio();
+                                audioController.setVoiceAmplifierLevel(preset);
+                              }}
+                            >
+                              {preset}%
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
+                  </div>
+
+                  {/* Điều khiển ván đấu & QR */}
+                  <div className="compact-more-section">
                     {canPausePhase && (
                       <button
                         type="button"
@@ -443,6 +519,64 @@ export default function CompactHostControlBar({ onNavigate }: CompactHostControl
                         {isPaused ? 'Tiếp tục ván đấu' : 'Tạm dừng ván đấu'}
                       </button>
                     )}
+                    {isTimedDayPhase && extensionsUsed < 2 && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="compact-more-item"
+                        disabled={isLifecycleBusy}
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          void handleExtendTime();
+                        }}
+                      >
+                        +30s Gia hạn thời gian ({extensionsUsed}/2)
+                      </button>
+                    )}
+                    {phase === 'DAY_DISCUSS' && state.publicView?.voteLocked && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="compact-more-item"
+                        disabled={isLifecycleBusy}
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          void handleUnlockVote();
+                        }}
+                      >
+                        <GameIcon name="unlock" size={14} /> Mở phiếu sớm
+                      </button>
+                    )}
+                    {isMultiDevice && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="compact-more-item"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          setQrOpen(true);
+                        }}
+                      >
+                        ▦ Mã QR mời vào bàn
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Vùng cảnh báo riêng */}
+                  <div className="compact-more-danger-section">
+                    <div className="compact-more-danger-label">VÙNG CẢNH BÁO</div>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="compact-more-item is-warning"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setConfirmEliminateId(null);
+                        setEmergencyOpen(true);
+                      }}
+                    >
+                      <GameIcon name="alert" size={14} /> Trục xuất khẩn cấp...
+                    </button>
                     {isInActiveMatch && (
                       <button
                         type="button"
@@ -474,10 +608,10 @@ export default function CompactHostControlBar({ onNavigate }: CompactHostControl
                       </button>
                     )}
                   </div>
-                </>
-              )}
-            </div>
-          )}
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </div>
       {lifecycleError && (

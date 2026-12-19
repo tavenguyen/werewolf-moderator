@@ -27,6 +27,7 @@ import {
   drawLunarEventIfNeeded,
   pickRetributionTarget,
   resolveLastEchoTimeout,
+  resolveRetributionTimeout,
   resolveSeanceTimeout,
   submitNightmarePoint,
   submitRetributionGuarantee,
@@ -476,9 +477,9 @@ export class LocalEngineAdapter implements GameSessionAdapter {
           this.startLocalNightTurnTimer(Math.max(250, this.roomState.timers.deadlineAt - Date.now()));
         }
       } else if (restoredPhase === 'LUNAR_SEANCE' && !this.roomState.timers.isPaused) {
-        this.startSeanceTimer();
+        this.roomState.timers.deadlineAt = null;
       } else if (restoredPhase === 'LAST_ECHO_MARK' && !this.roomState.timers.isPaused) {
-        this.startLastEchoTimer();
+        this.roomState.timers.deadlineAt = null;
       }
 
       // Không tự gia hạn expiresAt khi chỉ vừa khôi phục phiên
@@ -927,12 +928,12 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     }
 
     if (this.roomState.gameState.phase === 'HUNTER_SHOT') {
-      this.roomState.timers.phase = 'HUNTER_SHOT';
+      this.enterLocalUntimedPhase('HUNTER_SHOT');
       if (this.roomState.gameState.pendingHunterShotPlayerId) {
         this.activeLocalPlayerId = this.roomState.gameState.pendingHunterShotPlayerId;
       }
     } else if (this.roomState.gameState.phase === 'MAYOR_SUCCESSION') {
-      this.roomState.timers.phase = 'MAYOR_SUCCESSION';
+      this.enterLocalUntimedPhase('MAYOR_SUCCESSION');
       if (this.roomState.gameState.pendingMayorSuccessionPlayerId) {
         this.activeLocalPlayerId = this.roomState.gameState.pendingMayorSuccessionPlayerId;
       }
@@ -1009,8 +1010,18 @@ export class LocalEngineAdapter implements GameSessionAdapter {
         : null;
 
     if (this.roomState.gameState.phase === 'LUNAR_SEANCE') {
-      this.roomState.timers.phase = 'LUNAR_SEANCE';
-      this.startSeanceTimer();
+      this.enterLocalUntimedPhase('LUNAR_SEANCE');
+      if (!deferAudioToNightEnd && newlyDrawn) {
+        audioController.playLunarAnnouncement(
+          newlyDrawn.titleVi,
+          LUNAR_CATEGORY_LABELS_VI[newlyDrawn.category] ?? ''
+        );
+      }
+      return;
+    }
+
+    if (this.roomState.gameState.phase === 'DAY_VOTE') {
+      this.enterLocalUntimedPhase('DAY_VOTE');
       if (!deferAudioToNightEnd && newlyDrawn) {
         audioController.playLunarAnnouncement(
           newlyDrawn.titleVi,
@@ -1055,39 +1066,24 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     }
   }
 
+  private enterLocalUntimedPhase(phase: GamePhase): void {
+    this.clearDayTimer();
+    this.clearSeanceTimer();
+    this.clearLastEchoTimer();
+    this.clearNightIntroTimer();
+    this.roomState.timers.phase = phase;
+    this.roomState.timers.deadlineAt = null;
+    this.roomState.timers.serverCutoffAt = null;
+    this.roomState.timers.isPaused = false;
+    this.roomState.timers.pausedAt = undefined;
+    this.roomState.timers.remainingBeforePause = undefined;
+  }
+
   private clearSeanceTimer(): void {
     if (this.seanceTimer !== null) {
       clearTimeout(this.seanceTimer);
       this.seanceTimer = null;
     }
-  }
-
-  private startSeanceTimer(customDurationMs = 20 * 1000): void {
-    this.clearSeanceTimer();
-    const durationMs = Math.max(0, customDurationMs);
-    const gen = this.roomState.gameGeneration;
-    this.roomState.timers.phase = 'LUNAR_SEANCE';
-    this.roomState.timers.deadlineAt = Date.now() + durationMs;
-    this.roomState.timers.isPaused = false;
-    this.roomState.timers.pausedAt = undefined;
-    this.roomState.timers.remainingBeforePause = undefined;
-
-    this.seanceTimer = setTimeout(() => {
-      this.seanceTimer = null;
-      if (
-        !this.roomState.gameState ||
-        this.roomState.gameGeneration !== gen ||
-        this.roomState.gameState.phase !== 'LUNAR_SEANCE' ||
-        this.roomState.timers.isPaused
-      ) {
-        return;
-      }
-      this.roomState.gameState = resolveSeanceTimeout(this.roomState.gameState);
-      if (this.roomState.gameState.phase === 'DAY_DISCUSS') {
-        this.startLocalDayTimer();
-      }
-      this.emitState();
-    }, durationMs);
   }
 
   private clearLastEchoTimer(): void {
@@ -1097,51 +1093,34 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     }
   }
 
-  private startLastEchoTimer(customDurationMs = 10 * 1000): void {
-    this.clearLastEchoTimer();
-    const durationMs = Math.max(0, customDurationMs);
-    const gen = this.roomState.gameGeneration;
-    this.roomState.timers.phase = 'LAST_ECHO_MARK';
-    this.roomState.timers.deadlineAt = Date.now() + durationMs;
-    this.roomState.timers.isPaused = false;
-    this.roomState.timers.pausedAt = undefined;
-    this.roomState.timers.remainingBeforePause = undefined;
-
-    this.lastEchoTimer = setTimeout(() => {
-      this.lastEchoTimer = null;
-      if (
-        !this.roomState.gameState ||
-        this.roomState.gameGeneration !== gen ||
-        this.roomState.gameState.phase !== 'LAST_ECHO_MARK' ||
-        this.roomState.timers.isPaused
-      ) {
-        return;
-      }
-      this.roomState.gameState = resolveLastEchoTimeout(this.roomState.gameState);
-      this.handleAfterLastEchoStep();
-      this.emitState();
-    }, durationMs);
-  }
-
   private handleAfterLastEchoStep(): void {
     const gameState = this.roomState.gameState;
     if (!gameState) return;
+    if (gameState.phase === 'GAME_OVER') {
+      this.clearLastEchoTimer();
+      this.clearDayTimer();
+      this.clearNightIntroTimer();
+      this.roomState.timers.phase = 'GAME_OVER';
+      this.roomState.timers.deadlineAt = null;
+      this.roomState.timers.isPaused = false;
+      return;
+    }
     if (gameState.phase === 'LAST_ECHO_MARK') {
       if (gameState.lunarState?.lastEchoState?.activeExecutorId) {
         this.activeLocalPlayerId = gameState.lunarState.lastEchoState.activeExecutorId;
       }
-      this.startLastEchoTimer();
+      this.enterLocalUntimedPhase('LAST_ECHO_MARK');
       return;
     }
 
     this.clearLastEchoTimer();
     if (gameState.phase === 'HUNTER_SHOT') {
-      this.roomState.timers.phase = 'HUNTER_SHOT';
+      this.enterLocalUntimedPhase('HUNTER_SHOT');
       if (gameState.pendingHunterShotPlayerId) {
         this.activeLocalPlayerId = gameState.pendingHunterShotPlayerId;
       }
     } else if (gameState.phase === 'MAYOR_SUCCESSION') {
-      this.roomState.timers.phase = 'MAYOR_SUCCESSION';
+      this.enterLocalUntimedPhase('MAYOR_SUCCESSION');
       if (gameState.pendingMayorSuccessionPlayerId) {
         this.activeLocalPlayerId = gameState.pendingMayorSuccessionPlayerId;
       }
@@ -1238,6 +1217,103 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       this.handleAfterLastEchoStep();
     }
     this.emitState();
+  }
+
+  public async hostSkipSpecialPhase(params: {
+    expectedPhase: GamePhase;
+    expectedActorId?: PlayerId | null;
+  }): Promise<void> {
+    if (this.isGamePaused('hostSkipSpecialPhase')) return;
+    if (!this.roomState.gameState) {
+      throw new Error('Ván chơi chưa bắt đầu.');
+    }
+    const currentPhase = this.roomState.gameState.phase;
+    if (currentPhase !== params.expectedPhase) {
+      throw new Error('Pha hiện tại đã thay đổi, không thể bỏ qua.');
+    }
+
+    if (currentPhase === 'HUNTER_SHOT') {
+      const currentActorId = this.roomState.gameState.pendingHunterShotPlayerId ?? null;
+      if (params.expectedActorId !== undefined && params.expectedActorId !== currentActorId) {
+        throw new Error('Người giữ lượt Thợ Săn đã thay đổi.');
+      }
+      await this.sendHunterShot(null);
+      return;
+    }
+
+    if (currentPhase === 'MAYOR_SUCCESSION') {
+      const currentActorId = this.roomState.gameState.pendingMayorSuccessionPlayerId ?? null;
+      if (params.expectedActorId !== undefined && params.expectedActorId !== currentActorId) {
+        throw new Error('Người giữ lượt kế vị Trưởng Làng đã thay đổi.');
+      }
+      await this.sendMayorTransfer(null);
+      return;
+    }
+
+    if (currentPhase === 'LUNAR_SEANCE') {
+      const seance = this.roomState.gameState.lunarState?.seanceState;
+      if (!seance || seance.stage === 'RESOLVED') {
+        throw new Error('Phiên Cầu Hồn đã kết thúc.');
+      }
+      const currentActorId =
+        seance.stage === 'PICK_QUESTION' ? seance.mediumPlayerId : seance.targetDeadPlayerId;
+      if (params.expectedActorId !== undefined && params.expectedActorId !== currentActorId) {
+        throw new Error('Người giữ lượt Cầu Hồn đã thay đổi.');
+      }
+      this.roomState.gameState = resolveSeanceTimeout(this.roomState.gameState, {
+        reason: 'HOST_SKIP',
+      });
+      if (this.roomState.gameState.phase === 'DAY_DISCUSS') {
+        this.startLocalDayTimer();
+      }
+      this.emitState();
+      return;
+    }
+
+    if (currentPhase === 'LAST_ECHO_MARK') {
+      const currentActorId =
+        this.roomState.gameState.lunarState?.lastEchoState?.activeExecutorId ?? null;
+      if (!currentActorId) {
+        throw new Error('Không có người giữ lượt Lời Trăng Trối.');
+      }
+      if (params.expectedActorId !== undefined && params.expectedActorId !== currentActorId) {
+        throw new Error('Người giữ lượt Lời Trăng Trối đã thay đổi.');
+      }
+      this.roomState.gameState = resolveLastEchoTimeout(this.roomState.gameState);
+      this.handleAfterLastEchoStep();
+      this.emitState();
+      return;
+    }
+
+    if (currentPhase === 'DAY_VOTE') {
+      const ret = this.roomState.gameState.lunarState?.retributionState;
+      if (ret && (ret.stage === 'PICK_TARGET' || ret.stage === 'GUARANTEE')) {
+        const currentActorId =
+          ret.stage === 'PICK_TARGET' ? ret.accuserId : (ret.targetId ?? null);
+        if (params.expectedActorId !== undefined && params.expectedActorId !== currentActorId) {
+          throw new Error('Trạng thái Oan Hồn Chỉ Mặt đã thay đổi.');
+        }
+        const seed = Math.floor(Math.random() * 999_999) + 1;
+        this.roomState.gameState = resolveRetributionTimeout(this.roomState.gameState, seed);
+        if (this.roomState.gameState.phase !== 'DAY_VOTE') {
+          this.handleAfterLastEchoStep();
+        }
+        this.emitState();
+        return;
+      }
+
+      const nm = this.roomState.gameState.lunarState?.nightmareState;
+      if (nm?.activeVoterId) {
+        const currentActorId = nm.activeVoterId;
+        if (params.expectedActorId !== undefined && params.expectedActorId !== currentActorId) {
+          throw new Error('Người giữ lượt Ác Mộng đã thay đổi.');
+        }
+        await this.sendNightmarePoint(null);
+        return;
+      }
+    }
+
+    throw new Error('Pha hiện tại không phải pha đặc biệt có thể bỏ qua.');
   }
 
   private clearUnlockVoteNotice(): void {
@@ -1390,13 +1466,13 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       audioController.stopNightBGM();
       this.playWinOutcomeAudio(winOutcome);
     } else if (this.roomState.gameState.phase === 'HUNTER_SHOT') {
-      this.roomState.timers.phase = 'HUNTER_SHOT';
+      this.enterLocalUntimedPhase('HUNTER_SHOT');
       if (this.roomState.gameState.pendingHunterShotPlayerId) {
         this.activeLocalPlayerId = this.roomState.gameState.pendingHunterShotPlayerId;
       }
     } else if (this.roomState.gameState.phase === 'MAYOR_SUCCESSION') {
       this.dayVoteRevealCards = [];
-      this.roomState.timers.phase = 'MAYOR_SUCCESSION';
+      this.enterLocalUntimedPhase('MAYOR_SUCCESSION');
       if (this.roomState.gameState.pendingMayorSuccessionPlayerId) {
         this.activeLocalPlayerId = this.roomState.gameState.pendingMayorSuccessionPlayerId;
       }
@@ -1529,7 +1605,10 @@ export class LocalEngineAdapter implements GameSessionAdapter {
         ? { tallies, abstainCount, voterDetails }
         : { tallies, abstainCount };
 
-      const { nextState } = tallyMayorElection(this.roomState.gameState);
+      const { nextState } = tallyMayorElection(
+        this.roomState.gameState,
+        Math.floor(Math.random() * 1_000_000) + 1
+      );
       this.roomState.gameState = nextState;
       this.startLocalDayTimer();
       this.emitState();
@@ -1718,7 +1797,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       }
       this.playWinOutcomeAudio(winOutcome);
     } else if (this.roomState.gameState.phase === 'HUNTER_SHOT') {
-      this.roomState.timers.phase = 'HUNTER_SHOT';
+      this.enterLocalUntimedPhase('HUNTER_SHOT');
       this.pendingDayVerdict = null;
       const hunterId = this.roomState.gameState.pendingHunterShotPlayerId;
       if (hunterId) {
@@ -1741,7 +1820,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
         audioController.playTurnNarration('hunter_shot', undefined, true);
       }
     } else if (this.roomState.gameState.phase === 'MAYOR_SUCCESSION') {
-      this.roomState.timers.phase = 'MAYOR_SUCCESSION';
+      this.enterLocalUntimedPhase('MAYOR_SUCCESSION');
       this.pendingDayVerdict = null;
       if (this.roomState.gameState.pendingMayorSuccessionPlayerId) {
         this.activeLocalPlayerId = this.roomState.gameState.pendingMayorSuccessionPlayerId;
@@ -1749,11 +1828,13 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       audioController.playTurnNarration('mayor_succession', undefined, true);
     } else if (this.roomState.gameState.phase === 'LAST_ECHO_MARK') {
       this.pendingDayVerdict = null;
-      this.clearDayTimer();
+      this.enterLocalUntimedPhase('LAST_ECHO_MARK');
       if (this.roomState.gameState.lunarState?.lastEchoState?.activeExecutorId) {
         this.activeLocalPlayerId = this.roomState.gameState.lunarState.lastEchoState.activeExecutorId;
       }
-      this.startLastEchoTimer();
+    } else if (this.roomState.gameState.phase === 'DAY_VOTE') {
+      this.pendingDayVerdict = null;
+      this.enterLocalUntimedPhase('DAY_VOTE');
     } else if (this.roomState.gameState.phase === 'NIGHT') {
       // Giữ ở màn hình Ban Ngày & giữ nguyên roundNumber của ngày hiện tại cho tới khi bấm sang Đêm tiếp theo
       const currentDayRound = Math.max(1, this.roomState.gameState.roundNumber - 1);
@@ -1920,23 +2001,34 @@ export class LocalEngineAdapter implements GameSessionAdapter {
             });
           }
         } else {
-          appendMatchEvent(gameState, {
-            roundNumber: gameState.roundNumber,
-            stage: 'DAY_VOTE',
-            actionType: 'MAYOR_TIE',
-            visibility: 'PUBLIC',
-            actor: null,
-            targets: [],
-            outcome: 'TIED_ESCAPE',
-            metadata: {
-              vote: buildVoteMetadata(
-                gameState,
-                'MAYOR',
-                { tallies: sanitizedTallies, abstainCount },
-                { tiedIds: top.map((c) => c[0]) }
-              ),
-            },
-          });
+          const tiedIds = top.map((c) => c[0]);
+          const winnerIndex = Math.floor(Math.random() * top.length);
+          const winnerId = top[winnerIndex][0];
+          const mayor = gameState.players.find((p) => p.id === winnerId);
+          if (mayor) {
+            gameState.mayorId = winnerId;
+            mayor.voteWeight = 2;
+            gameState.historyLogs.push(
+              `Hòa phiếu bầu Trưởng làng, chọn ngẫu nhiên (${mayor.name}) đắc cử Trưởng làng với quyền lực 2 phiếu!`
+            );
+            appendMatchEvent(gameState, {
+              roundNumber: gameState.roundNumber,
+              stage: 'DAY_VOTE',
+              actionType: 'MAYOR_ELECTED',
+              visibility: 'PUBLIC',
+              actor: null,
+              targets: [snapshotPlayer(mayor)],
+              outcome: 'SUCCESS',
+              metadata: {
+                vote: buildVoteMetadata(
+                  gameState,
+                  'MAYOR',
+                  { tallies: sanitizedTallies, abstainCount },
+                  { tiedIds }
+                ),
+              },
+            });
+          }
         }
       } else {
         appendMatchEvent(gameState, {
@@ -1997,30 +2089,29 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       if (topCandidates.length === 1) {
         const targetId = topCandidates[0][0];
         const targetPlayer = gameState.players.find((p) => p.id === targetId);
-        if (gameState.settings.lynchThreshold === 'MAJORITY') {
-          const livingCount = gameState.players.filter((p) => p.isAlive).length;
-          const threshold = Math.floor(livingCount / 2);
-          if (highestWeight <= livingCount / 2) {
-            appendMatchEvent(gameState, {
-              roundNumber: gameState.roundNumber,
-              stage: 'DAY_VOTE',
-              actionType: 'VOTE_TALLY',
-              visibility: 'PUBLIC',
-              actor: null,
-              targets: targetPlayer ? [snapshotPlayer(targetPlayer)] : [],
-              outcome: 'BELOW_MAJORITY',
-              metadata: {
-                vote: buildVoteMetadata(
-                  gameState,
-                  voteKind,
-                  { tallies: sanitizedTallies, abstainCount },
-                  { majorityThreshold: threshold }
-                ),
-              },
-            });
-            this.applyDayVoteExecution([]);
-            return;
-          }
+        // Luôn yêu cầu quá bán (> livingCount / 2) khi treo cổ
+        const livingCount = gameState.players.filter((p) => p.isAlive).length;
+        const threshold = Math.floor(livingCount / 2);
+        if (highestWeight <= livingCount / 2) {
+          appendMatchEvent(gameState, {
+            roundNumber: gameState.roundNumber,
+            stage: 'DAY_VOTE',
+            actionType: 'VOTE_TALLY',
+            visibility: 'PUBLIC',
+            actor: null,
+            targets: targetPlayer ? [snapshotPlayer(targetPlayer)] : [],
+            outcome: 'BELOW_MAJORITY',
+            metadata: {
+              vote: buildVoteMetadata(
+                gameState,
+                voteKind,
+                { tallies: sanitizedTallies, abstainCount },
+                { majorityThreshold: threshold }
+              ),
+            },
+          });
+          this.applyDayVoteExecution([]);
+          return;
         }
 
         targetsToExecute = [targetId];
@@ -2210,14 +2301,9 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       } else if (plan.deadlineAt !== null) {
         this.startLocalNightTurnTimer(Math.max(250, plan.deadlineAt - now));
       }
-    } else if (phase === 'LUNAR_SEANCE') {
-      const remainingMs =
-        plan.deadlineAt !== null ? Math.max(250, plan.deadlineAt - Date.now()) : 20 * 1000;
-      this.startSeanceTimer(remainingMs);
-    } else if (phase === 'LAST_ECHO_MARK') {
-      const remainingMs =
-        plan.deadlineAt !== null ? Math.max(250, plan.deadlineAt - Date.now()) : 10 * 1000;
-      this.startLastEchoTimer(remainingMs);
+    } else if (phase === 'LUNAR_SEANCE' || phase === 'LAST_ECHO_MARK') {
+      this.roomState.timers.deadlineAt = null;
+      this.roomState.timers.isPaused = false;
     }
 
     audioController.setPlaybackContext({
@@ -2303,23 +2389,19 @@ export class LocalEngineAdapter implements GameSessionAdapter {
           this.playWinOutcomeAudio(winOutcome);
         }
       } else if (this.roomState.gameState.phase === 'HUNTER_SHOT') {
-        this.roomState.timers.phase = 'HUNTER_SHOT';
+        this.enterLocalUntimedPhase('HUNTER_SHOT');
         this.pendingDayVerdict = null;
         this.clearUnlockVoteNotice();
         if (this.roomState.gameState.pendingHunterShotPlayerId) {
           this.activeLocalPlayerId = this.roomState.gameState.pendingHunterShotPlayerId;
         }
-        this.clearDayTimer();
-        this.clearNightIntroTimer();
       } else if (this.roomState.gameState.phase === 'MAYOR_SUCCESSION') {
-        this.roomState.timers.phase = 'MAYOR_SUCCESSION';
+        this.enterLocalUntimedPhase('MAYOR_SUCCESSION');
         this.pendingDayVerdict = null;
         this.clearUnlockVoteNotice();
         if (this.roomState.gameState.pendingMayorSuccessionPlayerId) {
           this.activeLocalPlayerId = this.roomState.gameState.pendingMayorSuccessionPlayerId;
         }
-        this.clearDayTimer();
-        this.clearNightIntroTimer();
       } else if (this.roomState.gameState.phase === 'LAST_ECHO_MARK') {
         const nextExecutorId =
           this.roomState.gameState.lunarState?.lastEchoState?.activeExecutorId ?? null;
@@ -2327,7 +2409,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
           this.activeLocalPlayerId = nextExecutorId;
         }
         if (nextExecutorId !== prevLastEchoExecutorId) {
-          this.startLastEchoTimer();
+          this.enterLocalUntimedPhase('LAST_ECHO_MARK');
         }
       } else if (
         prevPhase === 'LUNAR_SEANCE' &&
@@ -2451,22 +2533,20 @@ export class LocalEngineAdapter implements GameSessionAdapter {
         this.playWinOutcomeAudio(winOutcome);
       }
     } else if (this.roomState.gameState.phase === 'HUNTER_SHOT') {
-      this.roomState.timers.phase = 'HUNTER_SHOT';
+      this.enterLocalUntimedPhase('HUNTER_SHOT');
       this.pendingDayVerdict = null;
       this.clearUnlockVoteNotice();
       if (this.roomState.gameState.pendingHunterShotPlayerId) {
         this.activeLocalPlayerId = this.roomState.gameState.pendingHunterShotPlayerId;
       }
-      this.clearDayTimer();
       audioController.playTurnNarration(hitWolf ? 'day_priest_hit' : 'day_priest_backfire', undefined, true);
     } else if (this.roomState.gameState.phase === 'MAYOR_SUCCESSION') {
-      this.roomState.timers.phase = 'MAYOR_SUCCESSION';
+      this.enterLocalUntimedPhase('MAYOR_SUCCESSION');
       this.pendingDayVerdict = null;
       this.clearUnlockVoteNotice();
       if (this.roomState.gameState.pendingMayorSuccessionPlayerId) {
         this.activeLocalPlayerId = this.roomState.gameState.pendingMayorSuccessionPlayerId;
       }
-      this.clearDayTimer();
       audioController.playTurnNarration(hitWolf ? 'day_priest_hit' : 'day_priest_backfire', undefined, true);
     } else {
       audioController.playTurnNarration(hitWolf ? 'day_priest_hit' : 'day_priest_backfire', undefined, true);

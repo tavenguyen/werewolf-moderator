@@ -583,7 +583,19 @@ export function formatMatchEventSegments(
           playerSeg(event, t0, options),
           txt(', nhưng bị '),
           ...(protector ? [playerSeg(event, protector, options)] : [emp('Bảo vệ', 'safe')]),
-          txt(' chặn nên lời nguyền thất bại (hoàn trả phép).'),
+          txt(' chặn nên lời nguyền thất bại (mất lượt nguyền).'),
+        ];
+      }
+      if (event.outcome === 'SAVED_BY_WITCH') {
+        const healer = event.metadata?.healer;
+        return [
+          txt('Sói nguyền '),
+          playerSeg(event, actor, options, false),
+          txt(' định nguyền '),
+          playerSeg(event, t0, options),
+          txt(', nhưng bị Phù thủy '),
+          ...(healer ? [playerSeg(event, healer, options)] : [emp('Phù thủy', 'safe')]),
+          txt(' dùng bình cứu chặn lại (mất lượt nguyền).'),
         ];
       }
       return [
@@ -1312,6 +1324,16 @@ export function formatMatchEventSegments(
 
     case 'MAYOR_ELECTED': {
       if (!t0) return [txt('Không có Trưởng làng được bầu.')];
+      const tiedCount = event.metadata?.vote?.tiedCandidates?.length ?? 0;
+      if (tiedCount > 1) {
+        return [
+          txt('Hòa phiếu bầu Trưởng làng, chọn ngẫu nhiên '),
+          playerSeg(event, t0, options, false),
+          txt(' đắc cử '),
+          emp('Trưởng làng', 'warn'),
+          txt(' (2 phiếu).'),
+        ];
+      }
       return [
         playerSeg(event, t0, options, false),
         txt(' đắc cử '),
@@ -1325,7 +1347,7 @@ export function formatMatchEventSegments(
 
     case 'MAYOR_SUCCESSION': {
       if (!t0) {
-        return [txt('Hết giờ truyền ngôi: danh hiệu Trưởng làng biến mất vĩnh viễn.')];
+        return [txt('Trưởng làng đã từ bỏ quyền trao huy hiệu: danh hiệu Trưởng làng biến mất vĩnh viễn.')];
       }
       return [
         ...(actor

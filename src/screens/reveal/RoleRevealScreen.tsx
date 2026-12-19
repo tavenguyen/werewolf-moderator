@@ -26,7 +26,7 @@ type HandoffStage = 'idle' | 'sealing' | 'emerging';
 
 export default function RoleRevealScreen({ onNavigate }: Props) {
   const { state, actions, deviceMode } = useGameSession();
-  const isSingleDevice = deviceMode === 'SINGLE_DEVICE';
+  const isSingleDevice = deviceMode === 'SINGLE_DEVICE' && state.deviceMode === 'SINGLE_DEVICE';
   const isCenterBoardHost = !isSingleDevice && state.isHost && state.hostMode === 'CENTER_BOARD';
   const isPlayerHost = !isSingleDevice && state.isHost && state.hostMode === 'PLAYER_HOST';
 
@@ -220,17 +220,21 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
 
   // Thông tin vai trò của người chơi đang cầm máy (chỉ đọc khi privateView.playerId khớp đúng người đang xác nhận)
   const rawRoleId = privateView?.roleId?.trim() ?? '';
-  const isPrivateViewSynced =
-    !isSingleDevice ||
-    (Boolean(currentPlayer) && privateView?.playerId === currentPlayer?.id);
+  const isPrivateViewSynced = isSingleDevice
+    ? Boolean(currentPlayer) && privateView?.playerId === currentPlayer?.id
+    : Boolean(privateView?.playerId) &&
+      privateView?.playerId === (state.playerId ?? privateView?.playerId);
   const isRoleReady = rawRoleId.length > 0 && isPrivateViewSynced;
   const myRoleId = isRoleReady ? rawRoleId : null;
   const roleImage = myRoleId ? getRoleImage(myRoleId) : undefined;
+  const imgRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
-    setImgLoadError(false);
-    setImgLoaded(false);
-  }, [myRoleId, roleImage, currentIndex]);
+    if (!roleImage) return;
+    const preload = new Image();
+    preload.decoding = 'sync';
+    preload.src = roleImage;
+  }, [roleImage]);
 
   const isPaused = Boolean(publicView?.isPaused);
 
@@ -364,6 +368,16 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
   const canMountRole = isSingleDevice
     ? isConfirmedReady && handoffStage !== 'sealing'
     : isRoleReady;
+
+  useEffect(() => {
+    setImgLoadError(false);
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth > 0) {
+      setImgLoaded(true);
+    } else {
+      setImgLoaded(false);
+    }
+  }, [myRoleId, roleImage, currentIndex, canMountRole]);
 
   const roleRevealProgress = publicView?.roleRevealProgress;
   const confirmedIds = new Set(roleRevealProgress?.confirmedPlayerIds ?? []);
@@ -562,7 +576,7 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
       >
         <div className="ritual-ambient-glow" aria-hidden="true" />
 
-        <header className="ritual-multi-topbar">
+        <header className={`ritual-multi-topbar ${isPlayerHost ? 'is-player-host' : ''}`}>
           <div className="ritual-multi-topbar-left">
             <button
               type="button"
@@ -749,7 +763,7 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
 
         {isPlayerHost && <CompactHostControlBar onNavigate={onNavigate} />}
 
-        <header className="ritual-multi-topbar">
+        <header className={`ritual-multi-topbar ${isPlayerHost ? 'is-player-host' : ''}`}>
           {!isPlayerHost ? (
             <div className="ritual-multi-topbar-left">
               <button
@@ -905,24 +919,25 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
                   </span>
 
                   <span className="ritual-card-art-zone" aria-hidden="true">
-                    {roleImage && !imgLoadError ? (
+                    {(!roleImage || imgLoadError || !imgLoaded) && (
+                      <span className="ritual-role-icon ritual-role-icon-fallback">
+                        <span>{getRoleSymbol(myRoleId, roleDef.faction)}</span>
+                      </span>
+                    )}
+                    {roleImage && !imgLoadError && (
                       <span className="ritual-portrait-frame">
                         <img
+                          ref={imgRef}
                           key={`multi-${state.playerId ?? ''}-${myRoleId}-${roleImage}`}
                           src={roleImage}
                           alt=""
-                          className="ritual-portrait-img"
-                          style={{ opacity: imgLoaded ? 1 : 0 }}
-                          decoding="async"
+                          className={`ritual-portrait-img ${imgLoaded ? 'is-loaded' : ''}`}
+                          decoding="sync"
+                          loading="eager"
                           draggable={false}
                           onLoad={() => setImgLoaded(true)}
                           onError={() => setImgLoadError(true)}
                         />
-                        <span className="ritual-portrait-fade" />
-                      </span>
-                    ) : (
-                      <span className="ritual-role-icon">
-                        <span>{getRoleSymbol(myRoleId, roleDef.faction)}</span>
                       </span>
                     )}
                   </span>
@@ -1144,24 +1159,25 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
 
                 {/* 2. Vùng giữa (50%–55% chiều cao): Chân dung nhân vật 75%–80% chiều rộng, đáy mờ dần */}
                 <span className="ritual-card-art-zone" aria-hidden="true">
-                  {roleImage && !imgLoadError ? (
+                  {(!roleImage || imgLoadError || !imgLoaded) && (
+                    <span className="ritual-role-icon ritual-role-icon-fallback">
+                      <span>{getRoleSymbol(myRoleId, roleDef.faction)}</span>
+                    </span>
+                  )}
+                  {roleImage && !imgLoadError && (
                     <span className="ritual-portrait-frame">
                       <img
+                        ref={imgRef}
                         key={`single-${currentPlayer.id}-${myRoleId}-${roleImage}`}
                         src={roleImage}
                         alt=""
-                        className="ritual-portrait-img"
-                        style={{ opacity: imgLoaded ? 1 : 0 }}
-                        decoding="async"
+                        className={`ritual-portrait-img ${imgLoaded ? 'is-loaded' : ''}`}
+                        decoding="sync"
+                        loading="eager"
                         draggable={false}
                         onLoad={() => setImgLoaded(true)}
                         onError={() => setImgLoadError(true)}
                       />
-                      <span className="ritual-portrait-fade" />
-                    </span>
-                  ) : (
-                    <span className="ritual-role-icon">
-                      <span>{getRoleSymbol(myRoleId, roleDef.faction)}</span>
                     </span>
                   )}
                 </span>

@@ -43,6 +43,7 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
         isAlive: pState ? pState.isAlive : p.isAlive,
         isConnected: p.isConnected,
         leftRoom: Boolean(p.leftRoom),
+        disconnectedAt: p.disconnectedAt ?? null,
         voteWeight: pState ? pState.voteWeight : 1,
         isMayor: gameState ? gameState.mayorId === p.id : false,
       };
@@ -255,6 +256,10 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
       gameState?.phase === 'DAY_RUNOFF' ? (gameState.dayState?.runoffCandidates ?? []) : undefined,
     activeHunterPlayerId:
       gameState?.phase === 'HUNTER_SHOT' ? (gameState.pendingHunterShotPlayerId ?? null) : null,
+    activeMayorSuccessionPlayerId:
+      gameState?.phase === 'MAYOR_SUCCESSION'
+        ? (gameState.pendingMayorSuccessionPlayerId ?? null)
+        : null,
     voteProgress,
     nightIntroUntil: room.nightIntroUntil ?? null,
     nightIntroPausedRemainingMs: room.timers.isPaused
@@ -263,6 +268,11 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
     roleRevealProgress,
     priestUsed: Boolean(gameState?.priestUsed),
     hasPriestInGame: false,
+    hasAccursedWolfInGame: Boolean(
+      gameState?.players.some(
+        (p) => p.initialRoleId === 'wolf_accursed' || p.roleId === 'wolf_accursed'
+      )
+    ),
     lunarView,
   };
 }
@@ -807,13 +817,14 @@ function calculateNightValidTargets(
 
     case 'wolf_pack':
       if (room.settings.allowWolfFriendlyFire) {
-        return livingPlayers.map((p) => p.id);
+        return livingPlayers.filter((p) => p.id !== playerId).map((p) => p.id);
       }
       return livingPlayers
         .filter((p) => p.faction !== 'WEREWOLF' && !isWolfSpeciesPlayer(p, gameState.roundNumber))
         .map((p) => p.id);
 
     case 'white_wolf':
+    case 'night_white_wolf':
       // Sói trắng cắn các Sói khác (kể cả shadow_wolf)
       return livingPlayers
         .filter(
@@ -838,12 +849,14 @@ function calculateNightValidTargets(
       return livingPlayers.filter((p) => p.id !== playerId).map((p) => p.id);
 
     case 'seer':
+    case 'apprentice_seer':
     case 'sorcerer':
       // Soi người khác còn sống
       return livingPlayers.filter((p) => p.id !== playerId).map((p) => p.id);
 
     case 'witch':
-      return livingPlayers.map((p) => p.id);
+      // Khóa Bình Độc không tự đầu độc chính mình (Bình Cứu dùng witchVictims & allowWitchSelfHeal)
+      return livingPlayers.filter((p) => p.id !== playerId).map((p) => p.id);
 
     case 'wild_child':
     case 'night_wild_child':
@@ -900,6 +913,13 @@ function calculateNightValidTargets(
       if (victimId) {
         const victimPlayer = gameState.players.find((p) => p.id === victimId);
         if (victimPlayer && victimPlayer.isAlive) {
+          if (
+            !room.settings.allowWolfFriendlyFire &&
+            (victimPlayer.faction === 'WEREWOLF' ||
+              isWolfSpeciesPlayer(victimPlayer, gameState.roundNumber))
+          ) {
+            return [];
+          }
           return [victimId];
         }
       }
@@ -986,9 +1006,8 @@ export function getWolfPackVictimCandidates(room: RoomState): PlayerId[] {
   if (!rawVictim) return [];
 
   const protectedId = room.nightActionsAccumulator.bodyguard?.targetId;
-  const cursedId = room.nightActionsAccumulator.accursedWolf?.curseTargetId;
 
-  if (rawVictim === protectedId || rawVictim === cursedId) {
+  if (rawVictim === protectedId) {
     return [];
   }
 

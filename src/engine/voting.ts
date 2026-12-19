@@ -184,9 +184,12 @@ export function castMayorBallot(
 
 /**
  * Chốt kết quả bầu Trưởng làng Ngày 1:
- * Đa số phiếu thắng; hòa phiếu thì ván đấu không có Trưởng làng.
+ * Đa số phiếu thắng; hòa phiếu thì chọn ngẫu nhiên 1 ứng viên trong nhóm đồng hạng cao nhất.
  */
-export function tallyMayorElection(state: GameState): {
+export function tallyMayorElection(
+  state: GameState,
+  randomSeed?: number
+): {
   nextState: GameState;
   electedMayorId: PlayerId | null;
 } {
@@ -281,30 +284,40 @@ export function tallyMayorElection(state: GameState): {
     return { nextState, electedMayorId: winnerId };
   }
 
-  // Hòa phiếu bầu Trưởng làng -> Không ai làm Trưởng làng
+  // Hòa phiếu bầu Trưởng làng -> chọn ngẫu nhiên 1 ứng viên đồng hạng cao nhất
   const tiedIds = topCandidates.map((c) => c[0]);
-  nextState.historyLogs.push(
-    'Hòa phiếu bầu Trưởng làng. Ván đấu tiếp tục mà không có Trưởng làng!'
-  );
-  appendMatchEvent(nextState, {
-    roundNumber: nextState.roundNumber,
-    stage: 'DAY_VOTE',
-    actionType: 'MAYOR_TIE',
-    visibility: 'PUBLIC',
-    actor: null,
-    targets: [],
-    outcome: 'TIED_ESCAPE',
-    metadata: {
-      vote: buildVoteMetadata(
-        nextState,
-        'MAYOR',
-        { tallies: talliesRecord, abstainCount, voterDetails },
-        { tiedIds, includeVoters: true }
-      ),
-    },
-  });
+  const winnerIndex =
+    randomSeed !== undefined
+      ? ((Math.imul(randomSeed >>> 0, 1664525) + 1013904223) >>> 0) % topCandidates.length
+      : Math.floor(Math.random() * topCandidates.length);
+  const winnerId = topCandidates[winnerIndex][0];
+  const mayor = nextState.players.find((p) => p.id === winnerId);
+  if (mayor) {
+    nextState.mayorId = winnerId;
+    mayor.voteWeight = 2; // Quyền 2 phiếu áp dụng ngay Ngày 1
+    nextState.historyLogs.push(
+      `Hòa phiếu bầu Trưởng làng, chọn ngẫu nhiên (${mayor.name}) đắc cử Trưởng làng với quyền lực 2 phiếu!`
+    );
+    appendMatchEvent(nextState, {
+      roundNumber: nextState.roundNumber,
+      stage: 'DAY_VOTE',
+      actionType: 'MAYOR_ELECTED',
+      visibility: 'PUBLIC',
+      actor: null,
+      targets: [snapshotPlayer(mayor)],
+      outcome: 'SUCCESS',
+      metadata: {
+        vote: buildVoteMetadata(
+          nextState,
+          'MAYOR',
+          { tallies: talliesRecord, abstainCount, voterDetails },
+          { tiedIds, includeVoters: true }
+        ),
+      },
+    });
+  }
   nextState.phase = 'DAY_DISCUSS';
-  return { nextState, electedMayorId: null };
+  return { nextState, electedMayorId: mayor ? winnerId : null };
 }
 
 /**
@@ -354,7 +367,7 @@ export function passMayorTitle(
   } else {
     nextState.mayorId = null;
     nextState.historyLogs.push(
-      'Hết thời gian truyền ngôi. Danh hiệu Trưởng làng chính thức biến mất vĩnh viễn!'
+      'Trưởng làng đã từ bỏ quyền trao huy hiệu. Danh hiệu Trưởng làng biến mất vĩnh viễn!'
     );
     appendMatchEvent(nextState, {
       roundNumber: nextState.roundNumber,
@@ -546,7 +559,10 @@ export function tallyDayVotes(state: GameState): {
     const targetPlayer = nextState.players.find((p) => p.id === targetPlayerId);
     const targetName = targetPlayer?.name ?? targetPlayerId;
 
-    if (!isTotalMistrust && nextState.settings.lynchThreshold === 'MAJORITY') {
+    // Luôn yêu cầu quá bán (> livingCount / 2), trừ sự kiện Trăng TOTAL_MISTRUST.
+    // Với doubleVoteDay (Kẻ phá rối): ứng viên #1 bắt buộc đạt > livingCount / 2,
+    // ứng viên #2 là người cao phiếu kế tiếp (xử lý khi executeDayVote).
+    if (!isTotalMistrust) {
       const livingCount = nextState.players.filter((p) => p.isAlive).length;
       const threshold = Math.floor(livingCount / 2);
       if (targetWeight <= livingCount / 2) {
@@ -762,35 +778,33 @@ export function tallyRunoffVotes(state: GameState): {
     const targetPlayer = nextState.players.find((p) => p.id === targetPlayerId);
     const targetName = targetPlayer?.name ?? targetPlayerId;
 
-    if (nextState.settings.lynchThreshold === 'MAJORITY') {
-      const livingCount = nextState.players.filter((p) => p.isAlive).length;
-      const threshold = Math.floor(livingCount / 2);
-      if (highest <= livingCount / 2) {
-        appendMatchEvent(nextState, {
-          roundNumber: nextState.roundNumber,
-          stage: 'DAY_VOTE',
-          actionType: 'VOTE_TALLY',
-          visibility: 'PUBLIC',
-          actor: null,
-          targets: targetPlayer ? [snapshotPlayer(targetPlayer)] : [],
-          outcome: 'BELOW_MAJORITY',
-          metadata: {
-            vote: buildVoteMetadata(
-              nextState,
-              'RUNOFF',
-              { tallies: talliesRecord, abstainCount, voterDetails },
-              { majorityThreshold: threshold, includeVoters }
-            ),
-          },
-        });
-        return {
-          nextState,
-          outcome: {
-            type: 'ESCAPE',
-            reason: `${targetName} nhận nhiều phiếu nhất vòng Runoff (${highest}) nhưng chưa đạt quá bán (> ${threshold}/${livingCount} phiếu). Thoát án treo cổ!`,
-          },
-        };
-      }
+    const livingCount = nextState.players.filter((p) => p.isAlive).length;
+    const threshold = Math.floor(livingCount / 2);
+    if (highest <= livingCount / 2) {
+      appendMatchEvent(nextState, {
+        roundNumber: nextState.roundNumber,
+        stage: 'DAY_VOTE',
+        actionType: 'VOTE_TALLY',
+        visibility: 'PUBLIC',
+        actor: null,
+        targets: targetPlayer ? [snapshotPlayer(targetPlayer)] : [],
+        outcome: 'BELOW_MAJORITY',
+        metadata: {
+          vote: buildVoteMetadata(
+            nextState,
+            'RUNOFF',
+            { tallies: talliesRecord, abstainCount, voterDetails },
+            { majorityThreshold: threshold, includeVoters }
+          ),
+        },
+      });
+      return {
+        nextState,
+        outcome: {
+          type: 'ESCAPE',
+          reason: `${targetName} nhận nhiều phiếu nhất vòng Runoff (${highest}) nhưng chưa đạt quá bán (> ${threshold}/${livingCount} phiếu). Thoát án treo cổ!`,
+        },
+      };
     }
 
     return {

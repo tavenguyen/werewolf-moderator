@@ -431,7 +431,7 @@ describe('Realtime Backend - Room Lifecycle & Authentication', () => {
     const createRes: any = await new Promise((resolve) => {
       hostClient.emit(
         'room:create',
-        { hostMode: 'MODERATOR', hostName: 'Host' },
+        { isPlayer: false },
         resolve
       );
     });
@@ -483,7 +483,7 @@ describe('Realtime Backend - Room Lifecycle & Authentication', () => {
   it('emits room:closed to lobby guests when Host leaves during LOBBY', async () => {
     const hostClient = createClient();
     const createRes: any = await new Promise((resolve) => {
-      hostClient.emit('room:create', { hostMode: 'MODERATOR', hostName: 'Host' }, resolve);
+      hostClient.emit('room:create', { isPlayer: false }, resolve);
     });
     const { roomCode, hostToken } = createRes.data;
 

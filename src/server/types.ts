@@ -68,6 +68,7 @@ export interface RoomPlayer {
   isAlive: boolean;
   isConnected: boolean;
   leftRoom?: boolean;
+  disconnectedAt?: number | null;
 }
 
 export interface RoomHost {
@@ -123,6 +124,10 @@ export interface RoomState {
   // Log công khai an toàn (không chứa thông tin đêm nhạy cảm)
   publicHistoryLogs: string[];
 
+  // Vé khôi phục ghế dùng 1 lần (Reclaim Ticket) và chống trùng request khi retry
+  reclaimTickets?: Map<PlayerId, { ticket: string; expiresAt: number }>;
+  recentRequestIds?: Map<string, { createdAt: number; result: unknown }>;
+
   // Kết quả điều tra tạm thời trong đêm (chỉ gửi riêng cho người có quyền)
   seerInvestigationResult?: {
     targetId: PlayerId;
@@ -171,6 +176,7 @@ export interface PublicPlayerView {
   isAlive: boolean;
   isConnected: boolean;
   leftRoom?: boolean;
+  disconnectedAt?: number | null;
   voteWeight: number;
   isMayor: boolean;
 }
@@ -249,6 +255,7 @@ export interface PublicRoomView {
   doubleVoteDay?: boolean;
   runoffCandidates?: PlayerId[];
   activeHunterPlayerId?: PlayerId | null;
+  activeMayorSuccessionPlayerId?: PlayerId | null;
   voteProgress?: { submitted: number; total: number } | null;
   dayVerdict?: {
     headline: string;
@@ -265,6 +272,7 @@ export interface PublicRoomView {
   } | null;
   priestUsed?: boolean;
   hasPriestInGame?: boolean;
+  hasAccursedWolfInGame?: boolean;
   lunarView?: PublicLunarView | null;
 }
 
@@ -374,11 +382,24 @@ export interface PostGameView {
 export interface ClientCreateRoomPayload {
   isPlayer: boolean;
   username?: string;
+  clientRequestId?: string;
 }
 
 export interface ClientJoinRoomPayload {
   roomCode: string;
   username: string;
+  clientRequestId?: string;
+}
+
+export interface ClientIssueReclaimTicketPayload {
+  roomCode: string;
+  token: string;
+  targetPlayerId: PlayerId;
+}
+
+export interface ClientReclaimSeatPayload {
+  roomCode: string;
+  ticket: string;
 }
 
 export interface ClientResumePayload {
@@ -460,6 +481,13 @@ export interface ClientMayorElectPayload {
 export interface ClientHostControlPayload {
   roomCode: string;
   token: string;
+}
+
+export interface ClientSkipSpecialPhasePayload {
+  roomCode: string;
+  token: string;
+  expectedPhase: GamePhase;
+  expectedActorId?: PlayerId | null;
 }
 
 export interface ClientEmergencyEliminatePayload {
