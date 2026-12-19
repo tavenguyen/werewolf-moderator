@@ -4,8 +4,10 @@ import { audioController } from '../../audio/audioController';
 import { ROLES, ROLES_BY_ID } from '../../engine/roles';
 import { searchRoles } from '../../engine/roleSearch';
 import { generateQrSvgString } from '../../utils/qrCodeSvg';
+import { getAfkMinutes } from '../../utils/mobileEnv';
 import { getRoleImage } from '../../assets/roles';
 import { GameIcon } from '../../components/GameIcons';
+import ReclaimTicketModal from '../../components/ReclaimTicketModal';
 import SpeakerAmplifierControl from '../../components/SpeakerAmplifierControl';
 import type { ScreenName } from '../../navigation';
 import {
@@ -47,7 +49,7 @@ export default function LobbyScreen({
   const roomCode = state.roomCode || '7290';
   const players = state.publicView?.players ?? [];
   const isSingleDevice = deviceMode === 'SINGLE_DEVICE';
-  const isHost = state.isHost || !state.publicView;
+  const isHost = isSingleDevice ? true : state.isHost;
   const isHostPlayer = !isSingleDevice && (state.hostMode === 'PLAYER_HOST' || Boolean(state.hostView?.isHostPlayer));
   const hostPlayerId = state.playerId || state.privateView?.playerId || state.hostView?.hostPlayerId;
 
@@ -76,6 +78,10 @@ export default function LobbyScreen({
   const [editingPlayerId, setEditingPlayerId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [reclaimModalData, setReclaimModalData] = useState<{
+    playerName: string;
+    reclaimUrl: string;
+  } | null>(null);
   const addPlayerInputRef = useRef<HTMLInputElement>(null);
   const advSearchInputRef = useRef<HTMLInputElement>(null);
 
@@ -125,6 +131,23 @@ export default function LobbyScreen({
       audioController.stopBGM(500);
     }
   }, [isSingleDevice, state.isHost, currentPhase]);
+
+  useEffect(() => {
+    if (!currentPhase || currentPhase === 'LOBBY') return;
+    const isCenterBoardHost =
+      deviceMode === 'MULTI_DEVICE' &&
+      state.isHost &&
+      state.hostMode === 'CENTER_BOARD';
+    if (currentPhase === 'FIRST_NIGHT_SETUP') {
+      onNavigate?.('reveal');
+    } else if (currentPhase === 'NIGHT') {
+      onNavigate?.(isCenterBoardHost ? 'host' : 'night');
+    } else if (currentPhase === 'GAME_OVER') {
+      onNavigate?.('summary');
+    } else {
+      onNavigate?.(isCenterBoardHost ? 'host' : 'day');
+    }
+  }, [currentPhase, deviceMode, state.isHost, state.hostMode, onNavigate]);
 
   // Lock body scroll when Advanced Sheet / Modal is open & focus search only on non-touch desktop
   useEffect(() => {
@@ -457,6 +480,10 @@ export default function LobbyScreen({
           <button
             className="lobby-back-btn"
             onClick={() => {
+              if (state.roomCode && players.length > 0) {
+                const confirmed = window.confirm('Bạn có chắc muốn rời phòng hiện tại?');
+                if (!confirmed) return;
+              }
               void actions.leaveRoom();
               onNavigate?.('home');
             }}
@@ -590,6 +617,10 @@ export default function LobbyScreen({
                   const isSelfPlayer = Boolean(!isSingleDevice && hostPlayerId && player.id === hostPlayerId);
                   const isEditing = isSingleDevice && editingPlayerId === player.id;
                   const isConfirmingDelete = confirmDeleteId === player.id;
+                  const afkMinutes =
+                    !isSingleDevice && !player.isConnected
+                      ? getAfkMinutes(player.disconnectedAt)
+                      : null;
 
                   return (
                     <div className="compact-player-item" key={player.id}>
@@ -628,6 +659,15 @@ export default function LobbyScreen({
                         )}
                         {isSelfPlayer && (
                           <span className="self-pill">(Bạn)</span>
+                        )}
+                        {afkMinutes !== null && (
+                          <span
+                            className="host-pill"
+                            style={{ background: 'rgba(245, 158, 11, 0.22)', color: '#fbbf24' }}
+                            title={`Mất kết nối ${afkMinutes} phút`}
+                          >
+                            AFK ({afkMinutes}p+)
+                          </span>
                         )}
                       </div>
 
@@ -675,6 +715,31 @@ export default function LobbyScreen({
                             </div>
                           ) : (
                             <>
+                              {!isSingleDevice && !player.isConnected && (
+                                <button
+                                  type="button"
+                                  className="player-action-btn"
+                                  style={{ width: 'auto', padding: '0 8px', fontSize: '11.5px' }}
+                                  onClick={async () => {
+                                    try {
+                                      const { ticket } = await actions.issueReclaimTicket(player.id);
+                                      const origin =
+                                        typeof window !== 'undefined' ? window.location.origin : '';
+                                      setReclaimModalData({
+                                        playerName: player.name,
+                                        reclaimUrl: `${origin}/?room=${roomCode}&reclaim=${encodeURIComponent(ticket)}`,
+                                      });
+                                    } catch (err) {
+                                      setNotice(
+                                        err instanceof Error ? err.message : 'Không thể cấp link vào lại.'
+                                      );
+                                    }
+                                  }}
+                                  title="Cấp link vào lại ghế (10 phút)"
+                                >
+                                  Cấp link vào lại
+                                </button>
+                              )}
                               {isSingleDevice && (
                                 <>
                                   <button
@@ -1350,6 +1415,13 @@ export default function LobbyScreen({
         onUpdateSetting={handleUpdateSetting}
         onResetDefaults={handleResetSettingsToDefault}
         selectedRoles={selectedRoles}
+      />
+
+      <ReclaimTicketModal
+        isOpen={reclaimModalData !== null}
+        playerName={reclaimModalData?.playerName ?? ''}
+        reclaimUrl={reclaimModalData?.reclaimUrl ?? ''}
+        onClose={() => setReclaimModalData(null)}
       />
     </div>
   );

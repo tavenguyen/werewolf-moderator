@@ -103,8 +103,20 @@ export class SocketGateway {
     });
   }
 
-  public getOnlineCount(): number {
+  private getOnlineCountInternal(): number {
     return this.connectedSocketIds.size;
+  }
+
+  public getOnlineCount(): number {
+    return this.getOnlineCountInternal();
+  }
+
+  private leaveOtherRooms(socket: Socket, targetRoomCode: string): void {
+    for (const roomName of socket.rooms) {
+      if (roomName !== socket.id && roomName !== targetRoomCode) {
+        void socket.leave(roomName);
+      }
+    }
   }
 
   private broadcastPresence(): void {
@@ -134,9 +146,24 @@ export class SocketGateway {
     // 1. Tạo phòng
     socket.on(
       'room:create',
-      (payload: ClientCreateRoomPayload, cb?: (res: ServerResponse) => void) => {
+      (payload: unknown, cb?: (res: ServerResponse) => void) => {
+        if (!isPlainObject(payload) || typeof payload.isPlayer !== 'boolean') {
+          this.sendError(cb, 'INVALID_PAYLOAD', 'Dữ liệu tạo phòng không hợp lệ.');
+          return;
+        }
+
+        const createOptions: ClientCreateRoomPayload & {
+          settings?: Record<string, unknown>;
+        } = {
+          isPlayer: payload.isPlayer,
+          username: typeof payload.username === 'string' ? payload.username : undefined,
+          clientRequestId:
+            typeof payload.clientRequestId === 'string' ? payload.clientRequestId : undefined,
+          settings: isPlainObject(payload.settings) ? payload.settings : undefined,
+        };
+
         try {
-          const result = this.roomService.createRoom(payload);
+          const result = this.roomService.createRoom(createOptions);
           const room = this.roomService.getRoom(result.roomCode);
           if (!room) {
             this.sendError(cb, 'ROOM_NOT_FOUND', 'Không thể khởi tạo phòng.');
@@ -151,6 +178,7 @@ export class SocketGateway {
             }
           }
 
+          this.leaveOtherRooms(socket, result.roomCode);
           socket.join(result.roomCode);
 
           this.sendOk(cb, result);
@@ -169,45 +197,48 @@ export class SocketGateway {
         if (
           !isPlainObject(payload) ||
           typeof payload.roomCode !== 'string' ||
+          !payload.roomCode.trim() ||
           typeof payload.username !== 'string'
         ) {
           this.sendError(cb, 'INVALID_SETTINGS', 'Dữ liệu tham gia phòng không hợp lệ.');
           return;
         }
 
-        const { roomCode, username } = payload;
+        const cleanRoomCode = payload.roomCode.trim();
+        const username = payload.username;
+        const clientRequestId =
+          typeof payload.clientRequestId === 'string' ? payload.clientRequestId : undefined;
 
-        try {
-          const result = this.roomService.joinRoom(roomCode, username);
-          const room = this.roomService.getRoom(roomCode);
-          if (!room) {
-            this.sendError(cb, 'ROOM_NOT_FOUND', 'Bàn chưa tồn tại hoặc đã kết thúc.');
-            return;
+        this.runInQueue(cleanRoomCode, cb, async (room) => {
+          try {
+            const result = this.roomService.joinRoom(cleanRoomCode, username, clientRequestId);
+            const player = room.players.get(result.playerId);
+            if (player) {
+              player.socketId = socket.id;
+            }
+
+            this.leaveOtherRooms(socket, cleanRoomCode);
+            socket.join(cleanRoomCode);
+
+            this.broadcastRoom(room);
+            return result;
+          } catch (err: unknown) {
+            const message = err instanceof Error ? err.message : 'Lỗi khi tham gia phòng.';
+            const code: ServerErrorCode =
+              message.includes('chưa tồn tại') || message.includes('không tồn tại')
+                ? 'ROOM_NOT_FOUND'
+                : message.includes('đã có người sử dụng')
+                  ? 'NAME_TAKEN'
+                  : message.includes('tối đa')
+                    ? 'ROOM_FULL'
+                    : message.includes('đã bắt đầu')
+                      ? 'GAME_ALREADY_STARTED'
+                      : message.includes('không được để trống')
+                        ? 'INVALID_SETTINGS'
+                        : 'INTERNAL_ERROR';
+            throw { code, message };
           }
-
-          const player = room.players.get(result.playerId);
-          if (player) {
-            player.socketId = socket.id;
-          }
-
-          socket.join(roomCode);
-
-          this.sendOk(cb, result);
-          this.broadcastRoom(room);
-        } catch (err: unknown) {
-          const message = err instanceof Error ? err.message : 'Lỗi khi tham gia phòng.';
-          const code: ServerErrorCode =
-            message.includes('chưa tồn tại') || message.includes('không tồn tại')
-              ? 'ROOM_NOT_FOUND'
-              : message.includes('đã có người sử dụng')
-                ? 'NAME_TAKEN'
-                : message.includes('tối đa')
-                  ? 'ROOM_FULL'
-                  : message.includes('đã bắt đầu')
-                    ? 'GAME_ALREADY_STARTED'
-                    : 'INTERNAL_ERROR';
-          this.sendError(cb, code, message);
-        }
+        });
       }
     );
 
@@ -223,12 +254,14 @@ export class SocketGateway {
         return;
       }
 
-      const { roomCode, token } = payload;
-      this.runInQueue(roomCode, cb, async (room) => {
+      const cleanRoomCode = payload.roomCode.trim();
+      const token = payload.token;
+      this.runInQueue(cleanRoomCode, cb, async (room) => {
         // Kiểm tra Host
         if (room.host.hostToken === token) {
-          this.roomService.reconnectHost(roomCode, token, socket.id);
-          socket.join(roomCode);
+          this.roomService.reconnectHost(cleanRoomCode, token, socket.id);
+          this.leaveOtherRooms(socket, cleanRoomCode);
+          socket.join(cleanRoomCode);
           this.broadcastRoom(room);
           return {
             isHost: true,
@@ -238,15 +271,83 @@ export class SocketGateway {
         }
 
         // Kiểm tra Player
-        const player = this.roomService.reconnectPlayer(roomCode, token, socket.id);
+        const player = this.roomService.reconnectPlayer(cleanRoomCode, token, socket.id);
         if (player) {
-          socket.join(roomCode);
-          this.timerManager.clearNightDisconnectGraceTimer(roomCode);
+          this.leaveOtherRooms(socket, cleanRoomCode);
+          socket.join(cleanRoomCode);
+          this.timerManager.clearNightDisconnectGraceTimer(cleanRoomCode);
           this.broadcastRoom(room);
           return { isHost: false, playerId: player.id };
         }
 
         throw { code: 'INVALID_TOKEN', message: 'Token không hợp lệ hoặc đã hết hạn.' };
+      });
+    });
+
+    // 3a. Host cấp link khôi phục ghế (Reclaim Ticket)
+    socket.on('host:issueReclaimTicket', (payload: unknown, cb?: (res: ServerResponse) => void) => {
+      if (
+        !isPlainObject(payload) ||
+        typeof payload.roomCode !== 'string' ||
+        !payload.roomCode.trim() ||
+        typeof payload.token !== 'string' ||
+        typeof payload.targetPlayerId !== 'string' ||
+        !payload.targetPlayerId.trim()
+      ) {
+        this.sendError(cb, 'INVALID_PAYLOAD', 'Dữ liệu cấp link vào lại không hợp lệ.');
+        return;
+      }
+
+      const cleanRoomCode = payload.roomCode.trim();
+      const token = payload.token;
+      const targetPlayerId = payload.targetPlayerId.trim();
+
+      this.runInQueue(cleanRoomCode, cb, async (room) => {
+        if (room.host.hostToken !== token) {
+          throw { code: 'NOT_HOST', message: 'Chỉ Host mới có quyền cấp link vào lại.' };
+        }
+        try {
+          return this.roomService.issueReclaimTicket(cleanRoomCode, token, targetPlayerId);
+        } catch (err: unknown) {
+          const message = err instanceof Error ? err.message : 'Không thể cấp link vào lại.';
+          const code: ServerErrorCode =
+            message.includes('không tồn tại') || message.includes('đã bị loại')
+              ? 'INVALID_TARGET'
+              : 'INTERNAL_ERROR';
+          throw { code, message };
+        }
+      });
+    });
+
+    // 3a-2. Người chơi dùng Reclaim Ticket vào lại đúng ghế
+    socket.on('room:reclaim', (payload: unknown, cb?: (res: ServerResponse) => void) => {
+      if (
+        !isPlainObject(payload) ||
+        typeof payload.roomCode !== 'string' ||
+        !payload.roomCode.trim() ||
+        typeof payload.ticket !== 'string' ||
+        !payload.ticket.trim()
+      ) {
+        this.sendError(cb, 'INVALID_TOKEN', 'Dữ liệu vào lại ghế không hợp lệ.');
+        return;
+      }
+
+      const cleanRoomCode = payload.roomCode.trim();
+      const ticket = payload.ticket.trim();
+
+      this.runInQueue(cleanRoomCode, cb, async (room) => {
+        try {
+          const result = this.roomService.reclaimSeat(cleanRoomCode, ticket, socket.id);
+          this.leaveOtherRooms(socket, cleanRoomCode);
+          socket.join(cleanRoomCode);
+          this.timerManager.clearNightDisconnectGraceTimer(cleanRoomCode);
+          this.broadcastRoom(room);
+          return result;
+        } catch (err: unknown) {
+          const message =
+            err instanceof Error ? err.message : 'Link vào lại không hợp lệ hoặc đã hết hạn.';
+          throw { code: 'INVALID_TOKEN', message };
+        }
       });
     });
 
@@ -262,20 +363,21 @@ export class SocketGateway {
         return;
       }
 
-      const { roomCode, token } = payload;
-      this.runInQueue(roomCode, cb, async (room) => {
+      const cleanRoomCode = payload.roomCode.trim();
+      const token = payload.token;
+      this.runInQueue(cleanRoomCode, cb, async (room) => {
         const isHostClosing =
           room.host.hostToken === token &&
           (room.gameState === null || room.gameState.phase === 'GAME_OVER');
         if (isHostClosing) {
           this.closeRoomInternal(room, 'HOST_LEFT', 'Quản trò đã đóng phòng.');
-          socket.leave(roomCode);
+          socket.leave(cleanRoomCode);
           return { left: true, closed: true };
         }
 
-        const ok = this.roomService.leaveRoom(roomCode, token);
-        socket.leave(roomCode);
-        const updatedRoom = this.roomService.getRoom(roomCode);
+        const ok = this.roomService.leaveRoom(cleanRoomCode, token);
+        socket.leave(cleanRoomCode);
+        const updatedRoom = this.roomService.getRoom(cleanRoomCode);
         if (updatedRoom) {
           if (updatedRoom.gameState?.phase === 'FIRST_NIGHT_SETUP') {
             if (!this.maybeCompleteRoleReveal(updatedRoom)) {

@@ -13,9 +13,11 @@ import { formatTime } from '../../utils/formatTime';
 import { getSpecialPhaseSkipTarget } from '../../utils/specialPhaseSkip';
 import { useServerCountdown } from '../../utils/useServerCountdown';
 import { generateQrSvgString } from '../../utils/qrCodeSvg';
+import { getAfkMinutes } from '../../utils/mobileEnv';
 import { GameIcon } from '../../components/GameIcons';
 import QuickEndGameModal from '../../components/QuickEndGameModal';
 import LeaveOrCloseRoomModal from '../../components/LeaveOrCloseRoomModal';
+import ReclaimTicketModal from '../../components/ReclaimTicketModal';
 import type { PlayerId, PublicMatchLogItem } from '../../engine/types';
 import './host.css';
 
@@ -26,6 +28,10 @@ type HostScreenProps = {
 
 export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps) {
   const { state, actions, wakeLockBlocked } = useGameSession();
+  const [reclaimModalData, setReclaimModalData] = useState<{
+    playerName: string;
+    reclaimUrl: string;
+  } | null>(null);
 
   const publicView = state.publicView;
   const hostView = state.hostView;
@@ -409,7 +415,9 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
           </div>
 
           <div className="host-player-list">
-            {players.map((player) => (
+            {players.map((player) => {
+              const afkMinutes = !player.isConnected ? getAfkMinutes(player.disconnectedAt) : null;
+              return (
               <div
                 className={`host-player ${!player.isAlive ? 'is-dead' : ''} ${player.isMayor ? 'is-mayor' : ''}`}
                 key={player.id}
@@ -433,16 +441,52 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
                       (Đã rời phòng)
                     </span>
                   )}
+                  {afkMinutes !== null && (
+                    <span
+                      className="host-left-tag"
+                      style={{ color: '#fbbf24' }}
+                      title={`Mất kết nối ${afkMinutes} phút`}
+                    >
+                      AFK ({afkMinutes}p+)
+                    </span>
+                  )}
                 </div>
-                {player.isMayor ? (
-                  <span className="host-mayor-tag"><GameIcon name="crown" size={13} /> TRƯỞNG LÀNG</span>
-                ) : (
-                  <span className={player.isAlive ? 'host-alive' : 'host-dead'}>
-                    {player.isAlive ? 'SỐNG' : <><GameIcon name="skull" size={13} /> TỬ VONG</>}
-                  </span>
-                )}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  {!player.isConnected && state.deviceMode === 'MULTI_DEVICE' && (
+                    <button
+                      type="button"
+                      className="host-header-btn"
+                      style={{ padding: '3px 8px', fontSize: '11px' }}
+                      onClick={async () => {
+                        try {
+                          const { ticket } = await actions.issueReclaimTicket(player.id);
+                          const origin =
+                            typeof window !== 'undefined' ? window.location.origin : '';
+                          const code = state.roomCode || publicView?.roomCode || '';
+                          setReclaimModalData({
+                            playerName: player.name,
+                            reclaimUrl: `${origin}/?room=${code}&reclaim=${encodeURIComponent(ticket)}`,
+                          });
+                        } catch {
+                          // ignore if player reconnected or eliminated
+                        }
+                      }}
+                      title="Cấp link vào lại ghế (10 phút)"
+                    >
+                      Cấp link vào lại
+                    </button>
+                  )}
+                  {player.isMayor ? (
+                    <span className="host-mayor-tag"><GameIcon name="crown" size={13} /> TRƯỞNG LÀNG</span>
+                  ) : (
+                    <span className={player.isAlive ? 'host-alive' : 'host-dead'}>
+                      {player.isAlive ? 'SỐNG' : <><GameIcon name="skull" size={13} /> TỬ VONG</>}
+                    </span>
+                  )}
+                </div>
               </div>
-            ))}
+              );
+            })}
           </div>
 
           <div className="host-emergency-wrap">
@@ -1174,6 +1218,13 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
           setEndGameModalOpen(true);
         }}
         onConfirm={handleHostCloseRoom}
+      />
+
+      <ReclaimTicketModal
+        isOpen={reclaimModalData !== null}
+        playerName={reclaimModalData?.playerName ?? ''}
+        reclaimUrl={reclaimModalData?.reclaimUrl ?? ''}
+        onClose={() => setReclaimModalData(null)}
       />
     </main>
   );

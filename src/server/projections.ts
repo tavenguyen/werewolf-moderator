@@ -43,6 +43,7 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
         isAlive: pState ? pState.isAlive : p.isAlive,
         isConnected: p.isConnected,
         leftRoom: Boolean(p.leftRoom),
+        disconnectedAt: p.disconnectedAt ?? null,
         voteWeight: pState ? pState.voteWeight : 1,
         isMayor: gameState ? gameState.mayorId === p.id : false,
       };

@@ -4,6 +4,7 @@ type Props = {
   dayNightFactor: number; // 0 = Full Day, 1 = Full Night
   cursorPos: { x: number; y: number; active: boolean };
   parallaxOffset?: { x: number; y: number }; // Normalized -1 to 1 from mouse / gyroscope
+  paused?: boolean;
 };
 
 type Particle = {
@@ -22,11 +23,13 @@ export default function DayNightAtmosphereCanvas({
   dayNightFactor,
   cursorPos,
   parallaxOffset = { x: 0, y: 0 },
+  paused = false,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const factorRef = useRef(dayNightFactor);
   const cursorRef = useRef(cursorPos);
   const parallaxRef = useRef(parallaxOffset);
+  const pausedRef = useRef(paused);
   const smoothFactorRef = useRef(dayNightFactor);
   const smoothCursorRef = useRef({ x: window.innerWidth * 0.5, y: window.innerHeight * 0.45 });
   const smoothParallaxRef = useRef({ x: 0, y: 0 });
@@ -34,6 +37,7 @@ export default function DayNightAtmosphereCanvas({
   factorRef.current = dayNightFactor;
   cursorRef.current = cursorPos;
   parallaxRef.current = parallaxOffset;
+  pausedRef.current = paused;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -41,7 +45,8 @@ export default function DayNightAtmosphereCanvas({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let animId: number;
+    let animId = 0;
+    let isDisposed = false;
     let width = (canvas.width = window.innerWidth);
     let height = (canvas.height = window.innerHeight);
 
@@ -93,6 +98,11 @@ export default function DayNightAtmosphereCanvas({
     let frameCount = 0;
 
     const render = (time: number) => {
+      if (isDisposed) return;
+      if (pausedRef.current || document.hidden) {
+        animId = 0;
+        return;
+      }
       frameCount++;
 
       // Smooth cinematic interpolation for Day/Night factor
@@ -431,16 +441,42 @@ export default function DayNightAtmosphereCanvas({
         }
       }
 
-      animId = requestAnimationFrame(render);
+      if (!isDisposed && !pausedRef.current && !document.hidden) {
+        animId = requestAnimationFrame(render);
+      } else {
+        animId = 0;
+      }
     };
 
-    animId = requestAnimationFrame(render);
+    const startIfActive = () => {
+      if (!isDisposed && !pausedRef.current && !document.hidden && animId === 0) {
+        animId = requestAnimationFrame(render);
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        if (animId !== 0) {
+          cancelAnimationFrame(animId);
+          animId = 0;
+        }
+      } else {
+        startIfActive();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    startIfActive();
 
     return () => {
-      cancelAnimationFrame(animId);
+      isDisposed = true;
+      if (animId !== 0) {
+        cancelAnimationFrame(animId);
+      }
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('resize', handleResize);
     };
-  }, []);
+  }, [paused]);
 
   return (
     <canvas

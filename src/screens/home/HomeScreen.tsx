@@ -15,6 +15,14 @@ import { useGameSession } from '../../adapters/useGameSession';
 import { audioController, type SpeakerTestFeedback } from '../../audio/audioController';
 import { GameIcon } from '../../components/GameIcons';
 import { PROJECT_CREDIT } from '../../config/projectMeta';
+import {
+  buildAndroidChromeIntentUrl,
+  detectAndroidInAppBrowser,
+  extractRoomCodeFromInput,
+  isLocalStorageAvailable,
+  MAX_NICKNAME_LENGTH,
+  sanitizeNickname,
+} from '../../utils/mobileEnv';
 import './home.css';
 
 type Props = {
@@ -24,16 +32,8 @@ type Props = {
   isRulesOpen?: boolean;
 };
 
-// Security: Strip ASCII control characters and zero-width spaces
-function sanitizeNickname(raw: string): string {
-  return raw
-    .replace(/[\u0000-\u001F\u007F\u200B-\u200D\uFEFF]/g, '')
-    .trim()
-    .slice(0, 24);
-}
-
-export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, isRulesOpen }: Props) {
-  const { state, presence, actions, setDeviceMode, pendingResumePrompt } = useGameSession();
+export default function HomeScreen({ onNavigate: _onNavigate, onPlayerJoined, onOpenRules, isRulesOpen }: Props) {
+  const { state, presence, actions, pendingResumePrompt } = useGameSession();
 
   const [activeModal, setActiveModal] = useState<'join' | 'create' | null>(null);
   const [fallbackDrawerOpen, setFallbackDrawerOpen] = useState(false);
@@ -42,6 +42,21 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
   const [isTestingSpeaker, setIsTestingSpeaker] = useState(false);
   const [speakerFeedback, setSpeakerFeedback] = useState<SpeakerTestFeedback | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [pendingReclaim, setPendingReclaim] = useState<{ roomCode: string; ticket: string } | null>(null);
+  const [copiedAppLink, setCopiedAppLink] = useState(false);
+
+  const isCoarseOrMobile = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    return Boolean(
+      window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth <= 768
+    );
+  }, []);
+  const isAndroidInApp = useMemo(() => detectAndroidInAppBrowser(), []);
+  const chromeIntentUrl = useMemo(() => {
+    if (!isAndroidInApp || typeof window === 'undefined') return '';
+    return buildAndroidChromeIntentUrl(window.location.href);
+  }, [isAndroidInApp]);
+  const localStorageBlocked = useMemo(() => !isLocalStorageAvailable(), []);
 
   const releaseCatalog = useMemo(() => getValidatedReleaseCatalog(), []);
   const [notificationState, setNotificationState] = useState(() =>
@@ -79,10 +94,12 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
   });
 
   const modalCloseBtn = useRef<HTMLButtonElement>(null);
+  const roomCodeInputRef = useRef<HTMLInputElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const releaseTriggerRef = useRef<HTMLButtonElement>(null);
   const feedbackTriggerRef = useRef<HTMLButtonElement>(null);
-  const navigationTimer = useRef<number | undefined>(undefined);
+  const submittingRef = useRef(false);
+  const attemptIdRef = useRef(0);
   const [roomCode, setRoomCode] = useState('');
   const [notice, setNotice] = useState('');
   const [deviceSelection, setDeviceSelection] = useState<'multi' | 'shared'>('multi');
@@ -92,33 +109,46 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
   // Realtime Presence: Kết nối sớm để hiển thị số người đang online trên màn hình chính
   useEffect(() => {
     actions.connectPresence();
-  }, [actions]);
+  }, [actions.connectPresence]);
 
-  // Auto-fill mã phòng từ URL Query (?room=xxxx) & Dọn sạch URL query param
+  // Auto-fill mã phòng từ URL Query (?room=xxxx hoặc ?room=xxxx&reclaim=ticket) & Dọn sạch URL
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
       const params = new URLSearchParams(window.location.search);
       const queryRoom = params.get('room');
-      if (queryRoom) {
-        const cleanCode = queryRoom.replace(/\D/g, '').slice(0, 4);
-        if (cleanCode.length === 4) {
-          setRoomCode(cleanCode);
-          setActiveModal('join');
-          // Dọn sạch query param khỏi thanh URL để tránh F5/rời phòng bị bật lại modal
-          window.history.replaceState({}, document.title, window.location.pathname);
-          setTimeout(() => {
-            nameInputRef.current?.focus();
-          }, 150);
-        }
+      const queryReclaim = params.get('reclaim')?.trim() ?? '';
+      const cleanCode = queryRoom ? extractRoomCodeFromInput(queryRoom) : '';
+      if (cleanCode.length === 4 && queryReclaim.length > 0) {
+        setPendingReclaim({ roomCode: cleanCode, ticket: queryReclaim });
+        window.history.replaceState({}, document.title, window.location.pathname);
+        return;
+      }
+      if (cleanCode.length === 4) {
+        setRoomCode(cleanCode);
+        setActiveModal('join');
+        // Dọn sạch query param khỏi thanh URL để tránh F5/rời phòng bị bật lại modal
+        window.history.replaceState({}, document.title, window.location.pathname);
       }
     } catch {
       // ignore
     }
   }, []);
 
+  // Quản lý focus khi mở modal Vào bàn (tránh xung đột autoFocus trên mobile)
+  useEffect(() => {
+    if (activeModal !== 'join') return;
+    const timer = window.setTimeout(() => {
+      if (roomCode.length === 4) {
+        nameInputRef.current?.focus();
+      } else {
+        roomCodeInputRef.current?.focus();
+      }
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [activeModal]);
+
   useEffect(() => () => {
-    window.clearTimeout(navigationTimer.current);
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
@@ -130,17 +160,18 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
       if (event.key === 'Escape') {
         if (feedbackOpen) {
           setFeedbackOpen(false);
-        } else if (activeModal) {
+        } else if (activeModal && !isLoading) {
           setActiveModal(null);
         }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeModal, feedbackOpen]);
+  }, [activeModal, feedbackOpen, isLoading]);
 
-  // Mobile Gyroscope Parallax (DeviceOrientationEvent)
+  // Mobile Gyroscope Parallax (tắt hoàn toàn trên thiết bị cảm ứng/mobile để tránh rớt tap Android)
   useEffect(() => {
+    if (isCoarseOrMobile) return;
     const handleOrientation = (e: DeviceOrientationEvent) => {
       if (e.gamma !== null && e.beta !== null) {
         const nx = Math.max(-1, Math.min(1, e.gamma / 22));
@@ -160,11 +191,11 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
         window.removeEventListener('deviceorientation', handleOrientation);
       }
     };
-  }, []);
+  }, [isCoarseOrMobile]);
 
   // Desktop Pointer Parallax & Torch Tracking
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (isModalOpen) return;
+    if (isModalOpen || isCoarseOrMobile || e.pointerType === 'touch') return;
     const x = e.clientX;
     const y = e.clientY;
     const w = window.innerWidth;
@@ -214,22 +245,74 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
     }
   };
 
-  // Reconnect immediately to active game session with Camera Dolly-in
+  const handleCancelSubmit = () => {
+    attemptIdRef.current += 1;
+    submittingRef.current = false;
+    setIsLoading(false);
+    setNotice('Đã hủy thao tác.');
+  };
+
+  // Reconnect immediately to active game session (App.tsx tự điều hướng theo publicView.phase)
   const handleReconnect = async () => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    const myAttemptId = ++attemptIdRef.current;
     triggerHaptic();
     setIsLoading(true);
     setNotice('');
-    const ok = await actions.resumeSession();
-    setIsLoading(false);
-    if (ok) {
-      setActiveModal(null);
+    try {
+      const result = await actions.acceptPendingResume();
+      if (attemptIdRef.current !== myAttemptId) return;
+      if (result.ok) {
+        setActiveModal(null);
+        setIsDollyIn(true);
+      } else if (result.reason === 'ROOM_NOT_FOUND' || result.reason === 'INVALID_TOKEN') {
+        setNotice('Phòng không còn tồn tại (có thể máy chủ vừa khởi động lại).');
+      } else {
+        setNotice('Không thể kết nối máy chủ, vui lòng thử lại.');
+      }
+    } finally {
+      if (attemptIdRef.current === myAttemptId) {
+        submittingRef.current = false;
+        setIsLoading(false);
+      }
+    }
+  };
+
+  // 1-tap Reclaim Seat từ link ?room=XXXX&reclaim=<ticket>
+  const handleReclaimSeat = async () => {
+    if (!pendingReclaim || submittingRef.current) return;
+    submittingRef.current = true;
+    const myAttemptId = ++attemptIdRef.current;
+    triggerHaptic();
+    setIsLoading(true);
+    setNotice('');
+    try {
+      await actions.reclaimSeat(pendingReclaim.roomCode, pendingReclaim.ticket);
+      if (attemptIdRef.current !== myAttemptId) return;
+      setPendingReclaim(null);
       setIsDollyIn(true);
-      window.clearTimeout(navigationTimer.current);
-      navigationTimer.current = window.setTimeout(() => {
-        onNavigate?.('lobby');
-      }, 580);
-    } else {
-      setNotice('Bàn chơi cũ đã kết thúc hoặc không còn tồn tại.');
+    } catch (err) {
+      if (attemptIdRef.current !== myAttemptId) return;
+      const msg = err instanceof Error ? err.message : 'Link vào lại không hợp lệ hoặc đã hết hạn.';
+      setNotice(msg);
+      setPendingReclaim(null);
+    } finally {
+      if (attemptIdRef.current === myAttemptId) {
+        submittingRef.current = false;
+        setIsLoading(false);
+      }
+    }
+  };
+
+  const handleCopyCurrentLink = async () => {
+    if (typeof window === 'undefined') return;
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopiedAppLink(true);
+      window.setTimeout(() => setCopiedAppLink(false), 2000);
+    } catch {
+      // ignore clipboard error
     }
   };
 
@@ -290,16 +373,17 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
     });
   };
 
-  // Enter lobby with cinematic Camera Dolly-in
+  // Enter lobby (App.tsx tự điều hướng theo publicView.phase)
   const enterLobby = async (action: 'join' | 'create') => {
+    if (submittingRef.current) return;
     triggerHaptic();
-    const cleanCode = roomCode.replace(/\D/g, '').slice(0, 4);
+    const cleanCode = extractRoomCodeFromInput(roomCode);
     if (action === 'join' && cleanCode.length !== 4) {
       setNotice('Vui lòng nhập đủ 4 chữ số mã bàn.');
       return;
     }
     const cleanName = sanitizeNickname(nickname);
-    if (!cleanName && (action === 'join' || hostRoleSelection === 'player')) {
+    if (cleanName.length === 0 && (action === 'join' || hostRoleSelection === 'player')) {
       setNotice('Vui lòng nhập tên của bạn.');
       return;
     }
@@ -310,18 +394,18 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
       // ignore
     }
 
+    submittingRef.current = true;
+    const myAttemptId = ++attemptIdRef.current;
     setIsLoading(true);
     setNotice('');
 
     try {
       if (action === 'join') {
-        setDeviceMode('MULTI_DEVICE');
         await actions.joinRoom(cleanCode, cleanName);
       } else {
         const isSingle = deviceSelection === 'shared';
         const isPlayer = hostRoleSelection === 'player';
         const chosenMode = isSingle ? 'SINGLE_DEVICE' : 'MULTI_DEVICE';
-        setDeviceMode(chosenMode);
 
         await actions.createRoom({
           isPlayer,
@@ -331,18 +415,19 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
         });
       }
 
+      if (attemptIdRef.current !== myAttemptId) return;
       onPlayerJoined?.(cleanName);
       setActiveModal(null);
       setIsDollyIn(true);
-      window.clearTimeout(navigationTimer.current);
-      navigationTimer.current = window.setTimeout(() => {
-        onNavigate?.('lobby');
-      }, 580);
     } catch (err) {
+      if (attemptIdRef.current !== myAttemptId) return;
       const msg = err instanceof Error ? err.message : 'Không thể thực hiện thao tác';
       setNotice(msg);
     } finally {
-      setIsLoading(false);
+      if (attemptIdRef.current === myAttemptId) {
+        submittingRef.current = false;
+        setIsLoading(false);
+      }
     }
   };
 
@@ -409,6 +494,7 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
         dayNightFactor={dayNightFactor}
         cursorPos={cursorPos}
         parallaxOffset={parallaxOffset}
+        paused={isModalOpen}
       />
 
       {/* Camera Dolly-in curtain */}
@@ -418,9 +504,13 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
       <main className="home-main home-main-stage">
         <div
           className="home-center-stage"
-          style={{
-            transform: `perspective(900px) rotateX(${tilt.rotateX}deg) rotateY(${tilt.rotateY}deg)`,
-          }}
+          style={
+            isCoarseOrMobile
+              ? undefined
+              : {
+                  transform: `perspective(900px) rotateX(${tilt.rotateX}deg) rotateY(${tilt.rotateY}deg)`,
+                }
+          }
         >
           {/* Staggered Mist Title: MA SÓI */}
           <h1 className="center-hero-title" aria-label="MA SÓI">
@@ -463,6 +553,61 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
 
           {/* Central Hero Actions */}
           <div className="home-hero-actions-container">
+            {isAndroidInApp && (
+              <div className="home-env-banner" role="status">
+                <span>Nên mở bằng Chrome để không mất phiên khi chuyển ứng dụng.</span>
+                <div className="home-env-banner-actions">
+                  {chromeIntentUrl && (
+                    <a className="home-env-btn" href={chromeIntentUrl}>
+                      Mở bằng Chrome
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    className="home-env-btn is-secondary"
+                    onClick={() => void handleCopyCurrentLink()}
+                  >
+                    {copiedAppLink ? 'Đã chép link' : 'Chép link'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {localStorageBlocked && (
+              <div className="home-env-banner is-danger" role="alert">
+                <span>
+                  Trình duyệt đang chặn lưu trữ cục bộ (localStorage). Nếu tải lại trang bạn sẽ không tự giữ phiên.
+                </span>
+              </div>
+            )}
+
+            {pendingReclaim && (
+              <div className="home-reclaim-card" role="region" aria-label="Khôi phục ghế">
+                <div className="home-reclaim-card-title">
+                  Vào lại ghế phòng #{pendingReclaim.roomCode}
+                </div>
+                <span>Bấm 1 chạm để quay lại đúng ghế và vai trò của bạn.</span>
+                <div className="home-reclaim-card-actions">
+                  <button
+                    type="button"
+                    className="home-resume-btn"
+                    disabled={isLoading}
+                    onClick={() => void handleReclaimSeat()}
+                  >
+                    {isLoading ? 'Đang vào lại...' : 'Vào lại ghế'}
+                  </button>
+                  <button
+                    type="button"
+                    className="home-resume-dismiss-btn"
+                    disabled={isLoading}
+                    onClick={() => setPendingReclaim(null)}
+                  >
+                    Bỏ qua
+                  </button>
+                </div>
+              </div>
+            )}
+
             {(pendingResumePrompt || hasRecoverable) && (
               <div className="home-resume-banner" role="region" aria-label="Tiếp tục ván đang chơi">
                 <div className="home-resume-info">
@@ -630,7 +775,9 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
         <div
           className="home-modal-backdrop"
           role="presentation"
-          onClick={() => setActiveModal(null)}
+          onClick={() => {
+            if (!isLoading) setActiveModal(null);
+          }}
         >
           <div
             className="home-modal-card"
@@ -645,6 +792,7 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
                 ref={modalCloseBtn}
                 type="button"
                 className="modal-close-btn"
+                disabled={isLoading}
                 onClick={() => setActiveModal(null)}
                 aria-label="Đóng cửa sổ"
               >
@@ -652,7 +800,13 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
               </button>
             </div>
 
-            <div className="home-form">
+            <form
+              className="home-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void enterLobby('join');
+              }}
+            >
               {/* Khu vực Mã bàn */}
               <div className="join-code-section">
                 <div className="home-field-heading">
@@ -661,17 +815,22 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
 
                 <div className="join-code-boxes-wrapper">
                   <input
+                    ref={roomCodeInputRef}
                     id="modal-room-code"
                     className="home-code-input"
                     inputMode="numeric"
                     pattern="[0-9]*"
-                    maxLength={4}
                     value={roomCode}
+                    onPaste={(event) => {
+                      event.preventDefault();
+                      const pasted = event.clipboardData.getData('text');
+                      setNotice('');
+                      setRoomCode(extractRoomCodeFromInput(pasted));
+                    }}
                     onChange={(event) => {
                       setNotice('');
-                      setRoomCode(event.target.value.replace(/\D/g, '').slice(0, 4));
+                      setRoomCode(extractRoomCodeFromInput(event.target.value));
                     }}
-                    autoFocus
                   />
                   <div className="home-code-display join-code-grid" aria-hidden="true">
                     {[0, 1, 2, 3].map((idx) => {
@@ -695,7 +854,8 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
                   id="modal-nickname"
                   className="home-text-input"
                   value={nickname}
-                  maxLength={24}
+                  maxLength={MAX_NICKNAME_LENGTH}
+                  enterKeyHint="go"
                   onChange={(event) => {
                     setNotice('');
                     setNickname(event.target.value);
@@ -705,19 +865,32 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
               </div>
 
               <button
+                type="submit"
                 className={`home-button home-button-primary join-submit-btn ${
-                  roomCode.length === 4 && nickname.trim().length > 0 && !isLoading ? 'is-ready' : 'is-disabled'
+                  roomCode.length === 4 && sanitizeNickname(nickname).length > 0 && !isLoading
+                    ? 'is-ready'
+                    : 'is-disabled'
                 }`}
-                disabled={roomCode.length !== 4 || !nickname.trim() || isLoading}
-                onClick={() => enterLobby('join')}
+                disabled={roomCode.length !== 4 || sanitizeNickname(nickname).length === 0 || isLoading}
               >
                 <span>{isLoading ? 'Đang kết nối...' : 'Vào chơi'}</span>
               </button>
+
+              {isLoading && (
+                <button
+                  type="button"
+                  className="home-modal-cancel-btn"
+                  onClick={handleCancelSubmit}
+                >
+                  Hủy
+                </button>
+              )}
 
               {actions.hasRecoverableSession() && (
                 <button
                   type="button"
                   className="join-reconnect-inline"
+                  disabled={isLoading}
                   onClick={handleReconnect}
                 >
                   <span>Khôi phục ván chơi dở gần nhất</span>
@@ -730,7 +903,7 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
                   <span>{notice}</span>
                 </div>
               )}
-            </div>
+            </form>
           </div>
         </div>
       )}
@@ -740,7 +913,9 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
         <div
           className="home-modal-backdrop"
           role="presentation"
-          onClick={() => setActiveModal(null)}
+          onClick={() => {
+            if (!isLoading) setActiveModal(null);
+          }}
         >
           <div
             className="home-modal-card"
@@ -754,6 +929,7 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
               <button
                 type="button"
                 className="modal-close-btn"
+                disabled={isLoading}
                 onClick={() => setActiveModal(null)}
                 aria-label="Đóng cửa sổ"
               >
@@ -761,7 +937,13 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
               </button>
             </div>
 
-            <div className="home-form">
+            <form
+              className="home-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void enterLobby('create');
+              }}
+            >
               {/* Khu vực Chế độ chơi */}
               <div className="create-mode-section">
                 <div className="home-field-heading">
@@ -865,7 +1047,8 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
                     id="modal-host-name"
                     className="home-text-input"
                     value={nickname}
-                    maxLength={24}
+                    maxLength={MAX_NICKNAME_LENGTH}
+                    enterKeyHint="go"
                     onChange={(event) => {
                       setNotice('');
                       setNickname(event.target.value);
@@ -877,14 +1060,29 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
 
               {/* Nút Tạo bàn */}
               <button
+                type="submit"
                 className={`home-button home-button-primary create-submit-btn ${
-                  (hostRoleSelection === 'board' || nickname.trim().length > 0) && !isLoading ? 'is-ready' : 'is-disabled'
+                  (hostRoleSelection === 'board' || sanitizeNickname(nickname).length > 0) && !isLoading
+                    ? 'is-ready'
+                    : 'is-disabled'
                 }`}
-                disabled={(hostRoleSelection === 'player' && !nickname.trim()) || isLoading}
-                onClick={() => enterLobby('create')}
+                disabled={
+                  (hostRoleSelection === 'player' && sanitizeNickname(nickname).length === 0) ||
+                  isLoading
+                }
               >
                 <span>{isLoading ? 'Đang khởi tạo...' : 'Tạo bàn'}</span>
               </button>
+
+              {isLoading && (
+                <button
+                  type="button"
+                  className="home-modal-cancel-btn"
+                  onClick={handleCancelSubmit}
+                >
+                  Hủy
+                </button>
+              )}
 
               {notice && (
                 <div className="home-modal-alert" role="alert">
@@ -892,7 +1090,7 @@ export default function HomeScreen({ onNavigate, onPlayerJoined, onOpenRules, is
                   <span>{notice}</span>
                 </div>
               )}
-            </div>
+            </form>
           </div>
         </div>
       )}
