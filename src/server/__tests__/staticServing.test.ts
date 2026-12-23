@@ -59,7 +59,7 @@ describe('ServerApp - Healthcheck & Static Serving', () => {
     expect(mediaRes.status).toBe(200);
     expect(mediaRes.headers.get('content-type')).toBe('application/octet-stream');
     expect(mediaRes.headers.get('x-content-type-options')).toBe('nosniff');
-    expect(mediaRes.headers.get('cache-control')).toBe('no-store');
+    expect(mediaRes.headers.get('cache-control')).toBe('public, max-age=604800, immutable');
 
     const assetRes = await fetch(`http://127.0.0.1:${port}/assets/app.js`);
     expect(assetRes.status).toBe(200);

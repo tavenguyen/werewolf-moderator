@@ -1,8 +1,61 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.8.4' as const;
+export const APP_VERSION = 'v3.9.0' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.9.0',
+    releaseType: 'minor',
+    date: '2026-12-23',
+    title: 'Xác nhận 2 bước Bầy Sói, chuyển Host tự động, đồng bộ âm thanh & đại tu di động',
+    items: [
+      {
+        id: 'v390-wolf-pack-two-step-confirm',
+        tag: 'update',
+        summary: 'Tách lượt Bầy Ma Sói ở chế độ Nhiều máy (khi còn từ 2 Sói sống) thành 2 bước: Bước 1 chọn nạn nhân, Bước 2 hiển thị nạn nhân dự kiến để 100% Sói bấm Xác nhận chốt mới qua lượt (đổi mục tiêu tự hủy chốt; hết 120 giây tự chốt theo Bước 1)',
+      },
+      {
+        id: 'v390-host-auto-failover',
+        tag: 'update',
+        summary: 'Tự động chuyển quyền Quản trò sang người chơi đang kết nối khi Host rời phòng hoặc mất kết nối quá 30 giây (tự nâng lên PLAYER_HOST, mở loa quản trò, bảo toàn ghế/vai nếu Host cũ quay lại và không lộ vai trò)',
+      },
+      {
+        id: 'v390-spellcaster-mute-announcement-option',
+        tag: 'update',
+        summary: 'Thêm tùy chọn phòng cho Người phù phép (chỉ hiện trong Cài đặt khi bộ bài có vai này): cho phép tắt thông báo công khai ai bị cấm nói vào buổi sáng (mặc định vẫn BẬT công khai; khi tắt, chỉ riêng người bị cấm nói nhận cảnh báo bí mật kèm nút ẩn tránh lộ màn hình)',
+      },
+      {
+        id: 'v390-audio-sync-and-kick-eviction',
+        tag: 'fix',
+        summary: 'Đồng bộ hóa âm thanh giữa các máy trong chế độ Nhiều máy bằng audio:cue từ server (dùng chung biến thể lời dẫn và hẹn giờ theo serverClockOffsetMs / Web Audio clock); sửa lỗi xóa người chơi khỏi phòng nhưng máy họ chưa tự thoát ngay (phát room:kicked, rời room và xóa phiên)',
+      },
+      {
+        id: 'v390-perf-stability-and-room-hardening',
+        tag: 'update',
+        summary: 'Cải thiện độ mượt và ổn định kết nối di động (gộp snapshot giảm 3–4x re-render, chống bão auto-resume khi mở khóa máy, tăng ngưỡng ping chịu tắt màn hình, tách presence, lazy-load màn hình, cache âm thanh /media/*.dat kèm LRU RAM, tra cứu disconnect O(1)) và gia cố phòng chơi (rate limit, trần số phòng, mã phòng CSPRNG, khóa phòng Lobby, đá socket cũ, thông báo cleanup/shutdown)',
+      },
+      {
+        id: 'v390-untimed-special-phases-and-skip',
+        tag: 'update',
+        summary: 'Gỡ đồng hồ đếm ngược 6 pha đặc biệt buổi sáng kèm nút bỏ qua khi AFK có xác nhận 2 bước cho Quản trò; sửa kẹt mềm khi trục xuất khẩn cấp và dọn timer cuối ván (từ PR #39 9ea71b3)',
+      },
+      {
+        id: 'v390-mobile-ui-overhaul',
+        tag: 'ux',
+        summary: 'Đại tu giao diện di động (thanh Host 48px kèm bảng trượt, đồng hồ gọn DayScreen, HostScreen 3 tab, Phù thủy 2 tab Bình Cứu / Bình Độc) và sửa lỗi ảnh bài Android WebView, cắt chữ, tràn header, lag blur/pulse (từ PR #39 fac73ac, fb94176)',
+      },
+      {
+        id: 'v390-mobile-reconnect-and-reclaim-ticket',
+        tag: 'update',
+        summary: 'Thêm phiếu khôi phục ghế dùng 1 lần (ReclaimTicketModal), nhãn AFK 10 phút, cảnh báo mở bằng Chrome trên trình duyệt nhúng Android; sửa lỗi mất chạm, dán mã phòng và snapshot cũ khi kết nối lại (từ PR #39 ce4e453)',
+      },
+      {
+        id: 'v390-engine-rules-and-role-locks',
+        tag: 'fix',
+        summary: 'Khóa luật treo cổ đa số (MAJORITY), chọn ngẫu nhiên khi hòa bầu Trưởng làng, banner Nước Thánh Mục Sư và nhắc sáng Sói nguyền; sửa Bình Cứu/Bảo vệ chặn Sói nguyền và khóa tự đầu độc, tự cắn, câm 2 đêm liên tiếp (từ PR #39 8a1d159, bd138d8)',
+      },
+    ],
+  },
   {
     version: 'v3.8.4',
     releaseType: 'patch',

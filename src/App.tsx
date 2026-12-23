@@ -1,15 +1,36 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import HomeScreen from './screens/home/HomeScreen';
-import LobbyScreen from './screens/lobby/LobbyScreen';
-import RoleRevealScreen from './screens/reveal/RoleRevealScreen';
-import NightScreen from './screens/night/NightScreen';
-import DayScreen from './screens/day/DayScreen';
-import HostScreen from './screens/host/HostScreen';
-import SummaryScreen from './screens/summary/SummaryScreen';
-import RulesAndRolesDrawer from './components/RulesAndRolesDrawer';
 import { GameSessionProvider, useGameSession } from './adapters/useGameSession';
 import type { GamePhase } from './engine/types';
 import type { ScreenName } from './navigation';
+
+const LobbyScreen = lazy(() => import('./screens/lobby/LobbyScreen'));
+const RoleRevealScreen = lazy(() => import('./screens/reveal/RoleRevealScreen'));
+const NightScreen = lazy(() => import('./screens/night/NightScreen'));
+const DayScreen = lazy(() => import('./screens/day/DayScreen'));
+const HostScreen = lazy(() => import('./screens/host/HostScreen'));
+const SummaryScreen = lazy(() => import('./screens/summary/SummaryScreen'));
+const RulesAndRolesDrawer = lazy(() => import('./components/RulesAndRolesDrawer'));
+
+const screenFallbackStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  minHeight: '100dvh',
+  width: '100%',
+  background: '#0d0f13',
+  color: '#a39b8e',
+  fontSize: '14px',
+  letterSpacing: '0.04em',
+};
+
+function ScreenFallback() {
+  return (
+    <div style={screenFallbackStyle} role="status" aria-live="polite">
+      Đang tải...
+    </div>
+  );
+}
 
 const screens = ['home', 'lobby', 'reveal', 'night', 'day', 'host', 'summary'] as const satisfies readonly ScreenName[];
 
@@ -24,7 +45,7 @@ const screenLabels: Record<ScreenName, { title: string; keyNum: string }> = {
 };
 
 function AppContent() {
-  const { state, isAutoResumed } = useGameSession();
+  const { state, actions, isAutoResumed } = useGameSession();
   const [screen, setScreen] = useState<ScreenName>('home');
   const [rulesDrawerOpen, setRulesDrawerOpen] = useState(false);
   const [rulesDrawerTab, setRulesDrawerTab] = useState<'rules' | 'roles'>('rules');
@@ -178,6 +199,53 @@ function AppContent() {
         </div>
       )}
 
+      {state.hostTransferredNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            position: 'fixed',
+            top: 'max(12px, env(safe-area-inset-top))',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 1200,
+            width: 'min(92vw, 440px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+            padding: '10px 14px',
+            borderRadius: '10px',
+            background: '#1c1f28',
+            border: '1px solid rgba(201, 134, 56, 0.48)',
+            boxShadow: '0 8px 28px rgba(0, 0, 0, 0.55)',
+            color: '#ede7dc',
+            fontSize: '13px',
+            lineHeight: 1.4,
+          }}
+        >
+          <span>{state.hostTransferredNotice.message}</span>
+          <button
+            type="button"
+            aria-label="Đóng thông báo"
+            onClick={() => actions.clearHostTransferredNotice?.()}
+            style={{
+              flex: 'none',
+              padding: '4px 10px',
+              borderRadius: '6px',
+              border: '1px solid rgba(201, 134, 56, 0.4)',
+              background: 'rgba(201, 134, 56, 0.14)',
+              color: '#e09f53',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            Đóng
+          </button>
+        </div>
+      )}
+
       <div key={screen} className={`screen-container screen-${screen}${isDevMode ? ' has-dev-nav' : ''}`}>
         {screen === 'home' && (
           <HomeScreen
@@ -186,40 +254,46 @@ function AppContent() {
             isRulesOpen={rulesDrawerOpen}
           />
         )}
-        {screen === 'lobby' && (
-          <LobbyScreen
-            onNavigate={navigate}
-            onOpenRules={handleOpenRules}
-            pendingRecommendedRoleId={pendingRecommendedRoleId}
-            onConsumeRecommendedRole={() => setPendingRecommendedRoleId(null)}
-          />
-        )}
-        {screen === 'reveal' && (
-          <RoleRevealScreen onNavigate={navigate} onOpenRules={handleOpenRules} />
-        )}
-        {screen === 'night' && (
-          <NightScreen onNavigate={navigate} onOpenRules={handleOpenRules} />
-        )}
-        {screen === 'day' && (
-          <DayScreen onNavigate={navigate} onOpenRules={handleOpenRules} />
-        )}
-        {screen === 'host' && (
-          <HostScreen onNavigate={navigate} onOpenRules={handleOpenRules} />
-        )}
-        {screen === 'summary' && (
-          <SummaryScreen onNavigate={navigate} onOpenRules={handleOpenRules} />
-        )}
+        <Suspense fallback={<ScreenFallback />}>
+          {screen === 'lobby' && (
+            <LobbyScreen
+              onNavigate={navigate}
+              onOpenRules={handleOpenRules}
+              pendingRecommendedRoleId={pendingRecommendedRoleId}
+              onConsumeRecommendedRole={() => setPendingRecommendedRoleId(null)}
+            />
+          )}
+          {screen === 'reveal' && (
+            <RoleRevealScreen onNavigate={navigate} onOpenRules={handleOpenRules} />
+          )}
+          {screen === 'night' && (
+            <NightScreen onNavigate={navigate} onOpenRules={handleOpenRules} />
+          )}
+          {screen === 'day' && (
+            <DayScreen onNavigate={navigate} onOpenRules={handleOpenRules} />
+          )}
+          {screen === 'host' && (
+            <HostScreen onNavigate={navigate} onOpenRules={handleOpenRules} />
+          )}
+          {screen === 'summary' && (
+            <SummaryScreen onNavigate={navigate} onOpenRules={handleOpenRules} />
+          )}
+        </Suspense>
       </div>
 
-      <RulesAndRolesDrawer
-        isOpen={rulesDrawerOpen}
-        onClose={() => setRulesDrawerOpen(false)}
-        initialTab={rulesDrawerTab}
-        onRecommendRole={(roleId) => {
-          setPendingRecommendedRoleId(roleId);
-          setScreen('lobby');
-        }}
-      />
+      {rulesDrawerOpen && (
+        <Suspense fallback={null}>
+          <RulesAndRolesDrawer
+            isOpen={rulesDrawerOpen}
+            onClose={() => setRulesDrawerOpen(false)}
+            initialTab={rulesDrawerTab}
+            onRecommendRole={(roleId) => {
+              setPendingRecommendedRoleId(roleId);
+              setScreen('lobby');
+            }}
+          />
+        </Suspense>
+      )}
     </>
   );
 }

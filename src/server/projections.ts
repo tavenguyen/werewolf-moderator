@@ -224,6 +224,7 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
     gameGeneration: room.gameGeneration,
     phase: gameState?.phase ?? 'LOBBY',
     roundNumber: gameState?.roundNumber ?? 0,
+    isLobbyLocked: Boolean(room.isLobbyLocked),
     players: publicPlayers,
     deadlineAt: hideNightTurnTimer ? null : room.timers.deadlineAt,
     serverNow: Date.now(),
@@ -250,7 +251,10 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
       : undefined,
     princeRevealed: gameState?.princeRevealed,
     voteRevealCards: voteRevealCards.length > 0 ? voteRevealCards : undefined,
-    mutedPlayerId: gameState?.mutedPlayerId ?? null,
+    mutedPlayerId:
+      room.settings.spellcasterAnnounceMutedPublicly === false
+        ? null
+        : (gameState?.mutedPlayerId ?? null),
     doubleVoteDay: Boolean(gameState?.doubleVoteDay),
     runoffCandidates:
       gameState?.phase === 'DAY_RUNOFF' ? (gameState.dayState?.runoffCandidates ?? []) : undefined,
@@ -743,11 +747,23 @@ export function createPlayerPrivateView(
       (currentTurn.turnKey === 'wolf_pack' || currentTurn.turnKey === 'night_wolf_pack') &&
       currentTurn.activePlayerIds.includes(playerId)
     ) {
+      const livingActiveWolves = currentTurn.activePlayerIds.filter((id) => {
+        const gsWolf = gameState.players.find((p) => p.id === id);
+        const rpWolf = room.players.get(id);
+        return Boolean(gsWolf?.isAlive && !rpWolf?.leftRoom);
+      });
       skills.wolfPackDrafts = { ...(room.wolfPackDraftTargets ?? {}) };
       skills.wolfPackConfirmedIds = currentTurn.activePlayerIds.filter((id) =>
         room.nightActionAcks.has(id)
       );
       skills.wolfPackLocked = Boolean(room.nightPostActionPending);
+      skills.wolfPackRequiresFinalConfirm = livingActiveWolves.length >= 2;
+      skills.wolfPackAllPicked =
+        livingActiveWolves.length > 0 &&
+        livingActiveWolves.every((id) => room.nightActionAcks.has(id));
+      skills.wolfPackFinalConfirmedIds = livingActiveWolves.filter((id) =>
+        room.wolfPackFinalConfirmIds?.has(id)
+      );
     }
   }
 

@@ -20,6 +20,7 @@ export interface ServerAppOptions {
   distDir?: string;
   minNightDelaySec?: number;
   maxNightDelaySec?: number;
+  hostFailoverGraceMs?: number;
   nowFn?: () => number;
   feedbackEnv?: FeedbackServiceEnv;
   feedbackFetchFn?: typeof fetch;
@@ -168,7 +169,7 @@ function sendFileResponse(
 
   if (isMedia) {
     headers['X-Content-Type-Options'] = 'nosniff';
-    headers['Cache-Control'] = 'no-store';
+    headers['Cache-Control'] = 'public, max-age=604800, immutable';
   } else if (isHashedAsset) {
     headers['Cache-Control'] = 'public, max-age=31536000, immutable';
   } else if (isHtml) {
@@ -431,8 +432,8 @@ export function createServerApp(options: ServerAppOptions = {}): ServerAppInstan
       maxDisconnectionDuration: 2 * 60 * 1000,
       skipMiddlewares: true,
     },
-    pingInterval: 15000,
-    pingTimeout: 25000,
+    pingInterval: 25000,
+    pingTimeout: 60000,
     cors:
       corsOrigin === '*'
         ? {
@@ -450,6 +451,7 @@ export function createServerApp(options: ServerAppOptions = {}): ServerAppInstan
   const timerManager = new TimerManager({
     minNightDelaySec: options.minNightDelaySec,
     maxNightDelaySec: options.maxNightDelaySec,
+    hostFailoverGraceMs: options.hostFailoverGraceMs,
     nowFn: options.nowFn,
   });
 
@@ -469,6 +471,7 @@ export function createServerApp(options: ServerAppOptions = {}): ServerAppInstan
   };
 
   const stop = async (): Promise<void> => {
+    timerManager.destroy();
     roomService.destroy();
     io.disconnectSockets(true);
     return new Promise<void>((resolve, reject) => {
@@ -510,6 +513,11 @@ if (isMain) {
   const shutdown = (signal: string): void => {
     // eslint-disable-next-line no-console
     console.log(`[Werewolf Backend] Nhận tín hiệu ${signal}, đang đóng server...`);
+    app.io.emit('room:closed', {
+      reason: 'SERVER_RESTART',
+      message:
+        'Máy chủ đang khởi động lại để cập nhật, vui lòng thử vào lại sau ít giây.',
+    });
     void app.stop().finally(() => {
       process.exit(0);
     });

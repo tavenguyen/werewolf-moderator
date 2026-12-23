@@ -102,6 +102,8 @@ export class MockSocketIOServer extends EventEmitter {
     serverSock.setClient(clientSock);
 
     this.sockets.set(id, serverSock);
+    // Real Socket.IO automatically joins each socket to a private room named by its socket.id
+    this.addSocketToRoom(id, serverSock);
 
     // Kích hoạt event connection
     this.emit('connection', serverSock);
@@ -148,6 +150,22 @@ export class MockSocketIOServer extends EventEmitter {
         if (set) {
           for (const sock of set) {
             sock.emit(event, ...args);
+          }
+        }
+      },
+    };
+  }
+
+  public in(room: string) {
+    return {
+      emit: (event: string, ...args: unknown[]) => {
+        this.to(room).emit(event, ...args);
+      },
+      socketsLeave: (targetRoom: string) => {
+        const set = this.rooms.get(room);
+        if (set) {
+          for (const sock of Array.from(set)) {
+            sock.leave(targetRoom);
           }
         }
       },

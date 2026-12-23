@@ -86,6 +86,7 @@ export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
   lunarEventCadence: 'ALTERNATE_DAYS',
   lunarAllowSpiritism: true,
   arsonistTargetKnowsDoused: false,
+  spellcasterAnnounceMutedPublicly: true,
   customDeck: {
     werewolf: 2,
     seer: 1,
@@ -232,14 +233,17 @@ export function emitMorningAnnouncements(state: GameState): void {
       (p) => p.id === state.mutedPlayerId && p.isAlive
     );
     if (mutedPlayer) {
-      state.historyLogs.push(
-        `[${mutedPlayer.name}] đã bị phù phép câm lặng và không được phát biểu trong hôm nay!`
-      );
+      const announcePublicly = state.settings.spellcasterAnnounceMutedPublicly !== false;
+      if (announcePublicly) {
+        state.historyLogs.push(
+          `[${mutedPlayer.name}] đã bị phù phép câm lặng và không được phát biểu trong hôm nay!`
+        );
+      }
       appendMatchEvent(state, {
         roundNumber: state.roundNumber,
         stage: 'DAY_ANNOUNCEMENT',
         actionType: 'MUTE_ANNOUNCE',
-        visibility: 'PUBLIC',
+        visibility: announcePublicly ? 'PUBLIC' : 'SECRET_NIGHT',
         actor: null,
         targets: [snapshotPlayer(mutedPlayer)],
         outcome: 'SUCCESS',

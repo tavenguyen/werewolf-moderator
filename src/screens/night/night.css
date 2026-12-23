@@ -2434,6 +2434,35 @@ body.night-sleep-active {
   color: #fde68a;
 }
 
+.wolf-waiting-panel.is-final-step {
+  border-color: rgba(201, 134, 56, 0.55);
+  background: rgba(18, 20, 28, 0.96);
+}
+
+.wolf-projected-summary {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  background: rgba(20, 83, 45, 0.24);
+  color: #bbf7d0;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.wolf-final-confirm-btn {
+  border-color: rgba(34, 197, 94, 0.55);
+  background: rgba(22, 101, 52, 0.5);
+  color: #dcfce7;
+}
+
+.wolf-final-confirm-btn:disabled,
+.wolf-final-confirm-btn.disabled {
+  opacity: 0.72;
+  background: rgba(22, 101, 52, 0.22);
+  border-color: rgba(34, 197, 94, 0.3);
+  color: #a7f3d0;
+}
+
 .arsonist-doused-tag {
   color: #fb923c;
   font-weight: 600;

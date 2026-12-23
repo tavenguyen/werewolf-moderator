@@ -41,6 +41,7 @@ export interface GameSessionState {
   isConnecting: boolean;
   error?: { code: string; message: string } | null;
   roomClosedNotice?: string | null;
+  hostTransferredNotice?: { newHostPlayerId: PlayerId; newHostName: string; message: string } | null;
 }
 
 export interface CreateRoomOptions {
@@ -89,6 +90,7 @@ export interface GameSessionAdapter {
 
   sendNightAction(roleId: string, action: NightActionInput): Promise<void>;
   sendWolfDraft?(targetPlayerId: PlayerId | null): Promise<void>;
+  confirmWolfPackFinal?(): Promise<void>;
   sendDayVote(targetPlayerId: PlayerId | null): Promise<void>;
   sendPriestAction?(
     targetPlayerId: PlayerId,
@@ -119,7 +121,9 @@ export interface GameSessionAdapter {
   abortGameToLobby(): Promise<void>;
   endGameToSummary(): Promise<void>;
   hostCloseRoom(): Promise<void>;
+  hostSetLobbyLocked?(locked: boolean): Promise<void>;
   clearRoomClosedNotice?(): void;
+  clearHostTransferredNotice?(): void;
 
   // Dành riêng cho chế độ Single-device 1 máy chung
   setLocalActivePlayer?(playerId: PlayerId): void;

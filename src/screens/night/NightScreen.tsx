@@ -131,13 +131,25 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
   const isArsonist = currentTurnKey === 'arsonist' || currentTurnKey === 'night_arsonist';
   const isVigilante = currentTurnKey === 'vigilante' || currentTurnKey === 'night_vigilante';
   const isWitch = currentTurnKey === 'witch';
+  const wolfPackRequiresFinalConfirm = Boolean(privateView?.skills?.wolfPackRequiresFinalConfirm);
+  const wolfPackAllPicked = Boolean(privateView?.skills?.wolfPackAllPicked);
+  const wolfPackLocked = Boolean(privateView?.skills?.wolfPackLocked);
+  const wolfPackFinalConfirmedSet = new Set(privateView?.skills?.wolfPackFinalConfirmedIds ?? []);
+  const isWolfFinalConfirmStep = Boolean(
+    !isSingleDevice &&
+      isWolfPack &&
+      wolfPackRequiresFinalConfirm &&
+      wolfPackAllPicked &&
+      !wolfPackLocked
+  );
   const isWolfWaitingTeammates = Boolean(
     !isSingleDevice &&
       isWolfPack &&
       privateView?.isAlive &&
       privateView?.skills?.wolfPackLocked === false &&
       (hasSubmitted ||
-        (privateView.skills?.wolfPackConfirmedIds ?? []).includes(privateView.playerId))
+        (privateView.skills?.wolfPackConfirmedIds ?? []).includes(privateView.playerId) ||
+        (wolfPackRequiresFinalConfirm && wolfPackAllPicked))
   );
   const showNightActionWorkspace = canAct || showingResult || isWolfWaitingTeammates;
   const effectiveWolfChoices: Record<PlayerId, PlayerId | null> = {
@@ -2111,96 +2123,200 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
               </div>
             </div>
           ) : isWolfWaitingTeammates ? (
-            <div className="wolf-waiting-panel">
-              <div className="wolf-waiting-header">
-                <strong>✓ Đã ghi nhận lựa chọn của bạn</strong>
-                <p>Đang chờ Sói đồng đội bấm chốt. Bạn vẫn có thể quay lại chọn lại nếu cần.</p>
-              </div>
+            (() => {
+              const wolfIds = Array.from(
+                new Set([
+                  privateView!.playerId,
+                  ...(privateView?.teammates ?? []).map((t) => t.id),
+                  ...Object.keys(privateView?.skills?.wolfPackDrafts ?? {}),
+                ])
+              ).filter((wId) => {
+                const wolfPlayer = publicView?.players.find((p) => p.id === wId);
+                return !wolfPlayer || wolfPlayer.isAlive !== false;
+              });
+              const totalWolves = wolfIds.length;
+              const finalCount = wolfIds.filter((wId) => wolfPackFinalConfirmedSet.has(wId)).length;
+              const hasSelfFinalConfirmed = wolfPackFinalConfirmedSet.has(privateView!.playerId);
+              const aliveDraftTargets = wolfIds.map(
+                (wId) => privateView?.skills?.wolfPackDrafts?.[wId] ?? null
+              );
+              const aliveDistinctTargets = new Set(
+                aliveDraftTargets.filter((id): id is PlayerId => Boolean(id))
+              );
+              const aliveSkipCount = aliveDraftTargets.filter((id) => !id).length;
+              const isWolfStep2Split =
+                aliveDistinctTargets.size >= 2 ||
+                (aliveDistinctTargets.size === 1 && aliveSkipCount > 0);
+              const projectedSingleTargetId =
+                aliveDistinctTargets.size === 1 && aliveSkipCount === 0
+                  ? Array.from(aliveDistinctTargets)[0]
+                  : null;
+              const projectedTargetPlayer = projectedSingleTargetId
+                ? publicView?.players.find((p) => p.id === projectedSingleTargetId)
+                : null;
 
-              <div className="wolf-pack-draft-list" role="status">
-                {(() => {
-                  const wolfIds = Array.from(
-                    new Set([
-                      privateView!.playerId,
-                      ...(privateView?.teammates ?? []).map((t) => t.id),
-                      ...Object.keys(privateView?.skills?.wolfPackDrafts ?? {}),
-                    ])
-                  );
-                  return wolfIds.map((wId) => {
-                    const wolfPlayer = publicView?.players.find((p) => p.id === wId);
-                    if (wolfPlayer && wolfPlayer.isAlive === false) return null;
-                    const draftTargetId = privateView?.skills?.wolfPackDrafts?.[wId] ?? null;
-                    const targetPlayer = draftTargetId
-                      ? publicView?.players.find((p) => p.id === draftTargetId)
-                      : null;
-                    const isSelfWolf = wId === privateView?.playerId;
-                    const isLocked = wolfPackConfirmedSet.has(wId);
-                    return (
-                      <div key={wId} className={`wolf-pack-draft-row ${isLocked ? 'is-confirmed' : ''}`}>
-                        <span>
-                          <GameIcon name="wolf" size={14} />{' '}
-                          <strong>{wolfPlayer?.name ?? 'Sói'}{isSelfWolf ? ' (Bạn)' : ''}</strong>
-                        </span>
-                        <span className="wolf-pack-draft-choice">
-                          {targetPlayer ? `#${targetPlayer.seatIndex} ${targetPlayer.name}` : 'Chưa chọn'}
-                          <em className={`wolf-pack-status-tag ${isLocked ? 'is-locked' : ''}`}>
-                            {isLocked ? 'Đã chốt' : 'Đang chọn'}
-                          </em>
-                        </span>
+              return (
+                <div className={`wolf-waiting-panel ${isWolfFinalConfirmStep ? 'is-final-step' : ''}`}>
+                  <div className="wolf-waiting-header">
+                    <strong>
+                      {isWolfFinalConfirmStep
+                        ? 'Tất cả Sói đã chọn xong — Bước 2: Chốt cuối'
+                        : '✓ Đã ghi nhận lựa chọn của bạn'}
+                    </strong>
+                    <p>
+                      {isWolfFinalConfirmStep
+                        ? 'Kiểm tra mục tiêu của cả bầy rồi bấm xác nhận chốt để chuyển sang lượt tiếp theo.'
+                        : 'Đang chờ Sói đồng đội bấm chốt. Bạn vẫn có thể quay lại chọn lại nếu cần.'}
+                    </p>
+                  </div>
+
+                  {isWolfFinalConfirmStep && (
+                    isWolfStep2Split ? (
+                      <div className="wolf-disagreement-warning" role="alert">
+                        <strong>
+                          <GameIcon name="alert" size={14} /> Bầy Sói đang chọn khác mục tiêu nhau
+                        </strong>
+                        <p>
+                          Nếu chốt sẽ tính theo <b>đa số / ngẫu nhiên nếu hòa</b>.
+                        </p>
                       </div>
-                    );
-                  });
-                })()}
-              </div>
+                    ) : (
+                      <div className="wolf-projected-summary" role="status">
+                        {projectedTargetPlayer
+                          ? `Nạn nhân dự kiến: #${String(projectedTargetPlayer.seatIndex).padStart(2, '0')} ${projectedTargetPlayer.name}`
+                          : 'Dự kiến: Bỏ qua lượt cắn'}
+                      </div>
+                    )
+                  )}
 
-              {hasWolfDisagreement && (
-                <div className="wolf-disagreement-warning" role="alert">
-                  <strong><GameIcon name="alert" size={14} /> Bầy Sói đang chọn khác mục tiêu nhau</strong>
-                  <p>
-                    Nếu chốt đủ mà chưa thống nhất, hệ thống tính theo <b>đa số thắng</b> và <b>chọn ngẫu nhiên nếu hòa</b>.
-                  </p>
-                </div>
-              )}
-
-              <div className="role-actions">
-                <button
-                  type="button"
-                  className="secondary-button wolf-undo-btn"
-                  disabled={isSubmitting || !state.isConnected}
-                  onClick={async () => {
-                    const currentPick =
-                      selectedTargetId ??
-                      privateView?.skills?.wolfPackDrafts?.[privateView.playerId] ??
-                      null;
-                    setIsSubmitting(true);
-                    try {
-                      await actions.sendWolfDraft?.(currentPick);
-                      hasSubmittedRef.current = false;
-                      setHasSubmitted(false);
-                      setNotice('');
-                    } catch (err) {
-                      setNotice(
-                        err instanceof Error ? err.message : 'Không thể quay lại chọn lại lúc này.'
+                  <div className="wolf-pack-draft-list" role="status">
+                    {wolfIds.map((wId) => {
+                      const wolfPlayer = publicView?.players.find((p) => p.id === wId);
+                      const draftTargetId = privateView?.skills?.wolfPackDrafts?.[wId] ?? null;
+                      const targetPlayer = draftTargetId
+                        ? publicView?.players.find((p) => p.id === draftTargetId)
+                        : null;
+                      const isSelfWolf = wId === privateView?.playerId;
+                      const isFinalConfirmed = wolfPackFinalConfirmedSet.has(wId);
+                      const isStep1Locked = wolfPackConfirmedSet.has(wId);
+                      const isRowConfirmed = isWolfFinalConfirmStep ? isFinalConfirmed : isStep1Locked;
+                      const wolfSeatLabel = wolfPlayer
+                        ? `#${String(wolfPlayer.seatIndex).padStart(2, '0')} ${wolfPlayer.name}`
+                        : 'Sói';
+                      const targetLabel = targetPlayer
+                        ? `#${String(targetPlayer.seatIndex).padStart(2, '0')} ${targetPlayer.name}`
+                        : isWolfFinalConfirmStep
+                        ? 'Bỏ qua'
+                        : 'Chưa chọn';
+                      return (
+                        <div key={wId} className={`wolf-pack-draft-row ${isRowConfirmed ? 'is-confirmed' : ''}`}>
+                          <span>
+                            <GameIcon name="wolf" size={14} />{' '}
+                            <strong>{wolfSeatLabel}{isSelfWolf ? ' (Bạn)' : ''}</strong>
+                          </span>
+                          <span className="wolf-pack-draft-choice">
+                            <span>→ {targetLabel}</span>
+                            <em className={`wolf-pack-status-tag ${isRowConfirmed ? 'is-locked' : ''}`}>
+                              {isWolfFinalConfirmStep
+                                ? isFinalConfirmed
+                                  ? '✓ Đã chốt'
+                                  : 'Chờ bấm chốt'
+                                : isStep1Locked
+                                ? 'Đã chốt'
+                                : 'Đang chọn'}
+                            </em>
+                          </span>
+                        </div>
                       );
-                    } finally {
-                      setIsSubmitting(false);
-                    }
-                  }}
-                >
-                  ↩ Quay lại chọn lại
-                </button>
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={() => {
-                    setMultiTurnUnlocked(false);
-                    setMode('sleep');
-                  }}
-                >
-                  ☾ Ẩn màn hình chờ đồng đội
-                </button>
-              </div>
-            </div>
+                    })}
+                  </div>
+
+                  {!isWolfFinalConfirmStep && hasWolfDisagreement && (
+                    <div className="wolf-disagreement-warning" role="alert">
+                      <strong><GameIcon name="alert" size={14} /> Bầy Sói đang chọn khác mục tiêu nhau</strong>
+                      <p>
+                        Nếu chốt đủ mà chưa thống nhất, hệ thống tính theo <b>đa số thắng</b> và <b>chọn ngẫu nhiên nếu hòa</b>.
+                      </p>
+                    </div>
+                  )}
+
+                  <div className="role-actions">
+                    {isWolfFinalConfirmStep && (
+                      <button
+                        type="button"
+                        className={`primary-confirm-btn wolf-final-confirm-btn ${
+                          hasSelfFinalConfirmed || isPaused || isSubmitting || !state.isConnected
+                            ? 'disabled'
+                            : ''
+                        }`}
+                        disabled={
+                          hasSelfFinalConfirmed || isPaused || isSubmitting || !state.isConnected
+                        }
+                        onClick={async () => {
+                          if (hasSelfFinalConfirmed || isPaused || isSubmitting) return;
+                          setIsSubmitting(true);
+                          setNotice('');
+                          try {
+                            await actions.confirmWolfPackFinal?.();
+                          } catch (err) {
+                            setNotice(
+                              err instanceof Error
+                                ? err.message
+                                : 'Không thể xác nhận chốt nạn nhân lúc này.'
+                            );
+                          } finally {
+                            setIsSubmitting(false);
+                          }
+                        }}
+                      >
+                        <span>
+                          {hasSelfFinalConfirmed
+                            ? `✓ Đã chốt · Đang chờ đồng đội (${finalCount}/${totalWolves})`
+                            : `✓ Xác nhận chốt nạn nhân (${finalCount}/${totalWolves})`}
+                        </span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      className="secondary-button wolf-undo-btn"
+                      disabled={isSubmitting || !state.isConnected}
+                      onClick={async () => {
+                        const currentPick =
+                          selectedTargetId ??
+                          privateView?.skills?.wolfPackDrafts?.[privateView.playerId] ??
+                          null;
+                        setIsSubmitting(true);
+                        try {
+                          await actions.sendWolfDraft?.(currentPick);
+                          hasSubmittedRef.current = false;
+                          setHasSubmitted(false);
+                          setNotice('');
+                        } catch (err) {
+                          setNotice(
+                            err instanceof Error ? err.message : 'Không thể quay lại chọn lại lúc này.'
+                          );
+                        } finally {
+                          setIsSubmitting(false);
+                        }
+                      }}
+                    >
+                      {isWolfFinalConfirmStep ? '↩ Đổi mục tiêu' : '↩ Quay lại chọn lại'}
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => {
+                        setMultiTurnUnlocked(false);
+                        setMode('sleep');
+                      }}
+                    >
+                      ☾ Ẩn màn hình chờ đồng đội
+                    </button>
+                  </div>
+                </div>
+              );
+            })()
           ) : isMason ? (
             <div className="mason-turn-panel">
               <div className="mason-header-badge">
@@ -3060,6 +3176,16 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                             : `CHỌN ĐỦ 2 NẠN NHÂN (${wolfTargets.length}/2)`
                           : isWolfPack && selectedTargetId === null && wolfTargets.length === 0
                           ? 'CHỌN 1 NẠN NHÂN ĐỂ CẮN'
+                          : !isSingleDevice && isWolfPack && wolfPackRequiresFinalConfirm
+                          ? (() => {
+                              const pickedId = selectedTargetId ?? wolfTargets[0] ?? null;
+                              const pickedPlayer = pickedId
+                                ? publicView?.players.find((p) => p.id === pickedId)
+                                : null;
+                              return pickedPlayer
+                                ? `Chọn nạn nhân: ${pickedPlayer.name}`
+                                : 'Chọn nạn nhân';
+                            })()
                           : isWitch
                           ? witchBothUsed
                             ? 'XÁC NHẬN'
@@ -3151,7 +3277,9 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                             void handleConfirmAction(true);
                           }}
                         >
-                          {skipPolicy.skipButtonLabel}
+                          {!isSingleDevice && isWolfPack && wolfPackRequiresFinalConfirm
+                            ? 'Bỏ qua lượt cắn'
+                            : skipPolicy.skipButtonLabel}
                         </button>
                       )}
                   </div>
