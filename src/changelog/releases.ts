@@ -1,8 +1,26 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.9.0' as const;
+export const APP_VERSION = 'v3.9.1' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.9.1',
+    releaseType: 'patch',
+    date: '2026-12-24',
+    title: 'Chuẩn hóa thuật toán chia vai CSPRNG & giảm lặp vai liên tiếp',
+    items: [
+      {
+        id: 'v391-csprng-fisher-yates-shuffle',
+        tag: 'fix',
+        summary: 'Thay thế thuật toán xáo bài .sort(Math.random() - 0.5) bị sai lệch phân phối ở chế độ 1 máy và chuẩn hóa presets.ts sang Fisher-Yates dùng crypto.getRandomValues (rejection sampling loại bỏ modulo bias)',
+      },
+      {
+        id: 'v391-soft-anti-repeat-role-assignment',
+        tag: 'ux',
+        summary: 'Bổ sung cơ chế Soft Anti-Repeat (90/10) theo lịch sử 3 ván gần nhất trên cả Server và 1 máy: giảm mạnh tỷ lệ trùng vai liên tiếp (~75–85% ít lặp hơn) nhưng vẫn giữ 10% ngẫu nhiên thuần để chống suy luận loại trừ vai ván trước',
+      },
+    ],
+  },
   {
     version: 'v3.9.0',
     releaseType: 'minor',
