@@ -134,6 +134,7 @@ export interface RoomState {
   // Vé khôi phục ghế dùng 1 lần (Reclaim Ticket) và chống trùng request khi retry
   reclaimTickets?: Map<PlayerId, { ticket: string; expiresAt: number }>;
   recentRequestIds?: Map<string, { createdAt: number; result: unknown }>;
+  roleHistoryByPlayerId?: Map<PlayerId, string[]>;
 
   // Kết quả điều tra tạm thời trong đêm (chỉ gửi riêng cho người có quyền)
   seerInvestigationResult?: {

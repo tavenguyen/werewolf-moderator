@@ -434,14 +434,14 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
     durationMs: 7300,
   },
   hunter_shot: {
-    audioKey: 'hunter_shot',
-    subtitle: 'Khoan đã! Thợ săn vừa ngã xuống nhưng vẫn còn đạn nha! Cho mười lăm giây kéo theo một đứa đi cùng cho đỡ buồn nè!',
-    durationMs: 10800,
+    audioKey: 'hunter_death_taunt',
+    subtitle: 'Tao là bố của chúng mày, chúng mày là con tao, chúng mày đừng bao giờ cố gắng ăn tao!',
+    durationMs: 6500,
   },
   day_hunter_shoot: {
-    audioKey: 'hunter_shot',
-    subtitle: 'Khoan đã! Thợ săn vừa ngã xuống nhưng vẫn còn đạn nha! Cho mười lăm giây kéo theo một đứa đi cùng cho đỡ buồn nè!',
-    durationMs: 10800,
+    audioKey: 'hunter_death_taunt',
+    subtitle: 'Tao là bố của chúng mày, chúng mày là con tao, chúng mày đừng bao giờ cố gắng ăn tao!',
+    durationMs: 6500,
   },
   mayor_election: {
     audioKey: 'mayor_election',
@@ -535,8 +535,8 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   },
   game_over_third_party: {
     audioKey: 'game_over_third_party',
-    subtitle: 'Ú òa bất ngờ chưa! Cả Dân lẫn Sói đều cút sạch ra chuồng gà rồi, chúc mừng phe thứ ba cướp cúp ngoạn mục!',
-    durationMs: 8500,
+    subtitle: 'Úi giời ơi! Dễ vãi! Chẳng qua tao không muốn tỏa sáng thôi, tao chỉ để cho anh em có cơ hội tỏa sáng thôi!',
+    durationMs: 13300,
   },
 };
 
