@@ -18,6 +18,7 @@ import { appendMatchEvent, recordWinOutcomeEvent, snapshotPlayer } from '../engi
 import { ROLES_BY_ID } from '../engine/roles';
 import { generateNightTurnPlan } from '../engine/turnPlan';
 import { getSmartPreset } from '../engine/presets';
+import { assignRolesWithAntiRepeat, recordAssignedRoles } from '../engine/roleAssignment';
 import { applyAndValidateNightAction } from '../engine/nightActionValidator';
 import { applyNightTurnTimeoutFallback } from '../engine/nightTurnTimeoutFallback';
 import {
@@ -185,6 +186,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
         phase: 'LOBBY',
       },
       publicHistoryLogs: [],
+      roleHistoryByPlayerId: new Map(),
     };
   }
 
@@ -592,8 +594,17 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       roles = preset.roles;
     }
 
-    // Xáo trộn vai ngẫu nhiên
-    const shuffledRoles = [...roles].sort(() => Math.random() - 0.5);
+    // Xáo trộn vai ngẫu nhiên (CSPRNG Fisher-Yates + Soft Anti-Repeat qua các ván)
+    if (!this.roomState.roleHistoryByPlayerId) {
+      this.roomState.roleHistoryByPlayerId = new Map();
+    }
+    const playerIds = playersList.map((p) => p.id);
+    const shuffledRoles = assignRolesWithAntiRepeat(
+      playerIds,
+      roles,
+      this.roomState.roleHistoryByPlayerId
+    );
+    recordAssignedRoles(this.roomState.roleHistoryByPlayerId, playerIds, shuffledRoles);
 
     this.roomState.gameState = createInitialGameState(
       playersList.map((p) => ({ id: p.id, name: p.name, seatIndex: p.seatIndex })),
@@ -786,6 +797,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   public removeOfflinePlayer(playerId: PlayerId): void {
     if (this.roomState.gameState) return;
     this.roomState.players.delete(playerId);
+    this.roomState.roleHistoryByPlayerId?.delete(playerId);
     // Cập nhật lại seat index
     let idx = 1;
     for (const p of this.roomState.players.values()) {

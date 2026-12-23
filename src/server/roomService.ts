@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { DEFAULT_ROOM_SETTINGS, createInitialGameState, executeEmergencyEliminate } from '../engine/gameEngine';
 import { recordWinOutcomeEvent } from '../engine/matchLog';
 import { getSmartPreset } from '../engine/presets';
+import { assignRolesWithAntiRepeat, recordAssignedRoles } from '../engine/roleAssignment';
 import { CommandQueue } from './commandQueue';
 import { sanitizeNickname } from '../utils/mobileEnv';
 import type { PlayerId, RoomSettings } from '../engine/types';
@@ -760,14 +761,6 @@ export class RoomService {
       roleIds = [...preset.roles];
     }
 
-    // Shuffle role ngẫu nhiên (Fisher-Yates) bằng CSPRNG
-    for (let i = roleIds.length - 1; i > 0; i--) {
-      const j = crypto.randomInt(0, i + 1);
-      const temp = roleIds[i];
-      roleIds[i] = roleIds[j];
-      roleIds[j] = temp;
-    }
-
     const playersInput = Array.from(room.players.values())
       .sort((a, b) => a.seatIndex - b.seatIndex)
       .map((p) => ({
@@ -776,9 +769,20 @@ export class RoomService {
         seatIndex: p.seatIndex,
       }));
 
+    if (!room.roleHistoryByPlayerId) {
+      room.roleHistoryByPlayerId = new Map();
+    }
+    const playerIds = playersInput.map((p) => p.id);
+    const assignedRoleIds = assignRolesWithAntiRepeat(
+      playerIds,
+      roleIds,
+      room.roleHistoryByPlayerId
+    );
+    recordAssignedRoles(room.roleHistoryByPlayerId, playerIds, assignedRoleIds);
+
     room.gameState = createInitialGameState(
       playersInput,
-      roleIds,
+      assignedRoleIds,
       room.settings,
       room.gameGeneration
     );
@@ -946,6 +950,7 @@ export class RoomService {
     for (const [id, p] of room.players.entries()) {
       if (p.leftRoom === true && !p.isConnected) {
         room.players.delete(id);
+        room.roleHistoryByPlayerId?.delete(id);
       }
     }
     const remainingPlayers = Array.from(room.players.values()).sort(

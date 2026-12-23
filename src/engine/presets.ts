@@ -13,6 +13,7 @@ import {
   validateAntiLinearConstraints,
   type InfoScoreStatus,
 } from './balanceModel';
+import { fisherYatesShuffle } from './roleAssignment';
 
 export type PresetTheme = 'CLASSIC' | 'DEDUCTION' | 'CHAOS' | 'WOLVES' | 'THIRD_PARTY';
 
@@ -657,12 +658,7 @@ export function validateRoleList(roleIds: string[]): { isValid: boolean; reason?
 // Thuật toán sinh ngẫu nhiên có ràng buộc (generateDynamicBalancedDeck)
 // -----------------------------------------------------------------------------
 function shuffleArray<T>(array: T[]): T[] {
-  const arr = [...array];
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
+  return fisherYatesShuffle(array);
 }
 
 const MUTUALLY_EXCLUSIVE_PAIRS: ReadonlyArray<readonly [string, string]> = [
