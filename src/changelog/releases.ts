@@ -24,6 +24,11 @@ export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
         tag: 'audio',
         summary: 'Thêm âm thanh mới (hunter_death_taunt) phát ngay khi Thợ săn vừa chết hoặc lật bài chuẩn bị rút súng bắn trên cả chế độ 1 máy và Nhiều máy',
       },
+      {
+        id: 'v391-third-party-win-audio',
+        tag: 'audio',
+        summary: 'Cập nhật âm thanh chiến thắng phe Thứ 3 (game_over_third_party, cắt gọn từ clip 00:01.35–00:14.64) phát khi phe Thứ 3 giành chiến thắng trên cả chế độ 1 máy và Nhiều máy',
+      },
     ],
   },
   {

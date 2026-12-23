@@ -29,7 +29,7 @@ export const AUDIO_MANIFEST: Readonly<Record<string, PackedAudioEntry>> = {
   day_village_idiot_reveal: { path: '/media/bc1a799b38ae.dat', seed: 4123444123 },
   day_vote_v2: { path: '/media/f2302c98f88c.dat', seed: 1385479773 },
   day_vote: { path: '/media/946463d88dc0.dat', seed: 3612005620 },
-  game_over_third_party: { path: '/media/88411e742cf7.dat', seed: 1332544098 },
+  game_over_third_party: { path: '/media/0c1d680be155.dat', seed: 1332544098 },
   game_over_village: { path: '/media/725ab1d49805.dat', seed: 1097497950 },
   game_over_werewolf: { path: '/media/3455a328a820.dat', seed: 4112630296 },
   hunter_death_taunt: { path: '/media/8c743d8b35c8.dat', seed: 3396786752 },

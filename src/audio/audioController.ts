@@ -535,8 +535,8 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
   },
   game_over_third_party: {
     audioKey: 'game_over_third_party',
-    subtitle: 'Ú òa bất ngờ chưa! Cả Dân lẫn Sói đều cút sạch ra chuồng gà rồi, chúc mừng phe thứ ba cướp cúp ngoạn mục!',
-    durationMs: 8500,
+    subtitle: 'Úi giời ơi! Dễ vãi! Chẳng qua tao không muốn tỏa sáng thôi, tao chỉ để cho anh em có cơ hội tỏa sáng thôi!',
+    durationMs: 13300,
   },
 };
 
