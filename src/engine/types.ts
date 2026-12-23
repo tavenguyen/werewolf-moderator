@@ -341,6 +341,9 @@ export interface RoomSettings {
 
   // Variant rules - Arsonist (Kẻ phóng hỏa)
   arsonistTargetKnowsDoused?: boolean;
+
+  // Variant rules - Spellcaster (Phù thủy câm lặng)
+  spellcasterAnnounceMutedPublicly?: boolean;
 }
 
 export type LunarEventCategory =

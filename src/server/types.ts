@@ -52,6 +52,9 @@ export type ServerErrorCode =
   | 'CANNOT_TALLY_YET'
   | 'INVALID_SETTINGS'
   | 'INVALID_PAYLOAD'
+  | 'WOLF_PACK_NOT_ALL_PICKED'
+  | 'ROOM_LOCKED'
+  | 'RATE_LIMITED'
   | 'INTERNAL_ERROR';
 
 // -------------------------------------------------------------
@@ -107,6 +110,10 @@ export interface RoomState {
   nightActionsAccumulator: NightActions;
   nightActionAcks: Set<PlayerId>;
   wolfPackDraftTargets?: Record<PlayerId, PlayerId | null>;
+  wolfPackFinalConfirmIds?: Set<PlayerId>;
+  hostTransferPending?: boolean;
+  isLobbyLocked?: boolean;
+  audioCueSeq?: number;
   currentNightSeed?: number;
   roleRevealAcks: Set<PlayerId>;
   nightIntroUntil?: number | null;
@@ -221,6 +228,7 @@ export interface PublicRoomView {
   gameGeneration: number;
   phase: GamePhase;
   roundNumber: number;
+  isLobbyLocked?: boolean;
   players: PublicPlayerView[];
   deadlineAt: number | null;
   serverNow?: number;
@@ -321,6 +329,9 @@ export interface PlayerPrivateView {
     wolfPackDrafts?: Record<PlayerId, PlayerId | null>;
     wolfPackConfirmedIds?: PlayerId[];
     wolfPackLocked?: boolean;
+    wolfPackRequiresFinalConfirm?: boolean;
+    wolfPackAllPicked?: boolean;
+    wolfPackFinalConfirmedIds?: PlayerId[];
     accursedWolfUsed?: boolean;
     isMuted?: boolean;
     foxLostPower?: boolean;
@@ -531,4 +542,24 @@ export interface TimerSnapshotPayload {
 
 export interface PresenceUpdatePayload {
   onlineCount: number;
+}
+
+export interface AudioCuePayload {
+  seq: number;
+  audioKey: string;
+  variationIndex: number;
+  playAtServerMs: number;
+  mode: 'turn' | 'overlay';
+  force?: boolean;
+}
+
+export interface HostTransferredPayload {
+  newHostPlayerId: PlayerId;
+  newHostName: string;
+  previousHostWasPlayer: boolean;
+}
+
+export interface RoomKickedPayload {
+  reason: string;
+  message: string;
 }

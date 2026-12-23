@@ -365,7 +365,7 @@ describe('Realtime Backend - Multi-Device Resilience, Grace Timers & Secrecy', (
     expect(wolf0ReopenedView.canActCurrentTurn).toBe(true);
     expect(createPlayerPrivateView(room, wolf1.id)!.skills.wolfPackDrafts?.[wolf0.id]).toBe(seer.id);
 
-    // Both wolves confirm -> wolfPackLocked becomes true and further drafts reject ALREADY_ACTED
+    // Both wolves pick (step 1) -> requires final confirm (step 2), wolfPackLocked stays false
     await emitAck(wolf0.socket, 'night:action', {
       roomCode,
       token: wolf0.token,
@@ -377,6 +377,21 @@ describe('Realtime Backend - Multi-Device Resilience, Grace Timers & Secrecy', (
       token: wolf1.token,
       roleId: 'wolf_pack',
       action: { targetId: villager.id },
+    });
+    const step1DoneView = createPlayerPrivateView(room, wolf0.id)!;
+    expect(step1DoneView.skills.wolfPackRequiresFinalConfirm).toBe(true);
+    expect(step1DoneView.skills.wolfPackAllPicked).toBe(true);
+    expect(step1DoneView.skills.wolfPackLocked).toBe(false);
+
+    // Step 2: Both wolves final confirm -> wolfPackLocked becomes true and further drafts reject ALREADY_ACTED
+    await emitAck(wolf0.socket, 'night:wolfFinalConfirm', {
+      roomCode,
+      token: wolf0.token,
+    });
+    expect(createPlayerPrivateView(room, wolf0.id)!.skills.wolfPackLocked).toBe(false);
+    await emitAck(wolf1.socket, 'night:wolfFinalConfirm', {
+      roomCode,
+      token: wolf1.token,
     });
     expect(createPlayerPrivateView(room, wolf0.id)!.skills.wolfPackLocked).toBe(true);
     const lockedDraftRes = await emitAck<any>(wolf0.socket, 'night:wolfDraft', {

@@ -359,8 +359,8 @@ describe('Realtime Backend - Multi-Device Lifecycle (Leave, Abort, End Summary &
     mockIo.to = origTo;
 
     expect(hostLeaveGameOver.ok).toBe(true);
-    expect(hostLeaveGameOver.data).toEqual({ left: true, closed: true });
-    expect(gameOverClosedPayloads[0]?.reason).toBe('HOST_LEFT');
-    expect(roomService.getRoom(secondGame.roomCode)).toBeUndefined();
+    expect(hostLeaveGameOver.data).toEqual({ left: false, transferred: true });
+    expect(gameOverClosedPayloads).toHaveLength(0);
+    expect(roomService.getRoom(secondGame.roomCode)).toBeDefined();
   });
 });

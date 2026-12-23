@@ -686,7 +686,17 @@ export const NARRATION_VARIATIONS: Record<string, NarrationPrompt[]> = {
   ],
 };
 
+export interface AudioCuePayload {
+  seq: number;
+  audioKey: string;
+  variationIndex: number;
+  playAtServerMs: number;
+  mode: 'turn' | 'overlay';
+  force?: boolean;
+}
+
 export class AudioController {
+  private static readonly MAX_BUFFER_CACHE_ENTRIES = 24;
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private bgmGain: GainNode | null = null;
@@ -732,6 +742,7 @@ export class AudioController {
   private isDucked: boolean = false;
   private currentSubtitle: string = '';
   private lastPlayedTurnKey: string | null = null;
+  private lastServerCueSeq: number | null = null;
   private lastVariationIndexByKey: Map<string, number> = new Map();
   private voiceSafetyTimer: ReturnType<typeof setTimeout> | null = null;
   private ttsTimer: ReturnType<typeof setTimeout> | null = null;
@@ -2274,7 +2285,6 @@ export class AudioController {
       const timeoutId = controller ? setTimeout(() => controller.abort(), 8000) : null;
       try {
         const response = await fetch(entry.path, {
-          cache: 'no-store',
           ...(controller ? { signal: controller.signal } : {}),
         });
 
@@ -2332,8 +2342,50 @@ export class AudioController {
     };
   }
 
-  private async loadAudioBuffer(audioKey: string, ctx: AudioContext): Promise<AudioBuffer | null> {
+  private getCachedBuffer(audioKey: string): AudioBuffer | undefined {
     const cached = this.bufferCache.get(audioKey);
+    if (cached !== undefined) {
+      this.bufferCache.delete(audioKey);
+      this.bufferCache.set(audioKey, cached);
+    }
+    return cached;
+  }
+
+  private setCachedBuffer(audioKey: string, buffer: AudioBuffer): void {
+    if (this.bufferCache.has(audioKey)) {
+      this.bufferCache.delete(audioKey);
+    }
+    this.bufferCache.set(audioKey, buffer);
+    while (this.bufferCache.size > AudioController.MAX_BUFFER_CACHE_ENTRIES) {
+      const oldestKey = this.bufferCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.bufferCache.delete(oldestKey);
+    }
+  }
+
+  private getCachedNormalizationGain(audioKey: string): number | undefined {
+    const cached = this.bufferNormalizationGainCache.get(audioKey);
+    if (cached !== undefined) {
+      this.bufferNormalizationGainCache.delete(audioKey);
+      this.bufferNormalizationGainCache.set(audioKey, cached);
+    }
+    return cached;
+  }
+
+  private setCachedNormalizationGain(audioKey: string, gain: number): void {
+    if (this.bufferNormalizationGainCache.has(audioKey)) {
+      this.bufferNormalizationGainCache.delete(audioKey);
+    }
+    this.bufferNormalizationGainCache.set(audioKey, gain);
+    while (this.bufferNormalizationGainCache.size > AudioController.MAX_BUFFER_CACHE_ENTRIES) {
+      const oldestKey = this.bufferNormalizationGainCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.bufferNormalizationGainCache.delete(oldestKey);
+    }
+  }
+
+  private async loadAudioBuffer(audioKey: string, ctx: AudioContext): Promise<AudioBuffer | null> {
+    const cached = this.getCachedBuffer(audioKey);
     if (cached) return cached;
 
     if (typeof ctx.decodeAudioData !== 'function') return null;
@@ -2343,7 +2395,7 @@ export class AudioController {
 
     try {
       const audioBuffer = await decodeAudioDataCompat(ctx, bytesResult.bytes);
-      this.bufferCache.set(audioKey, audioBuffer);
+      this.setCachedBuffer(audioKey, audioBuffer);
       return audioBuffer;
     } catch {
       return null;
@@ -2496,13 +2548,13 @@ export class AudioController {
   }
 
   private getClipNormalizationGain(audioKey: string, buffer: AudioBuffer): number {
-    const cached = this.bufferNormalizationGainCache.get(audioKey);
+    const cached = this.getCachedNormalizationGain(audioKey);
     if (cached !== undefined) {
       return cached;
     }
 
     if (typeof buffer.getChannelData !== 'function' || !buffer.numberOfChannels) {
-      this.bufferNormalizationGainCache.set(audioKey, 1);
+      this.setCachedNormalizationGain(audioKey, 1);
       return 1;
     }
 
@@ -2516,15 +2568,15 @@ export class AudioController {
         }
       }
       if (channels.length === 0) {
-        this.bufferNormalizationGainCache.set(audioKey, 1);
+        this.setCachedNormalizationGain(audioKey, 1);
         return 1;
       }
 
       const analysis = Effect.runSync(computeBufferLoudnessGainEffect({ channels }));
-      this.bufferNormalizationGainCache.set(audioKey, analysis.normalizationGain);
+      this.setCachedNormalizationGain(audioKey, analysis.normalizationGain);
       return analysis.normalizationGain;
     } catch {
-      this.bufferNormalizationGainCache.set(audioKey, 1);
+      this.setCachedNormalizationGain(audioKey, 1);
       return 1;
     }
   }
@@ -2561,6 +2613,7 @@ export class AudioController {
     turnKey?: string,
     ignoreVoicePolicy = false,
     onComplete?: () => void,
+    startAtCtxTime?: number,
   ): boolean {
     if (!this.voiceGain || seq !== this.narrationSeq) {
       return false;
@@ -2630,16 +2683,22 @@ export class AudioController {
         finishVoice();
       };
 
+      const scheduledWhen =
+        startAtCtxTime !== undefined && startAtCtxTime > ctx.currentTime ? startAtCtxTime : 0;
       if (offsetSec > 0) {
-        source.start(0, offsetSec);
+        source.start(scheduledWhen, offsetSec);
       } else {
-        source.start(0);
+        source.start(scheduledWhen);
       }
 
+      const scheduledDelayMs =
+        scheduledWhen > ctx.currentTime
+          ? Math.ceil((scheduledWhen - ctx.currentTime) * 1000)
+          : 0;
       if (this.voiceSafetyTimer) {
         clearTimeout(this.voiceSafetyTimer);
       }
-      this.voiceSafetyTimer = setTimeout(finishVoice, safetyMs);
+      this.voiceSafetyTimer = setTimeout(finishVoice, safetyMs + scheduledDelayMs);
       return true;
     } catch {
       this.currentVoiceSource = null;
@@ -2668,6 +2727,7 @@ export class AudioController {
     onEnd: () => void,
     ignoreVoicePolicy = false,
     safetyMsFallback = 8000,
+    targetLocalMs?: number,
   ): Promise<boolean> {
     const buffer = await this.loadAudioBuffer(audioKey, ctx);
     if (!buffer || seq !== this.narrationSeq || !this.voiceGain) {
@@ -2702,19 +2762,38 @@ export class AudioController {
       return false;
     }
 
-    const durationMs = Math.ceil((buffer.duration || 0) * 1000);
+    let offsetSec = 0;
+    let startAtCtxTime: number | undefined;
+    if (targetLocalMs !== undefined && Number.isFinite(targetLocalMs)) {
+      const deltaSec = (targetLocalMs - Date.now()) / 1000;
+      if (deltaSec < -3.0) {
+        return false;
+      }
+      if (deltaSec > 0) {
+        startAtCtxTime = ctx.currentTime + deltaSec;
+      } else if (deltaSec > -1.5) {
+        const seekSec = Math.abs(deltaSec);
+        if (buffer.duration > 0 && seekSec >= buffer.duration) {
+          return false;
+        }
+        offsetSec = seekSec;
+      }
+    }
+
+    const durationMs = Math.ceil(Math.max(0, (buffer.duration || 0) - offsetSec) * 1000);
     const safetyMs = durationMs > 0 ? Math.max(4000, durationMs + 2000) : safetyMsFallback;
     return this.startVoiceSourceFromBuffer(
       buffer,
       audioKey,
       ctx,
       seq,
-      0,
+      offsetSec,
       safetyMs,
       onEnd,
       this.activeTurnKey,
       ignoreVoicePolicy,
       this.activeOnComplete ?? undefined,
+      startAtCtxTime,
     );
   }
 
@@ -3318,6 +3397,7 @@ export class AudioController {
     onComplete?: () => void,
     turnKey?: string,
     ignoreVoicePolicy = false,
+    targetLocalMs?: number,
   ): void {
     const voiceBlocked = ignoreVoicePolicy
       ? this.isMuted
@@ -3400,6 +3480,7 @@ export class AudioController {
           finishVoice,
           ignoreVoicePolicy,
           maxSafetyMs,
+          targetLocalMs,
         );
         if (played || seq !== this.narrationSeq) return;
 
@@ -3411,6 +3492,7 @@ export class AudioController {
             finishVoice,
             ignoreVoicePolicy,
             maxSafetyMs,
+            targetLocalMs,
           );
           if (fallbackPlayed || seq !== this.narrationSeq) return;
         }
@@ -3524,7 +3606,7 @@ export class AudioController {
 
     void (async () => {
       try {
-        const cachedBuffer = this.bufferCache.get(audioKey) ?? null;
+        const cachedBuffer = this.getCachedBuffer(audioKey) ?? null;
         const [unlocked, bytesResult] = await Promise.all([
           unlockPromise,
           cachedBuffer
@@ -3543,7 +3625,7 @@ export class AudioController {
             if (typeof this.ctx.decodeAudioData === 'function') {
               try {
                 buffer = await decodeAudioDataCompat(this.ctx, bytesResult.bytes);
-                this.bufferCache.set(audioKey, buffer);
+                this.setCachedBuffer(audioKey, buffer);
               } catch (err) {
                 decodeError = new AudioDecodeError({
                   audioKey,
@@ -3812,12 +3894,85 @@ export class AudioController {
   }
 
   /**
+   * Phát audio cue được đồng bộ từ server (MULTI_DEVICE):
+   * - Khử trùng lặp theo seq (trừ khi force = true).
+   * - Chọn biến thể cố định theo variationIndex để mọi máy phát cùng một câu.
+   * - Bỏ qua cue đã trễ > 3.0s; lên lịch Web Audio nếu chưa tới giờ; seek bù nếu trễ < 1.5s.
+   */
+  public playAudioCue(cue: AudioCuePayload, serverClockOffsetMs: number): void {
+    if (!cue || typeof cue.audioKey !== 'string') return;
+    if (!cue.force && this.lastServerCueSeq !== null && cue.seq <= this.lastServerCueSeq) {
+      return;
+    }
+
+    const offsetMs = Number.isFinite(serverClockOffsetMs) ? serverClockOffsetMs : 0;
+    const targetLocalMs = cue.playAtServerMs - offsetMs;
+    const deltaSec = (targetLocalMs - Date.now()) / 1000;
+
+    if (this.lastServerCueSeq === null || cue.seq > this.lastServerCueSeq) {
+      this.lastServerCueSeq = cue.seq;
+    }
+
+    if (deltaSec < -3.0) {
+      return;
+    }
+
+    const variations = NARRATION_VARIATIONS[cue.audioKey];
+    const fallbackPrompt = NARRATION_PROMPTS[cue.audioKey];
+    const prompt =
+      variations &&
+      variations.length > 0 &&
+      Number.isFinite(cue.variationIndex) &&
+      cue.variationIndex >= 0
+        ? variations[Math.floor(cue.variationIndex) % variations.length]
+        : fallbackPrompt;
+    if (!prompt) {
+      return;
+    }
+
+    void this.unlockAudio();
+
+    if (cue.mode === 'turn') {
+      this.lastPlayedTurnKey = cue.audioKey;
+      this.setSubtitle(prompt.subtitle);
+    }
+
+    const muteReason = this.getVoiceMuteReason(cue.audioKey);
+    if (muteReason !== null) {
+      if (cue.mode === 'turn') {
+        this.playTransitionChime();
+        this.resetVoicePlayback();
+        this.duckBGM(false);
+      }
+      return;
+    }
+
+    if (typeof window !== 'undefined' && (!this.ctx || this.ctx.state !== 'running')) {
+      if (cue.mode === 'turn') {
+        this.pendingTurnKey = cue.audioKey;
+        this.pendingTurnSetAt = Date.now();
+      }
+      return;
+    }
+
+    if (cue.mode === 'turn') {
+      this.pendingTurnKey = null;
+      this.pendingTurnSetAt = null;
+      this.playTransitionChime();
+    }
+
+    const seq = this.resetVoicePlayback();
+    this.playPromptAudio(prompt, fallbackPrompt, seq, undefined, cue.audioKey, false, targetLocalMs);
+  }
+
+  /**
    * Dọn sạch toàn bộ âm thanh và giải phóng tài nguyên (dùng khi Rời phòng hoặc Rematch).
    */
   public stopAll(): void {
     this.pendingBgmKey = null;
     this.pendingTurnKey = null;
     this.pendingTurnSetAt = null;
+    this.lastServerCueSeq = null;
     this.playbackContext = { phase: null, isPaused: false, autoUnmuteOnNight: true };
     this.stopSingleDeviceNightKeepAlive();
     this.activeBgmPlayback = null;

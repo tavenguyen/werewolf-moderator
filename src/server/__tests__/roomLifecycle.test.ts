@@ -193,7 +193,10 @@ describe('Realtime Backend - Room Lifecycle & Authentication', () => {
     // Player 2 được dịch chuyển lên ghế 0
     expect(room.players.get(j2.data.playerId)?.seatIndex).toBe(0);
 
-    // Host rời phòng ở Lobby -> phòng bị hủy
+    // Player 2 rời phòng (chỉ còn Host) rồi Host rời phòng ở Lobby -> phòng bị hủy
+    await new Promise((resolve) => {
+      p2.emit('room:leave', { roomCode, token: j2.data.playerToken }, resolve);
+    });
     const hostLeave: any = await new Promise((resolve) => {
       hostClient.emit('room:leave', { roomCode, token: hostToken }, resolve);
     });
@@ -493,11 +496,15 @@ describe('Realtime Backend - Room Lifecycle & Authentication', () => {
     });
 
     let closedReason: string | null = null;
+    let transferredPayload: any = null;
     const origTo = mockIo.to.bind(mockIo);
     mockIo.to = ((target: string) => {
       const res = origTo(target);
       return {
         emit: (event: string, ...args: unknown[]) => {
+          if (target === roomCode && event === 'room:hostTransferred') {
+            transferredPayload = args[0];
+          }
           if (target === roomCode && event === 'room:closed') {
             closedReason = (args[0] as { reason: string })?.reason ?? null;
           }
@@ -510,6 +517,7 @@ describe('Realtime Backend - Room Lifecycle & Authentication', () => {
       hostClient.emit('room:leave', { roomCode, token: hostToken }, resolve);
     });
     expect(leaveRes.ok).toBe(true);
-    expect(closedReason).toBe('HOST_LEFT');
+    expect(closedReason).toBeNull();
+    expect(transferredPayload?.newHostName).toBe('Guest');
   });
 });

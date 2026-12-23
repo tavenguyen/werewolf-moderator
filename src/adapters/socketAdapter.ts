@@ -38,6 +38,7 @@ import type {
   TimerSnapshotPayload,
 } from '../server/types';
 import type { GamePhase, PlayerId, RoomSettings, SeanceQuestionId } from '../engine/types';
+import type { AudioCuePayload } from '../audio/audioController';
 import type { RecoverableSessionSummary } from './localEngineAdapter';
 
 const STORAGE_KEY = 'werewolf_socket_session';
@@ -97,6 +98,14 @@ export class SocketAdapter implements GameSessionAdapter {
   private sessionEpoch = 0;
   private isSelfClosingRoom = false;
   private lifecycleCleanup: (() => void) | null = null;
+  private audioCueCallback: ((cue: AudioCuePayload, serverClockOffsetMs: number) => void) | null =
+    null;
+  private hostTransferredCallback: ((isNowHost: boolean) => void) | null = null;
+  private activeResumePromise: Promise<ResumeSessionResult> | null = null;
+  private lastAutoResumeAt = 0;
+  private static readonly AUTO_RESUME_COOLDOWN_MS = 1500;
+  private pendingSnapshotPatch: Partial<GameSessionState> | null = null;
+  private snapshotFlushScheduled = false;
 
   constructor(
     serverUrl?: string,
@@ -139,7 +148,18 @@ export class SocketAdapter implements GameSessionAdapter {
       isConnecting: false,
       error: null,
       roomClosedNotice: null,
+      hostTransferredNotice: null,
     };
+  }
+
+  public setAudioCueHandler(
+    handler: ((cue: AudioCuePayload, serverClockOffsetMs: number) => void) | null
+  ): void {
+    this.audioCueCallback = handler;
+  }
+
+  public setHostTransferredHandler(handler: ((isNowHost: boolean) => void) | null): void {
+    this.hostTransferredCallback = handler;
   }
 
   public getState(): GameSessionState {
@@ -154,8 +174,7 @@ export class SocketAdapter implements GameSessionAdapter {
     };
   }
 
-  private updateState(partial: Partial<GameSessionState>): void {
-    this.state = { ...this.state, ...partial };
+  private notifyListeners(): void {
     for (const listener of this.listeners) {
       try {
         listener(this.state);
@@ -163,6 +182,54 @@ export class SocketAdapter implements GameSessionAdapter {
         // ignore listener errors
       }
     }
+  }
+
+  private clearPendingSnapshotFlush(): void {
+    this.pendingSnapshotPatch = null;
+    this.snapshotFlushScheduled = false;
+  }
+
+  private updateState(partial: Partial<GameSessionState>): void {
+    this.clearPendingSnapshotFlush();
+    this.state = { ...this.state, ...partial };
+    this.notifyListeners();
+  }
+
+  private queueSnapshotState(partial: Partial<GameSessionState>): void {
+    this.pendingSnapshotPatch = { ...(this.pendingSnapshotPatch ?? {}), ...partial };
+    this.state = { ...this.state, ...partial };
+    if (this.snapshotFlushScheduled) {
+      return;
+    }
+    this.snapshotFlushScheduled = true;
+    const flush = () => {
+      if (!this.snapshotFlushScheduled) return;
+      this.snapshotFlushScheduled = false;
+      this.pendingSnapshotPatch = null;
+      this.notifyListeners();
+    };
+    if (typeof queueMicrotask === 'function') {
+      queueMicrotask(flush);
+    } else {
+      void Promise.resolve().then(flush);
+    }
+  }
+
+  private triggerAutoResume(): void {
+    if (!this.state.roomCode && !this.hasRecoverableSession()) {
+      return;
+    }
+    const now = Date.now();
+    if (now - this.lastAutoResumeAt < SocketAdapter.AUTO_RESUME_COOLDOWN_MS) {
+      return;
+    }
+    if (this.activeResumePromise) {
+      return;
+    }
+    this.lastAutoResumeAt = now;
+    void this.resumeSessionWithResult().catch(() => {
+      // ignore silent re-sync error
+    });
   }
 
   private ensureSocket(): Socket {
@@ -191,9 +258,7 @@ export class SocketAdapter implements GameSessionAdapter {
       this.updateState({ isConnected: true, isConnecting: false, error: null });
       // Chỉ tự động khôi phục phiên (resume) khi adapter đã có phiên phòng hoạt động trước khi rớt mạng
       if (hadActiveSession) {
-        void this.resumeSession().catch(() => {
-          // ignore reconnect error
-        });
+        this.triggerAutoResume();
       }
     });
 
@@ -232,7 +297,7 @@ export class SocketAdapter implements GameSessionAdapter {
           ? { serverClockOffsetMs: view.serverNow - Date.now() }
           : {};
       if (view.phase === 'LOBBY') {
-        this.updateState({
+        this.queueSnapshotState({
           publicView: view,
           roomCode: view.roomCode,
           postGameView: null,
@@ -240,7 +305,7 @@ export class SocketAdapter implements GameSessionAdapter {
           ...clockOffsetPatch,
         });
       } else {
-        this.updateState({ publicView: view, roomCode: view.roomCode, ...clockOffsetPatch });
+        this.queueSnapshotState({ publicView: view, roomCode: view.roomCode, ...clockOffsetPatch });
       }
     });
 
@@ -250,12 +315,12 @@ export class SocketAdapter implements GameSessionAdapter {
         typeof snapshot.serverNow === 'number' && Number.isFinite(snapshot.serverNow)
           ? { serverClockOffsetMs: snapshot.serverNow - Date.now() }
           : {};
-      this.updateState({ timerSnapshot: snapshot, ...clockOffsetPatch });
+      this.queueSnapshotState({ timerSnapshot: snapshot, ...clockOffsetPatch });
     });
 
     this.socket.on('room:hostSnapshot', (hostView: HostBoardView) => {
       if (this.shouldIgnoreRoomEvent(hostView.publicRoom?.roomCode)) return;
-      this.updateState({ hostView });
+      this.queueSnapshotState({ hostView });
     });
 
     this.socket.on('room:playerSnapshot', (privateView: PlayerPrivateView) => {
@@ -268,7 +333,7 @@ export class SocketAdapter implements GameSessionAdapter {
       ) {
         return;
       }
-      this.updateState({
+      this.queueSnapshotState({
         privateView,
         playerId: privateView.playerId,
         mySeatIndex: privateView.seatIndex,
@@ -294,11 +359,79 @@ export class SocketAdapter implements GameSessionAdapter {
         privateView: null,
         postGameView: null,
         timerSnapshot: null,
+        hostTransferredNotice: null,
         error: null,
         roomClosedNotice: wasSelfClosing
           ? null
           : payload?.message || 'Quản trò đã đóng phòng.',
       });
+    });
+
+    this.socket.on('room:kicked', (payload?: { reason?: string; message?: string }) => {
+      this.sessionEpoch += 1;
+      this.clearStoredSession();
+      this.token = null;
+      this.pendingRoomCode = null;
+      this.pendingJoinOrCreate = false;
+      this.updateState({
+        roomCode: '',
+        playerId: undefined,
+        mySeatIndex: undefined,
+        isHost: false,
+        hostMode: 'CENTER_BOARD',
+        publicView: null,
+        hostView: null,
+        privateView: null,
+        postGameView: null,
+        timerSnapshot: null,
+        hostTransferredNotice: null,
+        error: null,
+        roomClosedNotice: payload?.message || 'Bạn đã bị Quản trò xóa khỏi phòng.',
+      });
+    });
+
+    this.socket.on(
+      'room:hostTransferred',
+      (payload?: {
+        newHostPlayerId: PlayerId;
+        newHostName: string;
+        previousHostWasPlayer: boolean;
+      }) => {
+        if (!payload || !payload.newHostPlayerId) return;
+        if (this.shouldIgnoreRoomEvent()) return;
+
+        if (payload.newHostPlayerId === this.state.playerId) {
+          const existing = this.getStoredSession();
+          if (existing) {
+            this.saveSession({ ...existing, isHost: true, hostMode: 'PLAYER_HOST' });
+          }
+          this.updateState({
+            isHost: true,
+            hostMode: 'PLAYER_HOST',
+            hostTransferredNotice: {
+              newHostPlayerId: payload.newHostPlayerId,
+              newHostName: payload.newHostName,
+              message: 'Bạn đã trở thành Quản trò của phòng!',
+            },
+          });
+          this.hostTransferredCallback?.(true);
+        } else if (this.state.isHost) {
+          const existing = this.getStoredSession();
+          if (existing) {
+            this.saveSession({ ...existing, isHost: false });
+          }
+          this.updateState({
+            isHost: false,
+            hostView: null,
+          });
+          this.hostTransferredCallback?.(false);
+        }
+      }
+    );
+
+    this.socket.on('audio:cue', (cue: AudioCuePayload) => {
+      if (!cue || this.shouldIgnoreRoomEvent()) return;
+      this.audioCueCallback?.(cue, this.state.serverClockOffsetMs ?? 0);
     });
 
     this.socket.on('game:postGame', (postGameView: PostGameView) => {
@@ -343,9 +476,7 @@ export class SocketAdapter implements GameSessionAdapter {
         return;
       }
       if (this.socket.connected && this.state.roomCode && this.token) {
-        void this.resumeSession().catch(() => {
-          // ignore silent re-sync error
-        });
+        this.triggerAutoResume();
       }
     };
 
@@ -645,6 +776,7 @@ export class SocketAdapter implements GameSessionAdapter {
       deviceMode: 'MULTI_DEVICE',
       error: null,
       roomClosedNotice: null,
+      hostTransferredNotice: null,
     });
 
     this.saveSession({
@@ -717,6 +849,7 @@ export class SocketAdapter implements GameSessionAdapter {
       deviceMode: 'MULTI_DEVICE',
       error: null,
       roomClosedNotice: null,
+      hostTransferredNotice: null,
     });
 
     this.saveSession({
@@ -737,6 +870,19 @@ export class SocketAdapter implements GameSessionAdapter {
   }
 
   public async resumeSessionWithResult(): Promise<ResumeSessionResult> {
+    if (this.activeResumePromise) {
+      return this.activeResumePromise;
+    }
+    const promise = this.runResumeSessionWithResult().finally(() => {
+      if (this.activeResumePromise === promise) {
+        this.activeResumePromise = null;
+      }
+    });
+    this.activeResumePromise = promise;
+    return promise;
+  }
+
+  private async runResumeSessionWithResult(): Promise<ResumeSessionResult> {
     const myEpoch = this.sessionEpoch;
     const saved = this.getStoredSession();
     if (!saved || !saved.roomCode || !saved.token) {
@@ -899,6 +1045,7 @@ export class SocketAdapter implements GameSessionAdapter {
       deviceMode: 'MULTI_DEVICE',
       error: null,
       roomClosedNotice: null,
+      hostTransferredNotice: null,
     });
 
     this.saveSession({
@@ -949,11 +1096,16 @@ export class SocketAdapter implements GameSessionAdapter {
       timerSnapshot: null,
       error: null,
       roomClosedNotice: null,
+      hostTransferredNotice: null,
     });
   }
 
   public clearRoomClosedNotice(): void {
     this.updateState({ roomClosedNotice: null });
+  }
+
+  public clearHostTransferredNotice(): void {
+    this.updateState({ hostTransferredNotice: null });
   }
 
   public async updateSettings(settings: Partial<RoomSettings>): Promise<void> {
@@ -1011,6 +1163,14 @@ export class SocketAdapter implements GameSessionAdapter {
       roomCode: this.state.roomCode,
       token: this.token,
       targetPlayerId,
+    });
+  }
+
+  public async confirmWolfPackFinal(): Promise<void> {
+    if (!this.token) throw new Error('Chưa xác thực');
+    await this.emitWithAck('night:wolfFinalConfirm', {
+      roomCode: this.state.roomCode,
+      token: this.token,
     });
   }
 
@@ -1239,6 +1399,15 @@ export class SocketAdapter implements GameSessionAdapter {
     await this.emitWithAck('host:end_to_summary', payload);
   }
 
+  public async hostSetLobbyLocked(locked: boolean): Promise<void> {
+    if (!this.token) throw new Error('Chưa xác thực');
+    await this.emitWithAck('host:setLobbyLocked', {
+      roomCode: this.state.roomCode,
+      token: this.token,
+      locked,
+    });
+  }
+
   public async hostCloseRoom(): Promise<void> {
     if (!this.token || !this.state.roomCode) {
       this.sessionEpoch += 1;
@@ -1254,6 +1423,7 @@ export class SocketAdapter implements GameSessionAdapter {
         hostView: null,
         postGameView: null,
         timerSnapshot: null,
+        hostTransferredNotice: null,
         error: null,
         roomClosedNotice: null,
       });
@@ -1285,6 +1455,7 @@ export class SocketAdapter implements GameSessionAdapter {
       hostView: null,
       postGameView: null,
       timerSnapshot: null,
+      hostTransferredNotice: null,
       error: null,
       roomClosedNotice: null,
     });

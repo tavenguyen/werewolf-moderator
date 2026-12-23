@@ -19,12 +19,14 @@ export const FLASH_TRIAL_VOTE_LOCK_SEC = 15;
 
 export const DEFAULT_NIGHT_INTRO_MS = 9_000;
 export const DEFAULT_DUSK_VERDICT_MS = 5_000;
+export const DEFAULT_HOST_FAILOVER_GRACE_MS = 30_000;
 
 export interface TimerOptions {
   minNightDelaySec?: number;
   maxNightDelaySec?: number;
   nightIntroDurationMs?: number;
   duskVerdictDurationMs?: number;
+  hostFailoverGraceMs?: number;
   nowFn?: () => number;
 }
 
@@ -33,15 +35,18 @@ export class TimerManager {
   private maxNightDelaySec: number;
   private nightIntroDurationMs: number;
   private duskVerdictDurationMs: number;
+  private hostFailoverGraceMs: number;
   private nowFn: () => number;
   private voteUnlockTimers = new Map<string, NodeJS.Timeout>();
   private nightDisconnectGraceTimers = new Map<string, NodeJS.Timeout>();
+  private hostFailoverTimers = new Map<string, NodeJS.Timeout>();
 
   constructor(options: TimerOptions = {}) {
     this.minNightDelaySec = options.minNightDelaySec ?? 7;
     this.maxNightDelaySec = options.maxNightDelaySec ?? 14;
     this.nightIntroDurationMs = options.nightIntroDurationMs ?? DEFAULT_NIGHT_INTRO_MS;
     this.duskVerdictDurationMs = options.duskVerdictDurationMs ?? DEFAULT_DUSK_VERDICT_MS;
+    this.hostFailoverGraceMs = options.hostFailoverGraceMs ?? DEFAULT_HOST_FAILOVER_GRACE_MS;
     this.nowFn = options.nowFn ?? (() => Date.now());
   }
 
@@ -118,6 +123,7 @@ export class TimerManager {
       this.voteUnlockTimers.delete(room.roomCode);
     }
     this.clearNightDisconnectGraceTimer(room.roomCode);
+    this.clearHostFailoverTimer(room.roomCode);
     room.timers.deadlineAt = null;
     room.timers.serverCutoffAt = null;
     room.timers.isPaused = false;
@@ -713,6 +719,46 @@ export class TimerManager {
       clearTimeout(unlockTimer);
       this.voteUnlockTimers.delete(roomCode);
     }
+  }
+
+  public startHostFailoverTimer(
+    roomCode: string,
+    onExpire: () => void,
+    customMs?: number
+  ): void {
+    this.clearHostFailoverTimer(roomCode);
+    const delayMs = Math.max(0, customMs ?? this.hostFailoverGraceMs);
+    const timer = setTimeout(() => {
+      this.hostFailoverTimers.delete(roomCode);
+      onExpire();
+    }, delayMs);
+    if (timer.unref) {
+      timer.unref();
+    }
+    this.hostFailoverTimers.set(roomCode, timer);
+  }
+
+  public clearHostFailoverTimer(roomCode: string): void {
+    const timer = this.hostFailoverTimers.get(roomCode);
+    if (timer) {
+      clearTimeout(timer);
+      this.hostFailoverTimers.delete(roomCode);
+    }
+  }
+
+  public destroy(): void {
+    for (const timer of this.voteUnlockTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.voteUnlockTimers.clear();
+    for (const timer of this.nightDisconnectGraceTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.nightDisconnectGraceTimers.clear();
+    for (const timer of this.hostFailoverTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.hostFailoverTimers.clear();
   }
 
   /**

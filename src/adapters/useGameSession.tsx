@@ -92,6 +92,7 @@ export interface GameSessionContextValue {
     sendSeanceAnswer: (answer: 'YES' | 'NO') => Promise<void>;
     sendLastEchoTarget: (targetPlayerId: PlayerId | null) => Promise<void>;
     sendWolfDraft: (targetPlayerId: PlayerId | null) => Promise<void>;
+    confirmWolfPackFinal: () => Promise<void>;
     sendRetributionPickTarget: (targetPlayerId: PlayerId) => Promise<void>;
     sendRetributionGuarantee: (guarantorPlayerId?: PlayerId) => Promise<void>;
     sendNightmarePoint: (targetPlayerId: PlayerId | null) => Promise<void>;
@@ -110,7 +111,9 @@ export interface GameSessionContextValue {
     abortGameToLobby: () => Promise<void>;
     endGameToSummary: () => Promise<void>;
     hostCloseRoom: () => Promise<void>;
+    hostSetLobbyLocked: (locked: boolean) => Promise<void>;
     clearRoomClosedNotice: () => void;
+    clearHostTransferredNotice: () => void;
     proceedToNextNight: () => Promise<void>;
     setLocalActivePlayer: (playerId: PlayerId) => void;
     advanceLocalTurn: () => void;
@@ -187,10 +190,54 @@ export function GameSessionProvider({
   useEffect(() => {
     setState(activeAdapter.getState());
     const unsubscribe = activeAdapter.subscribe((newState) => {
-      setState(newState);
+      setState((prev) => {
+        if (
+          activeAdapter === socketAdapter &&
+          prev.roomCode &&
+          newState.roomCode === prev.roomCode &&
+          prev.onlineCount !== newState.onlineCount &&
+          prev.publicView === newState.publicView &&
+          prev.privateView === newState.privateView &&
+          prev.hostView === newState.hostView &&
+          prev.postGameView === newState.postGameView &&
+          prev.timerSnapshot === newState.timerSnapshot &&
+          prev.isHost === newState.isHost &&
+          prev.hostMode === newState.hostMode &&
+          prev.isConnected === newState.isConnected &&
+          prev.isConnecting === newState.isConnecting &&
+          prev.error === newState.error &&
+          prev.roomClosedNotice === newState.roomClosedNotice &&
+          prev.hostTransferredNotice === newState.hostTransferredNotice
+        ) {
+          return prev;
+        }
+        return newState;
+      });
     });
     return unsubscribe;
-  }, [activeAdapter]);
+  }, [activeAdapter, socketAdapter]);
+
+  useEffect(() => {
+    if (deviceMode !== 'MULTI_DEVICE') {
+      socketAdapter.setAudioCueHandler(null);
+      return;
+    }
+    socketAdapter.setAudioCueHandler((cue, offsetMs) => {
+      audioController.playAudioCue(cue, offsetMs);
+    });
+    return () => {
+      socketAdapter.setAudioCueHandler(null);
+    };
+  }, [deviceMode, socketAdapter]);
+
+  useEffect(() => {
+    socketAdapter.setHostTransferredHandler((isNowHost) => {
+      audioController.applyMultiDevicePlayerDefaultMute(!isNowHost);
+    });
+    return () => {
+      socketAdapter.setHostTransferredHandler(null);
+    };
+  }, [socketAdapter]);
 
   useEffect(() => {
     const unsubscribe = socketAdapter.subscribe((next) => {
@@ -855,6 +902,11 @@ export function GameSessionProvider({
           return activeAdapter.sendWolfDraft(targetPlayerId);
         }
       },
+      confirmWolfPackFinal: async () => {
+        if (activeAdapter.confirmWolfPackFinal) {
+          return activeAdapter.confirmWolfPackFinal();
+        }
+      },
       sendPriestAction: async (targetPlayerId: PlayerId, claimedActorId?: PlayerId) => {
         if (!activeAdapter.sendPriestAction) {
           throw new Error('Chế độ hiện tại chưa hỗ trợ hành động Mục Sư.');
@@ -956,8 +1008,16 @@ export function GameSessionProvider({
         await activeAdapter.hostCloseRoom();
         await releaseWakeLock();
       },
+      hostSetLobbyLocked: async (locked: boolean) => {
+        if (activeAdapter.hostSetLobbyLocked) {
+          return activeAdapter.hostSetLobbyLocked(locked);
+        }
+      },
       clearRoomClosedNotice: () => {
         activeAdapter.clearRoomClosedNotice?.();
+      },
+      clearHostTransferredNotice: () => {
+        activeAdapter.clearHostTransferredNotice?.();
       },
       proceedToNextNight: async () => {
         if (activeAdapter.proceedToNextNight) {

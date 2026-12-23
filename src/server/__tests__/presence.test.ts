@@ -90,6 +90,7 @@ describe('Presence Tracking - Unit (MockSocketIOServer + SocketGateway)', () => 
     expect(gateway.getOnlineCount()).toBe(2);
     await flushImmediate();
 
+    await waitForCondition(() => updates1.includes(2), 2500, 'presence throttled update to 2');
     expect(updates1).toEqual([1, 2]);
     expect(updates2).toEqual([2]);
   });
@@ -97,17 +98,16 @@ describe('Presence Tracking - Unit (MockSocketIOServer + SocketGateway)', () => 
   it('giảm số lượng online về 1 và phát presence:update cho client còn lại khi 1 client ngắt kết nối', async () => {
     const c1 = createClient();
     const c2 = createClient();
-    await flushImmediate();
-
     const updates1: number[] = [];
     c1.on('presence:update', (payload: PresenceUpdatePayload) => {
       updates1.push(payload.onlineCount);
     });
+    await waitForCondition(() => updates1.includes(2), 2500, 'presence throttled update to 2');
 
+    updates1.length = 0;
     c2.disconnect();
     expect(gateway.getOnlineCount()).toBe(1);
-    await flushImmediate();
-
+    await waitForCondition(() => updates1.includes(1), 2500, 'presence throttled update to 1');
     expect(updates1).toEqual([1]);
   });
 

@@ -554,7 +554,26 @@ export default function LobbyScreen({
             {/* Multi-Device: Compact Share Bar */}
             {!isSingleDevice && (
               <div className="compact-share-bar">
-                <span className="share-room-code">Bàn #{roomCode}</span>
+                <span className="share-room-code">
+                  Bàn #{roomCode}
+                  {state.publicView?.isLobbyLocked && (
+                    <span
+                      style={{
+                        marginLeft: 6,
+                        padding: '1px 6px',
+                        borderRadius: 999,
+                        fontSize: 10,
+                        fontWeight: 700,
+                        fontFamily: 'var(--font-body)',
+                        background: 'rgba(220, 38, 38, 0.2)',
+                        border: '1px solid rgba(220, 38, 38, 0.45)',
+                        color: '#fca5a5',
+                      }}
+                    >
+                      Đã khóa
+                    </span>
+                  )}
+                </span>
                 <div className="share-buttons">
                   <button
                     type="button"
@@ -570,6 +589,26 @@ export default function LobbyScreen({
                   >
                     Mã QR
                   </button>
+                  {isHost && (
+                    <button
+                      type="button"
+                      className="share-btn"
+                      onClick={() => {
+                        void actions.hostSetLobbyLocked?.(!state.publicView?.isLobbyLocked);
+                      }}
+                      style={
+                        state.publicView?.isLobbyLocked
+                          ? {
+                              background: 'rgba(220, 38, 38, 0.18)',
+                              borderColor: 'rgba(220, 38, 38, 0.5)',
+                              color: '#fca5a5',
+                            }
+                          : undefined
+                      }
+                    >
+                      {state.publicView?.isLobbyLocked ? 'Mở khóa phòng' : 'Khóa phòng'}
+                    </button>
+                  )}
                 </div>
               </div>
             )}

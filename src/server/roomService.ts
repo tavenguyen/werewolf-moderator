@@ -5,11 +5,12 @@ import { getSmartPreset } from '../engine/presets';
 import { CommandQueue } from './commandQueue';
 import { sanitizeNickname } from '../utils/mobileEnv';
 import type { PlayerId, RoomSettings } from '../engine/types';
-import type { RoomPlayer, RoomState } from './types';
+import type { HostTransferredPayload, RoomPlayer, RoomState } from './types';
 
 export const ROOM_IDLE_TIMEOUT_MS = 3 * 60 * 60 * 1000; // 3 giờ
 export const RECLAIM_TICKET_TTL_MS = 10 * 60 * 1000; // 10 phút
 export const RECENT_REQUEST_TTL_MS = 60 * 1000; // 60 giây
+export const MAX_ACTIVE_ROOMS = 500;
 
 export interface CreateRoomResult {
   roomCode: string;
@@ -26,13 +27,40 @@ export interface JoinRoomResult {
 
 export class RoomService {
   private rooms = new Map<string, RoomState>();
+  private socketToRoom = new Map<string, string>();
   private cleanupTimer: NodeJS.Timeout | null = null;
   private commandQueues = new Map<string, CommandQueue>();
   private roomCleanupHooks = new Set<(roomCode: string) => void>();
+  private roomExpiredHooks = new Set<(roomCode: string, room: RoomState) => void>();
   private recentCreateRequests = new Map<string, { createdAt: number; result: CreateRoomResult }>();
 
   public registerCleanupHook(hook: (roomCode: string) => void): void {
     this.roomCleanupHooks.add(hook);
+  }
+
+  public registerExpiredRoomHook(hook: (roomCode: string, room: RoomState) => void): void {
+    this.roomExpiredHooks.add(hook);
+  }
+
+  public bindSocketToRoom(socketId: string | null | undefined, roomCode: string): void {
+    if (!socketId) return;
+    this.socketToRoom.set(socketId, roomCode);
+  }
+
+  public unbindSocket(socketId: string | null | undefined): void {
+    if (!socketId) return;
+    this.socketToRoom.delete(socketId);
+  }
+
+  private unbindRoomSockets(room: RoomState): void {
+    if (room.host.socketId) {
+      this.socketToRoom.delete(room.host.socketId);
+    }
+    for (const player of room.players.values()) {
+      if (player.socketId) {
+        this.socketToRoom.delete(player.socketId);
+      }
+    }
   }
 
   private notifyRoomRemoved(roomCode: string): void {
@@ -78,8 +106,8 @@ export class RoomService {
   public generateUniqueRoomCode(): string {
     let attempts = 0;
     while (attempts < 10000) {
-      // 1000 đến 9999
-      const code = Math.floor(1000 + Math.random() * 9000).toString();
+      // 1000 đến 9999 (CSPRNG)
+      const code = crypto.randomInt(1000, 10000).toString();
       if (!this.rooms.has(code)) {
         return code;
       }
@@ -122,6 +150,12 @@ export class RoomService {
       if (existing && this.rooms.has(existing.result.roomCode)) {
         return existing.result;
       }
+    }
+
+    if (this.rooms.size >= MAX_ACTIVE_ROOMS) {
+      throw new Error(
+        `Máy chủ hiện đã đạt giới hạn tối đa ${MAX_ACTIVE_ROOMS} phòng đang hoạt động, vui lòng thử lại sau ít phút.`
+      );
     }
 
     const roomCode = this.generateUniqueRoomCode();
@@ -177,6 +211,11 @@ export class RoomService {
       nightTurnPlan: [],
       nightActionsAccumulator: {},
       nightActionAcks: new Set<PlayerId>(),
+      wolfPackDraftTargets: {},
+      wolfPackFinalConfirmIds: new Set<PlayerId>(),
+      hostTransferPending: false,
+      isLobbyLocked: false,
+      audioCueSeq: 0,
       roleRevealAcks: new Set<PlayerId>(),
       nightIntroUntil: null,
       nightIntroRemainingMs: null,
@@ -246,6 +285,10 @@ export class RoomService {
       throw new Error('Ván chơi đã bắt đầu, không thể tham gia lúc này.');
     }
 
+    if (room.isLobbyLocked === true) {
+      throw new Error('Phòng hiện đang khóa, không nhận thêm người chơi mới.');
+    }
+
     if (room.players.size >= 16) {
       throw new Error('Phòng đã đủ số lượng tối đa 16 người chơi.');
     }
@@ -296,6 +339,21 @@ export class RoomService {
     return result;
   }
 
+  public setLobbyLocked(roomCode: string, hostToken: string, locked: boolean): boolean {
+    const cleanRoomCode = roomCode.trim();
+    const room = this.rooms.get(cleanRoomCode);
+    if (!room) throw new Error('Bàn chưa tồn tại hoặc đã kết thúc.');
+    if (room.host.hostToken !== hostToken) {
+      throw new Error('Chỉ Host mới có quyền khóa hoặc mở khóa phòng.');
+    }
+    if (room.gameState !== null) {
+      throw new Error('Chỉ có thể khóa/mở khóa phòng khi đang ở sảnh chờ.');
+    }
+    room.isLobbyLocked = Boolean(locked);
+    this.touchRoom(cleanRoomCode);
+    return room.isLobbyLocked;
+  }
+
   /**
    * Người chơi hoặc Host rời phòng (Leave Room).
    */
@@ -312,10 +370,12 @@ export class RoomService {
         return true;
       }
       // Trong ván: đánh dấu Host disconnect
+      this.unbindSocket(room.host.socketId);
       room.host.socketId = null;
       if (room.host.isPlayer && room.host.playerId) {
         const hostPlayer = room.players.get(room.host.playerId);
         if (hostPlayer) {
+          this.unbindSocket(hostPlayer.socketId);
           hostPlayer.socketId = null;
           hostPlayer.isConnected = false;
           hostPlayer.disconnectedAt = Date.now();
@@ -328,6 +388,7 @@ export class RoomService {
     // Nếu là Player rời phòng
     for (const [id, player] of room.players.entries()) {
       if (player.playerToken === token) {
+        this.unbindSocket(player.socketId);
         if (room.gameState === null) {
           // Trong Lobby: Xóa khỏi danh sách và sắp xếp lại ghế
           room.players.delete(id);
@@ -356,17 +417,35 @@ export class RoomService {
    * Xác thực hostToken, cập nhật socketId mới (bao gồm player record nếu là Host kiêm người chơi).
    */
   public reconnectHost(roomCode: string, hostToken: string, socketId: string): boolean {
+    return this.reconnectHostWithEviction(roomCode, hostToken, socketId).ok;
+  }
+
+  public reconnectHostWithEviction(
+    roomCode: string,
+    hostToken: string,
+    socketId: string
+  ): { ok: boolean; previousSocketId: string | null } {
     const room = this.rooms.get(roomCode);
-    if (!room) return false;
+    if (!room) return { ok: false, previousSocketId: null };
 
     if (room.host.hostToken !== hostToken) {
-      return false;
+      return { ok: false, previousSocketId: null };
+    }
+
+    const previousSocketId =
+      room.host.socketId && room.host.socketId !== socketId ? room.host.socketId : null;
+    if (previousSocketId) {
+      this.unbindSocket(previousSocketId);
     }
 
     room.host.socketId = socketId;
+    this.bindSocketToRoom(socketId, roomCode);
     if (room.host.isPlayer && room.host.playerId) {
       const hostPlayer = room.players.get(room.host.playerId);
       if (hostPlayer) {
+        if (hostPlayer.socketId && hostPlayer.socketId !== socketId) {
+          this.unbindSocket(hostPlayer.socketId);
+        }
         hostPlayer.socketId = socketId;
         hostPlayer.isConnected = true;
         hostPlayer.leftRoom = false;
@@ -375,7 +454,7 @@ export class RoomService {
       }
     }
     this.touchRoom(roomCode);
-    return true;
+    return { ok: true, previousSocketId };
   }
 
   /**
@@ -387,22 +466,36 @@ export class RoomService {
     playerToken: string,
     socketId: string
   ): RoomPlayer | null {
+    return this.reconnectPlayerWithEviction(roomCode, playerToken, socketId).player;
+  }
+
+  public reconnectPlayerWithEviction(
+    roomCode: string,
+    playerToken: string,
+    socketId: string
+  ): { player: RoomPlayer | null; previousSocketId: string | null } {
     const room = this.rooms.get(roomCode);
-    if (!room) return null;
+    if (!room) return { player: null, previousSocketId: null };
 
     for (const player of room.players.values()) {
       if (player.playerToken && player.playerToken === playerToken) {
+        const previousSocketId =
+          player.socketId && player.socketId !== socketId ? player.socketId : null;
+        if (previousSocketId) {
+          this.unbindSocket(previousSocketId);
+        }
         player.socketId = socketId;
         player.isConnected = true;
         player.leftRoom = false;
         player.disconnectedAt = null;
+        this.bindSocketToRoom(socketId, roomCode);
         room.reclaimTickets?.delete(player.id);
         this.touchRoom(roomCode);
-        return player;
+        return { player, previousSocketId };
       }
     }
 
-    return null;
+    return { player: null, previousSocketId: null };
   }
 
   /**
@@ -450,7 +543,13 @@ export class RoomService {
     roomCode: string,
     ticket: string,
     socketId: string
-  ): { playerId: PlayerId; playerToken: string; seatIndex: number; name: string } {
+  ): {
+    playerId: PlayerId;
+    playerToken: string;
+    seatIndex: number;
+    name: string;
+    previousSocketId: string | null;
+  } {
     const cleanRoomCode = roomCode.trim();
     const room = this.rooms.get(cleanRoomCode);
     if (!room) {
@@ -488,12 +587,19 @@ export class RoomService {
       throw new Error('Ghế người chơi không còn khả dụng.');
     }
 
+    const previousSocketId =
+      player.socketId && player.socketId !== socketId ? player.socketId : null;
+    if (previousSocketId) {
+      this.unbindSocket(previousSocketId);
+    }
+
     const newPlayerToken = this.generateSecureToken();
     player.playerToken = newPlayerToken;
     player.socketId = socketId;
     player.isConnected = true;
     player.leftRoom = false;
     player.disconnectedAt = null;
+    this.bindSocketToRoom(socketId, cleanRoomCode);
     this.touchRoom(cleanRoomCode);
 
     return {
@@ -501,43 +607,127 @@ export class RoomService {
       playerToken: newPlayerToken,
       seatIndex: player.seatIndex,
       name: player.name,
+      previousSocketId,
+    };
+  }
+
+  /**
+   * Chuyển quyền Quản trò (Host) sang người chơi đang kết nối kế tiếp.
+   * - Nếu có gameState: ưu tiên người chơi còn sống trước, sau đó theo seatIndex tăng dần.
+   * - Nếu không còn người chơi sống kết nối: fallback sang người chơi đã chết còn kết nối.
+   * - Nếu Host cũ là PLAYER_HOST, giữ nguyên oldHostPlayer.playerToken = oldHostToken để họ có thể reconnect như người chơi thường.
+   */
+  public transferHostToNextPlayer(roomCode: string): HostTransferredPayload | null {
+    const cleanRoomCode = roomCode.trim();
+    const room = this.rooms.get(cleanRoomCode);
+    if (!room) return null;
+
+    const currentHostPlayerId = room.host.playerId;
+    const candidates = Array.from(room.players.values()).filter((p) => {
+      if (!p.isConnected || p.leftRoom) return false;
+      if (!p.playerToken) return false;
+      if (currentHostPlayerId && p.id === currentHostPlayerId) return false;
+      return true;
+    });
+
+    if (candidates.length === 0) {
+      return null;
+    }
+
+    const isAliveInRoom = (p: RoomPlayer): boolean => {
+      if (!room.gameState) return true;
+      const gs = room.gameState.players.find((pl) => pl.id === p.id);
+      return gs ? gs.isAlive : p.isAlive;
+    };
+
+    candidates.sort((a, b) => {
+      if (room.gameState) {
+        const aAlive = isAliveInRoom(a) ? 0 : 1;
+        const bAlive = isAliveInRoom(b) ? 0 : 1;
+        if (aAlive !== bAlive) return aAlive - bAlive;
+      }
+      return a.seatIndex - b.seatIndex;
+    });
+
+    const newHost = candidates[0];
+    const previousHostWasPlayer = Boolean(room.host.isPlayer && room.host.playerId);
+    const oldHostToken = room.host.hostToken;
+
+    if (previousHostWasPlayer && room.host.playerId) {
+      const oldHostPlayer = room.players.get(room.host.playerId);
+      if (oldHostPlayer) {
+        oldHostPlayer.playerToken = oldHostToken;
+      }
+    }
+
+    room.host = {
+      hostToken: newHost.playerToken,
+      socketId: newHost.socketId,
+      isPlayer: true,
+      playerId: newHost.id,
+    };
+    room.hostTransferPending = false;
+    if (newHost.socketId) {
+      this.bindSocketToRoom(newHost.socketId, cleanRoomCode);
+    }
+
+    room.publicHistoryLogs.push(`${newHost.name} đã tiếp quản quyền Quản trò.`);
+    if (room.gameState) {
+      room.gameState.historyLogs.push(`${newHost.name} đã tiếp quản quyền Quản trò.`);
+    }
+
+    this.touchRoom(cleanRoomCode);
+
+    return {
+      newHostPlayerId: newHost.id,
+      newHostName: newHost.name,
+      previousHostWasPlayer,
     };
   }
 
   /**
    * Ngắt kết nối socket:
-   * Tìm và đánh dấu socketId đó thành offline, không xóa người chơi.
+   * Tra cứu O(1) qua socketToRoom và đánh dấu offline, không xóa người chơi.
    */
   public handleSocketDisconnect(socketId: string): {
     roomCode: string;
     isHost: boolean;
     playerId?: PlayerId;
   } | null {
-    for (const room of this.rooms.values()) {
-      if (room.host.socketId === socketId) {
-        room.host.socketId = null;
-        if (room.host.isPlayer && room.host.playerId) {
-          const hostPlayer = room.players.get(room.host.playerId);
-          if (hostPlayer) {
-            hostPlayer.socketId = null;
-            hostPlayer.isConnected = false;
-            hostPlayer.disconnectedAt = Date.now();
-          }
-        }
-        return { roomCode: room.roomCode, isHost: true };
-      }
+    const mappedRoomCode = this.socketToRoom.get(socketId);
+    if (!mappedRoomCode) {
+      return null;
+    }
 
-      for (const player of room.players.values()) {
-        if (player.socketId === socketId) {
-          player.socketId = null;
-          player.isConnected = false;
-          player.disconnectedAt = Date.now();
-          return {
-            roomCode: room.roomCode,
-            isHost: false,
-            playerId: player.id,
-          };
+    this.socketToRoom.delete(socketId);
+    const room = this.rooms.get(mappedRoomCode);
+    if (!room) {
+      return null;
+    }
+
+    if (room.host.socketId === socketId) {
+      room.host.socketId = null;
+      if (room.host.isPlayer && room.host.playerId) {
+        const hostPlayer = room.players.get(room.host.playerId);
+        if (hostPlayer) {
+          hostPlayer.socketId = null;
+          hostPlayer.isConnected = false;
+          hostPlayer.disconnectedAt = Date.now();
         }
+      }
+      return { roomCode: room.roomCode, isHost: true };
+    }
+
+    for (const player of room.players.values()) {
+      if (player.socketId === socketId) {
+        player.socketId = null;
+        player.isConnected = false;
+        player.disconnectedAt = Date.now();
+        return {
+          roomCode: room.roomCode,
+          isHost: false,
+          playerId: player.id,
+        };
       }
     }
 
@@ -635,6 +825,12 @@ export class RoomService {
     ) {
       throw new Error('Cài đặt người bị tẩm dầu biết mình dính dầu không hợp lệ.');
     }
+    if (
+      settings.spellcasterAnnounceMutedPublicly !== undefined &&
+      typeof settings.spellcasterAnnounceMutedPublicly !== 'boolean'
+    ) {
+      throw new Error('Cài đặt công bố người bị câm lặng không hợp lệ.');
+    }
 
     room.settings = { ...room.settings, ...settings, lynchThreshold: 'MAJORITY' };
     this.touchRoom(roomCode);
@@ -645,7 +841,11 @@ export class RoomService {
    * Host loại khẩn cấp (Emergency Eliminate):
    * Thu hồi token ngay lập tức; nếu đang trong ván thì đưa vào xử lý cái chết.
    */
-  public emergencyEliminate(roomCode: string, hostToken: string, targetPlayerId: PlayerId): void {
+  public emergencyEliminate(
+    roomCode: string,
+    hostToken: string,
+    targetPlayerId: PlayerId
+  ): { previousSocketId: string | null } {
     const room = this.rooms.get(roomCode);
     if (!room) throw new Error('Bàn chưa tồn tại hoặc đã kết thúc.');
     if (room.host.hostToken !== hostToken) throw new Error('Chỉ Host mới có quyền loại khẩn cấp.');
@@ -657,6 +857,11 @@ export class RoomService {
 
     const player = room.players.get(targetPlayerId);
     if (!player) throw new Error('Người chơi không tồn tại.');
+
+    const previousSocketId = player.socketId ?? null;
+    if (previousSocketId) {
+      this.unbindSocket(previousSocketId);
+    }
 
     // Thu hồi token ngay lập tức
     player.playerToken = '';
@@ -693,6 +898,7 @@ export class RoomService {
     }
 
     this.touchRoom(roomCode);
+    return { previousSocketId };
   }
 
   private resetRoomToLobbyState(room: RoomState): void {
@@ -702,6 +908,7 @@ export class RoomService {
     room.nightActionsAccumulator = {};
     room.nightActionAcks.clear();
     room.wolfPackDraftTargets = {};
+    room.wolfPackFinalConfirmIds?.clear();
     room.currentNightSeed = undefined;
     room.roleRevealAcks.clear();
     room.nightIntroUntil = null;
@@ -844,19 +1051,25 @@ export class RoomService {
     const now = Date.now();
     let cleanedCount = 0;
 
-    for (const [code, room] of this.rooms.entries()) {
+    for (const [code, room] of Array.from(this.rooms.entries())) {
       if (now - room.lastActivityAt > ROOM_IDLE_TIMEOUT_MS) {
-        if (room.timers.timerId) {
-          clearTimeout(room.timers.timerId);
-          room.timers.timerId = null;
+        for (const hook of this.roomExpiredHooks) {
+          hook(code, room);
         }
-        const queue = this.commandQueues.get(code);
-        if (queue) {
-          queue.clear();
-          this.commandQueues.delete(code);
+        if (this.rooms.has(code)) {
+          this.unbindRoomSockets(room);
+          if (room.timers.timerId) {
+            clearTimeout(room.timers.timerId);
+            room.timers.timerId = null;
+          }
+          const queue = this.commandQueues.get(code);
+          if (queue) {
+            queue.clear();
+            this.commandQueues.delete(code);
+          }
+          this.rooms.delete(code);
+          this.notifyRoomRemoved(code);
         }
-        this.rooms.delete(code);
-        this.notifyRoomRemoved(code);
         cleanedCount++;
       }
     }
@@ -867,6 +1080,7 @@ export class RoomService {
   public deleteRoom(roomCode: string): void {
     const room = this.rooms.get(roomCode);
     if (room) {
+      this.unbindRoomSockets(room);
       if (room.timers.timerId) {
         clearTimeout(room.timers.timerId);
         room.timers.timerId = null;
@@ -893,6 +1107,7 @@ export class RoomService {
       this.notifyRoomRemoved(code);
     }
     this.rooms.clear();
+    this.socketToRoom.clear();
     this.commandQueues.clear();
   }
 }

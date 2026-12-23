@@ -76,6 +76,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
   const [isPeekingRole, setIsPeekingRole] = useState(false);
   const [peekAvatarError, setPeekAvatarError] = useState(false);
   const [dismissedDousedRound, setDismissedDousedRound] = useState<number | null>(null);
+  const [dismissedMutedRound, setDismissedMutedRound] = useState<number | null>(null);
   const [showHeaderMenu, setShowHeaderMenu] = useState(false);
   const [showQuickEndModal, setShowQuickEndModal] = useState(false);
   const [isQuickEnding, setIsQuickEnding] = useState(false);
@@ -1172,15 +1173,54 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
           </div>
         )}
 
-        {/* Cảnh báo riêng cho người bị câm (chỉ hiện ở Multi-device) */}
-        {!isSingleDevice && (privateView?.skills?.isMuted || state.playerId === publicView?.mutedPlayerId) && (
-          <div className="personal-mute-warning" role="alert" style={{ background: '#2d1515', border: '1px solid #dc2626', borderRadius: 8, padding: 12, margin: '8px 0', color: '#fca5a5' }}>
-            <strong>Bạn đang bị cấm nói</strong>
-            <p style={{ margin: '4px 0 0', fontSize: 13 }}>
-              Không được phát biểu, vẫn được bỏ phiếu.
-            </p>
-          </div>
-        )}
+        {/* Cảnh báo riêng cho người bị câm (chỉ hiện ở Multi-device, có nút ẩn để tránh người ngồi cạnh nhìn thấy) */}
+        {!isSingleDevice &&
+          (privateView?.skills?.isMuted || state.playerId === publicView?.mutedPlayerId) &&
+          dismissedMutedRound !== (publicView?.roundNumber ?? 1) && (
+            <div
+              className="personal-mute-warning"
+              role="alert"
+              style={{
+                background: '#2d1515',
+                border: '1px solid #dc2626',
+                borderRadius: 8,
+                padding: 12,
+                margin: '8px 0',
+                color: '#fca5a5',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                }}
+              >
+                <strong>Bạn đang bị cấm nói</strong>
+                <button
+                  type="button"
+                  onClick={() => setDismissedMutedRound(publicView?.roundNumber ?? 1)}
+                  style={{
+                    minHeight: 28,
+                    padding: '2px 10px',
+                    borderRadius: 999,
+                    border: '1px solid rgba(252, 165, 165, 0.45)',
+                    background: 'rgba(0, 0, 0, 0.25)',
+                    color: '#fecaca',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Ẩn
+                </button>
+              </div>
+              <p style={{ margin: '4px 0 0', fontSize: 13 }}>
+                Không được phát biểu, vẫn được bỏ phiếu.
+              </p>
+            </div>
+          )}
 
         {/* Cảnh báo riêng cho người bị tẩm dầu (có nút ẩn để tránh người ngồi cạnh nhìn thấy) */}
         {!isSingleDevice &&

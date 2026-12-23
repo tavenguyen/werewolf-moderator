@@ -41,6 +41,7 @@ export const DEFAULT_CONFIGURABLE_SETTINGS: Partial<RoomSettings> = {
   lunarEventCadence: 'ALTERNATE_DAYS',
   lunarAllowSpiritism: true,
   arsonistTargetKnowsDoused: false,
+  spellcasterAnnounceMutedPublicly: true,
 };
 
 export function getModifiedRulesCount(
@@ -53,6 +54,7 @@ export function getModifiedRulesCount(
   const hasCupid = (selectedRoles['cupid'] ?? 0) > 0;
   const hasHunter = (selectedRoles['hunter'] ?? 0) > 0;
   const hasArsonist = (selectedRoles['arsonist'] ?? 0) > 0;
+  const hasSpellcaster = (selectedRoles['spellcaster'] ?? 0) > 0;
 
   let count = 0;
   // Phe Ma Sói
@@ -90,6 +92,9 @@ export function getModifiedRulesCount(
 
   // Kẻ phóng hỏa
   if (hasArsonist && settings.arsonistTargetKnowsDoused === true) count++;
+
+  // Người phù phép
+  if (hasSpellcaster && settings.spellcasterAnnounceMutedPublicly === false) count++;
 
   // Ban đêm
   if (settings.nightWolfTurnSeconds !== undefined && settings.nightWolfTurnSeconds !== 120) count++;
@@ -151,6 +156,7 @@ export default function RoomSettingsModal({
   const hasCupid = (selectedRoles['cupid'] ?? 0) > 0;
   const hasHunter = (selectedRoles['hunter'] ?? 0) > 0;
   const hasArsonist = (selectedRoles['arsonist'] ?? 0) > 0;
+  const hasSpellcaster = (selectedRoles['spellcaster'] ?? 0) > 0;
 
   const modifiedCount = getModifiedRulesCount(currentSettings, selectedRoles);
 
@@ -643,6 +649,40 @@ export default function RoomSettingsModal({
                     }`}
                     onClick={() => handleToggle('arsonistTargetKnowsDoused', false)}
                     aria-label="Người bị tẩm dầu biết mình dính dầu"
+                  >
+                    <span className="settings-switch-thumb" />
+                  </button>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* Nhóm 6a2: Người Phù Phép (Chỉ hiển thị khi có Người phù phép) */}
+          {hasSpellcaster && (
+            <section className="settings-modal-group" aria-labelledby="group-spellcaster-title">
+              <div className="settings-group-header-row">
+                <span id="group-spellcaster-title" className="settings-group-label">Người Phù Phép</span>
+              </div>
+              <div className="settings-group-list">
+                <div className={`settings-row-item ${!isHost ? 'disabled' : ''}`}>
+                  <div className="settings-item-info">
+                    <span className="settings-item-name">Công khai người bị Người phù phép cấm nói</span>
+                    <span className="settings-item-desc">
+                      {currentSettings.spellcasterAnnounceMutedPublicly === false
+                        ? 'Đã tắt: Chỉ người bị cấm nói mới nhận cảnh báo riêng trên điện thoại.'
+                        : 'Bật (mặc định): Công bố tên người bị cấm nói cho cả làng biết vào sáng hôm sau.'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={currentSettings.spellcasterAnnounceMutedPublicly !== false}
+                    disabled={!isHost}
+                    className={`settings-switch-control ${
+                      currentSettings.spellcasterAnnounceMutedPublicly !== false ? 'active' : ''
+                    }`}
+                    onClick={() => handleToggle('spellcasterAnnounceMutedPublicly', true)}
+                    aria-label="Công khai người bị Người phù phép cấm nói"
                   >
                     <span className="settings-switch-thumb" />
                   </button>
