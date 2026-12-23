@@ -505,15 +505,6 @@ export default function LobbyScreen({
           >
             Luật &amp; Vai trò
           </button>
-          {isHost && !isSingleDevice && (
-            <button
-              className="header-link-btn host-btn"
-              onClick={() => onNavigate?.('host')}
-              title="Vào bàn quản trò"
-            >
-              Bàn Host ↗
-            </button>
-          )}
         </div>
       </header>
 
@@ -554,26 +545,12 @@ export default function LobbyScreen({
             {/* Multi-Device: Compact Share Bar */}
             {!isSingleDevice && (
               <div className="compact-share-bar">
-                <span className="share-room-code">
-                  Bàn #{roomCode}
+                <div className="share-room-meta">
+                  <span className="share-room-code">Bàn #{roomCode}</span>
                   {state.publicView?.isLobbyLocked && (
-                    <span
-                      style={{
-                        marginLeft: 6,
-                        padding: '1px 6px',
-                        borderRadius: 999,
-                        fontSize: 10,
-                        fontWeight: 700,
-                        fontFamily: 'var(--font-body)',
-                        background: 'rgba(220, 38, 38, 0.2)',
-                        border: '1px solid rgba(220, 38, 38, 0.45)',
-                        color: '#fca5a5',
-                      }}
-                    >
-                      Đã khóa
-                    </span>
+                    <span className="share-room-lock-badge">Đã khóa</span>
                   )}
-                </span>
+                </div>
                 <div className="share-buttons">
                   <button
                     type="button"
@@ -592,21 +569,13 @@ export default function LobbyScreen({
                   {isHost && (
                     <button
                       type="button"
-                      className="share-btn"
+                      className={`share-btn lock-btn ${state.publicView?.isLobbyLocked ? 'is-locked' : ''}`}
                       onClick={() => {
                         void actions.hostSetLobbyLocked?.(!state.publicView?.isLobbyLocked);
                       }}
-                      style={
-                        state.publicView?.isLobbyLocked
-                          ? {
-                              background: 'rgba(220, 38, 38, 0.18)',
-                              borderColor: 'rgba(220, 38, 38, 0.5)',
-                              color: '#fca5a5',
-                            }
-                          : undefined
-                      }
+                      title={state.publicView?.isLobbyLocked ? 'Mở khóa phòng' : 'Khóa phòng'}
                     >
-                      {state.publicView?.isLobbyLocked ? 'Mở khóa phòng' : 'Khóa phòng'}
+                      {state.publicView?.isLobbyLocked ? 'Mở khóa' : 'Khóa'}
                     </button>
                   )}
                 </div>

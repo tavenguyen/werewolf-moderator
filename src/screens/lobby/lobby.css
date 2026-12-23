@@ -256,14 +256,21 @@
 /* Multi-Device Compact Share Bar */
 .compact-share-bar {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
   gap: 8px;
   padding: 8px 10px;
   background: rgba(0, 0, 0, 0.25);
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 6px;
   font-size: 12px;
+  overflow: hidden;
+}
+
+.share-room-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
 .share-room-code {
@@ -271,15 +278,35 @@
   font-weight: 800;
   color: #c98638;
   font-size: 13px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.share-room-lock-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  font-family: var(--font-body);
+  line-height: 1.4;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: rgba(220, 38, 38, 0.2);
+  border: 1px solid rgba(220, 38, 38, 0.45);
+  color: #fca5a5;
 }
 
 .share-buttons {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
+  width: 100%;
 }
 
 .share-btn {
-  padding: 4px 8px;
+  flex: 1 1 auto;
+  min-height: 30px;
+  padding: 5px 10px;
   font-size: 11px;
   font-weight: 600;
   border-radius: 4px;
@@ -287,6 +314,10 @@
   background: rgba(255, 255, 255, 0.05);
   color: #ede7dc;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
   white-space: nowrap;
 }
@@ -294,6 +325,17 @@
 .share-btn:hover {
   background: rgba(201, 134, 56, 0.2);
   border-color: rgba(201, 134, 56, 0.4);
+}
+
+.share-btn.lock-btn.is-locked {
+  background: rgba(220, 38, 38, 0.18);
+  border-color: rgba(220, 38, 38, 0.5);
+  color: #fca5a5;
+}
+
+.share-btn.lock-btn.is-locked:hover {
+  background: rgba(220, 38, 38, 0.28);
+  border-color: rgba(220, 38, 38, 0.65);
 }
 
 /* Single-Device Compact Add Seat */
