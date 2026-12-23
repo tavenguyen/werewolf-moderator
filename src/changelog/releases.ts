@@ -19,6 +19,11 @@ export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
         tag: 'ux',
         summary: 'Bổ sung cơ chế Soft Anti-Repeat (90/10) theo lịch sử 3 ván gần nhất trên cả Server và 1 máy: giảm mạnh tỷ lệ trùng vai liên tiếp (~75–85% ít lặp hơn) nhưng vẫn giữ 10% ngẫu nhiên thuần để chống suy luận loại trừ vai ván trước',
       },
+      {
+        id: 'v391-hunter-death-taunt-audio',
+        tag: 'audio',
+        summary: 'Thêm âm thanh mới (hunter_death_taunt) phát ngay khi Thợ săn vừa chết hoặc lật bài chuẩn bị rút súng bắn trên cả chế độ 1 máy và Nhiều máy',
+      },
     ],
   },
   {

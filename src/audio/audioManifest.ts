@@ -32,6 +32,7 @@ export const AUDIO_MANIFEST: Readonly<Record<string, PackedAudioEntry>> = {
   game_over_third_party: { path: '/media/88411e742cf7.dat', seed: 1332544098 },
   game_over_village: { path: '/media/725ab1d49805.dat', seed: 1097497950 },
   game_over_werewolf: { path: '/media/3455a328a820.dat', seed: 4112630296 },
+  hunter_death_taunt: { path: '/media/8c743d8b35c8.dat', seed: 3396786752 },
   hunter_shot: { path: '/media/28a5fc44dec0.dat', seed: 1917556676 },
   hunter_vote_reveal: { path: '/media/f9fed02b1605.dat', seed: 763019308 },
   lovers_heartbreak: { path: '/media/b26c01efa3a0.dat', seed: 3232966594 },
