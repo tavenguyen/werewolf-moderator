@@ -65,6 +65,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
   const [transporterTargets, setTransporterTargets] = useState<PlayerId[]>([]);
   const [arsonistMode, setArsonistMode] = useState<'DOUSE' | 'IGNITE'>('DOUSE');
   const [arsonistTargets, setArsonistTargets] = useState<PlayerId[]>([]);
+  const [alchemistMode, setAlchemistMode] = useState<'CLEANSE' | 'SUSTAIN' | 'POISON'>('CLEANSE');
   const [wolfTargets, setWolfTargets] = useState<PlayerId[]>([]);
   const [witchPoisonTargetId, setWitchPoisonTargetId] = useState<PlayerId | null>(null);
   const [isWitchHeal, setIsWitchHeal] = useState(false);
@@ -131,6 +132,8 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
   const isArsonist = currentTurnKey === 'arsonist' || currentTurnKey === 'night_arsonist';
   const isPlaguebearer =
     currentTurnKey === 'plaguebearer' || currentTurnKey === 'night_plaguebearer';
+  const isAlchemist =
+    currentTurnKey === 'alchemist' || currentTurnKey === 'night_alchemist';
   const isVigilante = currentTurnKey === 'vigilante' || currentTurnKey === 'night_vigilante';
   const isWitch = currentTurnKey === 'witch';
   const wolfPackRequiresFinalConfirm = Boolean(privateView?.skills?.wolfPackRequiresFinalConfirm);
@@ -181,6 +184,20 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
   const livingInfectedCount = infectedPlayerIds.filter((id) =>
     (publicView?.players ?? []).some((p) => p.isAlive && p.id === id)
   ).length;
+  const alchemistSkills = privateView?.skills as
+    | {
+        alchemistCleanseUsed?: boolean;
+        alchemistSustainUsed?: boolean;
+        alchemistPoisonUsed?: boolean;
+        alchemistCleanseResult?: boolean | string | null;
+      }
+    | undefined;
+  const alchemistCleanseUsed = Boolean(alchemistSkills?.alchemistCleanseUsed);
+  const alchemistSustainUsed = Boolean(alchemistSkills?.alchemistSustainUsed);
+  const alchemistPoisonUsed = Boolean(alchemistSkills?.alchemistPoisonUsed);
+  const alchemistAllUsed =
+    alchemistCleanseUsed && alchemistSustainUsed && alchemistPoisonUsed;
+  const alchemistCleanseResult = alchemistSkills?.alchemistCleanseResult;
   const vigilanteBulletsLeft = privateView?.skills?.vigilanteBulletsLeft ?? 2;
 
   const renderInvestigationResult = (
@@ -471,6 +488,23 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
     }
   }, [isWitch, witchHealUsed, witchPoisonUsed]);
 
+  useEffect(() => {
+    if (!isAlchemist) return;
+    if (alchemistMode === 'CLEANSE' && alchemistCleanseUsed) {
+      setAlchemistMode(!alchemistSustainUsed ? 'SUSTAIN' : 'POISON');
+    } else if (alchemistMode === 'SUSTAIN' && alchemistSustainUsed) {
+      setAlchemistMode(!alchemistCleanseUsed ? 'CLEANSE' : 'POISON');
+    } else if (alchemistMode === 'POISON' && alchemistPoisonUsed) {
+      setAlchemistMode(!alchemistCleanseUsed ? 'CLEANSE' : 'SUSTAIN');
+    }
+  }, [
+    isAlchemist,
+    alchemistMode,
+    alchemistCleanseUsed,
+    alchemistSustainUsed,
+    alchemistPoisonUsed,
+  ]);
+
   // Đóng băng mốc thời gian local khi Pause để auto-advance không nhảy sớm khi Resume
   useEffect(() => {
     if (isPaused) {
@@ -602,6 +636,13 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
     setTransporterTargets([]);
     setArsonistMode('DOUSE');
     setArsonistTargets([]);
+    setAlchemistMode(
+      !alchemistCleanseUsed
+        ? 'CLEANSE'
+        : !alchemistSustainUsed
+        ? 'SUSTAIN'
+        : 'POISON'
+    );
     setWolfTargets([]);
     setWitchPoisonTargetId(null);
     setIsWitchHeal(false);
@@ -1129,6 +1170,27 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
             targetId: selectedTargetId,
           });
         }
+      } else if (isAlchemist) {
+        if (overrideSkip || alchemistAllUsed || validTargets.length === 0) {
+          await actions.sendNightAction('alchemist', { isSkip: true });
+        } else {
+          const isModeUsed =
+            (alchemistMode === 'CLEANSE' && alchemistCleanseUsed) ||
+            (alchemistMode === 'SUSTAIN' && alchemistSustainUsed) ||
+            (alchemistMode === 'POISON' && alchemistPoisonUsed);
+          if (isModeUsed) {
+            setNotice('Đan dược này đã hết lượt dùng. Hãy chọn đan khác hoặc bấm Bỏ qua.');
+            return;
+          }
+          if (!selectedTargetId) {
+            setNotice('Vui lòng chọn 1 người chơi để dùng đan dược hoặc bấm Bỏ qua.');
+            return;
+          }
+          await actions.sendNightAction('alchemist', {
+            mode: alchemistMode,
+            targetId: selectedTargetId,
+          });
+        }
       } else if (isVigilante) {
         if (overrideSkip || validTargets.length === 0) {
           await actions.sendNightAction('vigilante', { targetId: null, isSkip: true });
@@ -1475,6 +1537,14 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
       ? isTransporterValid
       : isArsonist
       ? isArsonistValid
+      : isAlchemist
+      ? alchemistAllUsed ||
+        (Boolean(selectedTargetId) &&
+          !(
+            (alchemistMode === 'CLEANSE' && alchemistCleanseUsed) ||
+            (alchemistMode === 'SUSTAIN' && alchemistSustainUsed) ||
+            (alchemistMode === 'POISON' && alchemistPoisonUsed)
+          ))
       : isPiedPiper
       ? isPiedPiperValid
       : isWolfAccursed
@@ -2854,6 +2924,12 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                       ? pestilenceAwakened
                         ? '☠️ THẦN CHẾT ĐÃ GIÁNG THẾ — Chọn 1 người để kết liễu (bất tử ban đêm)'
                         : 'Chọn 1 người còn sống để gieo mầm bệnh. Khi tất cả người sống đều nhiễm bệnh, bạn sẽ thức tỉnh thành Thần Chết.'
+                      : isAlchemist
+                      ? alchemistMode === 'CLEANSE'
+                        ? 'Tẩy Tủy Đan: giải 7 hiệu ứng xấu thật trên mục tiêu và báo riêng CÓ/SẠCH.'
+                        : alchemistMode === 'SUSTAIN'
+                        ? 'Dưỡng Hồn Đan: miễn debuff đêm và giữ mạng sống qua buổi sáng (rời ván trước giờ bỏ phiếu nếu bị giết).'
+                        : 'Hóa Công Tán: độc trễ — nạn nhân được báo bí mật lúc bình minh và gục ngã ngay trước giờ bỏ phiếu.'
                       : isVigilante
                       ? `Còn ${vigilanteBulletsLeft}/2 viên đạn · Xuyên Bảo vệ, bắn nhầm phe Dân sẽ tự sát đêm sau`
                       : 'Chọn người chơi theo luật'}
@@ -2876,6 +2952,18 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                         ? `Kết liễu: ${publicView?.players.find((p) => p.id === selectedTargetId)?.name}`
                         : '☠️ Thần Chết — Chọn 1 mục tiêu'
                       : `Đã nhiễm: ${livingInfectedCount}/${livingOtherCount}`
+                    : isAlchemist
+                    ? selectedTargetId
+                      ? `${
+                          alchemistMode === 'CLEANSE'
+                            ? 'Tẩy Tủy'
+                            : alchemistMode === 'SUSTAIN'
+                            ? 'Dưỡng Hồn'
+                            : 'Hóa Công'
+                        }: ${publicView?.players.find((p) => p.id === selectedTargetId)?.name}`
+                      : alchemistAllUsed
+                      ? 'Đã dùng hết 3 đan dược'
+                      : 'Chọn 1 người dùng đan'
                     : isMedium
                     ? selectedTargetId
                       ? `Gọi hồn: ${publicView?.players.find((p) => p.id === selectedTargetId)?.name}`
@@ -2987,6 +3075,72 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                     </strong>
                   )}
                 </div>
+              )}
+
+              {isAlchemist && (
+                <>
+                  <div
+                    className="arsonist-mode-switch"
+                    role="tablist"
+                    aria-label="Chọn đan dược Luyện đan sư"
+                    style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={alchemistMode === 'CLEANSE'}
+                      disabled={alchemistCleanseUsed}
+                      className={`arsonist-mode-btn ${alchemistMode === 'CLEANSE' ? 'is-active' : ''}`}
+                      onClick={() => setAlchemistMode('CLEANSE')}
+                    >
+                      Tẩy Tủy ({alchemistCleanseUsed ? '0' : '1'})
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={alchemistMode === 'SUSTAIN'}
+                      disabled={alchemistSustainUsed}
+                      className={`arsonist-mode-btn ${alchemistMode === 'SUSTAIN' ? 'is-active' : ''}`}
+                      onClick={() => setAlchemistMode('SUSTAIN')}
+                    >
+                      Dưỡng Hồn ({alchemistSustainUsed ? '0' : '1'})
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={alchemistMode === 'POISON'}
+                      disabled={alchemistPoisonUsed}
+                      className={`arsonist-mode-btn is-ignite ${alchemistMode === 'POISON' ? 'is-active' : ''}`}
+                      onClick={() => setAlchemistMode('POISON')}
+                    >
+                      Hóa Công ({alchemistPoisonUsed ? '0' : '1'})
+                    </button>
+                  </div>
+                  {alchemistCleanseResult !== undefined && alchemistCleanseResult !== null && (
+                    <div
+                      className="plaguebearer-status-banner"
+                      role="status"
+                      style={{
+                        padding: '8px 12px',
+                        marginBottom: 10,
+                        borderRadius: 10,
+                        border: '1px solid rgba(59, 127, 120, 0.55)',
+                        background: 'rgba(59, 127, 120, 0.16)',
+                        color: '#ccfbf1',
+                        fontSize: 13,
+                      }}
+                    >
+                      <strong>
+                        ⚗️ Kết quả Tẩy Tủy Đan:{' '}
+                        {alchemistCleanseResult === true ||
+                        alchemistCleanseResult === 'HAS_DEBUFF' ||
+                        alchemistCleanseResult === 'CLEANSED'
+                          ? 'CÓ hiệu ứng xấu (đã thanh tẩy)'
+                          : 'SẠCH'}
+                      </strong>
+                    </div>
+                  )}
+                </>
               )}
 
               {isArsonist && arsonistMode === 'IGNITE' ? (
@@ -3308,6 +3462,16 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                             : pestilenceAwakened
                             ? 'CHỌN 1 NGƯỜI ĐỂ KẾT LIỄU'
                             : 'CHỌN 1 NGƯỜI ĐỂ GIEO BỆNH'
+                          : isAlchemist
+                          ? alchemistAllUsed
+                            ? 'XÁC NHẬN BỎ QUA ĐÊM NAY'
+                            : selectedTargetId
+                            ? alchemistMode === 'CLEANSE'
+                              ? 'XÁC NHẬN DÙNG TẨY TỦY ĐAN'
+                              : alchemistMode === 'SUSTAIN'
+                              ? 'XÁC NHẬN DÙNG DƯỠNG HỒN ĐAN'
+                              : 'XÁC NHẬN DÙNG HÓA CÔNG TÁN'
+                            : 'CHỌN 1 NGƯỜI DÙNG ĐAN'
                           : isVigilante
                           ? selectedTargetId
                             ? `XÁC NHẬN BẮN (CÒN ${vigilanteBulletsLeft}/2 ĐẠN)`

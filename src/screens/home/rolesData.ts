@@ -88,6 +88,7 @@ const ROLE_VISUALS: Record<string, { symbol: string; auraColor: string }> = {
   priest: { symbol: '✝️', auraColor: '#9e8438' },
   transporter: { symbol: '🌀', auraColor: '#3b586e' },
   madman: { symbol: '🪞', auraColor: '#6c5ce7' },
+  alchemist: { symbol: '⚗️', auraColor: '#3b7f78' },
 };
 
 interface RoleTextData {
@@ -578,6 +579,17 @@ const HUMANIZED_ROLE_DATA: Record<string, RoleTextData> = {
       'Tác dụng lên Bảo vệ, bầy Sói, Sói đại ca, Sói trắng, Sói nguyền, Tiên tri, Pháp sư, Hào quang, Cáo, Thám tử, bình độc Phù thủy, Người phù phép, Kẻ phóng hỏa tưới xăng, Kẻ báo thù, Thổi sáo và Giáo phái.',
       'Không tác dụng lên lượt Setup Đêm 1, Thầy đồng (soi người chết), Kẻ phóng hỏa châm lửa và bình cứu Phù thủy.',
       'Nếu bạn bỏ qua đêm nay, mọi mục tiêu giữ nguyên như bình thường.',
+    ],
+  },
+  alchemist: {
+    desc: 'Phe Dân làng sở hữu bộ 3 đan dược cân bằng 1–1–1 (mỗi loại đúng 1 lần cả ván, tối đa 1 viên mỗi đêm): Tẩy Tủy Đan x1 (giải 7 hiệu ứng xấu thật và báo CÓ/KHÔNG), Dưỡng Hồn Đan x1 (miễn debuff đêm và kéo dài sinh mệnh 1 buổi sáng khi bị giết), và Hóa Công Tán x1 (độc trễ, báo bí mật cho nạn nhân lúc bình minh và chết ngay trước giờ bỏ phiếu).',
+    ruleNote: 'Khác biệt rõ rệt với Phù Thủy: bạn không thấy trước nạn nhân Sói cắn, không cứu diện rộng (AOE), và độc Hóa Công Tán phát tác trễ trước giờ bỏ phiếu thay vì giết ngay lúc bình minh.',
+    winCond: 'Tiêu diệt hết Ma sói',
+    edgeCases: [
+      'Tẩy Tủy Đan x1: thanh tẩy 7 hiệu ứng xấu thật (xăng Phóng hỏa, mầm bệnh Dịch bệnh, dấu thôi miên, ấn giáo phái, cấm nói, độc trễ Hóa Công Tán, bùa nguyền Sói...) trên mục tiêu và báo riêng cho bạn CÓ hiệu ứng xấu (đã thanh tẩy) hoặc SẠCH.',
+      'Dưỡng Hồn Đan x1: giúp mục tiêu miễn nhiễm debuff trong đêm và nếu chịu sát thương chí mạng sẽ còn sống để tranh luận hết buổi sáng, sau đó mới rời ván ngay trước giờ bỏ phiếu (kèm cảnh báo bí mật riêng trên máy họ).',
+      'Hóa Công Tán x1: độc trễ — nạn nhân nhận cảnh báo bí mật lúc bình minh và sẽ gục ngã ngay trước giờ bỏ phiếu hôm đó. Độc không xuyên qua trạng thái bất tử ban đêm của Thần Chết.',
+      'Tách bạch với Phù Thủy: không xem trước nạn nhân Sói, không cứu AOE; mỗi loại đan chỉ dùng đúng 1 lần/ván để không làm suy yếu các vai tích lũy hay debuff.',
     ],
   },
 };

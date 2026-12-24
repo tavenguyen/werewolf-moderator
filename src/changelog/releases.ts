@@ -1,8 +1,31 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.11.0' as const;
+export const APP_VERSION = 'v3.12.0' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.12.0',
+    releaseType: 'minor',
+    date: '2026-12-24',
+    title: 'Vai trò mới #48: Luyện đan sư (Alchemist)',
+    items: [
+      {
+        id: 'v3120-alchemist-role',
+        tag: 'update',
+        summary: 'Thêm vai trò mới #48 phe Dân Luyện đan sư (alchemist) với bộ 3 đan dược 1–1–1: Tẩy Tủy Đan (giải 7 hiệu ứng xấu thật + báo CÓ/KHÔNG), Dưỡng Hồn Đan (miễn debuff đêm + kéo dài sinh mệnh 1 buổi sáng khi bị giết), và Hóa Công Tán (độc trễ, báo bí mật cho nạn nhân lúc bình minh và chết trước giờ bỏ phiếu).',
+      },
+      {
+        id: 'v3120-alchemist-ui-and-assets',
+        tag: 'ux',
+        summary: 'Thêm icon Art-Deco alchemist.webp, UI 3 tab đan dược trong NightScreen, banner cảnh báo bí mật kèm nút ẩn trong DayScreen, mô tả từ điển (⚗️) và cảnh báo nhẹ bàn < 9 người chọn chung witch + alchemist.',
+      },
+      {
+        id: 'v3120-alchemist-balance',
+        tag: 'balance',
+        summary: 'Tách bạch rõ với Phù Thủy (không thấy nạn nhân Sói, không cứu AOE, giữ mỗi loại đan đúng 1 lần/ván để không làm yếu arsonist, plaguebearer, pied_piper, cult_leader, spellcaster, rusty_knight); Hóa Công Tán không xuyên bất tử của Thần Chết.',
+      },
+    ],
+  },
   {
     version: 'v3.11.0',
     releaseType: 'minor',

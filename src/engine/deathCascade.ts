@@ -199,7 +199,8 @@ export function processDeathCascade(
       (next.cause === 'VILLAGE_VOTE' ||
         next.cause === 'WITCH_POISON' ||
         next.cause === 'HUNTER_SHOT' ||
-        next.cause === 'VIGILANTE_SHOT')
+        next.cause === 'VIGILANTE_SHOT' ||
+        next.cause === 'ALCHEMIST_POISON')
     ) {
       state.villagePowerStripped = true;
       state.historyLogs.push(

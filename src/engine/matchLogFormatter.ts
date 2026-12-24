@@ -82,6 +82,10 @@ function getCauseLabelVi(cause: DeathCause): string {
       return 'tử nạn ngược khi ném Nước Thánh trượt phe Sói';
     case 'PESTILENCE_KILL':
       return 'bị Thần Chết đoạt mạng';
+    case 'ALCHEMIST_POISON':
+      return 'phát tác Độc Đan của Luyện đan sư';
+    case 'SUSTAINED_FATAL':
+      return 'hết hiệu lực Trì Mệnh';
   }
 }
 
@@ -1009,6 +1013,71 @@ export function formatMatchEventSegments(
         txt(' đoạt mạng '),
         playerSeg(event, t0, options),
         txt('.'),
+      ];
+    }
+
+    case 'ALCHEMIST_CLEANSE': {
+      if (!actor || !t0) return [txt('Luyện đan sư dùng đan Tẩy Trần.')];
+      const note = event.metadata?.note;
+      return [
+        txt('Luyện đan sư '),
+        playerSeg(event, actor, options, false),
+        txt(' cho '),
+        playerSeg(event, t0, options),
+        txt(' uống đan '),
+        emp('Tẩy Trần', 'safe'),
+        ...(note ? [txt(` (${note})`)] : []),
+        txt('.'),
+      ];
+    }
+
+    case 'ALCHEMIST_SUSTAIN': {
+      if (!actor || !t0) return [txt('Luyện đan sư dùng đan Trì Mệnh.')];
+      return [
+        txt('Luyện đan sư '),
+        playerSeg(event, actor, options, false),
+        txt(' cho '),
+        playerSeg(event, t0, options),
+        txt(' uống đan '),
+        emp('Trì Mệnh', 'warn'),
+        txt('.'),
+      ];
+    }
+
+    case 'ALCHEMIST_POISON': {
+      if (!actor || !t0) return [txt('Luyện đan sư dùng Độc Đan.')];
+      if (event.outcome === 'IMMUNE') {
+        return [
+          txt('Luyện đan sư '),
+          playerSeg(event, actor, options, false),
+          txt(' cho '),
+          playerSeg(event, t0, options),
+          txt(' uống '),
+          emp('Độc Đan', 'danger'),
+          txt(' nhưng mục tiêu miễn nhiễm.'),
+        ];
+      }
+      return [
+        txt('Luyện đan sư '),
+        playerSeg(event, actor, options, false),
+        txt(' hạ '),
+        emp('Độc Đan', 'danger'),
+        txt(' lên '),
+        playerSeg(event, t0, options),
+        txt(' (phát tác trước giờ bỏ phiếu).'),
+      ];
+    }
+
+    case 'DELAYED_DEATH': {
+      if (!t0) return [txt('Một người chơi gục ngã do hiệu ứng trì hoãn.')];
+      const cause = event.metadata?.cascadeCause;
+      const causeText =
+        cause === 'SUSTAINED_FATAL'
+          ? 'hết hiệu lực Trì Mệnh'
+          : 'phát tác Độc Đan của Luyện đan sư';
+      return [
+        playerSeg(event, t0, options),
+        txt(` gục ngã ngay trước giờ bỏ phiếu (${causeText}).`),
       ];
     }
 

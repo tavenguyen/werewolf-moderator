@@ -77,6 +77,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
   const [peekAvatarError, setPeekAvatarError] = useState(false);
   const [dismissedDousedRound, setDismissedDousedRound] = useState<number | null>(null);
   const [dismissedMutedRound, setDismissedMutedRound] = useState<number | null>(null);
+  const [dismissedDelayedDeathRound, setDismissedDelayedDeathRound] = useState<number | null>(null);
   const [showHeaderMenu, setShowHeaderMenu] = useState(false);
   const [showQuickEndModal, setShowQuickEndModal] = useState(false);
   const [isQuickEnding, setIsQuickEnding] = useState(false);
@@ -1243,6 +1244,73 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
               </p>
             </div>
           )}
+
+        {/* Cảnh báo riêng cho nạn nhân Hóa Công Tán / Dưỡng Hồn Đan (chỉ hiện trong DAY_DISCUSS kèm nút ẩn tránh lộ màn hình) */}
+        {(() => {
+          const delayedDeathWarning = (
+            privateView?.skills as { delayedDeathWarning?: string | null } | undefined
+          )?.delayedDeathWarning;
+          if (
+            isSingleDevice ||
+            phase !== 'DAY_DISCUSS' ||
+            !isCurrentPlayerAlive ||
+            !delayedDeathWarning ||
+            dismissedDelayedDeathRound === (publicView?.roundNumber ?? 1)
+          ) {
+            return null;
+          }
+          const isPoison = delayedDeathWarning === 'ALCHEMIST_POISON';
+          const isSustained = delayedDeathWarning === 'SUSTAINED_FATAL';
+          if (!isPoison && !isSustained) return null;
+          return (
+            <div
+              className="personal-delayed-death-warning"
+              role="alert"
+              style={{
+                background: isPoison ? '#2d1515' : '#261e12',
+                border: isPoison ? '1px solid #dc2626' : '1px solid #d97706',
+                borderRadius: 8,
+                padding: 12,
+                margin: '8px 0',
+                color: isPoison ? '#fca5a5' : '#fde68a',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                }}
+              >
+                <strong>
+                  {isPoison
+                    ? '⚠️ Bạn đã trúng Hóa Công Tán — bạn sẽ gục ngã ngay trước giờ bỏ phiếu hôm nay!'
+                    : '⚠️ Bạn đang hấp hối nhờ Dưỡng Hồn Đan — bạn sẽ rời ván ngay trước giờ bỏ phiếu hôm nay!'}
+                </strong>
+                <button
+                  type="button"
+                  onClick={() => setDismissedDelayedDeathRound(publicView?.roundNumber ?? 1)}
+                  style={{
+                    minHeight: 28,
+                    padding: '2px 10px',
+                    borderRadius: 999,
+                    border: isPoison
+                      ? '1px solid rgba(252, 165, 165, 0.45)'
+                      : '1px solid rgba(253, 230, 138, 0.45)',
+                    background: 'rgba(0, 0, 0, 0.25)',
+                    color: isPoison ? '#fecaca' : '#fef3c7',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Ẩn
+                </button>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Thẻ Sự Kiện Tuần Trăng */}
         {lunarView?.currentDayEvent && (() => {

@@ -221,6 +221,10 @@ export function createInitialGameState(
     piUsed: false,
     troublemakerUsed: false,
     accursedWolfUsed: false,
+    alchemistCleanseUsed: false,
+    alchemistSustainUsed: false,
+    alchemistPoisonUsed: false,
+    alchemistCleanseResult: null,
     pestilenceAwakened: false,
     priestUsed: false,
     doubleVoteDay: false,
@@ -434,6 +438,71 @@ function transitionAngelDay1Survival(state: GameState, dayRound: number): void {
       });
     }
   }
+}
+
+/**
+ * Kết liễu mọi người chơi còn sống có hẹn giờ chết trễ trong ngày hiện tại (`delayedDeathDay === roundNumber`).
+ * Gọi ngay trước khi mở bỏ phiếu treo cổ ban ngày.
+ */
+export function resolveDelayedDayDeaths(state: GameState): {
+  state: GameState;
+  deadPlayerIds: PlayerId[];
+  logs: string[];
+} {
+  const nextState: GameState = structuredClone(state);
+  const victims = nextState.players.filter(
+    (p) => p.isAlive && p.delayedDeathDay === nextState.roundNumber
+  );
+  if (victims.length === 0) {
+    return { state: nextState, deadPlayerIds: [], logs: [] };
+  }
+
+  const logs: string[] = [];
+  const deathInputs: Array<{
+    playerId: PlayerId;
+    cause: 'ALCHEMIST_POISON' | 'SUSTAINED_FATAL';
+    parentEventId: string;
+  }> = [];
+
+  for (const victim of victims) {
+    const cause: 'ALCHEMIST_POISON' | 'SUSTAINED_FATAL' =
+      victim.delayedDeathCause === 'SUSTAINED_FATAL'
+        ? 'SUSTAINED_FATAL'
+        : 'ALCHEMIST_POISON';
+    victim.delayedDeathDay = null;
+    victim.delayedDeathCause = null;
+
+    const msg =
+      cause === 'SUSTAINED_FATAL'
+        ? `[${victim.name}] hết hiệu lực Trì Mệnh và gục ngã ngay trước giờ bỏ phiếu!`
+        : `[${victim.name}] phát tác Độc Đan của Luyện đan sư và gục ngã ngay trước giờ bỏ phiếu!`;
+    logs.push(msg);
+    nextState.historyLogs.push(msg);
+
+    const evt = appendMatchEvent(nextState, {
+      roundNumber: nextState.roundNumber,
+      stage: 'DAY_VOTE',
+      actionType: 'DELAYED_DEATH',
+      visibility: 'PUBLIC',
+      actor: null,
+      targets: [snapshotPlayer(victim)],
+      outcome: 'SUCCESS',
+      metadata: { cascadeCause: cause },
+    });
+
+    deathInputs.push({
+      playerId: victim.id,
+      cause,
+      parentEventId: evt.id,
+    });
+  }
+
+  const records = processDeathCascade(nextState, deathInputs);
+  return {
+    state: nextState,
+    deadPlayerIds: records.map((r) => r.playerId),
+    logs,
+  };
 }
 
 /**

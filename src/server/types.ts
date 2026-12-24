@@ -355,6 +355,11 @@ export interface PlayerPrivateView {
     canUsePriestHolyWater?: boolean;
     infectedPlayerIds?: PlayerId[];
     pestilenceAwakened?: boolean;
+    alchemistCleanseUsed?: boolean;
+    alchemistSustainUsed?: boolean;
+    alchemistPoisonUsed?: boolean;
+    alchemistCleanseResult?: { targetId: PlayerId; hadDebuff: boolean } | null;
+    delayedDeathWarning?: 'ALCHEMIST_POISON' | 'SUSTAINED_FATAL' | null;
   };
   teammates: Array<{ id: PlayerId; name: string; roleId: string }>;
   investigationResult?: {
@@ -463,7 +468,7 @@ export interface ClientNightActionPayload {
     isSkip?: boolean;
     curseTargetId?: PlayerId | null;
     activate?: boolean;
-    mode?: 'DOUSE' | 'IGNITE';
+    mode?: 'DOUSE' | 'IGNITE' | 'CLEANSE' | 'SUSTAIN' | 'POISON';
   };
 }
 

@@ -3,10 +3,11 @@
  */
 
 /**
- * Danh sách đầy đủ 47 vai trò có ảnh minh họa riêng trong thư mục public/images/roles/*.webp
+ * Danh sách đầy đủ 48 vai trò có ảnh minh họa riêng trong thư mục public/images/roles/*.webp
  */
 export const DIRECT_ROLE_IMAGES = {
   angel: '/images/roles/angel.webp',
+  alchemist: '/images/roles/alchemist.webp',
   apprentice_seer: '/images/roles/apprentice_seer.webp',
   arsonist: '/images/roles/arsonist.webp',
   aura_seer: '/images/roles/aura_seer.webp',

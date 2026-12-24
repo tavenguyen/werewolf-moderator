@@ -132,6 +132,10 @@ export function computeDeckMetrics(
     totalCards < 10 &&
     (selectedRoles.arsonist ?? 0) > 0 &&
     (selectedRoles.plaguebearer ?? 0) > 0;
+  const hasSmallTableDualPotion =
+    totalCards < 9 &&
+    (selectedRoles.witch ?? 0) > 0 &&
+    (selectedRoles.alchemist ?? 0) > 0;
 
   if (!isValidCardCount) {
     statusType = 'error';
@@ -171,6 +175,11 @@ export function computeDeckMetrics(
     statusType = 'warning';
     statusMessage =
       '⚠ Bàn dưới 10 người ghép chung Kẻ phóng hỏa và Kẻ gieo dịch có thể quá hỗn loạn (vẫn có thể bắt đầu).';
+  } else if (hasSmallTableDualPotion) {
+    isReadyToStart = true;
+    statusType = 'warning';
+    statusMessage =
+      '⚠ Bàn dưới 9 người chọn chung Phù thủy và Luyện đan sư có thể hơi nghiêng về phe Dân — khuyên thêm Sói đặc biệt hoặc sát thủ phe thứ ba (vẫn có thể bắt đầu).';
   } else {
     isReadyToStart = true;
     statusType = 'success';

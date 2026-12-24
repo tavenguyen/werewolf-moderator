@@ -462,6 +462,28 @@ export function generateNightTurnPlan(state: GameState): NightTurnPlanItem[] {
     });
   }
 
+  // 8a0. Luyện đan sư (Alchemist) - Mỗi đêm (Priority 51)
+  if (hasRole('alchemist')) {
+    const aliveAlchemist = effectivePlayers.find(
+      (p) => p.isAlive && p.roleId === 'alchemist' && !state.villagePowerStripped
+    );
+    const allPillsUsed = Boolean(
+      state.alchemistCleanseUsed && state.alchemistSustainUsed && state.alchemistPoisonUsed
+    );
+    const canAct = Boolean(aliveAlchemist && !allPillsUsed);
+    plan.push({
+      roleId: 'alchemist',
+      turnKey: 'alchemist',
+      priority: 51,
+      titleVi: 'Luyện đan sư',
+      titleEn: 'Alchemist',
+      activePlayerIds: canAct && aliveAlchemist ? [aliveAlchemist.id] : [],
+      isFake: !canAct,
+      canAct,
+      audioKey: null,
+    });
+  }
+
   // 8a1. Kẻ phóng hỏa (Arsonist) - Mỗi đêm (Priority 52)
   if (hasRole('arsonist')) {
     const aliveArsonist = effectivePlayers.find((p) => p.isAlive && p.roleId === 'arsonist');
