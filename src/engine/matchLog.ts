@@ -74,6 +74,7 @@ export function snapshotPlayer(
     roleId: overrides?.roleId ?? player.roleId,
     faction: overrides?.faction ?? player.faction,
     ...(player.drunkRealRoleId ? { drunkRealRoleId: player.drunkRealRoleId } : {}),
+    ...(player.madmanState?.fakeRoleId ? { madmanFakeRoleId: player.madmanState.fakeRoleId } : {}),
   };
 }
 
@@ -614,11 +615,15 @@ export function recordWinOutcomeEvent(
 export function formatPostGameRoleLabel(
   initialRoleId: string,
   finalRoleId: string,
-  drunkRealRoleId?: string | null
+  drunkRealRoleId?: string | null,
+  madmanFakeRoleId?: string | null
 ): string {
   const finalName = getRoleNameVi(finalRoleId);
   if (initialRoleId === 'drunk' && finalRoleId === 'drunk' && drunkRealRoleId) {
     return `${finalName} (vai ẩn: ${getRoleNameVi(drunkRealRoleId)})`;
+  }
+  if (initialRoleId === 'madman' && finalRoleId === 'madman' && madmanFakeRoleId) {
+    return `${finalName} (tưởng mình là: ${getRoleNameVi(madmanFakeRoleId)})`;
   }
   return finalName;
 }

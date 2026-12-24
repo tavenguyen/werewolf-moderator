@@ -1,8 +1,31 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.9.1' as const;
+export const APP_VERSION = 'v3.10.0' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.10.0',
+    releaseType: 'minor',
+    date: '2026-12-24',
+    title: 'Vai trò mới #46: Thằng điên (Madman)',
+    items: [
+      {
+        id: 'v3100-madman-role',
+        tag: 'update',
+        summary: 'Thêm vai trò mới #46 Thằng điên (madman) — phe Dân, luôn ảo tưởng mình là 1 trong 11 vai Dân có thao tác đêm (bao gồm Phù thủy), mọi kết quả soi bị đảo ngược và mọi phép can thiệp vô hiệu; giữ nguyên Kẻ say rượu (drunk) cũ',
+      },
+      {
+        id: 'v3100-madman-assets-ui-summary',
+        tag: 'update',
+        summary: 'Thêm ảnh minh họa riêng madman.webp, mô tả trong từ điển vai trò, bảng cân bằng/tương tác và tiết lộ vai giả tại màn Tổng kết cùng nhật ký ván đấu',
+      },
+      {
+        id: 'v3100-madman-isolation-and-timing-safety',
+        tag: 'fix',
+        summary: 'Tách kết quả soi theo từng người chơi (investigationResultsByPlayer), cô lập tài nguyên/nạn nhân giả cho Phù thủy ảo, đồng bộ chờ đủ người trong lượt chung (chống timing leak) và bảo mật tuyệt đối không lộ vai madman trong suốt ván',
+      },
+    ],
+  },
   {
     version: 'v3.9.1',
     releaseType: 'patch',

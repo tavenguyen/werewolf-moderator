@@ -28,12 +28,12 @@ function multisetDiff(a: readonly string[], b: readonly string[]): number {
 }
 
 describe('Engine - Role Synergies & Constraint-Based Deck Recommender', () => {
-  it('covers all 45 catalog roles in ROLE_SYNERGIES', () => {
-    expect(ROLES.length).toBe(45);
+  it('covers all 46 catalog roles in ROLE_SYNERGIES', () => {
+    expect(ROLES.length).toBe(46);
     expect(getMissingSynergyRoleIds()).toEqual([]);
   });
 
-  it('passes full 45 roles × N=6..16 × MULTI_DEVICE & SINGLE_DEVICE matrix (990 scenarios)', () => {
+  it('passes full 46 roles × N=6..16 × MULTI_DEVICE & SINGLE_DEVICE matrix', () => {
     for (const role of ROLES) {
       for (let n = 6; n <= 16; n++) {
         // 1. MULTI_DEVICE: every single role must return at least 1 valid balanced deck

@@ -121,9 +121,9 @@ describe('Engine - Axis 2 InfoScore Band & Shannon Entropy', () => {
 });
 
 describe('Engine - Role Mechanism Tags & Axis 3 Branching Metrics', () => {
-  it('should cover all 45 existing roles in ROLE_MECHANISM_TAGS', () => {
-    expect(ROLES.length).toBe(45);
-    expect(Object.keys(ROLE_MECHANISM_TAGS).length).toBe(45);
+  it('should cover all 46 existing roles in ROLE_MECHANISM_TAGS', () => {
+    expect(ROLES.length).toBe(46);
+    expect(Object.keys(ROLE_MECHANISM_TAGS).length).toBe(46);
 
     for (const role of ROLES) {
       expect(ROLE_MECHANISM_TAGS[role.id]).toBeDefined();

@@ -86,6 +86,7 @@ const ROLE_VISUALS: Record<string, { symbol: string; auraColor: string }> = {
   vigilante: { symbol: '🔫', auraColor: '#485b42' },
   priest: { symbol: '✝️', auraColor: '#9e8438' },
   transporter: { symbol: '🌀', auraColor: '#3b586e' },
+  madman: { symbol: '🪞', auraColor: '#6c5ce7' },
 };
 
 interface RoleTextData {
@@ -491,6 +492,17 @@ const HUMANIZED_ROLE_DATA: Record<string, RoleTextData> = {
       'Ở hai đêm và hai ngày đầu tiên, bạn là Dân làng; Tiên tri soi vào bạn cũng thấy Dân làng.',
       'Đầu Đêm 3, màn hình của bạn sẽ hiện vai trò thật. Nếu là Sói, bạn thức dậy đi cắn cùng đàn; nếu là Tiên tri, bạn bắt đầu được soi.',
       'Nếu bạn chết trước Đêm 3, bạn chết như một người dân thường và không bao giờ biết vai thật của mình.',
+    ],
+  },
+  madman: {
+    desc: 'Phe Dân làng, nhưng bạn luôn tin chắc mình là một trong 11 vai Dân có thao tác ban đêm (kể cả Phù thủy). Mỗi đêm bạn vẫn thức dậy và bấm nút bình thường, nhưng mọi kết quả soi đều bị đảo ngược và mọi phép can thiệp đều hoàn toàn vô hiệu.',
+    ruleNote: '⚠️ Cần ý thức tự giác: ván có Thằng điên có thể có 2 người cùng thức trong 1 lượt (VD: Tiên tri thật + Thằng điên). Cả bàn chỉ nhìn riêng điện thoại của mình, không ngước nhìn hay để ý ai đang bấm máy. Sự thật chỉ lộ ở màn Tổng kết.',
+    winCond: 'Tiêu diệt hết Ma sói',
+    edgeCases: [
+      '11 vai Dân giả mà Thằng điên có thể tưởng mình là gồm các vai có thao tác ban đêm (bao gồm cả Phù thủy với bình thuốc giả và nạn nhân giả riêng biệt).',
+      'Kết quả soi của Thằng điên luôn bị đảo ngược so với kết quả thật mà vai tương ứng nhận được; mọi phép can thiệp đều không tạo ra tác động thật lên ván đấu.',
+      'Trong các lượt chung có nhiều người cùng vai thức dậy, hệ thống đồng bộ chờ đủ người bấm để không làm lộ vai qua thời gian chuyển pha.',
+      'Khác với Kẻ say rượu (Drunk) tỉnh lại vào Đêm 3 để nhận vai thật, Thằng điên giữ nguyên ảo tưởng suốt cả ván cho đến khi kết thúc.',
     ],
   },
   arsonist: {

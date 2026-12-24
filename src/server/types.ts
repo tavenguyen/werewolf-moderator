@@ -164,6 +164,10 @@ export interface RoomState {
     roleId: string;
     faction: Faction;
   };
+  investigationResultsByPlayer?: Record<
+    PlayerId,
+    NonNullable<PlayerPrivateView['investigationResult']>
+  >;
 
   // Kết quả vote công khai sau cùng
   lastVoteTally?: {
@@ -378,6 +382,7 @@ export interface PostGameView {
     initialRoleId: string;
     finalRoleId: string;
     drunkRealRoleId?: string | null;
+    madmanFakeRoleId?: string | null;
     faction: Faction;
     isAlive: boolean;
   }>;

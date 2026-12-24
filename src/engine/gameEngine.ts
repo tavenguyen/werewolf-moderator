@@ -15,6 +15,7 @@ import {
 } from './lunarEvents';
 import type {
   GameState,
+  MadmanFakeState,
   MatchEventMetadata,
   NightActions,
   PlayerId,
@@ -30,6 +31,52 @@ export interface PlayerSetupInput {
   name: string;
   seatIndex: number;
   drunkRealRoleId?: string;
+  madmanFakeRoleId?: string;
+}
+
+export const MADMAN_FAKE_ROLE_POOL = [
+  'seer',
+  'aura_seer',
+  'fox',
+  'pi',
+  'medium',
+  'witch',
+  'bodyguard',
+  'spellcaster',
+  'troublemaker',
+  'vigilante',
+  'transporter',
+] as const;
+
+export type MadmanFakeRoleId = (typeof MADMAN_FAKE_ROLE_POOL)[number];
+
+function isMadmanFakeRoleId(roleId: string): roleId is MadmanFakeRoleId {
+  return (MADMAN_FAKE_ROLE_POOL as readonly string[]).includes(roleId);
+}
+
+function pickMadmanFakeRoleId(seedIndex: number): MadmanFakeRoleId {
+  return MADMAN_FAKE_ROLE_POOL[Math.abs(seedIndex) % MADMAN_FAKE_ROLE_POOL.length] ?? 'seer';
+}
+
+export function createInitialMadmanState(fakeRoleId: MadmanFakeRoleId): MadmanFakeState {
+  const state: MadmanFakeState = { fakeRoleId };
+  if (fakeRoleId === 'witch') {
+    state.witchHealUsed = false;
+    state.witchPoisonUsed = false;
+  } else if (fakeRoleId === 'fox') {
+    state.foxLostPower = false;
+  } else if (fakeRoleId === 'pi') {
+    state.piUsed = false;
+  } else if (fakeRoleId === 'troublemaker') {
+    state.troublemakerUsed = false;
+  } else if (fakeRoleId === 'vigilante') {
+    state.vigilanteBulletsLeft = 2;
+  } else if (fakeRoleId === 'bodyguard') {
+    state.lastProtectedPlayerId = null;
+  } else if (fakeRoleId === 'spellcaster') {
+    state.lastMutedPlayerId = null;
+  }
+  return state;
 }
 
 const DRUNK_ELIGIBLE_ROLE_POOL = [
@@ -132,6 +179,15 @@ export function createInitialGameState(
       }
     }
 
+    let madmanState: MadmanFakeState | undefined;
+    if (roleId === 'madman') {
+      const fakeRoleId =
+        input.madmanFakeRoleId && isMadmanFakeRoleId(input.madmanFakeRoleId)
+          ? input.madmanFakeRoleId
+          : pickMadmanFakeRoleId(generation - 1 + idx);
+      madmanState = createInitialMadmanState(fakeRoleId);
+    }
+
     return {
       id: input.id,
       name: input.name,
@@ -145,6 +201,7 @@ export function createInitialGameState(
       vigilanteBulletsLeft: roleId === 'vigilante' ? 2 : undefined,
       isDoused: false,
       drunkRealRoleId,
+      ...(madmanState ? { madmanState } : {}),
     };
   });
 

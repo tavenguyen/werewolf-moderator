@@ -136,6 +136,7 @@ export interface EventParticipantSnapshot {
   roleId: string;
   faction: Faction;
   drunkRealRoleId?: string | null;
+  madmanFakeRoleId?: string | null;
 }
 
 export interface MatchEventMetadata {
@@ -234,6 +235,8 @@ export interface MatchEventMetadata {
   inspectedFaction?: Faction;
   hitWolf?: boolean;
   killedRoleId?: string;
+  isMadmanFake?: boolean;
+  fakeRoleId?: string;
 }
 
 export interface MatchEvent {
@@ -271,6 +274,18 @@ export interface DeathRecord {
   cascadeDepth: number;
 }
 
+export interface MadmanFakeState {
+  fakeRoleId: string;
+  lastProtectedPlayerId?: PlayerId | null;
+  lastMutedPlayerId?: PlayerId | null;
+  witchHealUsed?: boolean;
+  witchPoisonUsed?: boolean;
+  foxLostPower?: boolean;
+  piUsed?: boolean;
+  troublemakerUsed?: boolean;
+  vigilanteBulletsLeft?: number;
+}
+
 export interface PlayerState {
   id: PlayerId;
   name: string;
@@ -294,6 +309,7 @@ export interface PlayerState {
   companionId?: PlayerId | null;
   hoodlumTargetIds?: [PlayerId, PlayerId] | null;
   drunkRealRoleId?: string | null;
+  madmanState?: MadmanFakeState;
   isDoused?: boolean;
   vigilanteBulletsLeft?: number;
   vigilanteGuiltPending?: boolean;
@@ -491,6 +507,7 @@ export interface NightActions {
   medium?: { targetId: PlayerId | null; isSkip?: boolean };
   arsonist?: { mode: 'DOUSE'; targetIds: PlayerId[] } | { mode: 'IGNITE' } | { isSkip: true };
   vigilante?: { targetId: PlayerId | null; isSkip?: boolean };
+  madmanFakeActions?: Record<PlayerId, { fakeRoleId: string; action: Record<string, unknown> }>;
 }
 
 export interface NightInfoResults {

@@ -1075,6 +1075,30 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     playableInUI: true,
     multiDeviceOnly: false,
   },
+  {
+    id: 'madman',
+    nameVi: 'Thằng điên',
+    nameEn: 'Madman',
+    pack: 'CHAOS',
+    faction: 'VILLAGER',
+    seerResult: 'VILLAGER',
+    balanceWeight: -3,
+    infoScore: -2,
+    wakeFrequency: 'CONDITIONAL',
+    wakePriority: null,
+    audioKey: null,
+    shortDesc: 'Tưởng mình là một vai chức năng phe Dân, nhưng mọi kết quả soi đều bị đảo ngược và kỹ năng can thiệp hoàn toàn vô hiệu.',
+    edgeCases: [
+      'Bạn không hề biết mình là Thằng điên; hệ thống phát giao diện và gọi dậy đúng theo vai trò giả mạo.',
+      'Nếu tưởng mình là vai soi thông tin (Tiên tri, Hào quang, Cáo, Thám tử, Thầy đồng), mọi kết quả nhận được đều bị đảo ngược hoàn toàn.',
+      'Nếu tưởng mình là vai can thiệp (Bảo vệ, Phù thủy, Phù phép, Phá rối, Báo thù, Đổi chỗ), tài nguyên vẫn bị trừ bình thường nhưng không tạo ra bất kỳ tác động thật nào.',
+      'Không bao giờ giả làm Ma sói, Phe thứ ba hay các vai biết mặt đồng đội/thụ động.',
+      'Yêu cầu ý thức tự giác cao: khi bàn có Thằng điên, một lượt ban đêm (ví dụ Tiên tri, Phù thủy, Bảo vệ) có thể có 2 người cùng thức dậy thao tác trên điện thoại. Mọi người phải cúi mặt nhìn riêng máy mình, tuyệt đối không ngước nhìn quanh hay để ý ai đang chạm màn hình.',
+    ],
+    implementedInEngine: true,
+    playableInUI: true,
+    multiDeviceOnly: true,
+  },
 ];
 
 export const ROLES: RoleDefinition[] = RAW_ROLES.map((role) => ({

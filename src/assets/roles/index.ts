@@ -3,7 +3,7 @@
  */
 
 /**
- * Danh sách đầy đủ 45 vai trò có ảnh minh họa riêng trong thư mục public/images/roles/*.webp
+ * Danh sách đầy đủ 46 vai trò có ảnh minh họa riêng trong thư mục public/images/roles/*.webp
  */
 export const DIRECT_ROLE_IMAGES = {
   angel: '/images/roles/angel.webp',
@@ -26,6 +26,7 @@ export const DIRECT_ROLE_IMAGES = {
   hunter: '/images/roles/hunter.webp',
   lone_wolf: '/images/roles/lone_wolf.webp',
   lycan: '/images/roles/lycan.webp',
+  madman: '/images/roles/madman.webp',
   mason: '/images/roles/mason.webp',
   medium: '/images/roles/medium.webp',
   minion: '/images/roles/minion.webp',

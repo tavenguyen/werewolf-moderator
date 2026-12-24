@@ -206,6 +206,41 @@ export function formatMatchEventSegments(
   const t0 = targets[0];
   const t1 = targets[1];
 
+  if (event.metadata?.isMadmanFake && actor) {
+    const fakeRoleId = event.metadata.fakeRoleId ?? actor.madmanFakeRoleId ?? 'villager';
+    const fakeRoleName = getRoleNameVi(fakeRoleId);
+    const prefix: MatchTextSegment[] = [
+      txt('Thằng điên '),
+      playerSeg(event, actor, options, false),
+      txt(` (tưởng mình là ${fakeRoleName}) `),
+    ];
+    if (event.outcome === 'SKIPPED') {
+      return [...prefix, txt('đã bỏ qua lượt giả.')];
+    }
+    if (event.outcome === 'LOST_POWER') {
+      return [...prefix, txt('hành động giả và tưởng mình đã mất phép.')];
+    }
+    if (t0 && t1) {
+      return [
+        ...prefix,
+        txt('chọn '),
+        playerSeg(event, t0, options),
+        txt(' và '),
+        playerSeg(event, t1, options),
+        txt(' (không có tác dụng thật).'),
+      ];
+    }
+    if (t0) {
+      return [
+        ...prefix,
+        txt('tác động lên '),
+        playerSeg(event, t0, options),
+        txt(' (không có tác dụng thật).'),
+      ];
+    }
+    return [...prefix, txt('đã thực hiện lượt giả (không có tác dụng thật).')];
+  }
+
   switch (event.actionType) {
     // -------------------------------------------------------------------
     // SETUP (Đêm 1)
