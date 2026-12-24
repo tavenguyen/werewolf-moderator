@@ -508,6 +508,31 @@ export function createPlayerPrivateView(
     skills.pestilenceAwakened = Boolean(gameState.pestilenceAwakened);
   }
 
+  if (!isMadman && effectiveRoleId === 'alchemist') {
+    const alchemistState = gameState as typeof gameState & {
+      alchemistCleanseUsed?: boolean;
+      alchemistSustainUsed?: boolean;
+      alchemistPoisonUsed?: boolean;
+      alchemistCleanseResult?: { targetId: PlayerId; hadDebuff: boolean } | null;
+    };
+    skills.alchemistCleanseUsed = Boolean(alchemistState.alchemistCleanseUsed);
+    skills.alchemistSustainUsed = Boolean(alchemistState.alchemistSustainUsed);
+    skills.alchemistPoisonUsed = Boolean(alchemistState.alchemistPoisonUsed);
+    skills.alchemistCleanseResult = alchemistState.alchemistCleanseResult ?? null;
+  }
+
+  const delayedPlayerState = pState as typeof pState & {
+    delayedDeathDay?: number | null;
+    delayedDeathCause?: 'ALCHEMIST_POISON' | 'SUSTAINED_FATAL' | null;
+  };
+  if (
+    pState.isAlive &&
+    delayedPlayerState.delayedDeathDay === gameState.roundNumber &&
+    delayedPlayerState.delayedDeathCause
+  ) {
+    skills.delayedDeathWarning = delayedPlayerState.delayedDeathCause;
+  }
+
   if (
     room.settings.arsonistTargetKnowsDoused === true &&
     pState.isAlive &&
@@ -944,6 +969,11 @@ function calculateNightValidTargets(
     case 'witch':
       // Khóa Bình Độc không tự đầu độc chính mình (Bình Cứu dùng witchVictims & allowWitchSelfHeal)
       return livingPlayers.filter((p) => p.id !== playerId).map((p) => p.id);
+
+    case 'alchemist':
+    case 'night_alchemist':
+      // Trả về tất cả người còn sống (UI tự lọc self cho POISON / SUSTAIN khi allowWitchSelfHeal === false)
+      return livingPlayers.map((p) => p.id);
 
     case 'wild_child':
     case 'night_wild_child':

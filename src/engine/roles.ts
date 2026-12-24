@@ -1100,7 +1100,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     multiDeviceOnly: true,
   },
   // =========================================================================
-  // 5. WAVE 5 EXPANSION (1 NEW ROLE)
+  // 5. WAVE 5 EXPANSION (2 NEW ROLES)
   // =========================================================================
   {
     id: 'plaguebearer',
@@ -1127,6 +1127,32 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     playableInUI: true,
     multiDeviceOnly: false,
     isThirdPartyKiller: true,
+  },
+  {
+    id: 'alchemist',
+    nameVi: 'Luyện đan sư',
+    nameEn: 'Alchemist',
+    pack: 'DEDUCTION',
+    faction: 'VILLAGER',
+    seerResult: 'VILLAGER',
+    balanceWeight: 4,
+    infoScore: 2,
+    wakeFrequency: 'EVERY_NIGHT',
+    wakePriority: 51,
+    audioKey: null,
+    shortDesc:
+      'Phe Dân có 3 viên đan dùng 1 lần: Tẩy Trần (giải debuff + báo có/không), Trì Mệnh (hoãn chết + chặn debuff), Độc Đan (chết trễ trước bỏ phiếu).',
+    edgeCases: [
+      'Tẩy Trần (1 lần/ván): gỡ toàn bộ hiệu ứng xấu trên mục tiêu (câm lặng, tẩm xăng, nhiễm dịch trừ bản thân Kẻ gieo dịch/sau khi hóa Thần Chết, thôi miên, giáo phái, uốn ván, vết cắn Người cứng cỏi, độc trễ) và báo riêng cho Luyện đan sư mục tiêu có dính hiệu ứng xấu hay không.',
+      'Trì Mệnh (1 lần/ván): trong đêm đó mục tiêu miễn nhiễm mọi hiệu ứng xấu mới; nếu bị Sói cắn, trúng độc Phù thủy hay đạn Kẻ báo thù thì vẫn sống qua sáng để thảo luận rồi mới gục ngã ngay trước giờ bỏ phiếu (không chặn được lửa Kẻ phóng hỏa hay Thần Chết).',
+      'Độc Đan (1 lần/ván): không giết ngay sáng hôm sau mà khiến nạn nhân ngã xuống ngay trước giờ bỏ phiếu cùng ngày (bị vô hiệu bởi Thần Chết).',
+      'Độc Đan và Trì Mệnh chịu ảnh hưởng của Kẻ đổi chỗ; nếu mục tiêu đã chết trong đêm thì hiệu ứng trễ bị hủy nhưng viên đan vẫn tính đã dùng.',
+      'Dùng Trì Mệnh lên chính mình tuân theo luật phòng về tự cứu của Phù thủy; Độc Đan không được tự chọn bản thân.',
+      'Sau khi dùng hết cả 3 viên đan hoặc đã rời ván đấu, hệ thống vẫn gọi lượt giả vờ để che giấu thông tin trước bầy Sói.',
+    ],
+    implementedInEngine: true,
+    playableInUI: true,
+    multiDeviceOnly: false,
   },
 ];
 

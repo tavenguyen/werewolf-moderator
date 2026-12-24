@@ -390,6 +390,7 @@ export function resolveNight(
   );
   const directInfectedIds = new Set<PlayerId>();
   const interactionPairs: Array<[PlayerId, PlayerId]> = [];
+  nextState.alchemistCleanseResult = null;
 
   // =========================================================================
   // 1. KIỂM TRA SÓI CHIÊM BAO THỨC TỈNH (Đầu mỗi đêm)
@@ -835,6 +836,113 @@ export function resolveNight(
     });
   }
   const swap = (id: PlayerId): PlayerId => resolveTransportedTarget(id, activeTransporter);
+
+  // =========================================================================
+  // 2c. LUYỆN ĐAN SƯ (Alchemist) — phân giải ý định sớm để áp dụng khiên Trì Mệnh
+  // =========================================================================
+  let alchemistActivatedTonight = false;
+  let sustainedTargetId: PlayerId | null = null;
+  let cleanseTargetInfo: { rawTargetId: PlayerId; effectiveTargetId: PlayerId } | null = null;
+  let poisonedByAlchemistTargetId: PlayerId | null = null;
+  const alchemistPlayer = nextState.players.find(
+    (p) => p.isAlive && p.roleId === 'alchemist' && !isAbilitySilencedByMiracle(nextState, p.id)
+  );
+  if (
+    alchemistPlayer &&
+    !nextState.villagePowerStripped &&
+    actions.alchemist &&
+    !actions.alchemist.isSkip
+  ) {
+    const alchAction = actions.alchemist;
+    const rawAlchTargetId = alchAction.targetId;
+    const effectiveAlchTargetId = swap(rawAlchTargetId);
+    const alchTarget = nextState.players.find(
+      (p) => p.id === effectiveAlchTargetId && p.isAlive
+    );
+
+    if (alchTarget) {
+      if (alchAction.mode === 'CLEANSE' && !nextState.alchemistCleanseUsed) {
+        nextState.alchemistCleanseUsed = true;
+        alchemistActivatedTonight = true;
+        cleanseTargetInfo = {
+          rawTargetId: rawAlchTargetId,
+          effectiveTargetId: alchTarget.id,
+        };
+        interactionPairs.push([alchemistPlayer.id, alchTarget.id]);
+      } else if (alchAction.mode === 'SUSTAIN' && !nextState.alchemistSustainUsed) {
+        const isSelf = rawAlchTargetId === alchemistPlayer.id;
+        if (!(isSelf && nextState.settings.allowWitchSelfHeal === false)) {
+          nextState.alchemistSustainUsed = true;
+          alchemistActivatedTonight = true;
+          sustainedTargetId = alchTarget.id;
+          interactionPairs.push([alchemistPlayer.id, alchTarget.id]);
+          events.push({
+            type: 'ALCHEMIST_SUSTAIN',
+            sourceRole: 'alchemist',
+            targetPlayerId: alchTarget.id,
+            isPublic: false,
+            details: 'Được Luyện đan sư cho uống đan Trì Mệnh',
+          });
+          appendMatchEvent(nextState, {
+            roundNumber: round,
+            stage: 'NIGHT',
+            actionType: 'ALCHEMIST_SUSTAIN',
+            visibility: 'SECRET_NIGHT',
+            actor: snapshotPlayer(alchemistPlayer),
+            targets: [snapshotPlayer(alchTarget)],
+            outcome: 'SUCCESS',
+          });
+        }
+      } else if (
+        alchAction.mode === 'POISON' &&
+        !nextState.alchemistPoisonUsed &&
+        rawAlchTargetId !== alchemistPlayer.id
+      ) {
+        nextState.alchemistPoisonUsed = true;
+        alchemistActivatedTonight = true;
+        interactionPairs.push([alchemistPlayer.id, alchTarget.id]);
+        if (isPestilencePlayer(alchTarget)) {
+          events.push({
+            type: 'SURVIVED',
+            sourceRole: 'alchemist',
+            targetPlayerId: alchTarget.id,
+            isPublic: false,
+            details: 'Thần Chết miễn nhiễm Độc Đan của Luyện đan sư',
+          });
+          appendMatchEvent(nextState, {
+            roundNumber: round,
+            stage: 'NIGHT',
+            actionType: 'ALCHEMIST_POISON',
+            visibility: 'SECRET_NIGHT',
+            actor: snapshotPlayer(alchemistPlayer),
+            targets: [snapshotPlayer(alchTarget)],
+            outcome: 'IMMUNE',
+            metadata: { note: 'Thần Chết miễn nhiễm Độc Đan' },
+          });
+        } else {
+          alchTarget.delayedDeathDay = round;
+          alchTarget.delayedDeathCause = 'ALCHEMIST_POISON';
+          poisonedByAlchemistTargetId = alchTarget.id;
+          events.push({
+            type: 'ALCHEMIST_POISON',
+            sourceRole: 'alchemist',
+            targetPlayerId: alchTarget.id,
+            isPublic: false,
+            details: 'Bị Luyện đan sư hạ Độc Đan (phát tác trước giờ bỏ phiếu)',
+          });
+          appendMatchEvent(nextState, {
+            roundNumber: round,
+            stage: 'NIGHT',
+            actionType: 'ALCHEMIST_POISON',
+            visibility: 'SECRET_NIGHT',
+            actor: snapshotPlayer(alchemistPlayer),
+            targets: [snapshotPlayer(alchTarget)],
+            outcome: 'SUCCESS',
+          });
+        }
+      }
+    }
+  }
 
   // =========================================================================
   // 3. KHIÊN BẢO VỆ (Bodyguard Shield) — check isAlive chống hành động sót khi bị trục xuất
@@ -1958,7 +2066,9 @@ export function resolveNight(
         const target = nextState.players.find((p) => p.id === tid && p.isAlive);
         if (target) {
           seenDoused.add(tid);
-          target.isDoused = true;
+          if (target.id !== sustainedTargetId) {
+            target.isDoused = true;
+          }
           interactionPairs.push([arsonistPlayer.id, target.id]);
           dousedSnaps.push(snapshotPlayer(target));
           events.push({
@@ -2200,8 +2310,10 @@ export function resolveNight(
         );
         if (directTarget) {
           plaguebearerActivatedTonight = true;
-          directTarget.isInfected = true;
-          directInfectedIds.add(directTarget.id);
+          if (directTarget.id !== sustainedTargetId) {
+            directTarget.isInfected = true;
+            directInfectedIds.add(directTarget.id);
+          }
           events.push({
             type: 'PLAGUE_INFECT',
             sourceRole: 'plaguebearer',
@@ -2728,12 +2840,20 @@ export function resolveNight(
       if (rawMuteTarget && target && target.isAlive) {
         if (rawMuteTargetId !== nextState.lastMutedPlayerId) {
           nextState.lastMutedPlayerId = rawMuteTargetId;
-          chosenMuteTargetId = target.id;
           interactionPairs.push([aliveSpellcaster.id, target.id]);
-          spellcasterAttempt = {
-            actor: snapshotPlayer(aliveSpellcaster),
-            target: snapshotPlayer(target),
-          };
+          if (target.id !== sustainedTargetId) {
+            chosenMuteTargetId = target.id;
+            spellcasterAttempt = {
+              actor: snapshotPlayer(aliveSpellcaster),
+              target: snapshotPlayer(target),
+            };
+          } else {
+            spellcasterAttempt = {
+              actor: snapshotPlayer(aliveSpellcaster),
+              target: snapshotPlayer(target),
+              invalidReason: 'mục tiêu miễn nhiễm debuff nhờ đan Trì Mệnh',
+            };
+          }
         } else {
           spellcasterAttempt = {
             actor: snapshotPlayer(aliveSpellcaster),
@@ -2757,16 +2877,18 @@ export function resolveNight(
         (p) => p.id === tId && p.isAlive && p.id !== alivePiedPiper.id
       );
       if (target && !target.isEnchanted) {
-        target.isEnchanted = true;
+        if (target.id !== sustainedTargetId) {
+          target.isEnchanted = true;
+          newlyEnchanted.push(snapshotPlayer(target));
+          events.push({
+            type: 'AWAKENED',
+            sourceRole: 'pied_piper',
+            targetPlayerId: target.id,
+            isPublic: false,
+            details: 'Đã bị Người thổi sáo thôi miên',
+          });
+        }
         interactionPairs.push([alivePiedPiper.id, target.id]);
-        newlyEnchanted.push(snapshotPlayer(target));
-        events.push({
-          type: 'AWAKENED',
-          sourceRole: 'pied_piper',
-          targetPlayerId: target.id,
-          isPublic: false,
-          details: 'Đã bị Người thổi sáo thôi miên',
-        });
       }
     }
     if (newlyEnchanted.length > 0) {
@@ -2816,24 +2938,26 @@ export function resolveNight(
           p.id !== aliveCultLeader.id
       );
       if (target && !target.isCultMember) {
-        target.isCultMember = true;
         interactionPairs.push([aliveCultLeader.id, target.id]);
-        events.push({
-          type: 'AWAKENED',
-          sourceRole: 'cult_leader',
-          targetPlayerId: target.id,
-          isPublic: false,
-          details: 'Đã gia nhập giáo phái của Trưởng giáo phái',
-        });
-        appendMatchEvent(nextState, {
-          roundNumber: round,
-          stage: 'NIGHT',
-          actionType: 'CONVERT_CULT',
-          visibility: 'SECRET_NIGHT',
-          actor: snapshotPlayer(aliveCultLeader),
-          targets: [snapshotPlayer(target)],
-          outcome: 'SUCCESS',
-        });
+        if (target.id !== sustainedTargetId) {
+          target.isCultMember = true;
+          events.push({
+            type: 'AWAKENED',
+            sourceRole: 'cult_leader',
+            targetPlayerId: target.id,
+            isPublic: false,
+            details: 'Đã gia nhập giáo phái của Trưởng giáo phái',
+          });
+          appendMatchEvent(nextState, {
+            roundNumber: round,
+            stage: 'NIGHT',
+            actionType: 'CONVERT_CULT',
+            visibility: 'SECRET_NIGHT',
+            actor: snapshotPlayer(aliveCultLeader),
+            targets: [snapshotPlayer(target)],
+            outcome: 'SUCCESS',
+          });
+        }
       }
     }
   }
@@ -3042,6 +3166,7 @@ export function resolveNight(
     const spreadInfectedIds = new Set<PlayerId>();
 
     const trySpreadTo = (id: PlayerId) => {
+      if (id === sustainedTargetId) return;
       if (sourceInfected.has(id) || spreadInfectedIds.has(id)) return;
       const pl = nextState.players.find((p) => p.id === id && p.isAlive);
       if (!pl || pl.isInfected) return;
@@ -3110,9 +3235,140 @@ export function resolveNight(
   }
 
   // =========================================================================
+  // 7z2. TẨY TRẦN & TRÌ MỆNH (Alchemist Cleanse & Sustain Fatal Deferral)
+  // =========================================================================
+  if (cleanseTargetInfo && alchemistPlayer) {
+    const target = nextState.players.find(
+      (p) => p.id === cleanseTargetInfo!.effectiveTargetId && p.isAlive
+    );
+    if (target) {
+      let hadDebuff = false;
+      if (target.isMuted || nextState.mutedPlayerId === target.id || chosenMuteTargetId === target.id) {
+        hadDebuff = true;
+        target.isMuted = false;
+        if (nextState.mutedPlayerId === target.id) {
+          nextState.mutedPlayerId = null;
+        }
+        if (chosenMuteTargetId === target.id) {
+          chosenMuteTargetId = null;
+        }
+      }
+      if (target.isDoused) {
+        hadDebuff = true;
+        target.isDoused = false;
+      }
+      if (
+        target.isInfected &&
+        target.roleId !== 'plaguebearer' &&
+        !nextState.pestilenceAwakened
+      ) {
+        hadDebuff = true;
+        target.isInfected = false;
+      }
+      if (target.isEnchanted) {
+        hadDebuff = true;
+        target.isEnchanted = false;
+      }
+      if (target.isCultMember) {
+        hadDebuff = true;
+        target.isCultMember = false;
+      }
+      if (target.infectedWithTetanus) {
+        hadDebuff = true;
+        target.infectedWithTetanus = false;
+        target.tetanusInfectionRound = undefined;
+      }
+      if (target.toughGuyBittenNight !== null && target.toughGuyBittenNight !== undefined) {
+        hadDebuff = true;
+        target.toughGuyBittenNight = null;
+      }
+      if (target.delayedDeathDay !== null && target.delayedDeathDay !== undefined) {
+        hadDebuff = true;
+        target.delayedDeathDay = null;
+        target.delayedDeathCause = null;
+      }
+
+      nextState.alchemistCleanseResult = {
+        targetId: cleanseTargetInfo.rawTargetId,
+        hadDebuff,
+      };
+      events.push({
+        type: 'ALCHEMIST_CLEANSE',
+        sourceRole: 'alchemist',
+        targetPlayerId: target.id,
+        isPublic: false,
+        details: hadDebuff
+          ? 'Tẩy Trần thành công (có hiệu ứng xấu)'
+          : 'Tẩy Trần hoàn tất (không có hiệu ứng xấu)',
+      });
+      appendMatchEvent(nextState, {
+        roundNumber: round,
+        stage: 'NIGHT',
+        actionType: 'ALCHEMIST_CLEANSE',
+        visibility: 'SECRET_NIGHT',
+        actor: snapshotPlayer(alchemistPlayer),
+        targets: [snapshotPlayer(target)],
+        outcome: 'SUCCESS',
+        metadata: {
+          note: hadDebuff ? 'có hiệu ứng xấu đã được gỡ bỏ' : 'không có hiệu ứng xấu',
+        },
+      });
+    }
+  }
+
+  if (sustainedTargetId) {
+    const hasUnblockableDeath = pendingDeaths.some(
+      (d) =>
+        d.playerId === sustainedTargetId &&
+        (d.cause === 'ARSONIST_BURN' || d.cause === 'PESTILENCE_KILL')
+    );
+    const hasDeferrableDeath = pendingDeaths.some(
+      (d) =>
+        d.playerId === sustainedTargetId &&
+        (d.cause === 'WOLF_PACK' ||
+          d.cause === 'WITCH_POISON' ||
+          d.cause === 'VIGILANTE_SHOT')
+    );
+    if (!hasUnblockableDeath && hasDeferrableDeath) {
+      const target = nextState.players.find((p) => p.id === sustainedTargetId && p.isAlive);
+      if (target) {
+        for (let i = pendingDeaths.length - 1; i >= 0; i--) {
+          const d = pendingDeaths[i];
+          if (
+            d.playerId === sustainedTargetId &&
+            (d.cause === 'WOLF_PACK' ||
+              d.cause === 'WITCH_POISON' ||
+              d.cause === 'VIGILANTE_SHOT')
+          ) {
+            pendingDeaths.splice(i, 1);
+          }
+        }
+        target.delayedDeathDay = round;
+        target.delayedDeathCause = 'SUSTAINED_FATAL';
+        events.push({
+          type: 'SURVIVED',
+          sourceRole: 'alchemist',
+          targetPlayerId: target.id,
+          isPublic: false,
+          details: 'Đan Trì Mệnh trì hoãn tử vong đến trước giờ bỏ phiếu',
+        });
+      }
+    }
+  }
+
+  // =========================================================================
   // 8. CHỐT SÁT THƯƠNG ĐÊM & CHUỖI TỬ VONG
   // =========================================================================
   const newDeaths = processDeathCascade(nextState, pendingDeaths);
+
+  // Xóa hẹn giờ chết trễ nếu nạn nhân đã tử vong trong đêm (viên đan vẫn tính đã dùng)
+  for (const p of nextState.players) {
+    if (!p.isAlive && (p.delayedDeathDay !== null && p.delayedDeathDay !== undefined)) {
+      p.delayedDeathDay = null;
+      p.delayedDeathCause = null;
+    }
+  }
+  void poisonedByAlchemistTargetId;
 
   // 8b. KIỂM TRA THỨC TỈNH THẦN CHẾT (Pestilence) sau khi đã xử lý xong tử vong đêm
   if (!nextState.pestilenceAwakened) {
@@ -3270,6 +3526,7 @@ export function resolveNight(
     if (activeTransporter) activatedSkillCount++;
     if (arsonistActivatedTonight) activatedSkillCount++;
     if (plaguebearerActivatedTonight) activatedSkillCount++;
+    if (alchemistActivatedTonight) activatedSkillCount++;
     if (vigilanteShotTonight) activatedSkillCount++;
     if (!state.accursedWolfUsed && nextState.accursedWolfUsed) activatedSkillCount++;
     if (bigBadWolfPlayer && bbTargetId && !deduplicatedTargets.includes(bbTargetId)) {

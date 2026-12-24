@@ -25,7 +25,7 @@ export interface NightActionPayloadInput {
   curseTargetId?: PlayerId | null;
   isSkip?: boolean;
   activate?: boolean;
-  mode?: 'DOUSE' | 'IGNITE';
+  mode?: 'DOUSE' | 'IGNITE' | 'CLEANSE' | 'SUSTAIN' | 'POISON';
 }
 
 export interface NightInvestigationResults {
@@ -926,6 +926,51 @@ export function applyAndValidateNightAction(
         }
         assertAliveTarget(gameState, action.targetId, 'Mục tiêu Kẻ báo thù không hợp lệ.', playerId);
         acc.vigilante = { targetId: action.targetId };
+      }
+      break;
+
+    case 'alchemist':
+    case 'night_alchemist':
+      if (action.isSkip) {
+        break;
+      }
+      {
+        const mode = action.mode;
+        if (mode !== 'CLEANSE' && mode !== 'SUSTAIN' && mode !== 'POISON') {
+          throw new NightActionValidationError(
+            'Chế độ đan dược của Luyện đan sư không hợp lệ.'
+          );
+        }
+        if (mode === 'CLEANSE' && gameState.alchemistCleanseUsed) {
+          throw new NightActionValidationError('Viên Tẩy Trần đã được sử dụng.');
+        }
+        if (mode === 'SUSTAIN' && gameState.alchemistSustainUsed) {
+          throw new NightActionValidationError('Viên Trì Mệnh đã được sử dụng.');
+        }
+        if (mode === 'POISON' && gameState.alchemistPoisonUsed) {
+          throw new NightActionValidationError('Viên Độc Đan đã được sử dụng.');
+        }
+        if (!action.targetId) {
+          throw new NightActionValidationError('Mục tiêu Luyện đan sư không hợp lệ.');
+        }
+        if (mode === 'POISON') {
+          assertAliveTarget(
+            gameState,
+            action.targetId,
+            'Mục tiêu Độc Đan không hợp lệ (không thể tự đầu độc chính mình).',
+            playerId
+          );
+        } else if (mode === 'SUSTAIN') {
+          if (settings.allowWitchSelfHeal === false && action.targetId === playerId) {
+            throw new NightActionValidationError(
+              'Luật phòng cấm tự cứu: Luyện đan sư không thể tự dùng Trì Mệnh cho bản thân.'
+            );
+          }
+          assertAliveTarget(gameState, action.targetId, 'Mục tiêu Trì Mệnh không hợp lệ.');
+        } else {
+          assertAliveTarget(gameState, action.targetId, 'Mục tiêu Tẩy Trần không hợp lệ.');
+        }
+        acc.alchemist = { mode, targetId: action.targetId };
       }
       break;
 

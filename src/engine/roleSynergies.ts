@@ -424,6 +424,15 @@ export const ROLE_SYNERGIES: Readonly<Record<string, RoleRelationSpec>> = {
       { targetRoleId: 'vigilante', weight: 2.0, reasonVi: 'Kẻ báo thù tạo áp lực kết liễu Kẻ gieo dịch trước khi dịch bùng phát' },
     ],
   },
+  alchemist: {
+    synergies: [
+      { targetRoleId: 'witch', weight: 2.5, reasonVi: 'Luyện đan sư có thể Trì Mệnh hoãn độc Phù thủy để nạn nhân kịp trăn trối' },
+      { targetRoleId: 'bodyguard', weight: 2.0, reasonVi: 'Kết hợp Trì Mệnh và Bảo vệ tạo nhiều giả thuyết cho đêm không người chết' },
+      { targetRoleId: 'spellcaster', weight: 2.5, reasonVi: 'Tẩy Trần gỡ phép câm lặng giúp nhân chứng then chốt kịp lên tiếng' },
+      { targetRoleId: 'arsonist', weight: 2.5, reasonVi: 'Tẩy Trần rửa sạch xăng nhưng Trì Mệnh không chặn được lửa thiêu' },
+      { targetRoleId: 'plaguebearer', weight: 3.0, reasonVi: 'Tẩy Trần làm chậm tốc độ lây dịch nhưng Độc Đan vô hiệu trước Thần Chết' },
+    ],
+  },
 };
 
 export function getRoleRelation(roleId: string): RoleRelationSpec {

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { Server, Socket } from 'socket.io';
 import { Effect, Result } from 'effect';
 import { assertGameNotPausedEffect, isPausablePhase } from '../effects/pauseMachine';
+import * as gameEngine from '../engine/gameEngine';
 import {
   executeDayVote,
   executeHunterShot,
@@ -9,6 +10,7 @@ import {
   executeNightPhase,
   executePriestHolyWater,
 } from '../engine/gameEngine';
+import { checkWinCondition } from '../engine/winConditions';
 import { applyAndValidateNightAction } from '../engine/nightActionValidator';
 import {
   computeMultiDevicePostActionFloorSec,
@@ -1668,6 +1670,7 @@ export class SocketGateway {
             if (!room.publicHistoryLogs.includes(unlockNotice)) {
               room.publicHistoryLogs.push(unlockNotice);
             }
+            this.triggerDelayedDayDeathsOnVoteOpen(room);
             this.broadcastRoom(room);
           }
           return { unlocked: ok };
@@ -2547,6 +2550,56 @@ export class SocketGateway {
   }
 
   /**
+   * Kích hoạt cái chết trì hoãn của Luyện đan sư khi chuyển từ thảo luận sang mở hòm phiếu.
+   * Tránh chạy trùng nếu đã được xử lý trước đó hoặc chưa có nạn nhân đến hạn.
+   */
+  public triggerDelayedDayDeathsOnVoteOpen(room: RoomState): boolean {
+    const gameState = room.gameState;
+    if (!gameState || gameState.phase === 'GAME_OVER') return false;
+
+    const aliveBefore = new Map(gameState.players.map((p) => [p.id, p.isAlive]));
+    const hasDueDelayedDeath = gameState.players.some(
+      (p) =>
+        p.isAlive &&
+        p.delayedDeathDay === gameState.roundNumber &&
+        Boolean(p.delayedDeathCause)
+    );
+    if (!hasDueDelayedDeath) return false;
+
+    const { state: nextState } = gameEngine.resolveDelayedDayDeaths(gameState);
+
+    const newlyDead = nextState.players.filter(
+      (p) => aliveBefore.get(p.id) === true && !p.isAlive
+    );
+    room.gameState = nextState;
+
+    if (newlyDead.length === 0) return false;
+
+    for (const victim of newlyDead) {
+      const deathNotice = `Ngày ${nextState.roundNumber}: ${victim.name} đột ngột gục ngã ngay trước giờ bỏ phiếu.`;
+      if (!room.publicHistoryLogs.includes(deathNotice)) {
+        room.publicHistoryLogs.push(deathNotice);
+      }
+      if (!nextState.historyLogs.includes(deathNotice)) {
+        nextState.historyLogs.push(deathNotice);
+      }
+    }
+
+    this.syncRoomPlayersAlive(room);
+
+    const winOutcome = checkWinCondition(nextState);
+    if (winOutcome || nextState.phase === 'GAME_OVER') {
+      room.pendingDayVerdictDraft = null;
+      room.pendingDayVerdict = null;
+      nextState.phase = 'GAME_OVER';
+      this.timerManager.clearRoomTimer(room);
+      this.emitAudioCue(room, 'game_over', 'turn');
+    }
+
+    return true;
+  }
+
+  /**
    * Bắt đầu pha Thảo luận ban ngày (tùy chỉnh thảo luận & khóa vote).
    */
   private startDayDiscussion(room: RoomState): void {
@@ -2563,11 +2616,16 @@ export class SocketGateway {
       },
       () => {
         // Callback mở khóa biểu quyết
+        this.triggerDelayedDayDeathsOnVoteOpen(room);
         this.broadcastRoom(room);
       },
       discussSec,
       lockSec
     );
+
+    if (room.gameState?.dayState && !room.gameState.dayState.voteLocked) {
+      this.triggerDelayedDayDeathsOnVoteOpen(room);
+    }
   }
 
   private maybeAutoFinalizeVote(room: RoomState): boolean {

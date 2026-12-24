@@ -32,7 +32,9 @@ export type DeathCause =
   | 'VIGILANTE_GUILT'
   | 'PRIEST_HOLY_WATER'
   | 'PRIEST_BACKFIRE'
-  | 'PESTILENCE_KILL';
+  | 'PESTILENCE_KILL'
+  | 'ALCHEMIST_POISON'
+  | 'SUSTAINED_FATAL';
 
 export type MatchLogStage =
   | 'SETUP'
@@ -84,6 +86,10 @@ export type MatchActionType =
   | 'PLAGUE_INFECT'
   | 'PESTILENCE_AWAKEN'
   | 'PESTILENCE_KILL'
+  | 'ALCHEMIST_CLEANSE'
+  | 'ALCHEMIST_SUSTAIN'
+  | 'ALCHEMIST_POISON'
+  | 'DELAYED_DEATH'
   | 'HOLY_WATER'
   | 'NIGHT_IDLE_SUMMARY'
   // TRANSFORMATIONS & DELAYED EFFECTS
@@ -318,6 +324,8 @@ export interface PlayerState {
   isInfected?: boolean;
   vigilanteBulletsLeft?: number;
   vigilanteGuiltPending?: boolean;
+  delayedDeathDay?: number | null;
+  delayedDeathCause?: 'ALCHEMIST_POISON' | 'SUSTAINED_FATAL' | null;
 }
 
 export interface RoomSettings {
@@ -512,6 +520,7 @@ export interface NightActions {
   medium?: { targetId: PlayerId | null; isSkip?: boolean };
   arsonist?: { mode: 'DOUSE'; targetIds: PlayerId[] } | { mode: 'IGNITE' } | { isSkip: true };
   plaguebearer?: { targetId: PlayerId; isSkip?: boolean };
+  alchemist?: { mode: 'CLEANSE' | 'SUSTAIN' | 'POISON'; targetId: PlayerId; isSkip?: boolean };
   vigilante?: { targetId: PlayerId | null; isSkip?: boolean };
   madmanFakeActions?: Record<PlayerId, { fakeRoleId: string; action: Record<string, unknown> }>;
 }
@@ -570,7 +579,11 @@ export interface NightResolutionEvent {
     | 'PESTILENCE_AWAKEN'
     | 'PESTILENCE_KILL'
     | 'VIGILANTE_ATTACK'
-    | 'PRIEST_HOLY_WATER';
+    | 'PRIEST_HOLY_WATER'
+    | 'ALCHEMIST_CLEANSE'
+    | 'ALCHEMIST_SUSTAIN'
+    | 'ALCHEMIST_POISON'
+    | 'DELAYED_DEATH';
   sourceRole?: string;
   targetPlayerId: PlayerId;
   isPublic: boolean;
@@ -629,6 +642,10 @@ export interface GameState {
   piUsed: boolean;
   troublemakerUsed: boolean;
   accursedWolfUsed: boolean;
+  alchemistCleanseUsed?: boolean;
+  alchemistSustainUsed?: boolean;
+  alchemistPoisonUsed?: boolean;
+  alchemistCleanseResult?: { targetId: PlayerId; hadDebuff: boolean } | null;
   pestilenceAwakened?: boolean;
   priestUsed?: boolean;
   doubleVoteDay: boolean;

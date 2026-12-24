@@ -63,7 +63,7 @@ export interface NightActionInput {
   isSkip?: boolean;
   curseTargetId?: PlayerId | null;
   activate?: boolean;
-  mode?: 'DOUSE' | 'IGNITE';
+  mode?: 'DOUSE' | 'IGNITE' | 'CLEANSE' | 'SUSTAIN' | 'POISON';
 }
 
 export interface GameSessionAdapter {

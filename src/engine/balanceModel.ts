@@ -82,6 +82,7 @@ export const ROLE_MECHANISM_TAGS: Readonly<Record<string, readonly RoleMechanism
   transporter: ['CAUSE_AMBIGUITY', 'DECEPTION', 'SKILL_DISRUPTION'],
   madman: ['DECEPTION', 'CAUSE_AMBIGUITY'],
   plaguebearer: ['CAUSE_AMBIGUITY', 'DECEPTION'],
+  alchemist: ['INFO_RELATIONAL', 'SKILL_DISRUPTION'],
 };
 
 const EMPTY_TAGS: readonly RoleMechanismTag[] = [];
