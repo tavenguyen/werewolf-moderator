@@ -408,6 +408,14 @@ export const ROLE_SYNERGIES: Readonly<Record<string, RoleRelationSpec>> = {
       { targetRoleId: 'arsonist', weight: 2.0, reasonVi: 'Kẻ đổi chỗ làm rối kế hoạch tưới xăng của Phóng hỏa' },
     ],
   },
+  madman: {
+    synergies: [
+      { targetRoleId: 'seer', weight: 3.0, reasonVi: 'Thằng điên tạo nguồn thông tin đảo ngược gây nhiễu Tiên tri thật' },
+      { targetRoleId: 'witch', weight: 2.5, reasonVi: 'Thằng điên tưởng mình là Phù thủy khiến làng rối loạn khi đối chiếu đêm' },
+      { targetRoleId: 'medium', weight: 2.5, reasonVi: 'Thầy đồng kiểm chứng người chết để bóc trần thông tin sai của Thằng điên' },
+      { targetRoleId: 'pi', weight: 2.5, reasonVi: 'Thám tử giúp đối chiếu chéo để phát hiện kết quả soi ngược của Thằng điên' },
+    ],
+  },
 };
 
 export function getRoleRelation(roleId: string): RoleRelationSpec {

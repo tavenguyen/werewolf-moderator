@@ -931,6 +931,7 @@ export class RoomService {
     room.foxInvestigationResult = undefined;
     room.piInvestigationResult = undefined;
     room.mediumInvestigationResult = undefined;
+    room.investigationResultsByPlayer = undefined;
     room.reclaimTickets?.clear();
     room.recentRequestIds?.clear();
 

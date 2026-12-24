@@ -382,35 +382,69 @@ export function createPlayerPrivateView(
     return { roleId: pl.roleId, faction: pl.faction };
   };
 
-  const isDrunkAwakened =
-    pState.roleId === 'drunk' && gameState.roundNumber >= 3 && Boolean(pState.drunkRealRoleId);
-  const effectiveRoleId = isDrunkAwakened ? pState.drunkRealRoleId! : pState.roleId;
-  const effectiveFaction = isDrunkAwakened
-    ? (ROLES_BY_ID[pState.drunkRealRoleId!]?.faction ?? pState.faction)
-    : pState.faction;
+  const isMadman = pState.roleId === 'madman' && Boolean(pState.madmanState?.fakeRoleId);
+  const madmanState = isMadman ? pState.madmanState : undefined;
+  const madmanFakeActions = (
+    room.nightActionsAccumulator as {
+      madmanFakeActions?: Record<
+        PlayerId,
+        { heal?: boolean; poisonTargetId?: PlayerId | null }
+      >;
+    }
+  ).madmanFakeActions;
+  const madmanFakeAction = isMadman ? madmanFakeActions?.[playerId] : undefined;
 
-  const usedHealThisNight = Boolean(room.nightActionsAccumulator.witch?.heal);
-  const usedPoisonThisNight = Boolean(room.nightActionsAccumulator.witch?.poisonTargetId);
+  const isDrunkAwakened =
+    !isMadman &&
+    pState.roleId === 'drunk' &&
+    gameState.roundNumber >= 3 &&
+    Boolean(pState.drunkRealRoleId);
+  const effectiveRoleId = isMadman
+    ? madmanState!.fakeRoleId
+    : isDrunkAwakened
+      ? pState.drunkRealRoleId!
+      : pState.roleId;
+  const effectiveInitialRoleId = isMadman ? madmanState!.fakeRoleId : pState.initialRoleId;
+  const effectiveFaction = isMadman
+    ? 'VILLAGER'
+    : isDrunkAwakened
+      ? (ROLES_BY_ID[pState.drunkRealRoleId!]?.faction ?? pState.faction)
+      : pState.faction;
+
+  const usedHealThisNight = isMadman
+    ? Boolean(madmanFakeAction?.heal)
+    : Boolean(room.nightActionsAccumulator.witch?.heal);
+  const usedPoisonThisNight = isMadman
+    ? Boolean(madmanFakeAction?.poisonTargetId)
+    : Boolean(room.nightActionsAccumulator.witch?.poisonTargetId);
   const disallowBothPotions = room.settings.allowWitchBothPotionsSameNight === false;
+  const baseWitchHealUsed = isMadman
+    ? Boolean(madmanState?.witchHealUsed)
+    : Boolean(gameState.witchHealUsed);
+  const baseWitchPoisonUsed = isMadman
+    ? Boolean(madmanState?.witchPoisonUsed)
+    : Boolean(gameState.witchPoisonUsed);
   const effectiveWitchHealUsed = Boolean(
-    gameState.witchHealUsed || usedHealThisNight || (disallowBothPotions && usedPoisonThisNight)
+    baseWitchHealUsed || usedHealThisNight || (disallowBothPotions && usedPoisonThisNight)
   );
   const effectiveWitchPoisonUsed = Boolean(
-    gameState.witchPoisonUsed ||
-      usedPoisonThisNight ||
-      (disallowBothPotions && usedHealThisNight)
+    baseWitchPoisonUsed || usedPoisonThisNight || (disallowBothPotions && usedHealThisNight)
   );
 
   const skills: PlayerPrivateView['skills'] = {
     witchHealUsed: effectiveWitchHealUsed,
     witchPoisonUsed: effectiveWitchPoisonUsed,
-    lastProtectedPlayerId: gameState.lastProtectedPlayerId,
+    lastProtectedPlayerId: isMadman
+      ? (madmanState?.lastProtectedPlayerId ?? null)
+      : gameState.lastProtectedPlayerId,
     elderHp: pState.elderHp ?? (isDrunkAwakened && effectiveRoleId === 'elder' ? 2 : undefined),
     accursedWolfUsed: gameState.accursedWolfUsed,
     isMuted: pState.id === gameState.mutedPlayerId || Boolean(pState.isMuted),
-    foxLostPower: Boolean(gameState.foxLostPower),
-    piUsed: Boolean(gameState.piUsed),
-    troublemakerUsed: Boolean(gameState.troublemakerUsed),
+    foxLostPower: isMadman ? Boolean(madmanState?.foxLostPower) : Boolean(gameState.foxLostPower),
+    piUsed: isMadman ? Boolean(madmanState?.piUsed) : Boolean(gameState.piUsed),
+    troublemakerUsed: isMadman
+      ? Boolean(madmanState?.troublemakerUsed)
+      : Boolean(gameState.troublemakerUsed),
     isEnchanted: Boolean(pState.isEnchanted),
     isCultMember: Boolean(pState.isCultMember),
     doppelgangerTargetId:
@@ -424,6 +458,7 @@ export function createPlayerPrivateView(
   };
 
   if (
+    !isMadman &&
     gameState.phase !== 'FIRST_NIGHT_SETUP' &&
     (effectiveRoleId === 'mason' || pState.initialRoleId === 'mason')
   ) {
@@ -475,7 +510,9 @@ export function createPlayerPrivateView(
   }
 
   if (effectiveRoleId === 'vigilante') {
-    skills.vigilanteBulletsLeft = pState.vigilanteBulletsLeft ?? 2;
+    skills.vigilanteBulletsLeft = isMadman
+      ? (madmanState?.vigilanteBulletsLeft ?? 2)
+      : (pState.vigilanteBulletsLeft ?? 2);
   }
 
   if (
@@ -516,9 +553,10 @@ export function createPlayerPrivateView(
 
         // Lưu thông tin nạn nhân bầy Sói cho Sói nguyền và Phù thủy
         if (
-          currentTurn.turnKey === 'wolf_accursed' ||
-          currentTurn.turnKey === 'night_wolf_accursed' ||
-          (currentTurn.turnKey === 'witch' && room.settings.witchKnowsVictim)
+          !isMadman &&
+          (currentTurn.turnKey === 'wolf_accursed' ||
+            currentTurn.turnKey === 'night_wolf_accursed' ||
+            (currentTurn.turnKey === 'witch' && room.settings.witchKnowsVictim))
         ) {
           skills.wolfPackVictimId = getRawWolfPackVictim(room);
         }
@@ -529,14 +567,25 @@ export function createPlayerPrivateView(
 
         // Nếu Phù thủy biết nạn nhân bị cắn đêm nay (đã lọc qua Bảo vệ và Sói nguyền)
         if (currentTurn.turnKey === 'witch' && room.settings.witchKnowsVictim) {
-          const victims = getWolfPackVictimCandidates(room);
-          skills.witchVictimIds = victims;
-          skills.witchVictimId = victims[0] ?? null;
+          if (isMadman) {
+            const decoyId = pickMadmanDecoyVictimId(room, playerId);
+            const victims = decoyId ? [decoyId] : [];
+            skills.witchVictimIds = victims;
+            skills.witchVictimId = victims[0] ?? null;
+          } else {
+            const victims = getWolfPackVictimCandidates(room);
+            skills.witchVictimIds = victims;
+            skills.witchVictimId = victims[0] ?? null;
+          }
         }
       }
     }
 
-    if (effectiveRoleId === 'seer' && room.seerInvestigationResult) {
+    if (isMadman) {
+      investigationResult = room.investigationResultsByPlayer?.[playerId] ?? null;
+    } else if (room.investigationResultsByPlayer?.[playerId]) {
+      investigationResult = room.investigationResultsByPlayer[playerId];
+    } else if (effectiveRoleId === 'seer' && room.seerInvestigationResult) {
       investigationResult = room.seerInvestigationResult;
     } else if (
       effectiveRoleId === 'apprentice_seer' &&
@@ -721,7 +770,7 @@ export function createPlayerPrivateView(
     }
 
     // 3. Hội Tam Điểm (Mason) nhận diện anh em
-    if (effectiveRoleId === 'mason' || pState.initialRoleId === 'mason') {
+    if (!isMadman && (effectiveRoleId === 'mason' || pState.initialRoleId === 'mason')) {
       for (const pl of gameState.players) {
         if (pl.id === playerId) continue;
         const other = getEffectiveIdentity(pl);
@@ -784,7 +833,7 @@ export function createPlayerPrivateView(
     seatIndex: pState.seatIndex,
     isAlive: pState.isAlive,
     roleId: effectiveRoleId,
-    initialRoleId: pState.initialRoleId,
+    initialRoleId: effectiveInitialRoleId,
     faction: effectiveFaction,
     isMayor: gameState.mayorId === playerId,
     loverId: pState.loverId ?? null,
@@ -822,14 +871,18 @@ function calculateNightValidTargets(
         ? livingPlayers.filter((p) => p.id !== playerId).map((p) => p.id)
         : livingPlayers.map((p) => p.id);
 
-    case 'bodyguard':
+    case 'bodyguard': {
       // Không được bảo vệ cùng 1 người 2 đêm liên tiếp (trừ khi Khiên Bạc đang hiệu lực)
       if (gameState.lunarState?.silverShieldActiveTonight) {
         return livingPlayers.map((p) => p.id);
       }
-      return livingPlayers
-        .filter((p) => p.id !== gameState.lastProtectedPlayerId)
-        .map((p) => p.id);
+      const actorState = gameState.players.find((p) => p.id === playerId);
+      const lastProtectedId =
+        actorState?.roleId === 'madman' && actorState.madmanState?.fakeRoleId
+          ? (actorState.madmanState.lastProtectedPlayerId ?? null)
+          : gameState.lastProtectedPlayerId;
+      return livingPlayers.filter((p) => p.id !== lastProtectedId).map((p) => p.id);
+    }
 
     case 'wolf_pack':
       if (room.settings.allowWolfFriendlyFire) {
@@ -959,6 +1012,24 @@ function calculateNightValidTargets(
   }
 }
 
+function pickMadmanDecoyVictimId(
+  room: RoomState,
+  madmanPlayerId: PlayerId
+): PlayerId | null {
+  const gameState = room.gameState;
+  if (!gameState) return null;
+  if (gameState.settings.firstNightNoKill && gameState.roundNumber === 1) {
+    return null;
+  }
+  const candidates = gameState.players
+    .filter((p) => p.isAlive && p.id !== madmanPlayerId)
+    .sort((a, b) => a.seatIndex - b.seatIndex);
+  if (candidates.length === 0) return null;
+  const seed = (room.currentNightSeed ?? 0) + gameState.roundNumber * 31 + madmanPlayerId.length * 7;
+  const idx = Math.abs(seed) % candidates.length;
+  return candidates[idx].id;
+}
+
 /**
  * Lấy mục tiêu thô bầy sói đã vote cắn (chưa kiểm tra bảo vệ hay lời nguyền).
  */
@@ -1060,6 +1131,7 @@ export function createPostGameView(room: RoomState): PostGameView | null {
     initialRoleId: p.initialRoleId,
     finalRoleId: p.roleId,
     drunkRealRoleId: p.drunkRealRoleId ?? null,
+    madmanFakeRoleId: p.madmanState?.fakeRoleId ?? null,
     faction: p.faction,
     isAlive: p.isAlive,
   }));

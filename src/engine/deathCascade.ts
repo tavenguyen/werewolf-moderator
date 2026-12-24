@@ -440,6 +440,24 @@ export function processDeathCascade(
           state.historyLogs.push(
             `Nhân bản (${dg.name}) sao chép Kẻ say rượu và thức tỉnh vai thật [${realRoleId}]!`
           );
+        } else if (victim.roleId === 'madman' && victim.madmanState?.fakeRoleId) {
+          // Sao chép madman: Kế thừa vai trò Thằng điên và cùng fakeRoleId (tài nguyên mới)
+          const fakeRoleId = victim.madmanState.fakeRoleId;
+          dg.roleId = 'madman';
+          dg.faction = 'VILLAGER';
+          dg.madmanState = {
+            fakeRoleId,
+            ...(fakeRoleId === 'witch' ? { witchHealUsed: false, witchPoisonUsed: false } : {}),
+            ...(fakeRoleId === 'fox' ? { foxLostPower: false } : {}),
+            ...(fakeRoleId === 'pi' ? { piUsed: false } : {}),
+            ...(fakeRoleId === 'troublemaker' ? { troublemakerUsed: false } : {}),
+            ...(fakeRoleId === 'vigilante' ? { vigilanteBulletsLeft: 2 } : {}),
+            ...(fakeRoleId === 'bodyguard' ? { lastProtectedPlayerId: null } : {}),
+            ...(fakeRoleId === 'spellcaster' ? { lastMutedPlayerId: null } : {}),
+          };
+          state.historyLogs.push(
+            `Nhân bản (${dg.name}) kế thừa vai trò Thằng điên từ [${victim.name}]!`
+          );
         } else if (victim.roleId === 'pied_piper' || victim.roleId === 'cult_leader') {
           // Sao chép pied_piper hoặc cult_leader: Chỉ reset cờ của chính vai được kế thừa, không xóa nhầm phe còn lại
           for (const p of state.players) {

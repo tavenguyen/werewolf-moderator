@@ -2594,6 +2594,165 @@ export function resolveNight(
     }
   }
 
+  // 7j. Thằng điên (Madman) — cập nhật tài nguyên giả trên madmanState, KHÔNG tác động thật lên ván đấu
+  if (actions.madmanFakeActions) {
+    for (const [madmanId, entry] of Object.entries(actions.madmanFakeActions)) {
+      const madmanPlayer = nextState.players.find(
+        (p) => p.isAlive && p.id === madmanId && p.roleId === 'madman' && p.madmanState
+      );
+      if (!madmanPlayer || !madmanPlayer.madmanState) continue;
+
+      const ms = madmanPlayer.madmanState;
+      const fakeRoleId = entry.fakeRoleId || ms.fakeRoleId;
+      const rawAction = entry.action ?? {};
+      const isSkip = Boolean(rawAction.isSkip);
+      const targetId = typeof rawAction.targetId === 'string' ? rawAction.targetId : null;
+      const target1 = typeof rawAction.target1 === 'string' ? rawAction.target1 : null;
+      const target2 = typeof rawAction.target2 === 'string' ? rawAction.target2 : null;
+      const poisonTargetId =
+        typeof rawAction.poisonTargetId === 'string' ? rawAction.poisonTargetId : null;
+      const healTargetId =
+        typeof rawAction.healTargetId === 'string' ? rawAction.healTargetId : null;
+
+      let fakeOutcome: 'NO_EFFECT' | 'SKIPPED' | 'LOST_POWER' = isSkip ? 'SKIPPED' : 'NO_EFFECT';
+      let fakeActionType: MatchEvent['actionType'] = 'INSPECT';
+      const targetSnapshots: EventParticipantSnapshot[] = [];
+
+      const pushTarget = (id: PlayerId | null) => {
+        if (!id) return;
+        const found = nextState.players.find((pl) => pl.id === id);
+        if (found) targetSnapshots.push(snapshotPlayer(found));
+      };
+
+      switch (fakeRoleId) {
+        case 'bodyguard':
+          fakeActionType = 'PROTECT';
+          if (isSkip || !targetId) {
+            ms.lastProtectedPlayerId = null;
+            fakeOutcome = 'SKIPPED';
+          } else {
+            ms.lastProtectedPlayerId = targetId;
+            pushTarget(targetId);
+          }
+          break;
+
+        case 'spellcaster':
+          fakeActionType = 'SILENCE';
+          if (isSkip || !targetId) {
+            ms.lastMutedPlayerId = null;
+            fakeOutcome = 'SKIPPED';
+          } else {
+            ms.lastMutedPlayerId = targetId;
+            pushTarget(targetId);
+          }
+          break;
+
+        case 'witch': {
+          const didHeal = Boolean(rawAction.heal);
+          const didPoison = Boolean(poisonTargetId);
+          if (didHeal) {
+            ms.witchHealUsed = true;
+            pushTarget(healTargetId);
+          }
+          if (didPoison) {
+            ms.witchPoisonUsed = true;
+            pushTarget(poisonTargetId);
+          }
+          fakeActionType = didPoison ? 'POISON' : 'HEAL';
+          if (!didHeal && !didPoison) {
+            fakeOutcome = 'SKIPPED';
+          }
+          break;
+        }
+
+        case 'troublemaker':
+          fakeActionType = 'DOUBLE_VOTE_SABOTAGE';
+          if (rawAction.activate) {
+            ms.troublemakerUsed = true;
+          } else {
+            fakeOutcome = 'SKIPPED';
+          }
+          break;
+
+        case 'vigilante':
+          fakeActionType = 'ATTACK';
+          if (isSkip || !targetId) {
+            fakeOutcome = 'SKIPPED';
+          } else {
+            ms.vigilanteBulletsLeft = Math.max(0, (ms.vigilanteBulletsLeft ?? 2) - 1);
+            pushTarget(targetId);
+          }
+          break;
+
+        case 'transporter':
+          fakeActionType = 'SWAP';
+          if (isSkip || !target1 || !target2) {
+            fakeOutcome = 'SKIPPED';
+          } else {
+            pushTarget(target1);
+            pushTarget(target2);
+          }
+          break;
+
+        case 'pi':
+          fakeActionType = 'INSPECT';
+          if (isSkip || !targetId || ms.piUsed) {
+            fakeOutcome = 'SKIPPED';
+          } else {
+            ms.piUsed = true;
+            pushTarget(targetId);
+          }
+          break;
+
+        case 'fox':
+          fakeActionType = 'INSPECT';
+          if (isSkip || !targetId || ms.foxLostPower) {
+            fakeOutcome = 'SKIPPED';
+          } else {
+            pushTarget(targetId);
+            const effectiveTargetId = swap(targetId);
+            const target = nextState.players.find((pl) => pl.id === effectiveTargetId && pl.isAlive);
+            if (target) {
+              const neighbors = getAliveNeighbors(nextState.players, target.id);
+              const group = neighbors ? neighbors.group : [target];
+              const realHasWolf = group.some((pl) => isWerewolfForInvestigation(pl, round));
+              const invertedHasWolf = !realHasWolf;
+              if (!invertedHasWolf) {
+                ms.foxLostPower = true;
+                fakeOutcome = 'LOST_POWER';
+              }
+            }
+          }
+          break;
+
+        case 'seer':
+        case 'aura_seer':
+        case 'medium':
+          fakeActionType = 'INSPECT';
+          if (isSkip || !targetId) {
+            fakeOutcome = 'SKIPPED';
+          } else {
+            pushTarget(targetId);
+          }
+          break;
+      }
+
+      appendMatchEvent(nextState, {
+        roundNumber: round,
+        stage: 'NIGHT',
+        actionType: fakeActionType,
+        visibility: 'SECRET_NIGHT',
+        actor: snapshotPlayer(madmanPlayer),
+        targets: targetSnapshots,
+        outcome: fakeOutcome,
+        metadata: {
+          isMadmanFake: true,
+          fakeRoleId,
+        },
+      });
+    }
+  }
+
   // Gom các vai có quyền chủ động trong đêm nhưng chọn không dùng thuốc/phép vào 1 dòng mờ cuối đêm
   const idleNotes: string[] = [];
   if (

@@ -574,5 +574,74 @@ export function generateNightTurnPlan(state: GameState): NightTurnPlanItem[] {
     });
   }
 
+  // 10b. Thằng điên (Madman) — hòa vào lượt vai giả mạo (NEVER night_madman!)
+  const MADMAN_FAKE_TURN_META: Record<
+    string,
+    { priority: number; titleVi: string; titleEn: string; audioKey: string | null }
+  > = {
+    transporter: { priority: 19, titleVi: 'Kẻ đổi chỗ', titleEn: 'Transporter', audioKey: 'night_transporter' },
+    bodyguard: { priority: 20, titleVi: 'Bảo vệ', titleEn: 'Bodyguard', audioKey: 'night_bodyguard' },
+    seer: { priority: 40, titleVi: 'Tiên tri', titleEn: 'Seer', audioKey: 'night_seer' },
+    aura_seer: { priority: 41, titleVi: 'Tiên tri hào quang', titleEn: 'Aura Seer', audioKey: 'night_aura_seer' },
+    pi: { priority: 42, titleVi: 'Thám tử', titleEn: 'P.I.', audioKey: 'night_pi' },
+    fox: { priority: 43, titleVi: 'Con cáo', titleEn: 'Fox', audioKey: 'night_fox' },
+    medium: { priority: 44, titleVi: 'Thầy đồng', titleEn: 'Medium', audioKey: 'night_medium' },
+    witch: { priority: 50, titleVi: 'Phù thủy', titleEn: 'Witch', audioKey: 'night_witch' },
+    vigilante: { priority: 53, titleVi: 'Kẻ báo thù', titleEn: 'Vigilante', audioKey: 'night_vigilante' },
+    spellcaster: { priority: 55, titleVi: 'Người phù phép', titleEn: 'Spellcaster', audioKey: 'night_spellcaster' },
+    troublemaker: { priority: 58, titleVi: 'Kẻ phá rối', titleEn: 'Troublemaker', audioKey: 'night_troublemaker' },
+  };
+
+  for (const p of effectivePlayers) {
+    if (p.roleId !== 'madman' || !p.madmanState?.fakeRoleId) continue;
+    const fakeRoleId = p.madmanState.fakeRoleId;
+    const meta = MADMAN_FAKE_TURN_META[fakeRoleId];
+    if (!meta) continue;
+
+    // Thầy đồng chỉ xuất hiện từ Đêm 2 khi đã có người chết (giống hệt vai thật)
+    if (fakeRoleId === 'medium' && (round < 2 || state.deaths.length === 0)) {
+      continue;
+    }
+
+    const ms = p.madmanState;
+    const madmanCanAct =
+      p.isAlive &&
+      !state.villagePowerStripped &&
+      (fakeRoleId === 'fox'
+        ? !ms.foxLostPower
+        : fakeRoleId === 'pi'
+          ? !ms.piUsed
+          : fakeRoleId === 'troublemaker'
+            ? !ms.troublemakerUsed
+            : fakeRoleId === 'vigilante'
+              ? (ms.vigilanteBulletsLeft ?? 2) > 0
+              : fakeRoleId === 'witch'
+                ? !(ms.witchHealUsed && ms.witchPoisonUsed)
+                : true);
+
+    const existing = plan.find((item) => item.turnKey === fakeRoleId);
+    if (existing) {
+      if (madmanCanAct) {
+        if (!existing.activePlayerIds.includes(p.id)) {
+          existing.activePlayerIds.push(p.id);
+        }
+        existing.isFake = false;
+        existing.canAct = true;
+      }
+    } else {
+      plan.push({
+        roleId: fakeRoleId,
+        turnKey: fakeRoleId,
+        priority: meta.priority,
+        titleVi: meta.titleVi,
+        titleEn: meta.titleEn,
+        activePlayerIds: madmanCanAct ? [p.id] : [],
+        isFake: !madmanCanAct,
+        canAct: madmanCanAct,
+        audioKey: meta.audioKey,
+      });
+    }
+  }
+
   return plan.sort((a, b) => a.priority - b.priority);
 }

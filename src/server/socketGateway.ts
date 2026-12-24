@@ -720,6 +720,7 @@ export class SocketGateway {
           room.foxInvestigationResult = undefined;
           room.piInvestigationResult = undefined;
           room.mediumInvestigationResult = undefined;
+          room.investigationResultsByPlayer = undefined;
           room.lastVoteTally = undefined;
           room.publicHistoryLogs = [];
           room.roleRevealAcks.clear();
@@ -2875,6 +2876,7 @@ export class SocketGateway {
     room.foxInvestigationResult = undefined;
     room.piInvestigationResult = undefined;
     room.mediumInvestigationResult = undefined;
+    room.investigationResultsByPlayer = undefined;
     room.currentNightTurnStartedAt = null;
     room.nightPostActionPending = false;
     this.emitAudioCue(room, 'night_start', 'turn');
@@ -3416,6 +3418,41 @@ export class SocketGateway {
     }
     if (results.mediumInvestigationResult) {
       room.mediumInvestigationResult = results.mediumInvestigationResult;
+    }
+    if (results.investigationResultsByPlayer) {
+      room.investigationResultsByPlayer = {
+        ...(room.investigationResultsByPlayer ?? {}),
+      };
+      for (const [id, entry] of Object.entries(results.investigationResultsByPlayer)) {
+        if (!entry) continue;
+        if (entry.seerInvestigationResult) {
+          room.investigationResultsByPlayer[id] = entry.seerInvestigationResult;
+        } else if (entry.auraInvestigationResult) {
+          room.investigationResultsByPlayer[id] = entry.auraInvestigationResult;
+        } else if (entry.foxInvestigationResult) {
+          room.investigationResultsByPlayer[id] = {
+            targetId: entry.foxInvestigationResult.targetId,
+            result: entry.foxInvestigationResult.hasWerewolf,
+            hasWerewolf: entry.foxInvestigationResult.hasWerewolf,
+            inspectedPlayerIds: entry.foxInvestigationResult.inspectedPlayerIds,
+            keptPower: entry.foxInvestigationResult.keptPower,
+          };
+        } else if (entry.piInvestigationResult) {
+          room.investigationResultsByPlayer[id] = {
+            targetId: entry.piInvestigationResult.targetId,
+            result: entry.piInvestigationResult.hasWerewolf,
+            hasWerewolf: entry.piInvestigationResult.hasWerewolf,
+            inspectedPlayerIds: entry.piInvestigationResult.inspectedPlayerIds,
+          };
+        } else if (entry.mediumInvestigationResult) {
+          room.investigationResultsByPlayer[id] = {
+            targetId: entry.mediumInvestigationResult.targetId,
+            result: entry.mediumInvestigationResult.faction,
+            inspectedRoleId: entry.mediumInvestigationResult.roleId,
+            inspectedFaction: entry.mediumInvestigationResult.faction,
+          };
+        }
+      }
     }
   }
 

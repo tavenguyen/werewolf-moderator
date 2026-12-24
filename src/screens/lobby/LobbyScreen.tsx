@@ -1104,6 +1104,22 @@ export default function LobbyScreen({
                 )}
               </button>
             </div>
+            {(selectedRoles.madman ?? 0) > 0 && (
+              <div
+                className="role-inline-desc"
+                role="note"
+                style={{
+                  marginTop: 8,
+                  border: '1px solid rgba(212, 159, 84, 0.45)',
+                  background: 'rgba(212, 159, 84, 0.08)',
+                  color: '#f2d399',
+                }}
+              >
+                <span>
+                  ⚠️ <strong>Lưu ý tự giác (có Thằng điên):</strong> Ban đêm có thể có 2 người cùng thức trong một lượt (VD: Tiên tri thật + Thằng điên). Cả bàn phải cúi mặt chỉ nhìn riêng điện thoại mình, tuyệt đối không ngước nhìn quanh hay để ý ai đang bấm máy.
+                </span>
+              </div>
+            )}
           </div>
         </section>
       </main>
@@ -1335,6 +1351,22 @@ export default function LobbyScreen({
                 Xong
               </button>
             </div>
+            {(selectedRoles.madman ?? 0) > 0 && (
+              <div
+                className="role-inline-desc"
+                role="note"
+                style={{
+                  marginTop: 8,
+                  border: '1px solid rgba(212, 159, 84, 0.45)',
+                  background: 'rgba(212, 159, 84, 0.08)',
+                  color: '#f2d399',
+                }}
+              >
+                <span>
+                  ⚠️ <strong>Lưu ý tự giác (có Thằng điên):</strong> Ban đêm có thể có 2 người cùng thức trong một lượt (VD: Tiên tri thật + Thằng điên). Cả bàn phải cúi mặt chỉ nhìn riêng điện thoại mình, tuyệt đối không ngước nhìn quanh hay để ý ai đang bấm máy.
+                </span>
+              </div>
+            )}
           </div>
         </div>
       )}

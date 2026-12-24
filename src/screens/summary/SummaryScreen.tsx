@@ -181,11 +181,21 @@ export default function SummaryScreen({ onNavigate, onOpenRules }: SummaryScreen
     if (postGame && postGame.allRoles && postGame.allRoles.length > 0) {
       return postGame.allRoles.map((p) => {
         const initDef = ROLES_BY_ID[p.initialRoleId];
-        const formattedFinalName = formatPostGameRoleLabel(
+        const baseFormattedName = formatPostGameRoleLabel(
           p.initialRoleId,
           p.finalRoleId,
           p.drunkRealRoleId
         );
+        const madmanFakeRoleId =
+          'madmanFakeRoleId' in p && typeof p.madmanFakeRoleId === 'string'
+            ? p.madmanFakeRoleId
+            : undefined;
+        const formattedFinalName =
+          p.finalRoleId === 'madman' &&
+          madmanFakeRoleId &&
+          !baseFormattedName.includes('tưởng mình là')
+            ? `${baseFormattedName} (tưởng mình là ${ROLES_BY_ID[madmanFakeRoleId]?.nameVi ?? madmanFakeRoleId})`
+            : baseFormattedName;
         const side =
           p.faction === 'WEREWOLF' ? 'wolf' : p.faction === 'THIRD_PARTY' ? 'third' : 'village';
         const sideName = side === 'wolf' ? 'Phe Ma Sói' : side === 'third' ? 'Phe Thứ 3' : 'Phe Dân làng';
