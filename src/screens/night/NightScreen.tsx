@@ -129,6 +129,8 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
   const isTransporter = currentTurnKey === 'transporter' || currentTurnKey === 'night_transporter';
   const isMedium = currentTurnKey === 'medium' || currentTurnKey === 'night_medium';
   const isArsonist = currentTurnKey === 'arsonist' || currentTurnKey === 'night_arsonist';
+  const isPlaguebearer =
+    currentTurnKey === 'plaguebearer' || currentTurnKey === 'night_plaguebearer';
   const isVigilante = currentTurnKey === 'vigilante' || currentTurnKey === 'night_vigilante';
   const isWitch = currentTurnKey === 'witch';
   const wolfPackRequiresFinalConfirm = Boolean(privateView?.skills?.wolfPackRequiresFinalConfirm);
@@ -168,6 +170,17 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
     privateView?.skills?.arsonistMaxDouse ??
     getArsonistMaxDousePerNight(publicView?.players.length ?? 8);
   const arsonistTargetLabel = arsonistMaxDouse === 1 ? '1 người' : '1–2 người';
+  const plaguebearerSkills = privateView?.skills as
+    | { infectedPlayerIds?: PlayerId[]; pestilenceAwakened?: boolean }
+    | undefined;
+  const infectedPlayerIds = plaguebearerSkills?.infectedPlayerIds ?? [];
+  const pestilenceAwakened = Boolean(plaguebearerSkills?.pestilenceAwakened);
+  const livingOtherCount = (publicView?.players ?? []).filter(
+    (p) => p.isAlive && p.id !== (privateView?.playerId ?? state.playerId)
+  ).length;
+  const livingInfectedCount = infectedPlayerIds.filter((id) =>
+    (publicView?.players ?? []).some((p) => p.isAlive && p.id === id)
+  ).length;
   const vigilanteBulletsLeft = privateView?.skills?.vigilanteBulletsLeft ?? 2;
 
   const renderInvestigationResult = (
@@ -232,6 +245,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
         : `LINH HỒN: ${factionLabel}`;
     }
     if (typeof inv.result === 'string') {
+      if (inv.result === 'PESTILENCE') return '☠️ THẦN CHẾT (PHE THỨ 3)!';
       if (inv.result === 'WEREWOLF') return 'LÀ MA SÓI';
       if (inv.result === 'VILLAGER') return 'LÀ DÂN LÀNG';
       const exactRole = ROLES_BY_ID[inv.result];
@@ -1097,6 +1111,22 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
           await actions.sendNightAction('arsonist', {
             mode: 'DOUSE',
             targetIds: arsonistTargets,
+          });
+        }
+      } else if (isPlaguebearer) {
+        if (overrideSkip || validTargets.length === 0) {
+          await actions.sendNightAction('plaguebearer', { targetId: null, isSkip: true });
+        } else {
+          if (!selectedTargetId) {
+            setNotice(
+              pestilenceAwakened
+                ? 'Vui lòng chọn 1 người để kết liễu hoặc bấm Bỏ qua.'
+                : 'Vui lòng chọn 1 người để gieo mầm bệnh hoặc bấm Bỏ qua.'
+            );
+            return;
+          }
+          await actions.sendNightAction('plaguebearer', {
+            targetId: selectedTargetId,
           });
         }
       } else if (isVigilante) {
@@ -2820,6 +2850,10 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                       ? 'Chọn 1 người đã ngã xuống để gọi hồn và nhìn thấy vai trò cùng phe thật của họ'
                       : isArsonist
                       ? `Tưới xăng tối đa ${arsonistTargetLabel} còn sống (chưa hại ngay) hoặc chuyển tab Châm lửa đốt toàn bộ người đang dính xăng`
+                      : isPlaguebearer
+                      ? pestilenceAwakened
+                        ? '☠️ THẦN CHẾT ĐÃ GIÁNG THẾ — Chọn 1 người để kết liễu (bất tử ban đêm)'
+                        : 'Chọn 1 người còn sống để gieo mầm bệnh. Khi tất cả người sống đều nhiễm bệnh, bạn sẽ thức tỉnh thành Thần Chết.'
                       : isVigilante
                       ? `Còn ${vigilanteBulletsLeft}/2 viên đạn · Xuyên Bảo vệ, bắn nhầm phe Dân sẽ tự sát đêm sau`
                       : 'Chọn người chơi theo luật'}
@@ -2836,6 +2870,12 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                     ? arsonistMode === 'IGNITE'
                       ? `Châm lửa thiêu ${dousedPlayerIds.length} người đang dính xăng`
                       : `Tưới xăng: ${arsonistTargets.length}/${arsonistMaxDouse} người (đang dính: ${dousedPlayerIds.length})`
+                    : isPlaguebearer
+                    ? pestilenceAwakened
+                      ? selectedTargetId
+                        ? `Kết liễu: ${publicView?.players.find((p) => p.id === selectedTargetId)?.name}`
+                        : '☠️ Thần Chết — Chọn 1 mục tiêu'
+                      : `Đã nhiễm: ${livingInfectedCount}/${livingOtherCount}`
                     : isMedium
                     ? selectedTargetId
                       ? `Gọi hồn: ${publicView?.players.find((p) => p.id === selectedTargetId)?.name}`
@@ -2934,6 +2974,18 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                   >
                     <GameIcon name="candle" size={14} /> Châm lửa ({dousedPlayerIds.length})
                   </button>
+                </div>
+              )}
+
+              {isPlaguebearer && (
+                <div className="plaguebearer-status-banner" role="status">
+                  {pestilenceAwakened ? (
+                    <strong>☠️ THẦN CHẾT ĐÃ GIÁNG THẾ — Chọn 1 người để kết liễu (bất tử ban đêm)</strong>
+                  ) : (
+                    <strong>
+                      🦠 Đã nhiễm: {livingInfectedCount}/{livingOtherCount}
+                    </strong>
+                  )}
                 </div>
               )}
 
@@ -3248,6 +3300,14 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                             : arsonistMaxDouse === 1
                             ? 'CHỌN 1 NGƯỜI ĐỂ TƯỚI XĂNG'
                             : 'CHỌN 1–2 NGƯỜI ĐỂ TƯỚI XĂNG'
+                          : isPlaguebearer
+                          ? selectedTargetId
+                            ? pestilenceAwakened
+                              ? 'XÁC NHẬN KẾT LIỄU'
+                              : 'XÁC NHẬN GIEO MẦM BỆNH'
+                            : pestilenceAwakened
+                            ? 'CHỌN 1 NGƯỜI ĐỂ KẾT LIỄU'
+                            : 'CHỌN 1 NGƯỜI ĐỂ GIEO BỆNH'
                           : isVigilante
                           ? selectedTargetId
                             ? `XÁC NHẬN BẮN (CÒN ${vigilanteBulletsLeft}/2 ĐẠN)`

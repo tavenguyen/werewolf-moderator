@@ -416,6 +416,14 @@ export const ROLE_SYNERGIES: Readonly<Record<string, RoleRelationSpec>> = {
       { targetRoleId: 'pi', weight: 2.5, reasonVi: 'Thám tử giúp đối chiếu chéo để phát hiện kết quả soi ngược của Thằng điên' },
     ],
   },
+  plaguebearer: {
+    synergies: [
+      { targetRoleId: 'bodyguard', weight: 2.5, reasonVi: 'Bảo vệ tương tác ban đêm có thể vô tình lây dịch bệnh' },
+      { targetRoleId: 'transporter', weight: 2.5, reasonVi: 'Kẻ đổi chỗ làm đảo lộn đường lây dịch và mục tiêu của Thần Chết' },
+      { targetRoleId: 'seer', weight: 2.5, reasonVi: 'Tiên tri phân biệt được Kẻ gieo dịch trước và sau khi hóa Thần Chết' },
+      { targetRoleId: 'vigilante', weight: 2.0, reasonVi: 'Kẻ báo thù tạo áp lực kết liễu Kẻ gieo dịch trước khi dịch bùng phát' },
+    ],
+  },
 };
 
 export function getRoleRelation(roleId: string): RoleRelationSpec {

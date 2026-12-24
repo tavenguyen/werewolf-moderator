@@ -59,8 +59,8 @@ describe('lobbyValidation - Deck & Balance Computation', () => {
     expect(m1.balanceScore).toBe(9);
     expect(m1.balanceStatus).toBe('LEAN_VILLAGE');
 
-    // Kiểm tra 3 ngưỡng infoScore & toàn bộ 46 vai trò đều có infoScore hợp lệ
-    expect(ROLES).toHaveLength(46);
+    // Kiểm tra 3 ngưỡng infoScore & toàn bộ 47 vai trò đều có infoScore hợp lệ
+    expect(ROLES).toHaveLength(47);
     for (const role of ROLES) {
       expect(Number.isInteger(role.infoScore)).toBe(true);
       expect(role.infoScore).toBeGreaterThanOrEqual(-2);

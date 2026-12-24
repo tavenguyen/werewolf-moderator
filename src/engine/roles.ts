@@ -1,6 +1,6 @@
 export type Faction = 'VILLAGER' | 'WEREWOLF' | 'THIRD_PARTY';
 
-export type SeerResult = 'VILLAGER' | 'WEREWOLF';
+export type SeerResult = 'VILLAGER' | 'WEREWOLF' | 'PESTILENCE';
 
 export type WakeFrequency =
   | 'NEVER'
@@ -1098,6 +1098,35 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     implementedInEngine: true,
     playableInUI: true,
     multiDeviceOnly: true,
+  },
+  // =========================================================================
+  // 5. WAVE 5 EXPANSION (1 NEW ROLE)
+  // =========================================================================
+  {
+    id: 'plaguebearer',
+    nameVi: 'Kẻ gieo dịch',
+    nameEn: 'Plaguebearer',
+    pack: 'CHAOS',
+    faction: 'THIRD_PARTY',
+    seerResult: 'VILLAGER',
+    balanceWeight: -9,
+    infoScore: -1,
+    wakeFrequency: 'EVERY_NIGHT',
+    wakePriority: 53,
+    audioKey: null,
+    shortDesc:
+      'Phe Thứ 3: mỗi đêm lây dịch 1 người (lan qua tương tác, tối đa 1 Sói/đêm). Nhiễm hết làng thì hóa Thần Chết (bất tử đêm, giết xuyên khiên/cứu).',
+    edgeCases: [
+      'Trước khi thức tỉnh, Tiên tri soi ra Dân làng; sau khi thức tỉnh thành Thần Chết, Tiên tri soi ra Thần Chết (Phe Thứ 3) trong chế độ soi phe.',
+      'Dịch bệnh lan 1 bước mỗi đêm qua các tương tác thật trong đêm (bỏ qua hành động giả của Thằng điên và Thầy đồng soi người chết). Khi bầy Sói cắn người nhiễm dịch, tối đa 1 con Sói chưa nhiễm bị lây mỗi đêm.',
+      'Nếu Kẻ gieo dịch chết trước khi thức tỉnh và không có Nhân bản kế thừa, toàn bộ dấu nhiễm dịch trên bàn sẽ tan biến.',
+      'Sau khi thức tỉnh thành Thần Chết: miễn nhiễm mọi đòn giết ban đêm (Sói cắn, Sói trắng, Sói đại ca, bình độc Phù thủy, đạn Kẻ báo thù, lửa Kẻ phóng hỏa, phản chiếu Trăng Gương), mỗi đêm đoạt mạng 1 người xuyên khiên Bảo vệ, bình cứu Phù thủy, Khiên Bạc và giáp Già làng (không làm mất phép phe Dân).',
+      'Thắng độc tôn khi là người sống sót cuối cùng hoặc thế 1v1 ngang/hơn trọng số phiếu trước đối thủ không có khả năng giết.',
+    ],
+    implementedInEngine: true,
+    playableInUI: true,
+    multiDeviceOnly: false,
+    isThirdPartyKiller: true,
   },
 ];
 

@@ -215,6 +215,7 @@ export function checkWinCondition(state: GameState): WinOutcome | null {
       const otherCanKill =
         isWolfSpeciesPlayer(other, state.roundNumber) ||
         other.roleId === 'arsonist' ||
+        other.roleId === 'plaguebearer' ||
         other.roleId === 'hunter' ||
         other.roleId === 'pied_piper' ||
         other.roleId === 'cult_leader' ||
@@ -232,6 +233,44 @@ export function checkWinCondition(state: GameState): WinOutcome | null {
           winner: 'ARSONIST',
           reason: 'Kẻ Phóng Hỏa đã thiêu rụi toàn bộ làng và là kẻ sống sót duy nhất!',
           winningPlayerIds: [livingArsonist.id],
+        };
+      }
+    }
+  }
+
+  // 4c. Kẻ gieo dịch / Thần Chết (Plaguebearer / Pestilence) sống sót duy nhất hoặc 1v1 không thể bị giết/treo cổ
+  const livingPlaguebearer = alivePlayers.find((p) => p.roleId === 'plaguebearer');
+  if (alivePlayers.length === 1 && livingPlaguebearer) {
+    return {
+      winner: 'PLAGUEBEARER',
+      reason: 'Thần Chết đã gieo rắc dịch bệnh hủy diệt toàn bộ làng và là kẻ sống sót duy nhất!',
+      winningPlayerIds: [livingPlaguebearer.id],
+    };
+  }
+  if (alivePlayers.length === 2 && livingPlaguebearer) {
+    const other = alivePlayers.find((p) => p.id !== livingPlaguebearer.id);
+    if (other && other.voteWeight <= livingPlaguebearer.voteWeight) {
+      const otherCanKill =
+        isWolfSpeciesPlayer(other, state.roundNumber) ||
+        other.roleId === 'arsonist' ||
+        other.roleId === 'plaguebearer' ||
+        other.roleId === 'hunter' ||
+        other.roleId === 'pied_piper' ||
+        other.roleId === 'cult_leader' ||
+        (other.roleId === 'vigilante' &&
+          !state.villagePowerStripped &&
+          (other.vigilanteBulletsLeft ?? 2) > 0) ||
+        (other.roleId === 'witch' &&
+          !state.villagePowerStripped &&
+          !state.witchPoisonUsed) ||
+        (other.roleId === 'drunk' &&
+          state.roundNumber < 3 &&
+          Boolean(other.drunkRealRoleId));
+      if (!otherCanKill) {
+        return {
+          winner: 'PLAGUEBEARER',
+          reason: 'Thần Chết đã gieo rắc dịch bệnh hủy diệt toàn bộ làng và là kẻ sống sót duy nhất!',
+          winningPlayerIds: [livingPlaguebearer.id],
         };
       }
     }

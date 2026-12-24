@@ -1,8 +1,36 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.10.0' as const;
+export const APP_VERSION = 'v3.11.0' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.11.0',
+    releaseType: 'minor',
+    date: '2026-12-24',
+    title: 'Vai trò mới #47: Kẻ gieo dịch → Thần Chết (Phe Thứ 3)',
+    items: [
+      {
+        id: 'v3110-plaguebearer-role',
+        tag: 'update',
+        summary: 'Thêm vai trò mới #47 Phe Thứ 3 Kẻ gieo dịch (plaguebearer): mỗi đêm gieo mầm cho 1 người; khi tương tác đêm (soi, cắn, cứu, độc, bảo vệ, phù phép, tưới xăng, thôi miên, cải đạo, đổi chỗ), mầm bệnh lan ngầm 1 bước. Khi 100% người sống còn lại nhiễm bệnh, cuối đêm phát thông báo công khai "Dịch bệnh đã bùng phát! Thần Chết đã giáng thế!" (không lộ tên) và thắng độc tôn (PLAGUEBEARER) khi sống sót cuối cùng hoặc thắng 1v1 cuối ván',
+      },
+      {
+        id: 'v3110-pestilence-form-and-seer',
+        tag: 'update',
+        summary: 'Ở hình thái Thần Chết: bất tử ban đêm (miễn Sói cắn, Sói trắng, Sói đại ca, Sói nguyền, độc Phù thủy, đạn Kẻ báo thù, lửa Phóng hỏa) và mỗi đêm giết 1 người xuyên khiên Bảo vệ, bình cứu Phù thủy và giáp Già làng (không làm mất phép phe Dân). Tiên tri soi trước biến hình thấy Dân làng; sau biến hình thấy thẳng ☠️ THẦN CHẾT (PHE THỨ 3) (Thằng điên giả Tiên tri đảo thành Dân làng)',
+      },
+      {
+        id: 'v3110-plaguebearer-ui-and-assets',
+        tag: 'ux',
+        summary: 'Thêm icon Art-Deco 50/50 chia đôi (bác sĩ dịch hạch / Thần Chết) plaguebearer.webp, mô tả từ điển vai trò (🦠), tiến độ "Đã nhiễm: X/N" bí mật chỉ riêng chủ vai thấy trong NightScreen, tiêu đề lượt đêm giữ an toàn không lộ biến hình, banner "THẦN CHẾT CHIẾN THẮNG!" ở SummaryScreen và định dạng nhật ký lây bệnh/bùng phát/kết liễu',
+      },
+      {
+        id: 'v3110-plaguebearer-balance',
+        tag: 'balance',
+        summary: 'Cân bằng cho bàn 6–16 người (balanceWeight: -9, infoScore: -1): giới hạn lây tối đa 1 con Sói/đêm khi Bầy Sói cắn trúng người nhiễm; chưa bật phản sát hàng loạt khi bị ghé thăm; hành động ảo của Thằng điên không lây bệnh; Thầy đồng soi người chết không lây; dấu nhiễm tự xóa nếu Kẻ gieo dịch chết trước khi biến hình (trừ khi Nhân bản kế thừa); cảnh báo nhẹ khi bàn dưới 10 người chọn chung Kẻ phóng hỏa + Kẻ gieo dịch',
+      },
+    ],
+  },
   {
     version: 'v3.10.0',
     releaseType: 'minor',

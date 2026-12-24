@@ -128,6 +128,10 @@ export function computeDeckMetrics(
   const conflictingPair = MUTUALLY_EXCLUSIVE_ROLES.find(
     ([r1, r2]) => (selectedRoles[r1] ?? 0) > 0 && (selectedRoles[r2] ?? 0) > 0
   );
+  const hasSmallTableTripleThreat =
+    totalCards < 10 &&
+    (selectedRoles.arsonist ?? 0) > 0 &&
+    (selectedRoles.plaguebearer ?? 0) > 0;
 
   if (!isValidCardCount) {
     statusType = 'error';
@@ -162,6 +166,11 @@ export function computeDeckMetrics(
   } else if (playerCardDiff > 0) {
     statusType = 'warning';
     statusMessage = `Đang có ${realPlayersCount} người chơi nhưng mới chọn ${totalCards} lá bài (Cần chọn thêm ${playerCardDiff} lá bài).`;
+  } else if (hasSmallTableTripleThreat) {
+    isReadyToStart = true;
+    statusType = 'warning';
+    statusMessage =
+      '⚠ Bàn dưới 10 người ghép chung Kẻ phóng hỏa và Kẻ gieo dịch có thể quá hỗn loạn (vẫn có thể bắt đầu).';
   } else {
     isReadyToStart = true;
     statusType = 'success';

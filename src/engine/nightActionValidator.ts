@@ -259,10 +259,12 @@ function applyAndValidateMadmanFakeAction(
                 ? 'VILLAGER'
                 : effectiveRoleId === 'white_wolf'
                   ? 'WEREWOLF'
-                  : getApparentFaction(effectiveTarget, gameState.roundNumber) === 'WEREWOLF'
-                    ? 'WEREWOLF'
-                    : 'VILLAGER';
-            invertedResult = realFactionResult === 'WEREWOLF' ? 'VILLAGER' : 'WEREWOLF';
+                  : effectiveRoleId === 'plaguebearer' && gameState.pestilenceAwakened === true
+                    ? 'PESTILENCE'
+                    : getApparentFaction(effectiveTarget, gameState.roundNumber) === 'WEREWOLF'
+                      ? 'WEREWOLF'
+                      : 'VILLAGER';
+            invertedResult = realFactionResult === 'WEREWOLF' ? 'VILLAGER' : realFactionResult === 'PESTILENCE' ? 'VILLAGER' : 'WEREWOLF';
           }
           fakeResults.seerInvestigationResult = {
             targetId: action.targetId,
@@ -551,6 +553,11 @@ export function applyAndValidateNightAction(
               result = 'VILLAGER';
             } else if (effectiveRoleId === 'white_wolf') {
               result = 'WEREWOLF';
+            } else if (
+              effectiveRoleId === 'plaguebearer' &&
+              gameState.pestilenceAwakened === true
+            ) {
+              result = 'PESTILENCE';
             } else {
               result =
                 getApparentFaction(effectiveTarget, gameState.roundNumber) === 'WEREWOLF'
@@ -920,6 +927,21 @@ export function applyAndValidateNightAction(
         assertAliveTarget(gameState, action.targetId, 'Mục tiêu Kẻ báo thù không hợp lệ.', playerId);
         acc.vigilante = { targetId: action.targetId };
       }
+      break;
+
+    case 'plaguebearer':
+    case 'night_plaguebearer':
+      if (action.isSkip || !action.targetId) {
+        acc.plaguebearer = { targetId: '', isSkip: true };
+        break;
+      }
+      assertAliveTarget(
+        gameState,
+        action.targetId,
+        'Mục tiêu Kẻ gieo dịch không hợp lệ.',
+        playerId
+      );
+      acc.plaguebearer = { targetId: action.targetId };
       break;
   }
 

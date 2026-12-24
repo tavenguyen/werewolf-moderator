@@ -3,7 +3,7 @@
  */
 
 /**
- * Danh sách đầy đủ 46 vai trò có ảnh minh họa riêng trong thư mục public/images/roles/*.webp
+ * Danh sách đầy đủ 47 vai trò có ảnh minh họa riêng trong thư mục public/images/roles/*.webp
  */
 export const DIRECT_ROLE_IMAGES = {
   angel: '/images/roles/angel.webp',
@@ -32,6 +32,7 @@ export const DIRECT_ROLE_IMAGES = {
   minion: '/images/roles/minion.webp',
   pi: '/images/roles/pi.webp',
   pied_piper: '/images/roles/pied_piper.webp',
+  plaguebearer: '/images/roles/plaguebearer.webp',
   priest: '/images/roles/priest.webp',
   prince: '/images/roles/prince.webp',
   rusty_knight: '/images/roles/rusty_knight.webp',

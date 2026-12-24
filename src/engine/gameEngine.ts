@@ -200,6 +200,7 @@ export function createInitialGameState(
       elderHp: roleId === 'elder' ? 2 : undefined,
       vigilanteBulletsLeft: roleId === 'vigilante' ? 2 : undefined,
       isDoused: false,
+      isInfected: roleId === 'plaguebearer',
       drunkRealRoleId,
       ...(madmanState ? { madmanState } : {}),
     };
@@ -220,6 +221,7 @@ export function createInitialGameState(
     piUsed: false,
     troublemakerUsed: false,
     accursedWolfUsed: false,
+    pestilenceAwakened: false,
     priestUsed: false,
     doubleVoteDay: false,
     villagePowerStripped: false,
@@ -235,6 +237,13 @@ export function createInitialGameState(
     eventLog: [],
     eventSeq: 0,
   };
+}
+
+/**
+ * Trả về danh sách người chơi còn sống cần bị nhiễm dịch (tất cả người sống trừ Kẻ gieo dịch).
+ */
+export function getLivingPlayersForPlague(state: GameState): PlayerState[] {
+  return state.players.filter((p) => p.isAlive && p.roleId !== 'plaguebearer');
 }
 
 /**

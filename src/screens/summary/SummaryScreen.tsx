@@ -86,6 +86,12 @@ const WINNER_BANNER_MAP: Record<NonNullable<WinOutcome['winner']>, WinnerBannerC
     eyebrow: 'PHE THỨ 3 THẮNG CUỘC',
     title: 'KẺ PHÓNG HỎA CHIẾN THẮNG!',
   },
+  PLAGUEBEARER: {
+    className: 'third-victory',
+    icon: 'skull',
+    eyebrow: 'PHE THỨ 3 THẮNG CUỘC',
+    title: 'THẦN CHẾT CHIẾN THẮNG!',
+  },
   DRAW: {
     className: 'draw-victory',
     icon: 'scale',
