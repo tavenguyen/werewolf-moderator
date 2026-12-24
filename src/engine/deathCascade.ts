@@ -404,6 +404,26 @@ export function processDeathCascade(
       }
     }
 
+    // 11c. Kẻ gieo dịch chết trước khi thức tỉnh: nếu không còn Kẻ gieo dịch khác hay Nhân bản kế thừa -> xóa toàn bộ dấu nhiễm dịch
+    if (victim.roleId === 'plaguebearer' && !state.pestilenceAwakened) {
+      const hasOtherLivingPlaguebearer = state.players.some(
+        (p) => p.isAlive && !processedPlayerIds.has(p.id) && p.roleId === 'plaguebearer'
+      );
+      const hasInheritingDoppelganger = state.players.some(
+        (dg) =>
+          dg.isAlive &&
+          !processedPlayerIds.has(dg.id) &&
+          dg.roleId === 'doppelganger' &&
+          dg.doppelgangerTargetId === victim.id
+      );
+      if (!hasOtherLivingPlaguebearer && !hasInheritingDoppelganger) {
+        for (const p of state.players) {
+          p.isInfected = false;
+        }
+        state.historyLogs.push('Kẻ gieo dịch đã ngã xuống! Toàn bộ dấu nhiễm dịch trên bàn đều tan biến!');
+      }
+    }
+
     // 12. Nhân bản kế thừa khi bản sao chết
     for (const dg of state.players) {
       if (

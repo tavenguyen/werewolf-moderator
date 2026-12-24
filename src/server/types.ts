@@ -353,6 +353,8 @@ export interface PlayerPrivateView {
     isDoused?: boolean;
     vigilanteBulletsLeft?: number;
     canUsePriestHolyWater?: boolean;
+    infectedPlayerIds?: PlayerId[];
+    pestilenceAwakened?: boolean;
   };
   teammates: Array<{ id: PlayerId; name: string; roleId: string }>;
   investigationResult?: {

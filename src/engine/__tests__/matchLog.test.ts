@@ -35,9 +35,9 @@ function makePlayers(count: number): PlayerSetupInput[] {
   }));
 }
 
-describe('Engine - Structured MatchEvent Log & Edge Cases (46 Roles)', () => {
-  it('bao phủ đủ 46 vai trò qua nhiều đêm/ngày, không rò ID thô và tích lũy liên tục theo eventSeq', () => {
-    expect(ROLES.length).toBe(46);
+describe('Engine - Structured MatchEvent Log & Edge Cases (47 Roles)', () => {
+  it('bao phủ đủ 47 vai trò qua nhiều đêm/ngày, không rò ID thô và tích lũy liên tục theo eventSeq', () => {
+    expect(ROLES.length).toBe(47);
 
     // Kịch bản A (16 người): tập trung Setup + Biến đổi + Sói mở rộng
     const rolesA = [
@@ -187,28 +187,31 @@ describe('Engine - Structured MatchEvent Log & Edge Cases (46 Roles)', () => {
     ];
 
     const rolesD = [
-      'arsonist',    // p1
-      'shadow_wolf', // p2
-      'medium',      // p3
-      'vigilante',   // p4
-      'priest',      // p5
-      'transporter', // p6
-      'madman',      // p7
+      'arsonist',     // p1
+      'shadow_wolf',  // p2
+      'medium',       // p3
+      'vigilante',    // p4
+      'priest',       // p5
+      'transporter',  // p6
+      'madman',       // p7
+      'plaguebearer', // p8
     ];
 
     const coveredRoleIds = new Set([...rolesA, ...rolesB, ...rolesC, ...rolesD]);
     for (const r of ROLES) {
       expect(coveredRoleIds.has(r.id)).toBe(true);
     }
-    let stateD = createInitialGameState(makePlayers(7), rolesD);
+    let stateD = createInitialGameState(makePlayers(8), rolesD);
     const n1D = executeNightPhase(stateD, {
       transporter: { target1: 'p1', target2: 'p6' },
       arsonist: { mode: 'DOUSE', targetIds: ['p4'] },
+      plaguebearer: { targetId: 'p4' },
       vigilante: { targetId: 'p2' },
     });
     stateD = n1D.nextState;
     expect(stateD.eventLog.some((e) => e.actionType === 'SWAP')).toBe(true);
     expect(stateD.eventLog.some((e) => e.actionType === 'DOUSE')).toBe(true);
+    expect(stateD.eventLog.some((e) => e.actionType === 'PLAGUE_INFECT')).toBe(true);
     if (stateD.phase === 'DAY_DISCUSS') {
       const holyRes = executePriestHolyWater(stateD, 'p5', 'p3');
       stateD = holyRes.nextState;

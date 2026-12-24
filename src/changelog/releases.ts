@@ -1,8 +1,31 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.10.0' as const;
+export const APP_VERSION = 'v3.11.0' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.11.0',
+    releaseType: 'minor',
+    date: '2026-12-24',
+    title: 'Vai trò mới #47: Kẻ gieo dịch → Thần Chết',
+    items: [
+      {
+        id: 'v3110-plaguebearer-role',
+        tag: 'update',
+        summary: 'Thêm vai trò mới #47 Phe Thứ 3 Kẻ gieo dịch (plaguebearer) — lây mầm bệnh qua tương tác đêm (giới hạn tối đa 1 con Sói/đêm để cân bằng), khi 100% người sống nhiễm bệnh sẽ bùng phát và biến hình thành Thần Chết (bất tử ban đêm, giết 1 người xuyên khiên/bình cứu/giáp Già làng, thắng độc tôn)',
+      },
+      {
+        id: 'v3110-plaguebearer-ui-and-assets',
+        tag: 'update',
+        summary: 'Tiên tri soi trước biến hình thấy Dân làng, sau biến hình thấy thẳng ☠️ THẦN CHẾT (PHE THỨ 3) (PESTILENCE); thêm icon Art-Deco plaguebearer.webp, mô tả từ điển, cảnh báo bàn nhỏ ghép chung arsonist + plaguebearer và nhật ký ván đấu',
+      },
+      {
+        id: 'v3110-plaguebearer-balance',
+        tag: 'balance',
+        summary: 'Không bật phản sát hàng loạt khi bị ghé thăm để tránh quá mạnh ở bàn 6–10 người; hành động ảo của Thằng điên không lây bệnh; dấu nhiễm tự xóa nếu Kẻ gieo dịch chết trước khi biến hình (trừ khi Nhân bản kế thừa)',
+      },
+    ],
+  },
   {
     version: 'v3.10.0',
     releaseType: 'minor',

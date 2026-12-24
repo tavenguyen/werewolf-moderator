@@ -81,6 +81,7 @@ const ROLE_VISUALS: Record<string, { symbol: string; auraColor: string }> = {
   hoodlum: { symbol: '🪓', auraColor: '#61524e' },
   drunk: { symbol: '🍺', auraColor: '#6b5c3d' },
   arsonist: { symbol: '🔥', auraColor: '#8f3d2e' },
+  plaguebearer: { symbol: '🦠', auraColor: '#4e8c6f' },
   shadow_wolf: { symbol: '🌑', auraColor: '#5c2334' },
   medium: { symbol: '🏮', auraColor: '#375c64' },
   vigilante: { symbol: '🔫', auraColor: '#485b42' },
@@ -517,6 +518,18 @@ const HUMANIZED_ROLE_DATA: Record<string, RoleTextData> = {
       'Nếu bạn chết mà không có Nhân bản kế thừa, toàn bộ dấu xăng trên bàn sẽ biến mất.',
     ],
   },
+  plaguebearer: {
+    desc: 'Phe Thứ 3: mỗi đêm chọn 1 người để gieo mầm bệnh bí mật. Bệnh còn lây chéo qua tương tác đêm (giới hạn tối đa 1 con Sói mỗi đêm để cân bằng). Khi 100% người còn sống đều nhiễm bệnh, bạn thức tỉnh thành **Thần Chết** (Pestilence) — bất tử ban đêm và mỗi đêm kết liễu 1 người xuyên mọi khiên giáp.',
+    ruleNote: 'Nạn nhân không biết mình đã nhiễm bệnh. Trước khi thức tỉnh, Tiên tri soi bạn ra Dân làng; sau khi biến hình thành Thần Chết, Tiên tri soi ra thẳng **☠️ THẦN CHẾT (PHE THỨ 3)**.',
+    winCond: 'Biến hình thành Thần Chết và là người sống sót cuối cùng (thắng độc tôn)',
+    edgeCases: [
+      'Mỗi đêm chỉ tối đa 1 con Sói có thể nhiễm bệnh mới qua lây lan để giữ cân bằng cho ván đấu.',
+      'Không bật phản sát hàng loạt khi bị ghé thăm để tránh quá mạnh ở bàn 6–10 người.',
+      'Hành động ảo của Thằng điên không tạo ra tương tác thật nên không lây bệnh.',
+      'Đòn kết liễu của Thần Chết xuyên qua khiên Bảo vệ, bình cứu Phù thủy và giáp Già làng (diệt Già làng không làm phe Dân mất phép).',
+      'Nếu bạn chết trước khi kịp biến hình thành Thần Chết, toàn bộ dấu nhiễm bệnh trên bàn sẽ tự động bị xóa (trừ khi có Nhân bản kế thừa).',
+    ],
+  },
   shadow_wolf: {
     desc: 'Bạn là Ma sói thật đi săn cùng cả đàn mỗi đêm, nhưng thân phận được che giấu trước Tiên tri, Thám tử và Con cáo.',
     ruleNote: 'Ngụy trang của bạn vẫn bị phát hiện bởi Người thuần gấu (gầm khi ngồi cạnh), Tiên tri hào quang (Hào quang đặc biệt), Thầy đồng và Nước Thánh của Mục sư.',
@@ -600,7 +613,8 @@ function getFriendlySeerResult(result: RoleDefinition['seerResult'], id: string)
   if (id === 'lycan') return 'Ma Sói (máu sói)';
   if (id === 'shadow_wolf') return 'Dân Làng (ẩn thân)';
   if (id === 'minion') return 'Dân Làng (ẩn mình)';
-  if (id === 'cursed') return 'Dân (trước cắn) · Sói (sau cắn)';
+  if (id === 'cursed' || id === 'wild_child') return 'Dân (trước cắn) · Sói (sau cắn)';
+  if (id === 'plaguebearer') return 'Dân Làng (trước) · ☠️ THẦN CHẾT (sau)';
   if (id === 'wild_child') return 'Dân (trước hóa) · Sói (sau hóa)';
   if (id === 'drunk') return 'Dân (Đêm 1-2) · Theo vai thật (Đêm 3+)';
   if (id === 'aura_seer') return 'Dân Làng';

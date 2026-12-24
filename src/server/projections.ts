@@ -501,6 +501,13 @@ export function createPlayerPrivateView(
     skills.arsonistMaxDouse = getArsonistMaxDousePerNight(gameState.players.length);
   }
 
+  if (!isMadman && effectiveRoleId === 'plaguebearer') {
+    skills.infectedPlayerIds = gameState.players
+      .filter((p) => p.isAlive && p.isInfected && p.id !== playerId)
+      .map((p) => p.id);
+    skills.pestilenceAwakened = Boolean(gameState.pestilenceAwakened);
+  }
+
   if (
     room.settings.arsonistTargetKnowsDoused === true &&
     pState.isAlive &&
@@ -916,6 +923,17 @@ function calculateNightValidTargets(
     case 'vigilante':
     case 'night_vigilante':
       return livingPlayers.filter((p) => p.id !== playerId).map((p) => p.id);
+
+    case 'plaguebearer':
+    case 'night_plaguebearer': {
+      if (gameState.pestilenceAwakened) {
+        return livingPlayers.filter((p) => p.id !== playerId).map((p) => p.id);
+      }
+      const uninfected = livingPlayers.filter((p) => p.id !== playerId && !p.isInfected);
+      return (uninfected.length > 0 ? uninfected : livingPlayers.filter((p) => p.id !== playerId)).map(
+        (p) => p.id
+      );
+    }
 
     case 'seer':
     case 'apprentice_seer':

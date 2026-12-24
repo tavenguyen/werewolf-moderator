@@ -80,6 +80,8 @@ function getCauseLabelVi(cause: DeathCause): string {
       return 'bị thanh tẩy bởi Nước Thánh Mục sư';
     case 'PRIEST_BACKFIRE':
       return 'tử nạn ngược khi ném Nước Thánh trượt phe Sói';
+    case 'PESTILENCE_KILL':
+      return 'bị Thần Chết đoạt mạng';
   }
 }
 
@@ -820,11 +822,13 @@ export function formatMatchEventSegments(
       const resultTone =
         actor.roleId === 'medium'
           ? getFactionTone(event.metadata?.inspectedFaction ?? t0.faction)
-          : inv.rawValue === 'WEREWOLF' || inv.rawValue === true
-            ? 'wolf'
-            : inv.rawValue === 'SPECIAL'
-              ? 'warn'
-              : 'village';
+          : inv.rawValue === 'PESTILENCE'
+            ? 'third'
+            : inv.rawValue === 'WEREWOLF' || inv.rawValue === true
+              ? 'wolf'
+              : inv.rawValue === 'SPECIAL'
+                ? 'warn'
+                : 'village';
 
       return [
         txt(`${actorTitle} `),
@@ -955,6 +959,55 @@ export function formatMatchEventSegments(
         playerSeg(event, actor, options, false),
         txt(' châm lửa thiêu rụi '),
         ...joinSegmentsList(targets.map((t) => [playerSeg(event, t, options)]), ', '),
+        txt('.'),
+      ];
+    }
+
+    case 'PLAGUE_INFECT': {
+      if (!actor) {
+        return targets.length > 0
+          ? [
+              txt('Dịch bệnh lây lan sang '),
+              ...joinSegmentsList(targets.map((t) => [playerSeg(event, t, options)]), ', '),
+              txt('.'),
+            ]
+          : [txt('Dịch bệnh lây lan trong đêm.')];
+      }
+      if (event.outcome === 'SKIPPED') {
+        return [
+          txt('Kẻ gieo dịch '),
+          playerSeg(event, actor, options, false),
+          txt(' bỏ qua lượt lây dịch đêm nay.'),
+        ];
+      }
+      if (targets.length === 0) return [txt('Kẻ gieo dịch hành động trong đêm.')];
+      return [
+        txt('Kẻ gieo dịch '),
+        playerSeg(event, actor, options, false),
+        txt(' gieo dịch bệnh lên '),
+        ...joinSegmentsList(targets.map((t) => [playerSeg(event, t, options)]), ', '),
+        txt('.'),
+      ];
+    }
+
+    case 'PESTILENCE_AWAKEN':
+      return [emp('Dịch bệnh đã bùng phát! Thần Chết đã giáng thế!', 'third')];
+
+    case 'PESTILENCE_KILL': {
+      if (!actor) return [txt('Thần Chết đoạt mạng một người trong đêm.')];
+      if (event.outcome === 'SKIPPED') {
+        return [
+          txt('Thần Chết '),
+          playerSeg(event, actor, options, false),
+          txt(' không đoạt mạng ai đêm nay.'),
+        ];
+      }
+      if (!t0) return [txt('Thần Chết đoạt mạng một người trong đêm.')];
+      return [
+        txt('Thần Chết '),
+        playerSeg(event, actor, options, false),
+        txt(' đoạt mạng '),
+        playerSeg(event, t0, options),
         txt('.'),
       ];
     }
@@ -1627,7 +1680,8 @@ export function formatMatchEventSegments(
           winMeta.winner === 'WHITE_WOLF' ||
           winMeta.winner === 'TANNER' ||
           winMeta.winner === 'ANGEL' ||
-          winMeta.winner === 'ARSONIST') &&
+          winMeta.winner === 'ARSONIST' ||
+          winMeta.winner === 'PLAGUEBEARER') &&
         winnersList.length === 1
       ) {
         return [

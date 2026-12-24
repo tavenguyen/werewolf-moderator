@@ -31,7 +31,8 @@ export type DeathCause =
   | 'VIGILANTE_SHOT'
   | 'VIGILANTE_GUILT'
   | 'PRIEST_HOLY_WATER'
-  | 'PRIEST_BACKFIRE';
+  | 'PRIEST_BACKFIRE'
+  | 'PESTILENCE_KILL';
 
 export type MatchLogStage =
   | 'SETUP'
@@ -80,6 +81,9 @@ export type MatchActionType =
   | 'SWAP'
   | 'DOUSE'
   | 'IGNITE'
+  | 'PLAGUE_INFECT'
+  | 'PESTILENCE_AWAKEN'
+  | 'PESTILENCE_KILL'
   | 'HOLY_WATER'
   | 'NIGHT_IDLE_SUMMARY'
   // TRANSFORMATIONS & DELAYED EFFECTS
@@ -311,6 +315,7 @@ export interface PlayerState {
   drunkRealRoleId?: string | null;
   madmanState?: MadmanFakeState;
   isDoused?: boolean;
+  isInfected?: boolean;
   vigilanteBulletsLeft?: number;
   vigilanteGuiltPending?: boolean;
 }
@@ -506,6 +511,7 @@ export interface NightActions {
   transporter?: { target1: PlayerId; target2: PlayerId; isSkip?: boolean } | { isSkip: true };
   medium?: { targetId: PlayerId | null; isSkip?: boolean };
   arsonist?: { mode: 'DOUSE'; targetIds: PlayerId[] } | { mode: 'IGNITE' } | { isSkip: true };
+  plaguebearer?: { targetId: PlayerId; isSkip?: boolean };
   vigilante?: { targetId: PlayerId | null; isSkip?: boolean };
   madmanFakeActions?: Record<PlayerId, { fakeRoleId: string; action: Record<string, unknown> }>;
 }
@@ -560,6 +566,9 @@ export interface NightResolutionEvent {
     | 'TRANSPORTED'
     | 'DOUSED'
     | 'ARSONIST_IGNITE'
+    | 'PLAGUE_INFECT'
+    | 'PESTILENCE_AWAKEN'
+    | 'PESTILENCE_KILL'
     | 'VIGILANTE_ATTACK'
     | 'PRIEST_HOLY_WATER';
   sourceRole?: string;
@@ -593,6 +602,7 @@ export interface WinOutcome {
     | 'HOODLUM'
     | 'LONE_WOLF'
     | 'ARSONIST'
+    | 'PLAGUEBEARER'
     | 'DRAW'
     | null;
   reason: string;
@@ -619,6 +629,7 @@ export interface GameState {
   piUsed: boolean;
   troublemakerUsed: boolean;
   accursedWolfUsed: boolean;
+  pestilenceAwakened?: boolean;
   priestUsed?: boolean;
   doubleVoteDay: boolean;
   villagePowerStripped: boolean;
