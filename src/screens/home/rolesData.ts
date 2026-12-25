@@ -501,7 +501,7 @@ const HUMANIZED_ROLE_DATA: Record<string, RoleTextData> = {
     ruleNote: '⚠️ Cần ý thức tự giác: ván có Thằng điên có thể có 2 người cùng thức trong 1 lượt (VD: Tiên tri thật + Thằng điên). Cả bàn chỉ nhìn riêng điện thoại của mình, không ngước nhìn hay để ý ai đang bấm máy. Sự thật chỉ lộ ở màn Tổng kết.',
     winCond: 'Tiêu diệt hết Ma sói',
     edgeCases: [
-      '11 vai Dân giả mà Thằng điên có thể tưởng mình là gồm các vai có thao tác ban đêm (bao gồm cả Phù thủy với bình thuốc giả và nạn nhân giả riêng biệt).',
+      'Thằng điên chỉ giả dạng các vai phe Dân có thao tác ban đêm đang có mặt trong bộ bài của ván đấu hiện tại (bao gồm Phù thủy nếu bàn có Phù thủy) — không bao giờ hiện vai không có trong bàn.',
       'Kết quả soi của Thằng điên luôn bị đảo ngược so với kết quả thật mà vai tương ứng nhận được; mọi phép can thiệp đều không tạo ra tác động thật lên ván đấu.',
       'Trong các lượt chung có nhiều người cùng vai thức dậy, hệ thống đồng bộ chờ đủ người bấm để không làm lộ vai qua thời gian chuyển pha.',
       'Khác với Kẻ say rượu (Drunk) tỉnh lại vào Đêm 3 để nhận vai thật, Thằng điên giữ nguyên ảo tưởng suốt cả ván cho đến khi kết thúc.',

@@ -54,8 +54,13 @@ function isMadmanFakeRoleId(roleId: string): roleId is MadmanFakeRoleId {
   return (MADMAN_FAKE_ROLE_POOL as readonly string[]).includes(roleId);
 }
 
-function pickMadmanFakeRoleId(seedIndex: number): MadmanFakeRoleId {
-  return MADMAN_FAKE_ROLE_POOL[Math.abs(seedIndex) % MADMAN_FAKE_ROLE_POOL.length] ?? 'seer';
+function pickMadmanFakeRoleId(
+  assignedRoleIds: readonly string[],
+  seedIndex: number
+): MadmanFakeRoleId {
+  const inDeck = MADMAN_FAKE_ROLE_POOL.filter((roleId) => assignedRoleIds.includes(roleId));
+  const pool = inDeck.length > 0 ? inDeck : MADMAN_FAKE_ROLE_POOL;
+  return pool[Math.abs(seedIndex) % pool.length] ?? 'seer';
 }
 
 export function createInitialMadmanState(fakeRoleId: MadmanFakeRoleId): MadmanFakeState {
@@ -184,7 +189,7 @@ export function createInitialGameState(
       const fakeRoleId =
         input.madmanFakeRoleId && isMadmanFakeRoleId(input.madmanFakeRoleId)
           ? input.madmanFakeRoleId
-          : pickMadmanFakeRoleId(generation - 1 + idx);
+          : pickMadmanFakeRoleId(assignedRoleIds, generation - 1 + idx);
       madmanState = createInitialMadmanState(fakeRoleId);
     }
 

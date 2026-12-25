@@ -1,3 +1,4 @@
+import { MADMAN_FAKE_ROLE_POOL } from '../../engine/gameEngine';
 import { getNightHuntingWolfRoleIds, ROLES_BY_ID, type Faction, type RolePack } from '../../engine/roles';
 import { getSmartPreset, ROLE_PRESETS, type PresetTheme } from '../../engine/presets';
 import {
@@ -128,6 +129,9 @@ export function computeDeckMetrics(
   const conflictingPair = MUTUALLY_EXCLUSIVE_ROLES.find(
     ([r1, r2]) => (selectedRoles[r1] ?? 0) > 0 && (selectedRoles[r2] ?? 0) > 0
   );
+  const hasMadmanWithoutFakeRole =
+    (selectedRoles.madman ?? 0) > 0 &&
+    !MADMAN_FAKE_ROLE_POOL.some((roleId) => (selectedRoles[roleId] ?? 0) > 0);
   const hasSmallTableTripleThreat =
     totalCards < 10 &&
     (selectedRoles.arsonist ?? 0) > 0 &&
@@ -160,6 +164,10 @@ export function computeDeckMetrics(
   } else if (!hasNightHuntingWolf) {
     statusType = 'error';
     statusMessage = 'Bắt buộc phải có ít nhất 1 Sói săn đêm (Ma sói, Sói con hoặc Sói chiêm bao).';
+  } else if (hasMadmanWithoutFakeRole) {
+    statusType = 'error';
+    statusMessage =
+      'Bộ bài có Thằng điên nhưng chưa có vai Dân có thao tác đêm (VD: Tiên tri, Phù thủy, Bảo vệ...) để giả dạng.';
   } else if (realPlayersCount < 6) {
     statusType = 'warning';
     statusMessage = `Cần tối thiểu 6 người chơi để bắt đầu (hiện có ${realPlayersCount} người).`;

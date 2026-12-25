@@ -1093,6 +1093,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
       'Nếu tưởng mình là vai soi thông tin (Tiên tri, Hào quang, Cáo, Thám tử, Thầy đồng), mọi kết quả nhận được đều bị đảo ngược hoàn toàn.',
       'Nếu tưởng mình là vai can thiệp (Bảo vệ, Phù thủy, Phù phép, Phá rối, Báo thù, Đổi chỗ), tài nguyên vẫn bị trừ bình thường nhưng không tạo ra bất kỳ tác động thật nào.',
       'Không bao giờ giả làm Ma sói, Phe thứ ba hay các vai biết mặt đồng đội/thụ động.',
+      'Chỉ giả dạng các vai phe Dân có thao tác đêm đang có mặt trong bộ bài của ván đấu hiện tại (không hiện vai không có trong bàn).',
       'Yêu cầu ý thức tự giác cao: khi bàn có Thằng điên, một lượt ban đêm (ví dụ Tiên tri, Phù thủy, Bảo vệ) có thể có 2 người cùng thức dậy thao tác trên điện thoại. Mọi người phải cúi mặt nhìn riêng máy mình, tuyệt đối không ngước nhìn quanh hay để ý ai đang chạm màn hình.',
     ],
     implementedInEngine: true,
