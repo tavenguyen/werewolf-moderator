@@ -232,7 +232,8 @@ export default function LobbyScreen({
   const handleRoleCountChange = (roleId: string, delta: number) => {
     if (!isHost) return;
     const current = selectedRoles[roleId] ?? 0;
-    const next = Math.max(0, current + delta);
+    const maxCount = roleId === 'madman' ? 2 : Infinity;
+    const next = Math.min(maxCount, Math.max(0, current + delta));
     if (current === next) return;
     if (delta > 0 && metrics.totalCards >= 16) return;
 
@@ -263,7 +264,7 @@ export default function LobbyScreen({
     const current = selectedRoles[roleId] ?? 0;
     if (current <= 0) return;
 
-    const isMulti = roleId === 'villager' || roleId === 'werewolf';
+    const isMulti = roleId === 'villager' || roleId === 'werewolf' || roleId === 'madman';
     const next = isMulti && current > 1 ? current - 1 : 0;
     const newRoles = { ...selectedRoles, [roleId]: next };
     if (next === 0) {
@@ -994,7 +995,8 @@ export default function LobbyScreen({
               <div className="compact-roles-list">
                 {CORE_ROLES.map((role) => {
                   const count = selectedRoles[role.id] ?? 0;
-                  const isMulti = role.id === 'villager' || role.id === 'werewolf';
+                  const isMulti = role.id === 'villager' || role.id === 'werewolf' || role.id === 'madman';
+                  const maxCount = role.id === 'madman' ? 2 : Infinity;
                   const isSelected = count > 0;
                   const isExpanded = expandedRoleId === role.id;
                   const weight = role.balanceWeight;
@@ -1044,7 +1046,7 @@ export default function LobbyScreen({
                               <button
                                 type="button"
                                 className="counter-btn"
-                                disabled={!isHost || metrics.totalCards >= 16}
+                                disabled={!isHost || metrics.totalCards >= 16 || count >= maxCount}
                                 onClick={() => handleRoleCountChange(role.id, 1)}
                                 aria-label={`Tăng ${role.nameVi}`}
                               >
@@ -1256,6 +1258,8 @@ export default function LobbyScreen({
                 <div className="compact-roles-list">
                   {searchResults.map(({ role, reason }) => {
                     const count = selectedRoles[role.id] ?? 0;
+                    const isMulti = role.id === 'villager' || role.id === 'werewolf' || role.id === 'madman';
+                    const maxCount = role.id === 'madman' ? 2 : Infinity;
                     const isSelected = count > 0;
                     const isExpanded = expandedRoleId === role.id;
                     const weight = role.balanceWeight;
@@ -1294,23 +1298,47 @@ export default function LobbyScreen({
                           </button>
 
                           <div className="role-right">
-                            <button
-                              type="button"
-                              role="switch"
-                              aria-checked={isSelected}
-                              disabled={!isHost || isMultiDeviceBlocked || (!isSelected && metrics.totalCards >= 16)}
-                              className={`compact-toggle-switch ${isSelected ? 'active' : ''}`}
-                              onClick={() => {
-                                if (isMultiDeviceBlocked) {
-                                  setNotice(`Vai [${role.nameVi}] chỉ khả dụng ở chế độ Nhiều máy.`);
-                                  return;
-                                }
-                                handleRoleToggle(role.id);
-                              }}
-                              aria-label={`Chọn vai ${role.nameVi}`}
-                            >
-                              <span className="toggle-thumb" />
-                            </button>
+                            {isMulti ? (
+                              <div className="compact-counter-box">
+                                <button
+                                  type="button"
+                                  className="counter-btn"
+                                  disabled={!isHost || isMultiDeviceBlocked || count <= 0}
+                                  onClick={() => handleRoleCountChange(role.id, -1)}
+                                  aria-label={`Giảm ${role.nameVi}`}
+                                >
+                                  −
+                                </button>
+                                <span className="counter-number">{count}</span>
+                                <button
+                                  type="button"
+                                  className="counter-btn"
+                                  disabled={!isHost || isMultiDeviceBlocked || metrics.totalCards >= 16 || count >= maxCount}
+                                  onClick={() => handleRoleCountChange(role.id, 1)}
+                                  aria-label={`Tăng ${role.nameVi}`}
+                                >
+                                  +
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={isSelected}
+                                disabled={!isHost || isMultiDeviceBlocked || (!isSelected && metrics.totalCards >= 16)}
+                                className={`compact-toggle-switch ${isSelected ? 'active' : ''}`}
+                                onClick={() => {
+                                  if (isMultiDeviceBlocked) {
+                                    setNotice(`Vai [${role.nameVi}] chỉ khả dụng ở chế độ Nhiều máy.`);
+                                    return;
+                                  }
+                                  handleRoleToggle(role.id);
+                                }}
+                                aria-label={`Chọn vai ${role.nameVi}`}
+                              >
+                                <span className="toggle-thumb" />
+                              </button>
+                            )}
                           </div>
                         </div>
 

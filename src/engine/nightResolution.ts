@@ -2965,18 +2965,32 @@ export function resolveNight(
   // 7j. Thằng điên (Madman) — cập nhật tài nguyên giả trên madmanState, KHÔNG tác động thật lên ván đấu
   if (actions.madmanFakeActions) {
     for (const [madmanId, entry] of Object.entries(actions.madmanFakeActions)) {
-      const madmanPlayer = nextState.players.find(
+      const startMadman = state.players.find(
         (p) => p.isAlive && p.id === madmanId && p.roleId === 'madman' && p.madmanState
       );
-      if (!madmanPlayer || !madmanPlayer.madmanState) continue;
+      if (!startMadman || !startMadman.madmanState) continue;
 
-      const ms = madmanPlayer.madmanState;
-      const fakeRoleId = entry.fakeRoleId || ms.fakeRoleId;
+      const madmanPlayer = nextState.players.find(
+        (p) => p.id === madmanId && p.roleId === 'madman' && p.madmanState
+      );
+      const ms = madmanPlayer?.madmanState;
+      const fakeRoleId = entry.fakeRoleId || startMadman.madmanState.fakeRoleId;
       const rawAction = entry.action ?? {};
       const isSkip = Boolean(rawAction.isSkip);
       const targetId = typeof rawAction.targetId === 'string' ? rawAction.targetId : null;
-      const target1 = typeof rawAction.target1 === 'string' ? rawAction.target1 : null;
-      const target2 = typeof rawAction.target2 === 'string' ? rawAction.target2 : null;
+      const targetIds = Array.isArray(rawAction.targetIds) ? rawAction.targetIds : null;
+      const target1 =
+        typeof rawAction.target1 === 'string'
+          ? rawAction.target1
+          : typeof targetIds?.[0] === 'string'
+            ? targetIds[0]
+            : null;
+      const target2 =
+        typeof rawAction.target2 === 'string'
+          ? rawAction.target2
+          : typeof targetIds?.[1] === 'string'
+            ? targetIds[1]
+            : null;
       const poisonTargetId =
         typeof rawAction.poisonTargetId === 'string' ? rawAction.poisonTargetId : null;
       const healTargetId =
@@ -2996,10 +3010,10 @@ export function resolveNight(
         case 'bodyguard':
           fakeActionType = 'PROTECT';
           if (isSkip || !targetId) {
-            ms.lastProtectedPlayerId = null;
+            if (ms) ms.lastProtectedPlayerId = null;
             fakeOutcome = 'SKIPPED';
           } else {
-            ms.lastProtectedPlayerId = targetId;
+            if (ms) ms.lastProtectedPlayerId = targetId;
             pushTarget(targetId);
           }
           break;
@@ -3007,10 +3021,10 @@ export function resolveNight(
         case 'spellcaster':
           fakeActionType = 'SILENCE';
           if (isSkip || !targetId) {
-            ms.lastMutedPlayerId = null;
+            if (ms) ms.lastMutedPlayerId = null;
             fakeOutcome = 'SKIPPED';
           } else {
-            ms.lastMutedPlayerId = targetId;
+            if (ms) ms.lastMutedPlayerId = targetId;
             pushTarget(targetId);
           }
           break;
@@ -3019,11 +3033,11 @@ export function resolveNight(
           const didHeal = Boolean(rawAction.heal);
           const didPoison = Boolean(poisonTargetId);
           if (didHeal) {
-            ms.witchHealUsed = true;
+            if (ms) ms.witchHealUsed = true;
             pushTarget(healTargetId);
           }
           if (didPoison) {
-            ms.witchPoisonUsed = true;
+            if (ms) ms.witchPoisonUsed = true;
             pushTarget(poisonTargetId);
           }
           fakeActionType = didPoison ? 'POISON' : 'HEAL';
@@ -3036,7 +3050,7 @@ export function resolveNight(
         case 'troublemaker':
           fakeActionType = 'DOUBLE_VOTE_SABOTAGE';
           if (rawAction.activate) {
-            ms.troublemakerUsed = true;
+            if (ms) ms.troublemakerUsed = true;
           } else {
             fakeOutcome = 'SKIPPED';
           }
@@ -3047,7 +3061,7 @@ export function resolveNight(
           if (isSkip || !targetId) {
             fakeOutcome = 'SKIPPED';
           } else {
-            ms.vigilanteBulletsLeft = Math.max(0, (ms.vigilanteBulletsLeft ?? 2) - 1);
+            if (ms) ms.vigilanteBulletsLeft = Math.max(0, (ms.vigilanteBulletsLeft ?? 2) - 1);
             pushTarget(targetId);
           }
           break;
@@ -3064,31 +3078,23 @@ export function resolveNight(
 
         case 'pi':
           fakeActionType = 'INSPECT';
-          if (isSkip || !targetId || ms.piUsed) {
+          if (isSkip || !targetId || startMadman.madmanState.piUsed) {
             fakeOutcome = 'SKIPPED';
           } else {
-            ms.piUsed = true;
+            if (ms) ms.piUsed = true;
             pushTarget(targetId);
           }
           break;
 
         case 'fox':
           fakeActionType = 'INSPECT';
-          if (isSkip || !targetId || ms.foxLostPower) {
+          if (isSkip || !targetId || startMadman.madmanState.foxLostPower) {
             fakeOutcome = 'SKIPPED';
           } else {
             pushTarget(targetId);
-            const effectiveTargetId = swap(targetId);
-            const target = nextState.players.find((pl) => pl.id === effectiveTargetId && pl.isAlive);
-            if (target) {
-              const neighbors = getAliveNeighbors(nextState.players, target.id);
-              const group = neighbors ? neighbors.group : [target];
-              const realHasWolf = group.some((pl) => isWerewolfForInvestigation(pl, round));
-              const invertedHasWolf = !realHasWolf;
-              if (!invertedHasWolf) {
-                ms.foxLostPower = true;
-                fakeOutcome = 'LOST_POWER';
-              }
+            if (entry.foxKeptPower === false) {
+              if (ms) ms.foxLostPower = true;
+              fakeOutcome = 'LOST_POWER';
             }
           }
           break;
@@ -3110,12 +3116,13 @@ export function resolveNight(
         stage: 'NIGHT',
         actionType: fakeActionType,
         visibility: 'SECRET_NIGHT',
-        actor: snapshotPlayer(madmanPlayer),
+        actor: snapshotPlayer(madmanPlayer ?? startMadman),
         targets: targetSnapshots,
         outcome: fakeOutcome,
         metadata: {
           isMadmanFake: true,
           fakeRoleId,
+          ...(entry.rolledResultSummary ? { rolledResultSummary: entry.rolledResultSummary } : {}),
         },
       });
     }

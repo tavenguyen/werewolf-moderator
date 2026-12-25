@@ -497,12 +497,13 @@ const HUMANIZED_ROLE_DATA: Record<string, RoleTextData> = {
     ],
   },
   madman: {
-    desc: 'Phe Dân làng, nhưng bạn luôn tin chắc mình là một trong 11 vai Dân có thao tác ban đêm (kể cả Phù thủy). Mỗi đêm bạn vẫn thức dậy và bấm nút bình thường, nhưng mọi kết quả soi đều bị đảo ngược và mọi phép can thiệp đều hoàn toàn vô hiệu.',
-    ruleNote: '⚠️ Cần ý thức tự giác: ván có Thằng điên có thể có 2 người cùng thức trong 1 lượt (VD: Tiên tri thật + Thằng điên). Cả bàn chỉ nhìn riêng điện thoại của mình, không ngước nhìn hay để ý ai đang bấm máy. Sự thật chỉ lộ ở màn Tổng kết.',
+    desc: 'Phe Dân làng, nhưng bạn luôn tin chắc mình là một trong 11 vai Dân có thao tác ban đêm (kể cả Phù thủy). Mỗi đêm bạn vẫn thức dậy và bấm nút bình thường, nhưng mọi kết quả soi đều bị pha Nhiễu có trọng số (không thể đọc ngược 100% để đoán sự thật) và mọi phép can thiệp đều hoàn toàn vô hiệu.',
+    ruleNote: '⚠️ Tối đa 2 Thằng điên ở bàn từ 10 người trở lên (mỗi người nhận 1 vai giả khác nhau để tránh 3 người cùng thức một lượt). Cả bàn chỉ nhìn riêng điện thoại của mình, không ngước nhìn hay để ý ai đang bấm máy. Sự thật chỉ lộ ở màn Tổng kết.',
     winCond: 'Tiêu diệt hết Ma sói',
     edgeCases: [
       'Thằng điên chỉ giả dạng các vai phe Dân có thao tác ban đêm đang có mặt trong bộ bài của ván đấu hiện tại (bao gồm Phù thủy nếu bàn có Phù thủy) — không bao giờ hiện vai không có trong bàn.',
-      'Kết quả soi của Thằng điên luôn bị đảo ngược so với kết quả thật mà vai tương ứng nhận được; mọi phép can thiệp đều không tạo ra tác động thật lên ván đấu.',
+      'Kết quả soi của Thằng điên dùng Nhiễu có trọng số (Sói 80% ra Dân, Sói ẩn mình 85% ra Dân, Dân 65% ra Dân / 35% ra Sói) nên không thể đảo ngược 100% để suy ra sự thật; mọi phép can thiệp đều không tạo ra tác động thật lên ván đấu.',
+      'Bàn từ 10 người trở lên có thể chọn tối đa 2 Thằng điên, mỗi người được gán một vai giả khác nhau (cần ít nhất 2 vai Dân có thao tác đêm khác nhau trong bộ bài).',
       'Trong các lượt chung có nhiều người cùng vai thức dậy, hệ thống đồng bộ chờ đủ người bấm để không làm lộ vai qua thời gian chuyển pha.',
       'Khác với Kẻ say rượu (Drunk) tỉnh lại vào Đêm 3 để nhận vai thật, Thằng điên giữ nguyên ảo tưởng suốt cả ván cho đến khi kết thúc.',
     ],

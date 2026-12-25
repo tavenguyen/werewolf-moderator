@@ -112,6 +112,24 @@ function assertAliveTarget(
   return target;
 }
 
+export function madmanRoll(noiseSeed: number, key: string): number {
+  let h = (noiseSeed >>> 0) ^ 0x811c9dc5;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 16;
+  return (h >>> 0) / 0x100000000;
+}
+
+function isWolfDisplayRole(roleId: string): boolean {
+  return roleId === 'white_wolf' || ROLES_BY_ID[roleId]?.faction === 'WEREWOLF';
+}
+
 function applyAndValidateMadmanFakeAction(
   ctx: ApplyNightActionContext,
   fakeRoleId: string,
@@ -119,18 +137,21 @@ function applyAndValidateMadmanFakeAction(
 ): NightInvestigationResults {
   const { gameState, settings, accumulator: acc, playerId, action } = ctx;
   const fakeResults: NightInvestigationResults = {};
+  const noiseSeed = madmanState.noiseSeed ?? 1;
 
   if (!acc.madmanFakeActions) {
     acc.madmanFakeActions = {};
   }
-  acc.madmanFakeActions[playerId] = {
+  const fakeEntry: NonNullable<NightActions['madmanFakeActions']>[PlayerId] = {
     fakeRoleId,
     action: { ...action } as Record<string, unknown>,
   };
+  acc.madmanFakeActions[playerId] = fakeEntry;
 
   switch (fakeRoleId) {
     case 'bodyguard':
       if (action.isSkip) {
+        fakeEntry.rolledResultSummary = 'skipped';
         break;
       }
       if (!action.targetId) {
@@ -138,6 +159,9 @@ function applyAndValidateMadmanFakeAction(
       }
       {
         const target = assertAliveTarget(gameState, action.targetId, 'Mục tiêu Bảo Vệ không hợp lệ.');
+        if (settings.allowBodyguardSelfProtect === false && action.targetId === playerId) {
+          throw new NightActionValidationError('Không được tự bảo vệ chính mình.');
+        }
         if (
           !gameState.lunarState?.silverShieldActiveTonight &&
           target.id === madmanState.lastProtectedPlayerId
@@ -146,6 +170,7 @@ function applyAndValidateMadmanFakeAction(
             'Không thể bảo vệ cùng một người hai đêm liên tiếp.'
           );
         }
+        fakeEntry.rolledResultSummary = 'no_effect';
       }
       break;
 
@@ -159,6 +184,13 @@ function applyAndValidateMadmanFakeAction(
       if (action.heal && action.poisonTargetId && !settings.allowWitchBothPotionsSameNight) {
         throw new NightActionValidationError('Không được dùng cả hai bình trong cùng một đêm.');
       }
+      if (
+        action.heal &&
+        settings.allowWitchSelfHeal === false &&
+        action.healTargetId === playerId
+      ) {
+        throw new NightActionValidationError('Không được tự cứu chính mình.');
+      }
       if (action.poisonTargetId) {
         assertAliveTarget(
           gameState,
@@ -167,29 +199,36 @@ function applyAndValidateMadmanFakeAction(
           playerId
         );
       }
+      fakeEntry.rolledResultSummary =
+        action.heal || action.poisonTargetId ? 'no_effect' : 'skipped';
       break;
 
     case 'spellcaster':
       if (action.isSkip || !action.targetId) {
+        fakeEntry.rolledResultSummary = 'skipped';
         break;
       }
       assertAliveTarget(gameState, action.targetId, 'Mục tiêu Kẻ Phù Phép không hợp lệ.');
       if (madmanState.lastMutedPlayerId && action.targetId === madmanState.lastMutedPlayerId) {
         throw new NightActionValidationError('Không thể cấm nói cùng một người hai đêm liên tiếp.');
       }
+      fakeEntry.rolledResultSummary = 'no_effect';
       break;
 
     case 'troublemaker':
+      fakeEntry.rolledResultSummary = action.activate ? 'no_effect' : 'skipped';
       break;
 
     case 'vigilante':
       if (action.isSkip || !action.targetId) {
+        fakeEntry.rolledResultSummary = 'skipped';
         break;
       }
       if ((madmanState.vigilanteBulletsLeft ?? 2) <= 0) {
         throw new NightActionValidationError('Kẻ báo thù đã hết đạn.');
       }
       assertAliveTarget(gameState, action.targetId, 'Mục tiêu Kẻ báo thù không hợp lệ.', playerId);
+      fakeEntry.rolledResultSummary = 'no_effect';
       break;
 
     case 'transporter':
@@ -197,6 +236,7 @@ function applyAndValidateMadmanFakeAction(
         action.isSkip ||
         (!action.target1 && !action.target2 && !action.targetIds?.length)
       ) {
+        fakeEntry.rolledResultSummary = 'skipped';
         break;
       }
       {
@@ -209,6 +249,7 @@ function applyAndValidateMadmanFakeAction(
         }
         assertAliveTarget(gameState, t1, 'Mục tiêu Kẻ đổi chỗ không hợp lệ.');
         assertAliveTarget(gameState, t2, 'Mục tiêu Kẻ đổi chỗ không hợp lệ.');
+        fakeEntry.rolledResultSummary = 'no_effect';
       }
       break;
 
@@ -226,11 +267,15 @@ function applyAndValidateMadmanFakeAction(
         if (gameState.lunarState?.mistyMoonActiveTonight) {
           const cluster = inspectClusterForMistyMoon(gameState, effectiveTarget.id);
           const visibleCluster = inspectClusterForMistyMoon(gameState, action.targetId);
-          const invertedHasWerewolf = !cluster.hasWerewolf;
+          const sortedClusterKey = [...cluster.inspectedPlayerIds].sort().join('|');
+          const roll = madmanRoll(noiseSeed, `seer_misty:${sortedClusterKey}`);
+          const fakeHasWerewolf = cluster.hasWerewolf ? roll >= 0.75 : roll < 0.35;
+          const resultStr = fakeHasWerewolf ? 'WEREWOLF' : 'VILLAGER';
+          fakeEntry.rolledResultSummary = `seer_misty:${resultStr}`;
           fakeResults.seerInvestigationResult = {
             targetId: action.targetId,
-            result: invertedHasWerewolf ? 'WEREWOLF' : 'VILLAGER',
-            hasWerewolf: invertedHasWerewolf,
+            result: resultStr,
+            hasWerewolf: fakeHasWerewolf,
             inspectedPlayerIds: visibleCluster.inspectedPlayerIds,
             mistyMoon: true,
           };
@@ -241,7 +286,11 @@ function applyAndValidateMadmanFakeAction(
             effectiveTarget.drunkRealRoleId
               ? effectiveTarget.drunkRealRoleId
               : effectiveTarget.roleId;
-          let invertedResult: string;
+          const effectiveFaction =
+            effectiveRoleId !== effectiveTarget.roleId && ROLES_BY_ID[effectiveRoleId]
+              ? ROLES_BY_ID[effectiveRoleId].faction
+              : effectiveTarget.faction;
+          let fakeResult: string;
           if (settings.seerRevealMode === 'EXACT_ROLE') {
             const realDisplayRole =
               effectiveRoleId === 'shadow_wolf'
@@ -249,33 +298,71 @@ function applyAndValidateMadmanFakeAction(
                 : effectiveRoleId === 'lycan'
                   ? 'werewolf'
                   : effectiveRoleId;
-            const isRealDisplayWolf =
-              realDisplayRole === 'white_wolf' ||
-              ROLES_BY_ID[realDisplayRole]?.faction === 'WEREWOLF';
-            invertedResult = isRealDisplayWolf ? 'villager' : 'werewolf';
+            const roll = madmanRoll(noiseSeed, `seer_exact:${effectiveTarget.id}`);
+            if (roll >= 0.75) {
+              fakeResult = realDisplayRole;
+            } else {
+              const uniqueDeckRoles = Array.from(
+                new Set(
+                  gameState.players
+                    .map((p) => p.roleId)
+                    .filter((roleId) => roleId !== 'madman' && roleId !== realDisplayRole)
+                )
+              );
+              const wolfRoles = uniqueDeckRoles.filter((roleId) => isWolfDisplayRole(roleId));
+              const nonWolfRoles = uniqueDeckRoles.filter((roleId) => !isWolfDisplayRole(roleId));
+              const preferWolf =
+                madmanRoll(noiseSeed, `seer_exact_side:${effectiveTarget.id}`) < 0.3;
+              const chosenPool =
+                preferWolf && wolfRoles.length > 0
+                  ? wolfRoles
+                  : !preferWolf && nonWolfRoles.length > 0
+                    ? nonWolfRoles
+                    : nonWolfRoles.length > 0
+                      ? nonWolfRoles
+                      : wolfRoles;
+              if (chosenPool.length > 0) {
+                const idx = Math.floor(
+                  madmanRoll(noiseSeed, `seer_exact_pick:${effectiveTarget.id}`) *
+                    chosenPool.length
+                );
+                fakeResult = chosenPool[idx] ?? chosenPool[0];
+              } else {
+                fakeResult = isWolfDisplayRole(realDisplayRole) ? 'villager' : 'werewolf';
+              }
+            }
+            fakeEntry.rolledResultSummary = `seer_exact:${fakeResult}`;
           } else {
-            const realFactionResult =
-              effectiveRoleId === 'minion'
-                ? 'VILLAGER'
-                : effectiveRoleId === 'white_wolf'
-                  ? 'WEREWOLF'
-                  : effectiveRoleId === 'plaguebearer' && gameState.pestilenceAwakened === true
-                    ? 'PESTILENCE'
-                    : getApparentFaction(effectiveTarget, gameState.roundNumber) === 'WEREWOLF'
-                      ? 'WEREWOLF'
-                      : 'VILLAGER';
-            invertedResult = realFactionResult === 'WEREWOLF' ? 'VILLAGER' : realFactionResult === 'PESTILENCE' ? 'VILLAGER' : 'WEREWOLF';
+            const roll = madmanRoll(noiseSeed, `seer_faction:${effectiveTarget.id}`);
+            const isRealWolf =
+              effectiveRoleId === 'white_wolf' ||
+              (effectiveFaction === 'WEREWOLF' && effectiveRoleId !== 'minion');
+            if (effectiveRoleId === 'shadow_wolf') {
+              fakeResult = roll < 0.85 ? 'VILLAGER' : 'WEREWOLF';
+            } else if (
+              effectiveRoleId === 'lycan' ||
+              isRealWolf ||
+              (effectiveRoleId === 'plaguebearer' && gameState.pestilenceAwakened === true)
+            ) {
+              fakeResult = roll < 0.8 ? 'VILLAGER' : 'WEREWOLF';
+            } else {
+              fakeResult = roll < 0.65 ? 'VILLAGER' : 'WEREWOLF';
+            }
+            fakeEntry.rolledResultSummary = `seer_faction:${fakeResult}`;
           }
           fakeResults.seerInvestigationResult = {
             targetId: action.targetId,
-            result: invertedResult,
+            result: fakeResult,
           };
         }
+      } else {
+        fakeEntry.rolledResultSummary = 'skipped';
       }
       break;
 
     case 'aura_seer':
       if (action.isSkip || !action.targetId) {
+        fakeEntry.rolledResultSummary = 'skipped';
         break;
       }
       {
@@ -289,15 +376,26 @@ function applyAndValidateMadmanFakeAction(
         const effectiveTarget =
           gameState.players.find((p) => p.id === effectiveTargetId) ?? target;
         const realAura = getAuraSeerResult(effectiveTarget, gameState.roundNumber);
+        const roll = madmanRoll(noiseSeed, `aura:${effectiveTarget.id}`);
+        const fakeAura: 'NORMAL' | 'SPECIAL' =
+          realAura === 'SPECIAL'
+            ? roll < 0.75
+              ? 'NORMAL'
+              : 'SPECIAL'
+            : roll < 0.35
+              ? 'SPECIAL'
+              : 'NORMAL';
+        fakeEntry.rolledResultSummary = `aura:${fakeAura}`;
         fakeResults.auraInvestigationResult = {
           targetId: action.targetId,
-          result: realAura === 'NORMAL' ? 'SPECIAL' : 'NORMAL',
+          result: fakeAura,
         };
       }
       break;
 
     case 'pi':
       if (madmanState.piUsed || action.isSkip || !action.targetId) {
+        fakeEntry.rolledResultSummary = 'skipped';
         break;
       }
       {
@@ -305,9 +403,13 @@ function applyAndValidateMadmanFakeAction(
         const effectiveTargetId = resolveTransportedTarget(action.targetId, acc.transporter);
         const effectiveCluster = inspectClusterForMistyMoon(gameState, effectiveTargetId);
         const visibleCluster = inspectClusterForMistyMoon(gameState, action.targetId);
+        const sortedClusterKey = [...effectiveCluster.inspectedPlayerIds].sort().join('|');
+        const roll = madmanRoll(noiseSeed, `pi:${sortedClusterKey}`);
+        const fakeHasWerewolf = effectiveCluster.hasWerewolf ? roll >= 0.75 : roll < 0.35;
+        fakeEntry.rolledResultSummary = `pi:${fakeHasWerewolf ? 'HAS_WOLF' : 'NO_WOLF'}`;
         fakeResults.piInvestigationResult = {
           targetId: action.targetId,
-          hasWerewolf: !effectiveCluster.hasWerewolf,
+          hasWerewolf: fakeHasWerewolf,
           inspectedPlayerIds: visibleCluster.inspectedPlayerIds,
         };
       }
@@ -315,6 +417,7 @@ function applyAndValidateMadmanFakeAction(
 
     case 'fox':
       if (madmanState.foxLostPower || action.isSkip || !action.targetId) {
+        fakeEntry.rolledResultSummary = 'skipped';
         break;
       }
       {
@@ -322,11 +425,15 @@ function applyAndValidateMadmanFakeAction(
         const effectiveTargetId = resolveTransportedTarget(action.targetId, acc.transporter);
         const effectiveCluster = inspectClusterForMistyMoon(gameState, effectiveTargetId);
         const visibleCluster = inspectClusterForMistyMoon(gameState, action.targetId);
-        const invertedHasWerewolf = !effectiveCluster.hasWerewolf;
-        const keptPower = invertedHasWerewolf;
+        const sortedClusterKey = [...effectiveCluster.inspectedPlayerIds].sort().join('|');
+        const roll = madmanRoll(noiseSeed, `fox:${sortedClusterKey}`);
+        const fakeHasWerewolf = effectiveCluster.hasWerewolf ? roll >= 0.75 : roll < 0.4;
+        const keptPower = Boolean(gameState.lunarState?.mistyMoonActiveTonight) || fakeHasWerewolf;
+        fakeEntry.foxKeptPower = keptPower;
+        fakeEntry.rolledResultSummary = `fox:${fakeHasWerewolf ? 'HAS_WOLF' : 'NO_WOLF'}:${keptPower ? 'KEPT' : 'LOST'}`;
         fakeResults.foxInvestigationResult = {
           targetId: action.targetId,
-          hasWerewolf: invertedHasWerewolf,
+          hasWerewolf: fakeHasWerewolf,
           inspectedPlayerIds: visibleCluster.inspectedPlayerIds,
           ...(keptPower ? { keptPower: true } : {}),
         };
@@ -335,6 +442,7 @@ function applyAndValidateMadmanFakeAction(
 
     case 'medium':
       if (action.isSkip || !action.targetId) {
+        fakeEntry.rolledResultSummary = 'skipped';
         break;
       }
       {
@@ -342,13 +450,35 @@ function applyAndValidateMadmanFakeAction(
         if (!target || target.isAlive) {
           throw new NightActionValidationError('Thầy đồng chỉ có thể chiêu hồn người chơi đã chết.');
         }
-        const invertedFaction: Faction =
-          target.faction === 'WEREWOLF' ? 'VILLAGER' : 'WEREWOLF';
-        const invertedRoleId = invertedFaction === 'WEREWOLF' ? 'werewolf' : 'villager';
+        const roll = madmanRoll(noiseSeed, `medium:${target.id}`);
+        let fakeFaction: Faction;
+        let fakeRoleId: string;
+        if (roll >= 0.75) {
+          fakeFaction = target.faction;
+          fakeRoleId = target.roleId;
+        } else {
+          fakeFaction = target.faction === 'WEREWOLF' ? 'VILLAGER' : 'WEREWOLF';
+          const wrongFactionRoles = Array.from(
+            new Set(
+              gameState.players
+                .filter((p) => p.roleId !== 'madman' && p.faction === fakeFaction)
+                .map((p) => p.roleId)
+            )
+          );
+          if (wrongFactionRoles.length > 0) {
+            const idx = Math.floor(
+              madmanRoll(noiseSeed, `medium_pick:${target.id}`) * wrongFactionRoles.length
+            );
+            fakeRoleId = wrongFactionRoles[idx] ?? wrongFactionRoles[0];
+          } else {
+            fakeRoleId = fakeFaction === 'WEREWOLF' ? 'werewolf' : 'villager';
+          }
+        }
+        fakeEntry.rolledResultSummary = `medium:${fakeFaction}:${fakeRoleId}`;
         fakeResults.mediumInvestigationResult = {
           targetId: target.id,
-          roleId: invertedRoleId,
-          faction: invertedFaction,
+          roleId: fakeRoleId,
+          faction: fakeFaction,
         };
       }
       break;
@@ -397,6 +527,9 @@ export function applyAndValidateNightAction(
       }
       {
         const target = assertAliveTarget(gameState, action.targetId, 'Mục tiêu Bảo Vệ không hợp lệ.');
+        if (settings.allowBodyguardSelfProtect === false && action.targetId === playerId) {
+          throw new NightActionValidationError('Không được tự bảo vệ chính mình.');
+        }
         if (
           !gameState.lunarState?.silverShieldActiveTonight &&
           target.id === gameState.lastProtectedPlayerId

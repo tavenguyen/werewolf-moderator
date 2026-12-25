@@ -247,6 +247,7 @@ export interface MatchEventMetadata {
   killedRoleId?: string;
   isMadmanFake?: boolean;
   fakeRoleId?: string;
+  rolledResultSummary?: string;
 }
 
 export interface MatchEvent {
@@ -286,6 +287,7 @@ export interface DeathRecord {
 
 export interface MadmanFakeState {
   fakeRoleId: string;
+  noiseSeed?: number;
   lastProtectedPlayerId?: PlayerId | null;
   lastMutedPlayerId?: PlayerId | null;
   witchHealUsed?: boolean;
@@ -522,7 +524,15 @@ export interface NightActions {
   plaguebearer?: { targetId: PlayerId; isSkip?: boolean };
   alchemist?: { mode: 'CLEANSE' | 'SUSTAIN' | 'POISON'; targetId: PlayerId; isSkip?: boolean };
   vigilante?: { targetId: PlayerId | null; isSkip?: boolean };
-  madmanFakeActions?: Record<PlayerId, { fakeRoleId: string; action: Record<string, unknown> }>;
+  madmanFakeActions?: Record<
+    PlayerId,
+    {
+      fakeRoleId: string;
+      action: Record<string, unknown>;
+      foxKeptPower?: boolean;
+      rolledResultSummary?: string;
+    }
+  >;
 }
 
 export interface NightInfoResults {
