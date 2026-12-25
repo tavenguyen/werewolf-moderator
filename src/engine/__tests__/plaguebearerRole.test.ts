@@ -239,6 +239,7 @@ describe('Engine - Plaguebearer / Pestilence (47th Role)', () => {
   it('returns VILLAGER to seer before awaken and PESTILENCE (not WEREWOLF) after awaken; madman inverts PESTILENCE to VILLAGER', () => {
     const players = makePlayers(6);
     players[3].madmanFakeRoleId = 'seer';
+    players[3].madmanNoiseSeed = 2;
     const state = createInitialGameState(players, [
       'plaguebearer', // p1
       'werewolf', // p2
@@ -291,7 +292,7 @@ describe('Engine - Plaguebearer / Pestilence (47th Role)', () => {
     });
     expect(exactVal.seerInvestigationResult?.result).toBe('plaguebearer');
 
-    // Madman fake seer inverts PESTILENCE -> VILLAGER
+    // Madman fake seer never reports PESTILENCE (pinned seed yields VILLAGER)
     const madmanVal = applyAndValidateNightAction({
       gameState: state,
       settings: state.settings,
@@ -301,9 +302,10 @@ describe('Engine - Plaguebearer / Pestilence (47th Role)', () => {
       action: { targetId: 'p1' },
       mode: 'MULTI_DEVICE',
     });
-    expect(madmanVal.investigationResultsByPlayer?.p4?.seerInvestigationResult?.result).toBe(
-      'VILLAGER'
-    );
+    const madmanResult =
+      madmanVal.investigationResultsByPlayer?.p4?.seerInvestigationResult?.result;
+    expect(madmanResult).not.toBe('PESTILENCE');
+    expect(madmanResult).toBe('VILLAGER');
   });
 
   it('triggers solo PLAGUEBEARER win condition and blocks early villager/wolf win', () => {

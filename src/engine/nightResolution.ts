@@ -3111,6 +3111,27 @@ export function resolveNight(
           break;
       }
 
+      if (ms) {
+        if (entry.didInspect) {
+          ms.inspectionCount = (ms.inspectionCount ?? 0) + 1;
+        }
+        if (entry.wasMisinfo) {
+          ms.hasDeliveredMisinfo = true;
+        }
+        if (entry.reportedWolfTargetId) {
+          const existing = ms.reportedWolfTargetIds ?? [];
+          if (!existing.includes(entry.reportedWolfTargetId)) {
+            ms.reportedWolfTargetIds = [...existing, entry.reportedWolfTargetId];
+          }
+        }
+        if (entry.cacheKey && entry.cachedResult !== undefined) {
+          ms.cachedInfoResults = {
+            ...(ms.cachedInfoResults ?? {}),
+            [entry.cacheKey]: entry.cachedResult,
+          };
+        }
+      }
+
       appendMatchEvent(nextState, {
         roundNumber: round,
         stage: 'NIGHT',

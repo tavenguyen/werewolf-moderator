@@ -288,6 +288,10 @@ export interface DeathRecord {
 export interface MadmanFakeState {
   fakeRoleId: string;
   noiseSeed?: number;
+  inspectionCount?: number;
+  hasDeliveredMisinfo?: boolean;
+  reportedWolfTargetIds?: PlayerId[];
+  cachedInfoResults?: Record<string, string>;
   lastProtectedPlayerId?: PlayerId | null;
   lastMutedPlayerId?: PlayerId | null;
   witchHealUsed?: boolean;
@@ -531,6 +535,11 @@ export interface NightActions {
       action: Record<string, unknown>;
       foxKeptPower?: boolean;
       rolledResultSummary?: string;
+      didInspect?: boolean;
+      wasMisinfo?: boolean;
+      reportedWolfTargetId?: PlayerId | null;
+      cacheKey?: string;
+      cachedResult?: string;
     }
   >;
 }

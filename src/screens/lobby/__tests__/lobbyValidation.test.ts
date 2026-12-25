@@ -403,7 +403,7 @@ describe('lobbyValidation - formatDeckSummaryText', () => {
 });
 
 describe('lobbyValidation - madman constraints', () => {
-  it('cho phép 1 Thằng điên khi có ít nhất 1 vai Dân hợp lệ trên bàn >= 6 người', () => {
+  it('cho phép 1 Thằng điên khi có ít nhất 1 vai Dân hợp lệ trên bàn 6 người nhưng kèm cảnh báo nhẹ', () => {
     const deck: RoleSelectionMap = {
       werewolf: 2,
       seer: 1,
@@ -411,6 +411,21 @@ describe('lobbyValidation - madman constraints', () => {
       villager: 2,
     };
     const metrics = computeDeckMetrics(deck, createMockPlayers(6), true);
+    expect(metrics.isReadyToStart).toBe(true);
+    expect(metrics.statusType).toBe('warning');
+    expect(metrics.statusMessage).toBe(
+      'Bàn dưới 8 người có Thằng điên rất căng cho phe Dân — khuyên chơi từ 8+ người hoặc thêm 1 vai kiểm chứng.'
+    );
+  });
+
+  it('cho phép 1 Thằng điên trên bàn 8+ người với trạng thái sẵn sàng (success)', () => {
+    const deck: RoleSelectionMap = {
+      werewolf: 2,
+      seer: 1,
+      madman: 1,
+      villager: 4,
+    };
+    const metrics = computeDeckMetrics(deck, createMockPlayers(8), true);
     expect(metrics.isReadyToStart).toBe(true);
     expect(metrics.statusType).toBe('success');
   });

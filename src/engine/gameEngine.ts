@@ -43,9 +43,6 @@ export const MADMAN_FAKE_ROLE_POOL = [
   'medium',
   'witch',
   'bodyguard',
-  'spellcaster',
-  'troublemaker',
-  'vigilante',
   'transporter',
 ] as const;
 
@@ -84,6 +81,10 @@ export function createInitialMadmanState(
   const state: MadmanFakeState = {
     fakeRoleId,
     noiseSeed: noiseSeed ?? generateMadmanNoiseSeed(),
+    inspectionCount: 0,
+    hasDeliveredMisinfo: false,
+    reportedWolfTargetIds: [],
+    cachedInfoResults: {},
   };
   if (fakeRoleId === 'witch') {
     state.witchHealUsed = false;
@@ -92,14 +93,8 @@ export function createInitialMadmanState(
     state.foxLostPower = false;
   } else if (fakeRoleId === 'pi') {
     state.piUsed = false;
-  } else if (fakeRoleId === 'troublemaker') {
-    state.troublemakerUsed = false;
-  } else if (fakeRoleId === 'vigilante') {
-    state.vigilanteBulletsLeft = 2;
   } else if (fakeRoleId === 'bodyguard') {
     state.lastProtectedPlayerId = null;
-  } else if (fakeRoleId === 'spellcaster') {
-    state.lastMutedPlayerId = null;
   }
   return state;
 }
