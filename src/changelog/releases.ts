@@ -1,8 +1,31 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.12.1' as const;
+export const APP_VERSION = 'v3.12.2' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.12.2',
+    releaseType: 'patch',
+    date: '2026-12-26',
+    title: 'Làm gọn vai Thằng điên cho dễ suy luận hơn',
+    items: [
+      {
+        id: 'v3122-madman-pool-and-logical-noise',
+        tag: 'balance',
+        summary: 'Thằng điên giờ chỉ giả 8 vai khó lộ (bỏ Người phù phép, Kẻ phá rối và Kẻ báo thù vì sáng ra rất dễ bị phát hiện). Khi soi, máy không bao giờ báo quá số Sói thật trên bàn và sẽ cài ít nhất một kết quả sai trong 2 lần soi đầu để tránh ăn may soi đúng cả ván.',
+      },
+      {
+        id: 'v3122-madman-cache-and-state-fixes',
+        tag: 'fix',
+        summary: 'Soi lại cùng một người sẽ giữ nguyên kết quả cũ, chỉ đổi khi có người tráo chỗ hoặc nạn nhân biến thành Sói. Nhân bản kế thừa Thằng điên cũng được làm mới sạch bộ đếm.',
+      },
+      {
+        id: 'v3122-madman-lobby-warning-and-docs',
+        tag: 'ux',
+        summary: 'Hiện lời nhắc nhẹ khi xếp Thằng điên vào bàn dưới 8 người và viết lại phần giải thích vai trò cho dễ hiểu hơn.',
+      },
+    ],
+  },
   {
     version: 'v3.12.1',
     releaseType: 'patch',

@@ -474,13 +474,14 @@ export function processDeathCascade(
           dg.madmanState = {
             fakeRoleId,
             noiseSeed: freshNoiseSeed,
+            inspectionCount: 0,
+            hasDeliveredMisinfo: false,
+            reportedWolfTargetIds: [],
+            cachedInfoResults: {},
             ...(fakeRoleId === 'witch' ? { witchHealUsed: false, witchPoisonUsed: false } : {}),
             ...(fakeRoleId === 'fox' ? { foxLostPower: false } : {}),
             ...(fakeRoleId === 'pi' ? { piUsed: false } : {}),
-            ...(fakeRoleId === 'troublemaker' ? { troublemakerUsed: false } : {}),
-            ...(fakeRoleId === 'vigilante' ? { vigilanteBulletsLeft: 2 } : {}),
             ...(fakeRoleId === 'bodyguard' ? { lastProtectedPlayerId: null } : {}),
-            ...(fakeRoleId === 'spellcaster' ? { lastMutedPlayerId: null } : {}),
           };
           state.historyLogs.push(
             `Nhân bản (${dg.name}) kế thừa vai trò Thằng điên từ [${victim.name}]!`

@@ -135,6 +135,7 @@ export function computeDeckMetrics(
   ).length;
   const hasMadmanTooMany = madmanCount > 2;
   const hasMadmanTwoOnSmallTable = madmanCount >= 2 && totalCards < 10;
+  const hasMadmanOnSmallTable = madmanCount >= 1 && totalCards < 8;
   const hasMadmanWithoutFakeRole = madmanCount > 0 && distinctEligibleMadmanRoles === 0;
   const hasMadmanNotEnoughDistinctFakeRoles =
     madmanCount >= 2 && distinctEligibleMadmanRoles < madmanCount;
@@ -204,6 +205,11 @@ export function computeDeckMetrics(
     statusType = 'warning';
     statusMessage =
       '⚠ Bàn dưới 9 người chọn chung Phù thủy và Luyện đan sư có thể hơi nghiêng về phe Dân — khuyên thêm Sói đặc biệt hoặc sát thủ phe thứ ba (vẫn có thể bắt đầu).';
+  } else if (hasMadmanOnSmallTable) {
+    isReadyToStart = true;
+    statusType = 'warning';
+    statusMessage =
+      'Bàn dưới 8 người có Thằng điên rất căng cho phe Dân — khuyên chơi từ 8+ người hoặc thêm 1 vai kiểm chứng.';
   } else {
     isReadyToStart = true;
     statusType = 'success';

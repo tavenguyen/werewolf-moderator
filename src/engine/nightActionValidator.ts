@@ -130,6 +130,35 @@ function isWolfDisplayRole(roleId: string): boolean {
   return roleId === 'white_wolf' || ROLES_BY_ID[roleId]?.faction === 'WEREWOLF';
 }
 
+function countSeerVisibleWolves(gameState: GameState): number {
+  let count = 0;
+  for (const p of gameState.players) {
+    const effectiveRoleId =
+      p.roleId === 'drunk' && gameState.roundNumber >= 3 && p.drunkRealRoleId
+        ? p.drunkRealRoleId
+        : p.roleId;
+    if (effectiveRoleId === 'minion' || effectiveRoleId === 'shadow_wolf') {
+      continue;
+    }
+    if (
+      effectiveRoleId === 'lycan' ||
+      effectiveRoleId === 'white_wolf' ||
+      getApparentFaction(p, gameState.roundNumber) === 'WEREWOLF'
+    ) {
+      count++;
+    }
+  }
+  return Math.max(1, count);
+}
+
+function isWolfSeerReport(result: string): boolean {
+  return (
+    result === 'WEREWOLF' ||
+    result === 'white_wolf' ||
+    ROLES_BY_ID[result]?.faction === 'WEREWOLF'
+  );
+}
+
 function applyAndValidateMadmanFakeAction(
   ctx: ApplyNightActionContext,
   fakeRoleId: string,
@@ -138,6 +167,12 @@ function applyAndValidateMadmanFakeAction(
   const { gameState, settings, accumulator: acc, playerId, action } = ctx;
   const fakeResults: NightInvestigationResults = {};
   const noiseSeed = madmanState.noiseSeed ?? 1;
+  const inspectionCount = madmanState.inspectionCount ?? 0;
+  const hasDeliveredMisinfo = Boolean(madmanState.hasDeliveredMisinfo);
+  const mustForceMisinfo = inspectionCount >= 1 && !hasDeliveredMisinfo;
+  const reportedWolfTargetIds = madmanState.reportedWolfTargetIds ?? [];
+  const cachedInfoResults = madmanState.cachedInfoResults ?? {};
+  const maxSeerWolves = countSeerVisibleWolves(gameState);
 
   if (!acc.madmanFakeActions) {
     acc.madmanFakeActions = {};
@@ -147,6 +182,66 @@ function applyAndValidateMadmanFakeAction(
     action: { ...action } as Record<string, unknown>,
   };
   acc.madmanFakeActions[playerId] = fakeEntry;
+
+  const pickDeckRole = (
+    seedKey: string,
+    realDisplayRole: string,
+    preferNonWolfOnly: boolean
+  ): string => {
+    const uniqueDeckRoles = Array.from(
+      new Set(
+        gameState.players
+          .map((p) => p.roleId)
+          .filter((roleId) => roleId !== 'madman' && roleId !== realDisplayRole)
+      )
+    );
+    const wolfRoles = uniqueDeckRoles.filter((roleId) => isWolfDisplayRole(roleId));
+    const nonWolfRoles = uniqueDeckRoles.filter((roleId) => !isWolfDisplayRole(roleId));
+    if (preferNonWolfOnly) {
+      if (nonWolfRoles.length > 0) {
+        const idx = Math.floor(madmanRoll(noiseSeed, seedKey) * nonWolfRoles.length);
+        return nonWolfRoles[idx] ?? nonWolfRoles[0];
+      }
+      return 'villager';
+    }
+    const preferWolf = madmanRoll(noiseSeed, `${seedKey}:side`) < 0.3;
+    const chosenPool =
+      preferWolf && wolfRoles.length > 0
+        ? wolfRoles
+        : !preferWolf && nonWolfRoles.length > 0
+          ? nonWolfRoles
+          : nonWolfRoles.length > 0
+            ? nonWolfRoles
+            : wolfRoles;
+    if (chosenPool.length > 0) {
+      const idx = Math.floor(madmanRoll(noiseSeed, seedKey) * chosenPool.length);
+      return chosenPool[idx] ?? chosenPool[0];
+    }
+    return isWolfDisplayRole(realDisplayRole) ? 'villager' : 'werewolf';
+  };
+
+  const applyWolfCap = (
+    candidate: string,
+    targetIdForCap: PlayerId,
+    mode: 'FACTION' | 'EXACT_ROLE',
+    realDisplayRole: string
+  ): { result: string; reportedWolfTargetId: PlayerId | null } => {
+    if (!isWolfSeerReport(candidate)) {
+      return { result: candidate, reportedWolfTargetId: null };
+    }
+    const alreadyReported = reportedWolfTargetIds.includes(targetIdForCap);
+    if (!alreadyReported && reportedWolfTargetIds.length >= maxSeerWolves) {
+      const downgraded =
+        mode === 'FACTION'
+          ? 'VILLAGER'
+          : pickDeckRole(`seer_exact_cap:${targetIdForCap}`, realDisplayRole, true);
+      return { result: downgraded, reportedWolfTargetId: null };
+    }
+    return {
+      result: candidate,
+      reportedWolfTargetId: alreadyReported ? null : targetIdForCap,
+    };
+  };
 
   switch (fakeRoleId) {
     case 'bodyguard':
@@ -268,9 +363,23 @@ function applyAndValidateMadmanFakeAction(
           const cluster = inspectClusterForMistyMoon(gameState, effectiveTarget.id);
           const visibleCluster = inspectClusterForMistyMoon(gameState, action.targetId);
           const sortedClusterKey = [...cluster.inspectedPlayerIds].sort().join('|');
-          const roll = madmanRoll(noiseSeed, `seer_misty:${sortedClusterKey}`);
-          const fakeHasWerewolf = cluster.hasWerewolf ? roll >= 0.75 : roll < 0.35;
-          const resultStr = fakeHasWerewolf ? 'WEREWOLF' : 'VILLAGER';
+          const realResultStr = cluster.hasWerewolf ? 'WEREWOLF' : 'VILLAGER';
+          const cacheKey = `seer_misty:${sortedClusterKey}:${realResultStr}`;
+          let resultStr: string;
+          if (cachedInfoResults[cacheKey] !== undefined) {
+            resultStr = cachedInfoResults[cacheKey];
+          } else if (mustForceMisinfo) {
+            resultStr = cluster.hasWerewolf ? 'VILLAGER' : 'WEREWOLF';
+          } else {
+            const roll = madmanRoll(noiseSeed, `seer_misty:${sortedClusterKey}`);
+            const fakeHasWerewolf = cluster.hasWerewolf ? roll >= 0.75 : roll < 0.35;
+            resultStr = fakeHasWerewolf ? 'WEREWOLF' : 'VILLAGER';
+          }
+          const fakeHasWerewolf = resultStr === 'WEREWOLF';
+          fakeEntry.didInspect = true;
+          fakeEntry.wasMisinfo = resultStr !== realResultStr;
+          fakeEntry.cacheKey = cacheKey;
+          fakeEntry.cachedResult = resultStr;
           fakeEntry.rolledResultSummary = `seer_misty:${resultStr}`;
           fakeResults.seerInvestigationResult = {
             targetId: action.targetId,
@@ -290,7 +399,10 @@ function applyAndValidateMadmanFakeAction(
             effectiveRoleId !== effectiveTarget.roleId && ROLES_BY_ID[effectiveRoleId]
               ? ROLES_BY_ID[effectiveRoleId].faction
               : effectiveTarget.faction;
-          let fakeResult: string;
+          let finalResult: string;
+          let reportedWolfTargetId: PlayerId | null = null;
+          let cacheKey: string;
+          let realForMisinfo: string;
           if (settings.seerRevealMode === 'EXACT_ROLE') {
             const realDisplayRole =
               effectiveRoleId === 'shadow_wolf'
@@ -298,61 +410,91 @@ function applyAndValidateMadmanFakeAction(
                 : effectiveRoleId === 'lycan'
                   ? 'werewolf'
                   : effectiveRoleId;
-            const roll = madmanRoll(noiseSeed, `seer_exact:${effectiveTarget.id}`);
-            if (roll >= 0.75) {
-              fakeResult = realDisplayRole;
+            realForMisinfo = realDisplayRole;
+            cacheKey = `seer_exact:${effectiveTarget.id}:${realDisplayRole}`;
+            if (cachedInfoResults[cacheKey] !== undefined) {
+              finalResult = cachedInfoResults[cacheKey];
             } else {
-              const uniqueDeckRoles = Array.from(
-                new Set(
-                  gameState.players
-                    .map((p) => p.roleId)
-                    .filter((roleId) => roleId !== 'madman' && roleId !== realDisplayRole)
-                )
-              );
-              const wolfRoles = uniqueDeckRoles.filter((roleId) => isWolfDisplayRole(roleId));
-              const nonWolfRoles = uniqueDeckRoles.filter((roleId) => !isWolfDisplayRole(roleId));
-              const preferWolf =
-                madmanRoll(noiseSeed, `seer_exact_side:${effectiveTarget.id}`) < 0.3;
-              const chosenPool =
-                preferWolf && wolfRoles.length > 0
-                  ? wolfRoles
-                  : !preferWolf && nonWolfRoles.length > 0
-                    ? nonWolfRoles
-                    : nonWolfRoles.length > 0
-                      ? nonWolfRoles
-                      : wolfRoles;
-              if (chosenPool.length > 0) {
-                const idx = Math.floor(
-                  madmanRoll(noiseSeed, `seer_exact_pick:${effectiveTarget.id}`) *
-                    chosenPool.length
+              let candidate: string;
+              if (mustForceMisinfo) {
+                candidate = pickDeckRole(
+                  `seer_exact_pick:${effectiveTarget.id}`,
+                  realDisplayRole,
+                  isWolfSeerReport(realDisplayRole)
                 );
-                fakeResult = chosenPool[idx] ?? chosenPool[0];
               } else {
-                fakeResult = isWolfDisplayRole(realDisplayRole) ? 'villager' : 'werewolf';
+                const roll = madmanRoll(noiseSeed, `seer_exact:${effectiveTarget.id}`);
+                candidate =
+                  roll >= 0.75
+                    ? realDisplayRole
+                    : pickDeckRole(
+                        `seer_exact_pick:${effectiveTarget.id}`,
+                        realDisplayRole,
+                        false
+                      );
               }
+              const capped = applyWolfCap(
+                candidate,
+                effectiveTarget.id,
+                'EXACT_ROLE',
+                realDisplayRole
+              );
+              finalResult = capped.result;
+              reportedWolfTargetId = capped.reportedWolfTargetId;
             }
-            fakeEntry.rolledResultSummary = `seer_exact:${fakeResult}`;
+            fakeEntry.rolledResultSummary = `seer_exact:${finalResult}`;
           } else {
-            const roll = madmanRoll(noiseSeed, `seer_faction:${effectiveTarget.id}`);
             const isRealWolf =
               effectiveRoleId === 'white_wolf' ||
               (effectiveFaction === 'WEREWOLF' && effectiveRoleId !== 'minion');
-            if (effectiveRoleId === 'shadow_wolf') {
-              fakeResult = roll < 0.85 ? 'VILLAGER' : 'WEREWOLF';
-            } else if (
-              effectiveRoleId === 'lycan' ||
-              isRealWolf ||
-              (effectiveRoleId === 'plaguebearer' && gameState.pestilenceAwakened === true)
-            ) {
-              fakeResult = roll < 0.8 ? 'VILLAGER' : 'WEREWOLF';
+            const isPestilence =
+              effectiveRoleId === 'plaguebearer' && gameState.pestilenceAwakened === true;
+            realForMisinfo = isPestilence
+              ? 'PESTILENCE'
+              : effectiveRoleId === 'shadow_wolf'
+                ? 'VILLAGER'
+                : effectiveRoleId === 'lycan' || isRealWolf
+                  ? 'WEREWOLF'
+                  : 'VILLAGER';
+            cacheKey = `seer_faction:${effectiveTarget.id}:${realForMisinfo}`;
+            if (cachedInfoResults[cacheKey] !== undefined) {
+              finalResult = cachedInfoResults[cacheKey];
             } else {
-              fakeResult = roll < 0.65 ? 'VILLAGER' : 'WEREWOLF';
+              let candidate: string;
+              if (mustForceMisinfo) {
+                candidate =
+                  realForMisinfo === 'WEREWOLF' || realForMisinfo === 'PESTILENCE'
+                    ? 'VILLAGER'
+                    : 'WEREWOLF';
+              } else {
+                const roll = madmanRoll(noiseSeed, `seer_faction:${effectiveTarget.id}`);
+                if (effectiveRoleId === 'shadow_wolf') {
+                  candidate = roll < 0.85 ? 'VILLAGER' : 'WEREWOLF';
+                } else if (effectiveRoleId === 'lycan' || isRealWolf || isPestilence) {
+                  candidate = roll < 0.8 ? 'VILLAGER' : 'WEREWOLF';
+                } else {
+                  candidate = roll < 0.65 ? 'VILLAGER' : 'WEREWOLF';
+                }
+              }
+              const capped = applyWolfCap(
+                candidate,
+                effectiveTarget.id,
+                'FACTION',
+                realForMisinfo
+              );
+              finalResult = capped.result;
+              reportedWolfTargetId = capped.reportedWolfTargetId;
             }
-            fakeEntry.rolledResultSummary = `seer_faction:${fakeResult}`;
+            fakeEntry.rolledResultSummary = `seer_faction:${finalResult}`;
           }
+          fakeEntry.didInspect = true;
+          fakeEntry.wasMisinfo = finalResult !== realForMisinfo;
+          fakeEntry.reportedWolfTargetId = reportedWolfTargetId;
+          fakeEntry.cacheKey = cacheKey;
+          fakeEntry.cachedResult = finalResult;
           fakeResults.seerInvestigationResult = {
             targetId: action.targetId,
-            result: fakeResult,
+            result: finalResult,
           };
         }
       } else {
@@ -376,15 +518,27 @@ function applyAndValidateMadmanFakeAction(
         const effectiveTarget =
           gameState.players.find((p) => p.id === effectiveTargetId) ?? target;
         const realAura = getAuraSeerResult(effectiveTarget, gameState.roundNumber);
-        const roll = madmanRoll(noiseSeed, `aura:${effectiveTarget.id}`);
-        const fakeAura: 'NORMAL' | 'SPECIAL' =
-          realAura === 'SPECIAL'
-            ? roll < 0.75
-              ? 'NORMAL'
-              : 'SPECIAL'
-            : roll < 0.35
-              ? 'SPECIAL'
-              : 'NORMAL';
+        const cacheKey = `aura:${effectiveTarget.id}:${realAura}`;
+        let fakeAura: 'NORMAL' | 'SPECIAL';
+        if (cachedInfoResults[cacheKey] !== undefined) {
+          fakeAura = cachedInfoResults[cacheKey] === 'SPECIAL' ? 'SPECIAL' : 'NORMAL';
+        } else if (mustForceMisinfo) {
+          fakeAura = realAura === 'SPECIAL' ? 'NORMAL' : 'SPECIAL';
+        } else {
+          const roll = madmanRoll(noiseSeed, `aura:${effectiveTarget.id}`);
+          fakeAura =
+            realAura === 'SPECIAL'
+              ? roll < 0.75
+                ? 'NORMAL'
+                : 'SPECIAL'
+              : roll < 0.35
+                ? 'SPECIAL'
+                : 'NORMAL';
+        }
+        fakeEntry.didInspect = true;
+        fakeEntry.wasMisinfo = fakeAura !== realAura;
+        fakeEntry.cacheKey = cacheKey;
+        fakeEntry.cachedResult = fakeAura;
         fakeEntry.rolledResultSummary = `aura:${fakeAura}`;
         fakeResults.auraInvestigationResult = {
           targetId: action.targetId,
@@ -404,9 +558,23 @@ function applyAndValidateMadmanFakeAction(
         const effectiveCluster = inspectClusterForMistyMoon(gameState, effectiveTargetId);
         const visibleCluster = inspectClusterForMistyMoon(gameState, action.targetId);
         const sortedClusterKey = [...effectiveCluster.inspectedPlayerIds].sort().join('|');
-        const roll = madmanRoll(noiseSeed, `pi:${sortedClusterKey}`);
-        const fakeHasWerewolf = effectiveCluster.hasWerewolf ? roll >= 0.75 : roll < 0.35;
-        fakeEntry.rolledResultSummary = `pi:${fakeHasWerewolf ? 'HAS_WOLF' : 'NO_WOLF'}`;
+        const realStr = effectiveCluster.hasWerewolf ? 'HAS_WOLF' : 'NO_WOLF';
+        const cacheKey = `pi:${sortedClusterKey}:${realStr}`;
+        let fakeHasWerewolf: boolean;
+        if (cachedInfoResults[cacheKey] !== undefined) {
+          fakeHasWerewolf = cachedInfoResults[cacheKey] === 'HAS_WOLF';
+        } else if (mustForceMisinfo) {
+          fakeHasWerewolf = !effectiveCluster.hasWerewolf;
+        } else {
+          const roll = madmanRoll(noiseSeed, `pi:${sortedClusterKey}`);
+          fakeHasWerewolf = effectiveCluster.hasWerewolf ? roll >= 0.75 : roll < 0.35;
+        }
+        const finalStr = fakeHasWerewolf ? 'HAS_WOLF' : 'NO_WOLF';
+        fakeEntry.didInspect = true;
+        fakeEntry.wasMisinfo = finalStr !== realStr;
+        fakeEntry.cacheKey = cacheKey;
+        fakeEntry.cachedResult = finalStr;
+        fakeEntry.rolledResultSummary = `pi:${finalStr}`;
         fakeResults.piInvestigationResult = {
           targetId: action.targetId,
           hasWerewolf: fakeHasWerewolf,
@@ -426,11 +594,25 @@ function applyAndValidateMadmanFakeAction(
         const effectiveCluster = inspectClusterForMistyMoon(gameState, effectiveTargetId);
         const visibleCluster = inspectClusterForMistyMoon(gameState, action.targetId);
         const sortedClusterKey = [...effectiveCluster.inspectedPlayerIds].sort().join('|');
-        const roll = madmanRoll(noiseSeed, `fox:${sortedClusterKey}`);
-        const fakeHasWerewolf = effectiveCluster.hasWerewolf ? roll >= 0.75 : roll < 0.4;
+        const realStr = effectiveCluster.hasWerewolf ? 'HAS_WOLF' : 'NO_WOLF';
+        const cacheKey = `fox:${sortedClusterKey}:${realStr}`;
+        let fakeHasWerewolf: boolean;
+        if (cachedInfoResults[cacheKey] !== undefined) {
+          fakeHasWerewolf = cachedInfoResults[cacheKey] === 'HAS_WOLF';
+        } else if (mustForceMisinfo) {
+          fakeHasWerewolf = !effectiveCluster.hasWerewolf;
+        } else {
+          const roll = madmanRoll(noiseSeed, `fox:${sortedClusterKey}`);
+          fakeHasWerewolf = effectiveCluster.hasWerewolf ? roll >= 0.75 : roll < 0.4;
+        }
         const keptPower = Boolean(gameState.lunarState?.mistyMoonActiveTonight) || fakeHasWerewolf;
+        const finalStr = fakeHasWerewolf ? 'HAS_WOLF' : 'NO_WOLF';
+        fakeEntry.didInspect = true;
+        fakeEntry.wasMisinfo = finalStr !== realStr;
+        fakeEntry.cacheKey = cacheKey;
+        fakeEntry.cachedResult = finalStr;
         fakeEntry.foxKeptPower = keptPower;
-        fakeEntry.rolledResultSummary = `fox:${fakeHasWerewolf ? 'HAS_WOLF' : 'NO_WOLF'}:${keptPower ? 'KEPT' : 'LOST'}`;
+        fakeEntry.rolledResultSummary = `fox:${finalStr}:${keptPower ? 'KEPT' : 'LOST'}`;
         fakeResults.foxInvestigationResult = {
           targetId: action.targetId,
           hasWerewolf: fakeHasWerewolf,
@@ -450,31 +632,44 @@ function applyAndValidateMadmanFakeAction(
         if (!target || target.isAlive) {
           throw new NightActionValidationError('Thầy đồng chỉ có thể chiêu hồn người chơi đã chết.');
         }
-        const roll = madmanRoll(noiseSeed, `medium:${target.id}`);
+        const realStr = `${target.faction}:${target.roleId}`;
+        const cacheKey = `medium:${target.id}:${realStr}`;
         let fakeFaction: Faction;
         let fakeRoleId: string;
-        if (roll >= 0.75) {
-          fakeFaction = target.faction;
-          fakeRoleId = target.roleId;
+        if (cachedInfoResults[cacheKey] !== undefined) {
+          const [cachedFaction, cachedRoleId] = cachedInfoResults[cacheKey].split(':');
+          fakeFaction = (cachedFaction as Faction) || target.faction;
+          fakeRoleId = cachedRoleId || target.roleId;
         } else {
-          fakeFaction = target.faction === 'WEREWOLF' ? 'VILLAGER' : 'WEREWOLF';
-          const wrongFactionRoles = Array.from(
-            new Set(
-              gameState.players
-                .filter((p) => p.roleId !== 'madman' && p.faction === fakeFaction)
-                .map((p) => p.roleId)
-            )
-          );
-          if (wrongFactionRoles.length > 0) {
-            const idx = Math.floor(
-              madmanRoll(noiseSeed, `medium_pick:${target.id}`) * wrongFactionRoles.length
-            );
-            fakeRoleId = wrongFactionRoles[idx] ?? wrongFactionRoles[0];
+          const roll = madmanRoll(noiseSeed, `medium:${target.id}`);
+          if (!mustForceMisinfo && roll >= 0.75) {
+            fakeFaction = target.faction;
+            fakeRoleId = target.roleId;
           } else {
-            fakeRoleId = fakeFaction === 'WEREWOLF' ? 'werewolf' : 'villager';
+            fakeFaction = target.faction === 'WEREWOLF' ? 'VILLAGER' : 'WEREWOLF';
+            const wrongFactionRoles = Array.from(
+              new Set(
+                gameState.players
+                  .filter((p) => p.roleId !== 'madman' && p.faction === fakeFaction)
+                  .map((p) => p.roleId)
+              )
+            );
+            if (wrongFactionRoles.length > 0) {
+              const idx = Math.floor(
+                madmanRoll(noiseSeed, `medium_pick:${target.id}`) * wrongFactionRoles.length
+              );
+              fakeRoleId = wrongFactionRoles[idx] ?? wrongFactionRoles[0];
+            } else {
+              fakeRoleId = fakeFaction === 'WEREWOLF' ? 'werewolf' : 'villager';
+            }
           }
         }
-        fakeEntry.rolledResultSummary = `medium:${fakeFaction}:${fakeRoleId}`;
+        const finalStr = `${fakeFaction}:${fakeRoleId}`;
+        fakeEntry.didInspect = true;
+        fakeEntry.wasMisinfo = finalStr !== realStr;
+        fakeEntry.cacheKey = cacheKey;
+        fakeEntry.cachedResult = finalStr;
+        fakeEntry.rolledResultSummary = `medium:${finalStr}`;
         fakeResults.mediumInvestigationResult = {
           targetId: target.id,
           roleId: fakeRoleId,
