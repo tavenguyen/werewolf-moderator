@@ -1,8 +1,31 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.12.0' as const;
+export const APP_VERSION = 'v3.12.1' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.12.1',
+    releaseType: 'patch',
+    date: '2026-12-26',
+    title: 'Nhiễu có trọng số, tối đa 2 Thằng điên & vá logic vai giả',
+    items: [
+      {
+        id: 'v3121-madman-weighted-noise-and-cap',
+        tag: 'balance',
+        summary: 'Chuyển kết quả soi của Thằng điên từ đảo ngược 100% sang Nhiễu có trọng số theo noiseSeed CSPRNG (Sói 80% ra Dân, Sói ẩn mình 85% ra Dân, Dân 65% ra Dân / 35% ra Sói, EXACT_ROLE lấy vai trong deck) để triệt tiêu lỗi tự đoán ngược Reverse-Oracle; cho phép tối đa 2 Thằng điên ở bàn từ 10 người (chia 2 vai giả khác nhau).',
+      },
+      {
+        id: 'v3121-madman-fake-role-fixes',
+        tag: 'fix',
+        summary: 'Vá các lỗi logic vai giả của Thằng điên: khóa bình thứ 2 cùng đêm cho Phù thủy giả (action.heal/.poisonTargetId), sinh 2 nạn nhân giả đêm cắn 2, kiểm tra allowWitchSelfHeal & allowBodyguardSelfProtect, cô lập lastMutedPlayerId của Người phù phép giả, đồng bộ foxKeptPower, fallback targetIds cho Kẻ đổi chỗ, và giữ log đêm cuối khi Thằng điên chết cùng đêm hành động.',
+      },
+      {
+        id: 'v3121-madman-lobby-counter-ux',
+        tag: 'ux',
+        summary: 'Thêm bộ đếm - count + (0–2) cho Thằng điên ngay trong modal Vai trò nâng cao & tìm kiếm ở Lobby, kèm kiểm tra chặn chọn 2 Thằng điên ở bàn < 10 hoặc thiếu vai giả khác nhau.',
+      },
+    ],
+  },
   {
     version: 'v3.12.0',
     releaseType: 'minor',

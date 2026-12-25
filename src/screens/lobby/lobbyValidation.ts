@@ -129,9 +129,15 @@ export function computeDeckMetrics(
   const conflictingPair = MUTUALLY_EXCLUSIVE_ROLES.find(
     ([r1, r2]) => (selectedRoles[r1] ?? 0) > 0 && (selectedRoles[r2] ?? 0) > 0
   );
-  const hasMadmanWithoutFakeRole =
-    (selectedRoles.madman ?? 0) > 0 &&
-    !MADMAN_FAKE_ROLE_POOL.some((roleId) => (selectedRoles[roleId] ?? 0) > 0);
+  const madmanCount = selectedRoles.madman ?? 0;
+  const distinctEligibleMadmanRoles = MADMAN_FAKE_ROLE_POOL.filter(
+    (roleId) => (selectedRoles[roleId] ?? 0) > 0
+  ).length;
+  const hasMadmanTooMany = madmanCount > 2;
+  const hasMadmanTwoOnSmallTable = madmanCount >= 2 && totalCards < 10;
+  const hasMadmanWithoutFakeRole = madmanCount > 0 && distinctEligibleMadmanRoles === 0;
+  const hasMadmanNotEnoughDistinctFakeRoles =
+    madmanCount >= 2 && distinctEligibleMadmanRoles < madmanCount;
   const hasSmallTableTripleThreat =
     totalCards < 10 &&
     (selectedRoles.arsonist ?? 0) > 0 &&
@@ -164,10 +170,20 @@ export function computeDeckMetrics(
   } else if (!hasNightHuntingWolf) {
     statusType = 'error';
     statusMessage = 'Bắt buộc phải có ít nhất 1 Sói săn đêm (Ma sói, Sói con hoặc Sói chiêm bao).';
+  } else if (hasMadmanTooMany) {
+    statusType = 'error';
+    statusMessage = 'Tối đa chỉ được chọn 2 Thằng điên trong cùng một ván.';
+  } else if (hasMadmanTwoOnSmallTable) {
+    statusType = 'error';
+    statusMessage = 'Chỉ cho phép 2 Thằng điên ở bàn từ 10 người trở lên để đảm bảo cân bằng.';
   } else if (hasMadmanWithoutFakeRole) {
     statusType = 'error';
     statusMessage =
       'Bộ bài có Thằng điên nhưng chưa có vai Dân có thao tác đêm (VD: Tiên tri, Phù thủy, Bảo vệ...) để giả dạng.';
+  } else if (hasMadmanNotEnoughDistinctFakeRoles) {
+    statusType = 'error';
+    statusMessage =
+      'Để chọn 2 Thằng điên, bộ bài cần ít nhất 2 vai Dân có thao tác đêm khác nhau để tránh 3 người cùng thức một lượt.';
   } else if (realPlayersCount < 6) {
     statusType = 'warning';
     statusMessage = `Cần tối thiểu 6 người chơi để bắt đầu (hiện có ${realPlayersCount} người).`;

@@ -462,12 +462,18 @@ export function processDeathCascade(
             `Nhân bản (${dg.name}) sao chép Kẻ say rượu và thức tỉnh vai thật [${realRoleId}]!`
           );
         } else if (victim.roleId === 'madman' && victim.madmanState?.fakeRoleId) {
-          // Sao chép madman: Kế thừa vai trò Thằng điên và cùng fakeRoleId (tài nguyên mới)
+          // Sao chép madman: Kế thừa vai trò Thằng điên và cùng fakeRoleId (tài nguyên và noiseSeed mới)
           const fakeRoleId = victim.madmanState.fakeRoleId;
+          const cryptoObj = globalThis.crypto;
+          const freshNoiseSeed =
+            cryptoObj && typeof cryptoObj.getRandomValues === 'function'
+              ? (cryptoObj.getRandomValues(new Uint32Array(1))[0] >>> 0) || 1
+              : Math.floor(Math.random() * 0xffffffff) + 1;
           dg.roleId = 'madman';
           dg.faction = 'VILLAGER';
           dg.madmanState = {
             fakeRoleId,
+            noiseSeed: freshNoiseSeed,
             ...(fakeRoleId === 'witch' ? { witchHealUsed: false, witchPoisonUsed: false } : {}),
             ...(fakeRoleId === 'fox' ? { foxLostPower: false } : {}),
             ...(fakeRoleId === 'pi' ? { piUsed: false } : {}),

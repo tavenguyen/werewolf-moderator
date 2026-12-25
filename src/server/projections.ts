@@ -388,7 +388,10 @@ export function createPlayerPrivateView(
     room.nightActionsAccumulator as {
       madmanFakeActions?: Record<
         PlayerId,
-        { heal?: boolean; poisonTargetId?: PlayerId | null }
+        {
+          fakeRoleId?: string;
+          action?: { heal?: boolean; poisonTargetId?: PlayerId | null };
+        }
       >;
     }
   ).madmanFakeActions;
@@ -412,10 +415,10 @@ export function createPlayerPrivateView(
       : pState.faction;
 
   const usedHealThisNight = isMadman
-    ? Boolean(madmanFakeAction?.heal)
+    ? Boolean(madmanFakeAction?.action?.heal)
     : Boolean(room.nightActionsAccumulator.witch?.heal);
   const usedPoisonThisNight = isMadman
-    ? Boolean(madmanFakeAction?.poisonTargetId)
+    ? Boolean(madmanFakeAction?.action?.poisonTargetId)
     : Boolean(room.nightActionsAccumulator.witch?.poisonTargetId);
   const disallowBothPotions = room.settings.allowWitchBothPotionsSameNight === false;
   const baseWitchHealUsed = isMadman
@@ -600,8 +603,7 @@ export function createPlayerPrivateView(
         // Nếu Phù thủy biết nạn nhân bị cắn đêm nay (đã lọc qua Bảo vệ và Sói nguyền)
         if (currentTurn.turnKey === 'witch' && room.settings.witchKnowsVictim) {
           if (isMadman) {
-            const decoyId = pickMadmanDecoyVictimId(room, playerId);
-            const victims = decoyId ? [decoyId] : [];
+            const victims = pickMadmanDecoyVictimIds(room, playerId);
             skills.witchVictimIds = victims;
             skills.witchVictimId = victims[0] ?? null;
           } else {
@@ -904,16 +906,21 @@ function calculateNightValidTargets(
         : livingPlayers.map((p) => p.id);
 
     case 'bodyguard': {
+      const disallowSelfProtect = gameState.settings.allowBodyguardSelfProtect === false;
       // Không được bảo vệ cùng 1 người 2 đêm liên tiếp (trừ khi Khiên Bạc đang hiệu lực)
       if (gameState.lunarState?.silverShieldActiveTonight) {
-        return livingPlayers.map((p) => p.id);
+        return livingPlayers
+          .filter((p) => !disallowSelfProtect || p.id !== playerId)
+          .map((p) => p.id);
       }
       const actorState = gameState.players.find((p) => p.id === playerId);
       const lastProtectedId =
         actorState?.roleId === 'madman' && actorState.madmanState?.fakeRoleId
           ? (actorState.madmanState.lastProtectedPlayerId ?? null)
           : gameState.lastProtectedPlayerId;
-      return livingPlayers.filter((p) => p.id !== lastProtectedId).map((p) => p.id);
+      return livingPlayers
+        .filter((p) => p.id !== lastProtectedId && (!disallowSelfProtect || p.id !== playerId))
+        .map((p) => p.id);
     }
 
     case 'wolf_pack':
@@ -998,10 +1005,16 @@ function calculateNightValidTargets(
       return livingPlayers.map((p) => p.id);
 
     case 'spellcaster':
-    case 'night_spellcaster':
+    case 'night_spellcaster': {
+      const actorState = gameState.players.find((p) => p.id === playerId);
+      const lastMutedId =
+        actorState?.roleId === 'madman' && actorState.madmanState?.fakeRoleId
+          ? (actorState.madmanState.lastMutedPlayerId ?? null)
+          : gameState.lastMutedPlayerId;
       return livingPlayers
-        .filter((p) => !gameState.lastMutedPlayerId || p.id !== gameState.lastMutedPlayerId)
+        .filter((p) => !lastMutedId || p.id !== lastMutedId)
         .map((p) => p.id);
+    }
 
     case 'troublemaker':
     case 'night_troublemaker':
@@ -1060,22 +1073,42 @@ function calculateNightValidTargets(
   }
 }
 
-function pickMadmanDecoyVictimId(
+function pickMadmanDecoyVictimIds(
   room: RoomState,
   madmanPlayerId: PlayerId
-): PlayerId | null {
+): PlayerId[] {
   const gameState = room.gameState;
-  if (!gameState) return null;
+  if (!gameState) return [];
   if (gameState.settings.firstNightNoKill && gameState.roundNumber === 1) {
-    return null;
+    return [];
   }
   const candidates = gameState.players
     .filter((p) => p.isAlive && p.id !== madmanPlayerId)
     .sort((a, b) => a.seatIndex - b.seatIndex);
-  if (candidates.length === 0) return null;
-  const seed = (room.currentNightSeed ?? 0) + gameState.roundNumber * 31 + madmanPlayerId.length * 7;
-  const idx = Math.abs(seed) % candidates.length;
-  return candidates[idx].id;
+  if (candidates.length === 0) return [];
+
+  const actorState = gameState.players.find((p) => p.id === madmanPlayerId);
+  const madmanNoiseSeed = (
+    actorState?.madmanState as { noiseSeed?: number } | undefined
+  )?.noiseSeed;
+  const baseSeed =
+    typeof madmanNoiseSeed === 'number' && Number.isFinite(madmanNoiseSeed)
+      ? madmanNoiseSeed
+      : (room.currentNightSeed ?? 0);
+  const seed = baseSeed + gameState.roundNumber * 31 + madmanPlayerId.length * 7;
+  const isDoubleKillNight = Boolean(
+    gameState.wolfCubDoubleKillNextNight || gameState.lunarState?.wolfDoubleKillTonight
+  );
+  const targetCount = Math.min(isDoubleKillNight ? 2 : 1, candidates.length);
+
+  const firstIdx = Math.abs(Math.floor(seed)) % candidates.length;
+  const result: PlayerId[] = [candidates[firstIdx].id];
+  if (targetCount > 1) {
+    const secondOffset = 1 + (Math.abs(Math.floor(seed * 7 + 13)) % (candidates.length - 1));
+    const secondIdx = (firstIdx + secondOffset) % candidates.length;
+    result.push(candidates[secondIdx].id);
+  }
+  return result;
 }
 
 /**

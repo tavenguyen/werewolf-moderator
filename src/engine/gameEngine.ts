@@ -32,6 +32,7 @@ export interface PlayerSetupInput {
   seatIndex: number;
   drunkRealRoleId?: string;
   madmanFakeRoleId?: string;
+  madmanNoiseSeed?: number;
 }
 
 export const MADMAN_FAKE_ROLE_POOL = [
@@ -54,17 +55,36 @@ function isMadmanFakeRoleId(roleId: string): roleId is MadmanFakeRoleId {
   return (MADMAN_FAKE_ROLE_POOL as readonly string[]).includes(roleId);
 }
 
+function generateMadmanNoiseSeed(): number {
+  const cryptoObj = globalThis.crypto;
+  if (cryptoObj && typeof cryptoObj.getRandomValues === 'function') {
+    const buf = new Uint32Array(1);
+    cryptoObj.getRandomValues(buf);
+    return (buf[0] >>> 0) || 1;
+  }
+  return Math.floor(Math.random() * 0xffffffff) + 1;
+}
+
 function pickMadmanFakeRoleId(
   assignedRoleIds: readonly string[],
+  usedFakeRoleIds: ReadonlySet<string>,
   seedIndex: number
 ): MadmanFakeRoleId {
   const inDeck = MADMAN_FAKE_ROLE_POOL.filter((roleId) => assignedRoleIds.includes(roleId));
-  const pool = inDeck.length > 0 ? inDeck : MADMAN_FAKE_ROLE_POOL;
+  const basePool: readonly MadmanFakeRoleId[] = inDeck.length > 0 ? inDeck : MADMAN_FAKE_ROLE_POOL;
+  const unused = basePool.filter((roleId) => !usedFakeRoleIds.has(roleId));
+  const pool = unused.length > 0 ? unused : basePool;
   return pool[Math.abs(seedIndex) % pool.length] ?? 'seer';
 }
 
-export function createInitialMadmanState(fakeRoleId: MadmanFakeRoleId): MadmanFakeState {
-  const state: MadmanFakeState = { fakeRoleId };
+export function createInitialMadmanState(
+  fakeRoleId: MadmanFakeRoleId,
+  noiseSeed?: number
+): MadmanFakeState {
+  const state: MadmanFakeState = {
+    fakeRoleId,
+    noiseSeed: noiseSeed ?? generateMadmanNoiseSeed(),
+  };
   if (fakeRoleId === 'witch') {
     state.witchHealUsed = false;
     state.witchPoisonUsed = false;
@@ -166,6 +186,7 @@ export function createInitialGameState(
 
   const mergedSettings: RoomSettings = { ...DEFAULT_ROOM_SETTINGS, ...settings };
   const usedRoleIds = new Set<string>(assignedRoleIds);
+  const usedMadmanFakeRoles = new Set<string>();
 
   const players: PlayerState[] = playersInput.map((input, idx) => {
     const roleId = assignedRoleIds[idx] ?? 'villager';
@@ -189,8 +210,9 @@ export function createInitialGameState(
       const fakeRoleId =
         input.madmanFakeRoleId && isMadmanFakeRoleId(input.madmanFakeRoleId)
           ? input.madmanFakeRoleId
-          : pickMadmanFakeRoleId(assignedRoleIds, generation - 1 + idx);
-      madmanState = createInitialMadmanState(fakeRoleId);
+          : pickMadmanFakeRoleId(assignedRoleIds, usedMadmanFakeRoles, generation - 1 + idx);
+      usedMadmanFakeRoles.add(fakeRoleId);
+      madmanState = createInitialMadmanState(fakeRoleId, input.madmanNoiseSeed);
     }
 
     return {

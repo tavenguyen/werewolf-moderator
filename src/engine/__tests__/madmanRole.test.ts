@@ -91,11 +91,13 @@ describe('Engine - Madman ("Thằng điên") role', () => {
       'villager',
     ]);
     const madman = state.players[0];
-    expect(madman.madmanState).toEqual({
+    expect(madman.madmanState).toMatchObject({
       fakeRoleId: 'witch',
       witchHealUsed: false,
       witchPoisonUsed: false,
     });
+    expect(typeof madman.madmanState?.noiseSeed).toBe('number');
+    expect(madman.madmanState!.noiseSeed!).toBeGreaterThan(0);
 
     const drunk = state.players[1];
     expect(drunk.roleId).toBe('drunk');
@@ -184,144 +186,204 @@ describe('Engine - Madman ("Thằng điên") role', () => {
     expect(medTurn?.canAct).toBe(true);
   });
 
-  it('inverts 100% of seer info across FACTION, EXACT_ROLE, shadow_wolf, lycan, minion, and mistyMoon', () => {
-    const state = createInitialGameState(
-      makePlayers(7, { 0: { madmanFakeRoleId: 'seer' } }),
-      ['madman', 'seer', 'shadow_wolf', 'lycan', 'minion', 'werewolf', 'villager'],
+  it('applies deterministic weighted realistic noise for seer across FACTION, EXACT_ROLE, shadow_wolf, Pestilence, and mistyMoon', () => {
+    const baseRoles = [
+      'madman',
+      'seer',
+      'shadow_wolf',
+      'lycan',
+      'minion',
+      'werewolf',
+      'villager',
+      'plaguebearer',
+    ];
+
+    // Repeat inspection with same seed is deterministic and does not mutate real accumulator
+    const repeatState = createInitialGameState(
+      makePlayers(8, { 0: { madmanFakeRoleId: 'seer', madmanNoiseSeed: 12345 } }),
+      baseRoles,
       { seerRevealMode: 'FACTION' }
     );
-    const acc: NightActions = {};
+    const repeatAcc1: NightActions = {};
+    const repeatAcc2: NightActions = {};
+    const r1 = applyAndValidateNightAction({
+      gameState: repeatState,
+      settings: repeatState.settings,
+      accumulator: repeatAcc1,
+      playerId: 'p1',
+      turnKey: 'seer',
+      action: { targetId: 'p6' },
+      mode: 'MULTI_DEVICE',
+    });
+    const r2 = applyAndValidateNightAction({
+      gameState: repeatState,
+      settings: repeatState.settings,
+      accumulator: repeatAcc2,
+      playerId: 'p1',
+      turnKey: 'seer',
+      action: { targetId: 'p6' },
+      mode: 'MULTI_DEVICE',
+    });
+    expect(r1.seerInvestigationResult).toBeUndefined();
+    expect(repeatAcc1.seer).toBeUndefined();
+    expect(r1.investigationResultsByPlayer?.['p1']?.seerInvestigationResult?.result).toBe(
+      r2.investigationResultsByPlayer?.['p1']?.seerInvestigationResult?.result
+    );
+    expect(repeatAcc1.madmanFakeActions?.['p1']?.rolledResultSummary).toContain('seer_faction:');
 
-    const checkSeerInvert = (targetId: string, expectedMadmanResult: string, expectedRealResult: string) => {
-      const iterAcc: NightActions = {};
-      const fakeRes = applyAndValidateNightAction({
-        gameState: state,
-        settings: state.settings,
-        accumulator: iterAcc,
+    // Statistical distribution across 200 seeds
+    let wolfAsVillager = 0;
+    let villagerAsVillager = 0;
+    let shadowAsVillager = 0;
+    let pestilenceLeaks = 0;
+    const sampleSize = 200;
+
+    for (let seed = 1; seed <= sampleSize; seed++) {
+      const s = createInitialGameState(
+        makePlayers(8, { 0: { madmanFakeRoleId: 'seer', madmanNoiseSeed: seed } }),
+        baseRoles,
+        { seerRevealMode: 'FACTION' }
+      );
+      s.pestilenceAwakened = true;
+
+      const wolfRes = applyAndValidateNightAction({
+        gameState: s,
+        settings: s.settings,
+        accumulator: {},
         playerId: 'p1',
         turnKey: 'seer',
-        action: { targetId },
+        action: { targetId: 'p6' },
         mode: 'MULTI_DEVICE',
-      });
-      expect(fakeRes.seerInvestigationResult).toBeUndefined();
-      expect(fakeRes.investigationResultsByPlayer?.['p1']?.seerInvestigationResult?.result).toBe(
-        expectedMadmanResult
-      );
-      expect(iterAcc.seer).toBeUndefined();
+      }).investigationResultsByPlayer?.['p1']?.seerInvestigationResult?.result;
+      if (wolfRes === 'VILLAGER') wolfAsVillager++;
 
-      const realRes = applyAndValidateNightAction({
-        gameState: state,
-        settings: state.settings,
-        accumulator: iterAcc,
-        playerId: 'p2',
+      const vilRes = applyAndValidateNightAction({
+        gameState: s,
+        settings: s.settings,
+        accumulator: {},
+        playerId: 'p1',
         turnKey: 'seer',
-        action: { targetId },
+        action: { targetId: 'p7' },
         mode: 'MULTI_DEVICE',
-      });
-      expect(realRes.seerInvestigationResult?.result).toBe(expectedRealResult);
-    };
+      }).investigationResultsByPlayer?.['p1']?.seerInvestigationResult?.result;
+      if (vilRes === 'VILLAGER') villagerAsVillager++;
 
-    checkSeerInvert('p3', 'WEREWOLF', 'VILLAGER'); // shadow_wolf
-    checkSeerInvert('p4', 'VILLAGER', 'WEREWOLF'); // lycan
-    checkSeerInvert('p5', 'WEREWOLF', 'VILLAGER'); // minion
-    checkSeerInvert('p6', 'VILLAGER', 'WEREWOLF'); // werewolf
-    checkSeerInvert('p7', 'WEREWOLF', 'VILLAGER'); // villager
+      const shadowRes = applyAndValidateNightAction({
+        gameState: s,
+        settings: s.settings,
+        accumulator: {},
+        playerId: 'p1',
+        turnKey: 'seer',
+        action: { targetId: 'p3' },
+        mode: 'MULTI_DEVICE',
+      }).investigationResultsByPlayer?.['p1']?.seerInvestigationResult?.result;
+      if (shadowRes === 'VILLAGER') shadowAsVillager++;
 
-    // EXACT_ROLE mode
-    state.settings.seerRevealMode = 'EXACT_ROLE';
-    const exactAcc: NightActions = {};
-    const shadowExact = applyAndValidateNightAction({
-      gameState: state,
-      settings: state.settings,
-      accumulator: exactAcc,
-      playerId: 'p1',
-      turnKey: 'seer',
-      action: { targetId: 'p3' },
-      mode: 'MULTI_DEVICE',
-    });
-    expect(shadowExact.investigationResultsByPlayer?.['p1']?.seerInvestigationResult?.result).toBe(
-      'werewolf'
+      const pestRes = applyAndValidateNightAction({
+        gameState: s,
+        settings: s.settings,
+        accumulator: {},
+        playerId: 'p1',
+        turnKey: 'seer',
+        action: { targetId: 'p8' },
+        mode: 'MULTI_DEVICE',
+      }).investigationResultsByPlayer?.['p1']?.seerInvestigationResult?.result;
+      if (pestRes === 'PESTILENCE') pestilenceLeaks++;
+    }
+
+    // Real wolf -> ~80% VILLAGER (varied, not 100%)
+    expect(wolfAsVillager).toBeGreaterThan(130);
+    expect(wolfAsVillager).toBeLessThan(185);
+    // Villager -> ~65% VILLAGER / ~35% WEREWOLF
+    expect(villagerAsVillager).toBeGreaterThan(100);
+    expect(villagerAsVillager).toBeLessThan(160);
+    // shadow_wolf -> mostly VILLAGER (~85%)
+    expect(shadowAsVillager).toBeGreaterThan(145);
+    // Pestilence NEVER leaks
+    expect(pestilenceLeaks).toBe(0);
+
+    // EXACT_ROLE mode returns roles present in the deck (never madman)
+    const allowedExactRoles = new Set(baseRoles.filter((r) => r !== 'madman'));
+    allowedExactRoles.add('villager');
+    allowedExactRoles.add('werewolf');
+    for (let seed = 1; seed <= 40; seed++) {
+      const exactState = createInitialGameState(
+        makePlayers(8, { 0: { madmanFakeRoleId: 'seer', madmanNoiseSeed: seed } }),
+        baseRoles,
+        { seerRevealMode: 'EXACT_ROLE' }
+      );
+      const exactAcc: NightActions = {};
+      const exactRes = applyAndValidateNightAction({
+        gameState: exactState,
+        settings: exactState.settings,
+        accumulator: exactAcc,
+        playerId: 'p1',
+        turnKey: 'seer',
+        action: { targetId: 'p6' },
+        mode: 'MULTI_DEVICE',
+      }).investigationResultsByPlayer?.['p1']?.seerInvestigationResult?.result;
+      expect(exactRes).toBeDefined();
+      expect(allowedExactRoles.has(exactRes!)).toBe(true);
+      expect(exactRes).not.toBe('madman');
+      expect(exactAcc.madmanFakeActions?.['p1']?.rolledResultSummary).toContain('seer_exact:');
+    }
+
+    // mistyMoon mode sets mistyMoon=true and is deterministic per cluster
+    const mistyState = createInitialGameState(
+      makePlayers(8, { 0: { madmanFakeRoleId: 'seer', madmanNoiseSeed: 777 } }),
+      baseRoles,
+      { seerRevealMode: 'FACTION' }
     );
-    const lycanExact = applyAndValidateNightAction({
-      gameState: state,
-      settings: state.settings,
-      accumulator: exactAcc,
-      playerId: 'p1',
-      turnKey: 'seer',
-      action: { targetId: 'p4' },
-      mode: 'MULTI_DEVICE',
-    });
-    expect(lycanExact.investigationResultsByPlayer?.['p1']?.seerInvestigationResult?.result).toBe(
-      'villager'
-    );
-
-    // mistyMoon mode
-    state.settings.seerRevealMode = 'FACTION';
-    state.lunarState!.mistyMoonActiveTonight = true;
+    mistyState.lunarState!.mistyMoonActiveTonight = true;
     const mistyAcc: NightActions = {};
-    const realMisty = applyAndValidateNightAction({
-      gameState: state,
-      settings: state.settings,
-      accumulator: mistyAcc,
-      playerId: 'p2',
-      turnKey: 'seer',
-      action: { targetId: 'p6' },
-      mode: 'MULTI_DEVICE',
-    });
     const fakeMisty = applyAndValidateNightAction({
-      gameState: state,
-      settings: state.settings,
+      gameState: mistyState,
+      settings: mistyState.settings,
       accumulator: mistyAcc,
       playerId: 'p1',
       turnKey: 'seer',
       action: { targetId: 'p6' },
       mode: 'MULTI_DEVICE',
-    });
-    expect(fakeMisty.investigationResultsByPlayer?.['p1']?.seerInvestigationResult?.mistyMoon).toBe(
-      true
-    );
-    expect(
-      fakeMisty.investigationResultsByPlayer?.['p1']?.seerInvestigationResult?.hasWerewolf
-    ).toBe(!realMisty.seerInvestigationResult?.hasWerewolf);
+    }).investigationResultsByPlayer?.['p1']?.seerInvestigationResult;
+    const fakeMistyRepeat = applyAndValidateNightAction({
+      gameState: mistyState,
+      settings: mistyState.settings,
+      accumulator: {},
+      playerId: 'p1',
+      turnKey: 'seer',
+      action: { targetId: 'p6' },
+      mode: 'MULTI_DEVICE',
+    }).investigationResultsByPlayer?.['p1']?.seerInvestigationResult;
+    expect(fakeMisty?.mistyMoon).toBe(true);
+    expect(fakeMisty?.hasWerewolf).toBe(fakeMistyRepeat?.hasWerewolf);
+    expect(mistyAcc.madmanFakeActions?.['p1']?.rolledResultSummary).toContain('seer_misty:');
   });
 
-  it('inverts aura_seer, pi, fox (including keptPower), and medium', () => {
-    // Aura Seer
+  it('applies weighted noise to aura_seer, pi, fox (syncing foxKeptPower), and medium', () => {
+    // Aura Seer: deterministic per seed and returns NORMAL or SPECIAL
     const auraState = createInitialGameState(
-      makePlayers(6, { 0: { madmanFakeRoleId: 'aura_seer' } }),
+      makePlayers(6, { 0: { madmanFakeRoleId: 'aura_seer', madmanNoiseSeed: 42 } }),
       ['madman', 'werewolf', 'seer', 'villager', 'villager', 'villager']
     );
     const auraAcc: NightActions = {};
-    expect(
-      applyAndValidateNightAction({
-        gameState: auraState,
-        settings: auraState.settings,
-        accumulator: auraAcc,
-        playerId: 'p1',
-        turnKey: 'aura_seer',
-        action: { targetId: 'p2' },
-        mode: 'MULTI_DEVICE',
-      }).investigationResultsByPlayer?.['p1']?.auraInvestigationResult?.result
-    ).toBe('SPECIAL'); // real werewolf is NORMAL
-    expect(
-      applyAndValidateNightAction({
-        gameState: auraState,
-        settings: auraState.settings,
-        accumulator: auraAcc,
-        playerId: 'p1',
-        turnKey: 'aura_seer',
-        action: { targetId: 'p3' },
-        mode: 'MULTI_DEVICE',
-      }).investigationResultsByPlayer?.['p1']?.auraInvestigationResult?.result
-    ).toBe('NORMAL'); // real seer is SPECIAL
+    const auraRes = applyAndValidateNightAction({
+      gameState: auraState,
+      settings: auraState.settings,
+      accumulator: auraAcc,
+      playerId: 'p1',
+      turnKey: 'aura_seer',
+      action: { targetId: 'p3' },
+      mode: 'MULTI_DEVICE',
+    }).investigationResultsByPlayer?.['p1']?.auraInvestigationResult?.result;
+    expect(['NORMAL', 'SPECIAL']).toContain(auraRes!);
+    expect(auraAcc.madmanFakeActions?.['p1']?.rolledResultSummary).toBe(`aura:${auraRes}`);
 
-    // PI
+    // PI: marks fake piUsed without affecting real piUsed
     const piState = createInitialGameState(
-      makePlayers(6, { 0: { madmanFakeRoleId: 'pi' } }),
+      makePlayers(6, { 0: { madmanFakeRoleId: 'pi', madmanNoiseSeed: 99 } }),
       ['madman', 'werewolf', 'villager', 'villager', 'villager', 'villager']
     );
     const piAcc: NightActions = {};
-    // Cluster around p5 (p4, p5, p6) has NO wolf -> inverted says true
     const piRes = applyAndValidateNightAction({
       gameState: piState,
       settings: piState.settings,
@@ -331,54 +393,58 @@ describe('Engine - Madman ("Thằng điên") role', () => {
       action: { targetId: 'p5' },
       mode: 'MULTI_DEVICE',
     });
-    expect(piRes.investigationResultsByPlayer?.['p1']?.piInvestigationResult?.hasWerewolf).toBe(true);
+    expect(typeof piRes.investigationResultsByPlayer?.['p1']?.piInvestigationResult?.hasWerewolf).toBe('boolean');
     expect(piAcc.pi).toBeUndefined();
+    expect(piAcc.madmanFakeActions?.['p1']?.rolledResultSummary).toContain('pi:');
     const { nextState: afterPi } = resolveNight(piState, piAcc);
     expect(afterPi.piUsed).toBe(false);
     expect(afterPi.players[0].madmanState?.piUsed).toBe(true);
 
-    // Fox loses fake power when fake result says NO wolf (i.e. real cluster HAS wolf)
-    const foxState = createInitialGameState(
-      makePlayers(6, { 0: { madmanFakeRoleId: 'fox' } }),
-      ['madman', 'werewolf', 'villager', 'villager', 'villager', 'villager']
-    );
-    const foxAcc: NightActions = {};
-    const foxRes = applyAndValidateNightAction({
-      gameState: foxState,
-      settings: foxState.settings,
-      accumulator: foxAcc,
-      playerId: 'p1',
-      turnKey: 'fox',
-      action: { targetId: 'p2' },
-      mode: 'MULTI_DEVICE',
-    });
-    expect(foxRes.investigationResultsByPlayer?.['p1']?.foxInvestigationResult?.hasWerewolf).toBe(false);
-    expect(foxRes.investigationResultsByPlayer?.['p1']?.foxInvestigationResult?.keptPower).toBeUndefined();
-    const { nextState: afterFox } = resolveNight(foxState, foxAcc);
-    expect(afterFox.foxLostPower).toBe(false);
-    expect(afterFox.players[0].madmanState?.foxLostPower).toBe(true);
+    // Fox: foxKeptPower saved on accumulator matches madmanState.foxLostPower in resolveNight
+    for (let seed = 1; seed <= 20; seed++) {
+      const foxState = createInitialGameState(
+        makePlayers(6, { 0: { madmanFakeRoleId: 'fox', madmanNoiseSeed: seed } }),
+        ['madman', 'werewolf', 'villager', 'villager', 'villager', 'villager']
+      );
+      const foxAcc: NightActions = {};
+      const foxRes = applyAndValidateNightAction({
+        gameState: foxState,
+        settings: foxState.settings,
+        accumulator: foxAcc,
+        playerId: 'p1',
+        turnKey: 'fox',
+        action: { targetId: 'p2' },
+        mode: 'MULTI_DEVICE',
+      }).investigationResultsByPlayer?.['p1']?.foxInvestigationResult;
+      const savedKeptPower = foxAcc.madmanFakeActions?.['p1']?.foxKeptPower;
+      expect(typeof savedKeptPower).toBe('boolean');
+      expect(Boolean(foxRes?.keptPower)).toBe(savedKeptPower!);
+      const { nextState: afterFox } = resolveNight(foxState, foxAcc);
+      expect(afterFox.foxLostPower).toBe(false);
+      expect(Boolean(afterFox.players[0].madmanState?.foxLostPower)).toBe(!savedKeptPower);
+    }
 
-    // Medium
+    // Medium: returns valid faction and roleId present in the game (or fallback)
     const medState = createInitialGameState(
-      makePlayers(6, { 0: { madmanFakeRoleId: 'medium' } }),
+      makePlayers(6, { 0: { madmanFakeRoleId: 'medium', madmanNoiseSeed: 55 } }),
       ['madman', 'werewolf', 'werewolf', 'villager', 'villager', 'villager']
     );
     medState.roundNumber = 2;
     medState.players[1].isAlive = false; // dead werewolf
+    const medAcc: NightActions = {};
     const medRes = applyAndValidateNightAction({
       gameState: medState,
       settings: medState.settings,
-      accumulator: {},
+      accumulator: medAcc,
       playerId: 'p1',
       turnKey: 'medium',
       action: { targetId: 'p2' },
       mode: 'MULTI_DEVICE',
-    });
-    expect(medRes.investigationResultsByPlayer?.['p1']?.mediumInvestigationResult).toEqual({
-      targetId: 'p2',
-      roleId: 'villager',
-      faction: 'VILLAGER',
-    });
+    }).investigationResultsByPlayer?.['p1']?.mediumInvestigationResult;
+    expect(medRes?.targetId).toBe('p2');
+    expect(['VILLAGER', 'WEREWOLF']).toContain(medRes!.faction);
+    expect(['villager', 'werewolf']).toContain(medRes!.roleId);
+    expect(medAcc.madmanFakeActions?.['p1']?.rolledResultSummary).toContain('medium:');
   });
 
   it('tracks resources/cooldowns on madmanState for intervention roles with ZERO real effect', () => {
@@ -497,10 +563,132 @@ describe('Engine - Madman ("Thằng điên") role', () => {
     const dg = state.players[1];
     expect(dg.roleId).toBe('madman');
     expect(dg.faction).toBe('VILLAGER');
-    expect(dg.madmanState).toEqual({
+    expect(dg.madmanState).toMatchObject({
       fakeRoleId: 'witch',
       witchHealUsed: false,
       witchPoisonUsed: false,
     });
+    expect(typeof dg.madmanState?.noiseSeed).toBe('number');
+    expect(dg.madmanState!.noiseSeed!).toBeGreaterThan(0);
+  });
+
+  it('assigns distinct fakeRoleIds and noiseSeeds when 2 madman players are in a 10-player deck', () => {
+    const state = createInitialGameState(
+      makePlayers(10),
+      [
+        'madman',
+        'madman',
+        'werewolf',
+        'werewolf',
+        'seer',
+        'witch',
+        'bodyguard',
+        'villager',
+        'villager',
+        'villager',
+      ],
+      {},
+      1
+    );
+    const m1 = state.players[0].madmanState!;
+    const m2 = state.players[1].madmanState!;
+    expect(m1.fakeRoleId).not.toBe(m2.fakeRoleId);
+    expect(typeof m1.noiseSeed).toBe('number');
+    expect(typeof m2.noiseSeed).toBe('number');
+    expect(m1.noiseSeed).not.toBe(m2.noiseSeed);
+  });
+
+  it('enforces allowWitchSelfHeal=false for fake witch and allowBodyguardSelfProtect=false for fake and real bodyguard', () => {
+    const witchState = createInitialGameState(
+      makePlayers(6, { 0: { madmanFakeRoleId: 'witch' } }),
+      ['madman', 'werewolf', 'werewolf', 'villager', 'villager', 'villager'],
+      { allowWitchSelfHeal: false }
+    );
+    expect(() =>
+      applyAndValidateNightAction({
+        gameState: witchState,
+        settings: witchState.settings,
+        accumulator: {},
+        playerId: 'p1',
+        turnKey: 'witch',
+        action: { heal: true, healTargetId: 'p1' },
+        mode: 'MULTI_DEVICE',
+      })
+    ).toThrow(NightActionValidationError);
+
+    const bgState = createInitialGameState(
+      makePlayers(6, { 0: { madmanFakeRoleId: 'bodyguard' } }),
+      ['madman', 'bodyguard', 'werewolf', 'villager', 'villager', 'villager'],
+      { allowBodyguardSelfProtect: false }
+    );
+    expect(() =>
+      applyAndValidateNightAction({
+        gameState: bgState,
+        settings: bgState.settings,
+        accumulator: {},
+        playerId: 'p1',
+        turnKey: 'bodyguard',
+        action: { targetId: 'p1' },
+        mode: 'MULTI_DEVICE',
+      })
+    ).toThrow(NightActionValidationError);
+    expect(() =>
+      applyAndValidateNightAction({
+        gameState: bgState,
+        settings: bgState.settings,
+        accumulator: {},
+        playerId: 'p2',
+        turnKey: 'bodyguard',
+        action: { targetId: 'p2' },
+        mode: 'MULTI_DEVICE',
+      })
+    ).toThrow(NightActionValidationError);
+  });
+
+  it('handles transporter targetIds fallback and logs final MatchEvent with rolledResultSummary when madman dies same night', () => {
+    // Transporter targetIds fallback
+    const trState = createInitialGameState(
+      makePlayers(6, { 0: { madmanFakeRoleId: 'transporter' } }),
+      ['madman', 'werewolf', 'werewolf', 'villager', 'villager', 'villager']
+    );
+    const trAcc: NightActions = {};
+    applyAndValidateNightAction({
+      gameState: trState,
+      settings: trState.settings,
+      accumulator: trAcc,
+      playerId: 'p1',
+      turnKey: 'transporter',
+      action: { targetIds: ['p4', 'p5'] },
+      mode: 'MULTI_DEVICE',
+    });
+    const { nextState: afterTr } = resolveNight(trState, trAcc);
+    const swapEvent = afterTr.eventLog.find((e) => e.metadata?.isMadmanFake);
+    expect(swapEvent?.actionType).toBe('SWAP');
+    expect(swapEvent?.outcome).toBe('NO_EFFECT');
+    expect(swapEvent?.targets.map((t) => t.playerId)).toEqual(['p4', 'p5']);
+
+    // Madman killed same night still logs final MatchEvent with rolledResultSummary
+    const seerState = createInitialGameState(
+      makePlayers(6, { 0: { madmanFakeRoleId: 'seer', madmanNoiseSeed: 123 } }),
+      ['madman', 'werewolf', 'werewolf', 'villager', 'villager', 'villager']
+    );
+    const seerAcc: NightActions = {
+      wolfPack: { targets: ['p1'] },
+    };
+    applyAndValidateNightAction({
+      gameState: seerState,
+      settings: seerState.settings,
+      accumulator: seerAcc,
+      playerId: 'p1',
+      turnKey: 'seer',
+      action: { targetId: 'p2' },
+      mode: 'MULTI_DEVICE',
+    });
+    const { nextState: afterSeer } = resolveNight(seerState, seerAcc);
+    expect(afterSeer.players[0].isAlive).toBe(false);
+    const finalFakeEvent = afterSeer.eventLog.find((e) => e.metadata?.isMadmanFake);
+    expect(finalFakeEvent).toBeDefined();
+    expect(finalFakeEvent?.actionType).toBe('INSPECT');
+    expect(finalFakeEvent?.metadata?.rolledResultSummary).toContain('seer_faction:');
   });
 });

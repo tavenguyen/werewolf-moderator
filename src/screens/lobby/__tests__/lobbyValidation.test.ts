@@ -401,3 +401,90 @@ describe('lobbyValidation - formatDeckSummaryText', () => {
     expect(summary).toBe('6 lá · 2 Sói · 3 Dân · 1 Phe 3 · Cân bằng (-1)');
   });
 });
+
+describe('lobbyValidation - madman constraints', () => {
+  it('cho phép 1 Thằng điên khi có ít nhất 1 vai Dân hợp lệ trên bàn >= 6 người', () => {
+    const deck: RoleSelectionMap = {
+      werewolf: 2,
+      seer: 1,
+      madman: 1,
+      villager: 2,
+    };
+    const metrics = computeDeckMetrics(deck, createMockPlayers(6), true);
+    expect(metrics.isReadyToStart).toBe(true);
+    expect(metrics.statusType).toBe('success');
+  });
+
+  it('chặn 1 Thằng điên khi không có vai Dân thao tác đêm nào để giả dạng', () => {
+    const deck: RoleSelectionMap = {
+      werewolf: 2,
+      madman: 1,
+      villager: 3,
+    };
+    const metrics = computeDeckMetrics(deck, createMockPlayers(6), true);
+    expect(metrics.isReadyToStart).toBe(false);
+    expect(metrics.statusType).toBe('error');
+    expect(metrics.statusMessage).toBe(
+      'Bộ bài có Thằng điên nhưng chưa có vai Dân có thao tác đêm (VD: Tiên tri, Phù thủy, Bảo vệ...) để giả dạng.'
+    );
+  });
+
+  it('chặn 2 Thằng điên trên bàn dưới 10 người', () => {
+    const deck: RoleSelectionMap = {
+      werewolf: 2,
+      seer: 1,
+      witch: 1,
+      madman: 2,
+      villager: 3,
+    };
+    const metrics = computeDeckMetrics(deck, createMockPlayers(9), true);
+    expect(metrics.isReadyToStart).toBe(false);
+    expect(metrics.statusType).toBe('error');
+    expect(metrics.statusMessage).toBe(
+      'Chỉ cho phép 2 Thằng điên ở bàn từ 10 người trở lên để đảm bảo cân bằng.'
+    );
+  });
+
+  it('chặn 2 Thằng điên trên bàn 10 người khi chỉ có 1 vai Dân hợp lệ khác nhau', () => {
+    const deck: RoleSelectionMap = {
+      werewolf: 2,
+      seer: 1,
+      madman: 2,
+      villager: 5,
+    };
+    const metrics = computeDeckMetrics(deck, createMockPlayers(10), true);
+    expect(metrics.isReadyToStart).toBe(false);
+    expect(metrics.statusType).toBe('error');
+    expect(metrics.statusMessage).toBe(
+      'Để chọn 2 Thằng điên, bộ bài cần ít nhất 2 vai Dân có thao tác đêm khác nhau để tránh 3 người cùng thức một lượt.'
+    );
+  });
+
+  it('cho phép 2 Thằng điên trên bàn 10 người khi có từ 2 vai Dân hợp lệ khác nhau', () => {
+    const deck: RoleSelectionMap = {
+      werewolf: 2,
+      seer: 1,
+      witch: 1,
+      madman: 2,
+      villager: 4,
+    };
+    const metrics = computeDeckMetrics(deck, createMockPlayers(10), true);
+    expect(metrics.isReadyToStart).toBe(true);
+    expect(metrics.statusType).toBe('success');
+  });
+
+  it('chặn chọn quá 2 Thằng điên (madman: 3)', () => {
+    const deck: RoleSelectionMap = {
+      werewolf: 2,
+      seer: 1,
+      witch: 1,
+      bodyguard: 1,
+      madman: 3,
+      villager: 2,
+    };
+    const metrics = computeDeckMetrics(deck, createMockPlayers(10), true);
+    expect(metrics.isReadyToStart).toBe(false);
+    expect(metrics.statusType).toBe('error');
+    expect(metrics.statusMessage).toBe('Tối đa chỉ được chọn 2 Thằng điên trong cùng một ván.');
+  });
+});

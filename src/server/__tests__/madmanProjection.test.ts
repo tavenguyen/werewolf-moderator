@@ -232,9 +232,9 @@ describe('Madman ("Thằng điên") server projections, secrecy, and multi-actor
     const madmanViewRepeat = createPlayerPrivateView(room, madmanId)!;
     expect(madmanViewRepeat.skills.witchVictimId).toBe(madmanView.skills.witchVictimId);
 
-    // Respects madmanFakeActions + allowWitchBothPotionsSameNight = false
+    // Respects madmanFakeActions ({ fakeRoleId, action }) + allowWitchBothPotionsSameNight = false
     (room.nightActionsAccumulator as any).madmanFakeActions = {
-      [madmanId]: { poisonTargetId: realWolf.id },
+      [madmanId]: { fakeRoleId: 'witch', action: { poisonTargetId: realWolf.id } },
     };
     const madmanAfterAction = createPlayerPrivateView(room, madmanId)!;
     expect(madmanAfterAction.skills.witchPoisonUsed).toBe(true);
@@ -354,5 +354,155 @@ describe('Madman ("Thằng điên") server projections, secrecy, and multi-actor
     room.nightActionAcks.add(madmanId);
     const doneAfterTwo = (gateway as any).areAllActiveNightActorsDone(room);
     expect(doneAfterTwo).toBe(true);
+  });
+
+  it('locks fake witch poison potion when heal is submitted in nested action shape and allowWitchBothPotionsSameNight is false', async () => {
+    const { room, players } = await setupRoom();
+    const realWitch = room.gameState!.players.find((p) => p.roleId === 'witch')!;
+    const madmanId = players.find((p) => p.id !== realWitch.id)!.id;
+
+    makeMadman(room, madmanId, {
+      fakeRoleId: 'witch',
+      witchHealUsed: false,
+      witchPoisonUsed: false,
+    });
+
+    room.gameState!.phase = 'NIGHT';
+    room.gameState!.roundNumber = 2;
+    room.nightIntroUntil = null;
+    room.settings.allowWitchBothPotionsSameNight = false;
+    room.nightTurnPlan = [
+      {
+        turnKey: 'witch',
+        roleId: 'witch',
+        titleVi: 'Phù thủy',
+        titleEn: 'Witch',
+        activePlayerIds: [realWitch.id, madmanId],
+        canAct: true,
+      },
+    ];
+    room.currentNightTurnIndex = 0;
+
+    (room.nightActionsAccumulator as any).madmanFakeActions = {
+      [madmanId]: { fakeRoleId: 'witch', action: { heal: true } },
+    };
+
+    const madmanView = createPlayerPrivateView(room, madmanId)!;
+    expect(madmanView.skills.witchHealUsed).toBe(true);
+    expect(madmanView.skills.witchPoisonUsed).toBe(true);
+
+    // Real witch is unaffected
+    const realWitchView = createPlayerPrivateView(room, realWitch.id)!;
+    expect(realWitchView.skills.witchHealUsed).toBe(false);
+    expect(realWitchView.skills.witchPoisonUsed).toBe(false);
+  });
+
+  it('gives fake witch 2 distinct decoy victims on wolfCubDoubleKillNextNight without leaking real wolf victims', async () => {
+    const { room, players } = await setupRoom();
+    const realWitch = room.gameState!.players.find((p) => p.roleId === 'witch')!;
+    const realWolf = room.gameState!.players.find((p) => p.roleId === 'werewolf')!;
+    const madmanId = players.find((p) => p.id !== realWitch.id && p.id !== realWolf.id)!.id;
+
+    makeMadman(room, madmanId, {
+      fakeRoleId: 'witch',
+      noiseSeed: 123,
+    });
+
+    room.gameState!.phase = 'NIGHT';
+    room.gameState!.roundNumber = 2;
+    room.gameState!.wolfCubDoubleKillNextNight = true;
+    room.settings.witchKnowsVictim = true;
+    room.nightIntroUntil = null;
+    room.nightTurnPlan = [
+      {
+        turnKey: 'witch',
+        roleId: 'witch',
+        titleVi: 'Phù thủy',
+        titleEn: 'Witch',
+        activePlayerIds: [realWitch.id, madmanId],
+        canAct: true,
+      },
+    ];
+    room.currentNightTurnIndex = 0;
+
+    const others = players.map((p) => p.id).filter((id) => id !== madmanId);
+    room.nightActionsAccumulator = {
+      wolfPack: { targets: [others[0], others[1]] },
+    };
+    const viewA = createPlayerPrivateView(room, madmanId)!;
+    expect(viewA.skills.witchVictimIds?.length).toBe(2);
+    expect(new Set(viewA.skills.witchVictimIds).size).toBe(2);
+    expect(viewA.skills.witchVictimIds).not.toContain(madmanId);
+    expect(viewA.skills.witchVictimId).toBe(viewA.skills.witchVictimIds![0]);
+
+    // Changing real wolf victims must NOT change fake witch decoys
+    room.nightActionsAccumulator = {
+      wolfPack: { targets: [others[2], others[3]] },
+    };
+    const viewB = createPlayerPrivateView(room, madmanId)!;
+    expect(viewB.skills.witchVictimIds).toEqual(viewA.skills.witchVictimIds);
+  });
+
+  it('filters fake spellcaster targets by madmanState.lastMutedPlayerId instead of gameState.lastMutedPlayerId', async () => {
+    const { room, players } = await setupRoom();
+    const madmanId = players[5].id;
+    const realLastMuted = players[0].id;
+    const fakeLastMuted = players[1].id;
+
+    room.gameState!.phase = 'NIGHT';
+    room.nightIntroUntil = null;
+    room.gameState!.lastMutedPlayerId = realLastMuted;
+
+    makeMadman(room, madmanId, {
+      fakeRoleId: 'spellcaster',
+      lastMutedPlayerId: fakeLastMuted,
+    });
+    room.nightTurnPlan = [
+      {
+        turnKey: 'spellcaster',
+        roleId: 'spellcaster',
+        titleVi: 'Pháp sư câm',
+        titleEn: 'Spellcaster',
+        activePlayerIds: [madmanId],
+        canAct: true,
+      },
+    ];
+    room.currentNightTurnIndex = 0;
+
+    const spellView = createPlayerPrivateView(room, madmanId)!;
+    expect(spellView.validTargets).toContain(realLastMuted);
+    expect(spellView.validTargets).not.toContain(fakeLastMuted);
+  });
+
+  it('excludes self from bodyguard validTargets for both real and fake bodyguard when allowBodyguardSelfProtect is false', async () => {
+    const { room, players } = await setupRoom();
+    const realBodyguard = room.gameState!.players.find((p) => p.roleId === 'bodyguard')!;
+    const madmanId = players.find((p) => p.id !== realBodyguard.id)!.id;
+
+    room.gameState!.phase = 'NIGHT';
+    room.nightIntroUntil = null;
+    room.gameState!.settings.allowBodyguardSelfProtect = false;
+
+    makeMadman(room, madmanId, {
+      fakeRoleId: 'bodyguard',
+      lastProtectedPlayerId: null,
+    });
+    room.nightTurnPlan = [
+      {
+        turnKey: 'bodyguard',
+        roleId: 'bodyguard',
+        titleVi: 'Bảo vệ',
+        titleEn: 'Bodyguard',
+        activePlayerIds: [realBodyguard.id, madmanId],
+        canAct: true,
+      },
+    ];
+    room.currentNightTurnIndex = 0;
+
+    const realBgView = createPlayerPrivateView(room, realBodyguard.id)!;
+    expect(realBgView.validTargets).not.toContain(realBodyguard.id);
+
+    const fakeBgView = createPlayerPrivateView(room, madmanId)!;
+    expect(fakeBgView.validTargets).not.toContain(madmanId);
   });
 });

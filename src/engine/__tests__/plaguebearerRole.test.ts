@@ -19,7 +19,7 @@ function makePlayers(count: number): PlayerSetupInput[] {
 
 describe('Engine - Plaguebearer / Pestilence (47th Role)', () => {
   it('registers plaguebearer metadata (#47, THIRD_PARTY, isThirdPartyKiller, weights)', () => {
-    expect(ROLES.length).toBe(47);
+    expect(ROLES.length).toBe(48);
     const def = ROLES_BY_ID['plaguebearer'];
     expect(def).toBeDefined();
     expect(def.nameVi).toBe('Kẻ gieo dịch');
