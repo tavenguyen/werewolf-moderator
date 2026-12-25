@@ -1113,7 +1113,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     balanceWeight: -9,
     infoScore: -1,
     wakeFrequency: 'EVERY_NIGHT',
-    wakePriority: 53,
+    wakePriority: 18,
     audioKey: null,
     shortDesc:
       'Phe Thứ 3: mỗi đêm lây dịch 1 người (lan qua tương tác, tối đa 1 Sói/đêm). Nhiễm hết làng thì hóa Thần Chết (bất tử đêm, giết xuyên khiên/cứu).',

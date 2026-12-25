@@ -30,7 +30,7 @@ describe('Engine - Plaguebearer / Pestilence (47th Role)', () => {
     expect(def.balanceWeight).toBe(-9);
     expect(def.infoScore).toBe(-1);
     expect(def.wakeFrequency).toBe('EVERY_NIGHT');
-    expect(def.wakePriority).toBe(53);
+    expect(def.wakePriority).toBe(18);
     expect(def.audioKey).toBeNull();
     expect(def.implementedInEngine).toBe(true);
     expect(def.playableInUI).toBe(true);

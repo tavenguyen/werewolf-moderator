@@ -500,13 +500,13 @@ export function generateNightTurnPlan(state: GameState): NightTurnPlanItem[] {
     });
   }
 
-  // 8a1b. Kẻ gieo dịch (Plaguebearer) - Mỗi đêm (Priority 53)
+  // 1g. Kẻ gieo dịch (Plaguebearer) - Đầu nhóm hành động mỗi đêm (Priority 18, trước Transporter 19)
   if (hasRole('plaguebearer')) {
     const alivePlaguebearer = effectivePlayers.find((p) => p.isAlive && p.roleId === 'plaguebearer');
     plan.push({
       roleId: 'plaguebearer',
       turnKey: 'plaguebearer',
-      priority: 53,
+      priority: 18,
       titleVi: 'Kẻ gieo dịch',
       titleEn: 'Plaguebearer',
       activePlayerIds: alivePlaguebearer ? [alivePlaguebearer.id] : [],
