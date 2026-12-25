@@ -102,6 +102,19 @@ describe('Engine - Madman ("Thằng điên") role', () => {
     expect(drunk.drunkRealRoleId).toBe('seer');
     expect(drunk.madmanState).toBeUndefined();
 
+    // Auto-picked fakeRoleId strictly stays inside roles present in the deck
+    for (let gen = 1; gen <= 15; gen++) {
+      const scopedState = createInitialGameState(
+        makePlayers(6),
+        ['madman', 'werewolf', 'werewolf', 'seer', 'witch', 'villager'],
+        {},
+        gen
+      );
+      const fakeId = scopedState.players[0].madmanState?.fakeRoleId;
+      expect(['seer', 'witch']).toContain(fakeId!);
+      expect(fakeId).not.toBe('aura_seer');
+    }
+
     // Auto-picked fakeRoleId without override
     const autoState = createInitialGameState(makePlayers(6), [
       'madman',
