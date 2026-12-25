@@ -7,22 +7,22 @@ export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
     version: 'v3.12.2',
     releaseType: 'patch',
     date: '2026-12-26',
-    title: 'Thằng điên logic: trần số Sói, ép vênh lượt #2 & pool 8 vai ẩn sâu',
+    title: 'Làm gọn vai Thằng điên cho dễ suy luận hơn',
     items: [
       {
         id: 'v3122-madman-pool-and-logical-noise',
         tag: 'balance',
-        summary: 'Thu gọn pool vai giả của Thằng điên từ 11 xuống 8 vai ẩn sâu (bỏ Người phù phép, Kẻ phá rối, Kẻ báo thù vốn dễ lộ ngay Đêm 1); thêm trần số Sói hợp lệ (maxSeerVisibleWolves, không tính Sói ẩn mình/Phản bội) và đảm bảo ít nhất 1 điểm vênh logic trong 2 lượt soi đầu (kể cả Con cáo giả, trừ đêm Trăng mù).',
+        summary: 'Thằng điên giờ chỉ giả 8 vai khó lộ (bỏ Người phù phép, Kẻ phá rối và Kẻ báo thù vì sáng ra rất dễ bị phát hiện). Khi soi, máy không bao giờ báo quá số Sói thật trên bàn và sẽ cài ít nhất một kết quả sai trong 2 lần soi đầu để tránh ăn may soi đúng cả ván.',
       },
       {
         id: 'v3122-madman-cache-and-state-fixes',
         tag: 'fix',
-        summary: 'Khóa cache kết quả soi theo (mục tiêu thật, kết quả thật) để soi lại nhất quán khi không đổi và tự cập nhật khi Kẻ đổi chỗ tráo hoặc biến hình; tách delta không mutate madmanState trong validator; reset sạch state khi Nhân bản kế thừa Thằng điên; cố định madmanNoiseSeed cho test plaguebearerRole.',
+        summary: 'Soi lại cùng một người sẽ giữ nguyên kết quả cũ, chỉ đổi khi có người tráo chỗ hoặc nạn nhân biến thành Sói. Nhân bản kế thừa Thằng điên cũng được làm mới sạch bộ đếm.',
       },
       {
         id: 'v3122-madman-lobby-warning-and-docs',
         tag: 'ux',
-        summary: 'Thêm cảnh báo nhẹ không chặn ở Lobby khi chọn Thằng điên ở bàn dưới 8 người và cập nhật mô tả trong từ điển vai trò.',
+        summary: 'Hiện lời nhắc nhẹ khi xếp Thằng điên vào bàn dưới 8 người và viết lại phần giải thích vai trò cho dễ hiểu hơn.',
       },
     ],
   },

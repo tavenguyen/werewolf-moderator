@@ -497,16 +497,15 @@ const HUMANIZED_ROLE_DATA: Record<string, RoleTextData> = {
     ],
   },
   madman: {
-    desc: 'Phe Dân làng, nhưng bạn luôn tin chắc mình là một trong 8 vai Dân ẩn sâu có thao tác ban đêm (không bao gồm Người phù phép, Kẻ phá rối, Kẻ báo thù). Mỗi đêm bạn vẫn thức dậy và bấm nút bình thường, nhưng mọi kết quả soi đều bị pha Nhiễu có trọng số kèm trần số Sói hợp lệ (không thể đọc ngược 100% để đoán sự thật) và mọi phép can thiệp đều hoàn toàn vô hiệu.',
-    ruleNote: '⚠️ Khuyên chơi từ 8+ người để giàu manh mối đối chiếu. Tối đa 2 Thằng điên ở bàn từ 10 người trở lên (mỗi người nhận 1 vai giả khác nhau để tránh 3 người cùng thức một lượt). Cả bàn chỉ nhìn riêng điện thoại của mình, không ngước nhìn hay để ý ai đang bấm máy. Sự thật chỉ lộ ở màn Tổng kết.',
+    desc: 'Bạn thuộc phe Dân, nhưng suốt ván lại tin chắc mình là một vai có kỹ năng ban đêm đang có mặt trong bàn (như Tiên tri, Phù thủy, Bảo vệ, Thám tử, Cáo, Thầy đồng, Tiên tri hào quang hoặc Kẻ đổi chỗ). Đêm nào bạn cũng thức dậy thao tác như thật. Kết quả soi bị trộn lẫn sai thật để khó đọc ngược, còn mọi phép cứu, độc hay bảo vệ của bạn đều không có tác dụng.',
+    ruleNote: 'Nên chơi từ 8 người trở lên để cả bàn đủ dữ kiện tranh luận. Bàn từ 10 người có thể xếp tối đa 2 Thằng điên với 2 vai giả khác nhau. Ban đêm mọi người chỉ nhìn riêng điện thoại của mình để tránh lộ ai đang bấm máy. Sự thật chỉ mở ở màn Tổng kết.',
     winCond: 'Tiêu diệt hết Ma sói',
     edgeCases: [
-      'Thằng điên chỉ giả dạng 8 vai ẩn sâu phe Dân có thao tác ban đêm đang có mặt trong bộ bài của ván đấu hiện tại (đã bỏ Người phù phép, Kẻ phá rối và Kẻ báo thù vốn dễ lộ ngay Đêm 1).',
-      'Kết quả soi có trần số Sói hợp lệ: không bao giờ báo vượt quá số Sói thật mà Tiên tri có thể thấy trên bàn (không tính Sói ẩn mình hoặc Kẻ phản bội).',
-      'Đảm bảo ít nhất 1 điểm vênh logic trong 2 lượt soi đầu (kể cả Con cáo giả, trừ đêm Trăng mù) để chống ăn may soi đúng cả ván, nhưng vẫn không thể đọc ngược để suy ra sự thật.',
-      'Bàn từ 10 người trở lên có thể chọn tối đa 2 Thằng điên, mỗi người được gán một vai giả khác nhau (cần ít nhất 2 vai Dân có thao tác đêm khác nhau trong bộ bài).',
-      'Trong các lượt chung có nhiều người cùng vai thức dậy, hệ thống đồng bộ chờ đủ người bấm để không làm lộ vai qua thời gian chuyển pha.',
-      'Khác với Kẻ say rượu (Drunk) tỉnh lại vào Đêm 3 để nhận vai thật, Thằng điên giữ nguyên ảo tưởng suốt cả ván cho đến khi kết thúc.',
+      'Chỉ giả các vai khó lộ có sẵn trong bộ bài. Các vai dễ bị phát hiện ngay sáng hôm sau như Người phù phép, Kẻ phá rối hay Kẻ báo thù sẽ không được chọn.',
+      'Kết quả soi luôn bám theo số Sói thật mà Tiên tri có thể thấy trên bàn (không tính Sói ẩn mình hay Kẻ phản bội) để bảng thông tin vẫn hợp lý.',
+      'Trong 2 lượt soi đầu tiên sẽ có ít nhất một lần báo sai, kể cả với Con cáo giả (trừ đêm Trăng mù), nên không thể trông chờ vào việc ăn may soi đúng cả ván.',
+      'Soi lại cùng một người sẽ ra đúng kết quả cũ, chỉ thay đổi nếu có Kẻ đổi chỗ tráo hoặc người đó vừa biến thành Sói.',
+      'Khác với Kẻ say rượu tỉnh lại vào Đêm 3 để nhận vai thật, Thằng điên giữ nguyên ảo tưởng cho tới hết ván.',
     ],
   },
   arsonist: {
