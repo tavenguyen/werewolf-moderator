@@ -81,7 +81,7 @@ const ROLE_VISUALS: Record<string, { symbol: string; auraColor: string }> = {
   hoodlum: { symbol: '🪓', auraColor: '#61524e' },
   drunk: { symbol: '🍺', auraColor: '#6b5c3d' },
   arsonist: { symbol: '🔥', auraColor: '#8f3d2e' },
-  plaguebearer: { symbol: '🦠', auraColor: '#4e8c6f' },
+  plaguebearer: { symbol: '🦠', auraColor: '#7b4ca0' },
   shadow_wolf: { symbol: '🌑', auraColor: '#5c2334' },
   medium: { symbol: '🏮', auraColor: '#375c64' },
   vigilante: { symbol: '🔫', auraColor: '#485b42' },
