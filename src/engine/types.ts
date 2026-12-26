@@ -361,6 +361,7 @@ export interface RoomSettings {
   nightWolfTurnSeconds?: number;
   nightRoleTurnSeconds?: number;
   dayDiscussionSeconds?: number;
+  autoScaleDayDiscussion?: boolean;
   dayVoteLockSeconds?: number;
   revealVoterIdentities?: boolean;
   lynchThreshold?: 'PLURALITY' | 'MAJORITY';

@@ -31,6 +31,7 @@ export const DEFAULT_CONFIGURABLE_SETTINGS: Partial<RoomSettings> = {
   nightWolfTurnSeconds: 120,
   nightRoleTurnSeconds: 30,
   dayDiscussionSeconds: 180,
+  autoScaleDayDiscussion: true,
   dayVoteLockSeconds: 60,
   revealVoterIdentities: false,
   lynchThreshold: 'MAJORITY',
@@ -103,6 +104,7 @@ export function getModifiedRulesCount(
   // Ban ngày
   if (settings.hasMayor === true) count++;
   if (settings.dayDiscussionSeconds && settings.dayDiscussionSeconds !== 180) count++;
+  if (settings.autoScaleDayDiscussion === false) count++;
   if (settings.dayVoteLockSeconds !== undefined && settings.dayVoteLockSeconds !== 60) count++;
   if (settings.revealVoterIdentities === true) count++;
   if (settings.tieVoteMode === 'RUNOFF') count++;
@@ -783,7 +785,7 @@ export default function RoomSettingsModal({
                   </span>
                 </div>
                 <div className="settings-segmented-control" role="group" aria-label="Thời lượng thảo luận ban ngày">
-                  {[120, 180, 240, 300].map((sec) => (
+                  {[120, 180, 240, 300, 360].map((sec) => (
                     <button
                       key={sec}
                       type="button"
@@ -797,6 +799,28 @@ export default function RoomSettingsModal({
                     </button>
                   ))}
                 </div>
+              </div>
+
+              <div className={`settings-row-item ${!isHost ? 'disabled' : ''}`}>
+                <div className="settings-item-info">
+                  <span className="settings-item-name">Tự tăng theo số người sống</span>
+                  <span className="settings-item-desc">
+                    Cộng thêm 30 giây cho mỗi người sống vượt quá 6 (tối đa 10 phút). Ít người lại thì thời gian tự gọn xuống.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={currentSettings.autoScaleDayDiscussion !== false}
+                  disabled={!isHost}
+                  className={`settings-switch-control ${
+                    currentSettings.autoScaleDayDiscussion !== false ? 'active' : ''
+                  }`}
+                  onClick={() => handleToggle('autoScaleDayDiscussion', true)}
+                  aria-label="Tự tăng theo số người sống"
+                >
+                  <span className="settings-switch-thumb" />
+                </button>
               </div>
 
               <div className={`settings-row-item ${!isHost ? 'disabled' : ''}`}>

@@ -1,4 +1,5 @@
 import { Effect, Result } from 'effect';
+import { computeDayDiscussionSeconds } from '../engine/gameEngine';
 import { getMinNightTurnFloorSec } from '../engine/nightTurnPolicy';
 import { planPauseEffect, planResumeEffect } from '../effects/pauseMachine';
 import type { GamePhase } from '../engine/types';
@@ -242,7 +243,15 @@ export class TimerManager {
     this.clearRoomTimer(room);
 
     const flashTrialActive = room.gameState?.lunarState?.flashTrialActiveToday === true;
-    const effectiveDiscussSec = flashTrialActive ? FLASH_TRIAL_DISCUSS_SEC : customDiscussSec;
+    const aliveCount = room.gameState
+      ? room.gameState.players.filter((p) => p.isAlive).length
+      : room.players.size;
+    const effectiveDiscussSec = computeDayDiscussionSeconds(
+      customDiscussSec,
+      aliveCount,
+      room.settings.autoScaleDayDiscussion !== false,
+      flashTrialActive
+    );
     const effectiveLockSec = flashTrialActive ? FLASH_TRIAL_VOTE_LOCK_SEC : customLockSec;
 
     const now = this.getNow();
