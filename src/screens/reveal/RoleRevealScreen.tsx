@@ -735,6 +735,10 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
             setCloseRoomModalOpen(false);
             openEndGameModal();
           }}
+          onLeaveAndTransfer={async () => {
+            setCloseRoomModalOpen(false);
+            await handlePlayerLeaveRoom();
+          }}
           onConfirm={handleHostCloseRoom}
         />
         <GamePausedOverlay

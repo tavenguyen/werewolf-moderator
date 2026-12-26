@@ -697,6 +697,11 @@ export default function CompactHostControlBar({ onNavigate }: CompactHostControl
           setShowCloseModal(false);
           setShowEndModal(true);
         }}
+        onLeaveAndTransfer={async () => {
+          setShowCloseModal(false);
+          await actions.leaveRoom();
+          onNavigate?.('home');
+        }}
         onConfirm={handleConfirmCloseRoom}
       />
     </aside>
