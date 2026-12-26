@@ -1,6 +1,11 @@
 import { processDeathCascade, type DeathInput } from './deathCascade';
 import { appendMatchEvent, snapshotPlayer } from './matchLog';
-import { getArsonistMaxDousePerNight, ROLES_BY_ID, type SeerResult } from './roles';
+import {
+  getApparentFaction,
+  getArsonistMaxDousePerNight,
+  ROLES_BY_ID,
+  type SeerResult,
+} from './roles';
 import { getAliveNeighbors } from './seating';
 import { hasAnyBitingWolfDied, hasAnyOtherWolfDied } from './turnPlan';
 import { isAbilitySilencedByMiracle } from './lunarEvents';
@@ -2420,13 +2425,51 @@ export function resolveNight(
             target.roleId === 'drunk' && state.roundNumber >= 3 && target.drunkRealRoleId
               ? target.drunkRealRoleId
               : target.roleId;
+          const isExact = nextState.settings.seerRevealMode === 'EXACT_ROLE';
           if (nextState.lunarState?.sleepwalkerActive) {
-            nextState.lunarState.sleepwalkerRevealedRoleName =
-              ROLES_BY_ID[effectiveRoleId]?.nameVi ?? effectiveRoleId;
+            if (isExact) {
+              if (effectiveRoleId === 'shadow_wolf') {
+                nextState.lunarState.sleepwalkerRevealedRoleName = 'Dân làng';
+              } else if (effectiveRoleId === 'lycan') {
+                nextState.lunarState.sleepwalkerRevealedRoleName = 'Ma sói';
+              } else if (effectiveRoleId === 'madman') {
+                nextState.lunarState.sleepwalkerRevealedRoleName =
+                  ROLES_BY_ID[target.madmanState?.fakeRoleId ?? 'villager']?.nameVi ?? 'Dân làng';
+              } else if (
+                effectiveRoleId === 'plaguebearer' &&
+                nextState.pestilenceAwakened === true
+              ) {
+                nextState.lunarState.sleepwalkerRevealedRoleName = 'Thần Chết';
+              } else {
+                nextState.lunarState.sleepwalkerRevealedRoleName =
+                  ROLES_BY_ID[effectiveRoleId]?.nameVi ?? effectiveRoleId;
+              }
+            } else {
+              if (effectiveRoleId === 'shadow_wolf') {
+                nextState.lunarState.sleepwalkerRevealedRoleName = 'Dân làng';
+              } else if (effectiveRoleId === 'lycan') {
+                nextState.lunarState.sleepwalkerRevealedRoleName = 'Ma sói';
+              } else if (effectiveRoleId === 'minion') {
+                nextState.lunarState.sleepwalkerRevealedRoleName = 'Dân làng';
+              } else if (effectiveRoleId === 'madman') {
+                nextState.lunarState.sleepwalkerRevealedRoleName = 'Dân làng';
+              } else if (
+                effectiveRoleId === 'plaguebearer' &&
+                nextState.pestilenceAwakened === true
+              ) {
+                nextState.lunarState.sleepwalkerRevealedRoleName = 'Thần Chết';
+              } else if (
+                effectiveRoleId === 'white_wolf' ||
+                getApparentFaction(target, round) === 'WEREWOLF'
+              ) {
+                nextState.lunarState.sleepwalkerRevealedRoleName = 'Ma sói';
+              } else {
+                nextState.lunarState.sleepwalkerRevealedRoleName = 'Dân làng';
+              }
+            }
           }
           const def = ROLES_BY_ID[effectiveRoleId];
           let result: SeerResult | string = def?.seerResult ?? 'VILLAGER';
-          const isExact = nextState.settings.seerRevealMode === 'EXACT_ROLE';
           if (isExact) {
             if (effectiveRoleId === 'shadow_wolf') {
               result = 'villager';

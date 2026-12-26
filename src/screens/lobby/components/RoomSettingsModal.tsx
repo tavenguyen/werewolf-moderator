@@ -39,7 +39,7 @@ export const DEFAULT_CONFIGURABLE_SETTINGS: Partial<RoomSettings> = {
   ghostMode: false,
   lunarEventsEnabled: false,
   lunarEventCadence: 'ALTERNATE_DAYS',
-  lunarAllowSpiritism: true,
+  lunarAllowSpiritism: false,
   arsonistTargetKnowsDoused: false,
   spellcasterAnnounceMutedPublicly: true,
 };
@@ -114,7 +114,7 @@ export function getModifiedRulesCount(
   if (settings.lunarEventsEnabled === true) {
     count++;
     if (settings.lunarEventCadence === 'EVERY_DAY') count++;
-    if (settings.lunarAllowSpiritism === false) count++;
+    if (settings.lunarAllowSpiritism === true) count++;
   }
 
   return count;
@@ -968,21 +968,21 @@ export default function RoomSettingsModal({
 
                   <div className={`settings-row-item ${!isHost ? 'disabled' : ''}`}>
                     <div className="settings-item-info">
-                      <span className="settings-item-name">Nhóm Thuật Chiêu Hồn</span>
+                      <span className="settings-item-name">Cho phép người chết tương tác</span>
                       <span className="settings-item-desc">
-                        Cho phép bốc Nghi Thức Chiêu Hồn để hỏi đáp Có/Không 20 giây với người đã chết.
+                        Mở các sự kiện bắt người chết thao tác: Cầu Hồn, Oan Hồn Chỉ Mặt và Lời Trăng Trối.
                       </span>
                     </div>
                     <button
                       type="button"
                       role="switch"
-                      aria-checked={currentSettings.lunarAllowSpiritism !== false}
+                      aria-checked={currentSettings.lunarAllowSpiritism === true}
                       disabled={!isHost}
                       className={`settings-switch-control ${
-                        currentSettings.lunarAllowSpiritism !== false ? 'active' : ''
+                        currentSettings.lunarAllowSpiritism === true ? 'active' : ''
                       }`}
-                      onClick={() => handleToggle('lunarAllowSpiritism', true)}
-                      aria-label="Nhóm Thuật Chiêu Hồn"
+                      onClick={() => handleToggle('lunarAllowSpiritism', false)}
+                      aria-label="Cho phép người chết tương tác"
                     >
                       <span className="settings-switch-thumb" />
                     </button>

@@ -1115,7 +1115,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     infoScore: -1,
     wakeFrequency: 'EVERY_NIGHT',
     wakePriority: 53,
-    audioKey: null,
+    audioKey: 'night_plaguebearer',
     shortDesc:
       'Mỗi đêm lây bệnh cho một người. Bệnh lan qua các lần chạm mặt trong đêm; nhiễm hết người sống thì hóa Thần Chết, sống dai và giết xuyên khiên.',
     edgeCases: [
@@ -1142,7 +1142,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     infoScore: 2,
     wakeFrequency: 'EVERY_NIGHT',
     wakePriority: 51,
-    audioKey: null,
+    audioKey: 'night_alchemist',
     shortDesc:
       'Có 3 viên đan dùng một lần: Tẩy Tủy giải dấu xấu, Dưỡng Hồn kéo dài mạng sống hết buổi sáng, Hóa Công Tán giết ngay trước giờ bỏ phiếu.',
     edgeCases: [

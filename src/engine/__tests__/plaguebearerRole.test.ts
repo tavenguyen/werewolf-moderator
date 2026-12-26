@@ -31,7 +31,7 @@ describe('Engine - Plaguebearer / Pestilence (47th Role)', () => {
     expect(def.infoScore).toBe(-1);
     expect(def.wakeFrequency).toBe('EVERY_NIGHT');
     expect(def.wakePriority).toBe(53);
-    expect(def.audioKey).toBeNull();
+    expect(def.audioKey).toBe('night_plaguebearer');
     expect(def.implementedInEngine).toBe(true);
     expect(def.playableInUI).toBe(true);
     expect(def.multiDeviceOnly).toBe(false);
@@ -50,7 +50,7 @@ describe('Engine - Plaguebearer / Pestilence (47th Role)', () => {
     ]);
     const beforePlan = generateNightTurnPlan(state).find((t) => t.turnKey === 'plaguebearer');
     expect(beforePlan?.titleVi).toBe('Kẻ gieo dịch');
-    expect(beforePlan?.audioKey).toBeNull();
+    expect(beforePlan?.audioKey).toBe('night_plaguebearer');
 
     state.pestilenceAwakened = true;
     const afterPlan = generateNightTurnPlan(state).find((t) => t.turnKey === 'plaguebearer');

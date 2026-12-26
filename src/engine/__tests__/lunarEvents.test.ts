@@ -27,6 +27,8 @@ import {
   tallyRunoffVotes,
 } from '../index';
 import type { GameState, LunarEventId } from '../types';
+import { DEFAULT_ROOM_SETTINGS } from '../gameEngine';
+import { ROLES_BY_ID } from '../roles';
 import { createTestGame } from './testHelpers';
 
 function makeLunarGame(
@@ -171,7 +173,8 @@ describe('Engine - Lunar Events (Wave 1A)', () => {
     for (const targetId of allIds) {
       const game = makeLunarGame(
         ['werewolf', 'werewolf', 'seer', 'bodyguard', 'witch', 'villager', 'villager', 'villager'],
-        2
+        2,
+        { revealOnDeath: true, lunarAllowSpiritism: true }
       );
       game.deaths.push({
         playerId: 'p8',
@@ -571,7 +574,11 @@ describe('Engine - Lunar Events (Wave 1A)', () => {
   });
 
   it('Executioner only draws in MULTI_DEVICE and emits PRIVATE reveal on day execution', () => {
-    const singleGame = makeLunarGame(['werewolf', 'werewolf', 'seer', 'bodyguard', 'villager', 'villager'], 2);
+    const singleGame = makeLunarGame(
+      ['werewolf', 'werewolf', 'seer', 'bodyguard', 'villager', 'villager'],
+      2,
+      { revealOnDeath: true }
+    );
     singleGame.lunarState = {
       ...createInitialLunarState(),
       usedEventIds: [
@@ -829,5 +836,121 @@ describe('Engine - Lunar Events (Wave 1A)', () => {
       if (targetId) chosenIds.add(targetId);
     }
     expect(chosenIds.size).toBeGreaterThan(1);
+  });
+
+  it('defaults DEFAULT_ROOM_SETTINGS.lunarAllowSpiritism to false', () => {
+    expect(DEFAULT_ROOM_SETTINGS.lunarAllowSpiritism).toBe(false);
+  });
+
+  it('never draws seance, retribution, or last_echo when lunarAllowSpiritism is false', () => {
+    const allIds: LunarEventId[] = LUNAR_EVENT_CATALOG.map((e) => e.id);
+    for (const blockedId of ['seance', 'retribution', 'last_echo'] as const) {
+      const game = makeLunarGame(
+        ['werewolf', 'werewolf', 'seer', 'bodyguard', 'witch', 'villager', 'villager', 'villager'],
+        2,
+        { lunarAllowSpiritism: false, revealOnDeath: true }
+      );
+      game.deaths.push({
+        playerId: 'p8',
+        name: 'P8',
+        roleId: 'villager',
+        faction: 'VILLAGER',
+        cause: 'WOLF_PACK',
+        roundNumber: 2,
+      });
+      game.players[7].isAlive = false;
+      game.lunarState!.usedEventIds = allIds.filter((id) => id !== blockedId);
+
+      const drawn = drawLunarEventIfNeeded(game, 42, 'MULTI_DEVICE');
+      expect(drawn.lunarState!.currentDayEvent?.eventId).not.toBe(blockedId);
+    }
+  });
+
+  it('never draws blood_moon, euphoria, or executioner when revealOnDeath is false', () => {
+    const allIds: LunarEventId[] = LUNAR_EVENT_CATALOG.map((e) => e.id);
+    for (const blockedId of ['blood_moon', 'euphoria', 'executioner'] as const) {
+      const game = makeLunarGame(
+        ['werewolf', 'werewolf', 'seer', 'bodyguard', 'witch', 'villager', 'villager', 'villager'],
+        2,
+        { revealOnDeath: false, lunarAllowSpiritism: true }
+      );
+      game.lunarState!.usedEventIds = allIds.filter((id) => id !== blockedId);
+
+      const drawn = drawLunarEventIfNeeded(game, 42, 'MULTI_DEVICE');
+      expect(drawn.lunarState!.currentDayEvent?.eventId).not.toBe(blockedId);
+    }
+  });
+
+  it('sleepwalker hides shadow_wolf and madman, shows Ma sói for lycan, Thần Chết for awakened plaguebearer, and respects FACTION vs EXACT_ROLE', () => {
+    const roles = [
+      'seer',
+      'shadow_wolf',
+      'lycan',
+      'minion',
+      'madman',
+      'plaguebearer',
+      'white_wolf',
+      'bodyguard',
+    ];
+
+    // FACTION mode
+    const factionBase = makeLunarGame(roles, 2, { seerRevealMode: 'FACTION' });
+    factionBase.lunarState = { ...createInitialLunarState(), sleepwalkerActive: true };
+    const madmanPlayer = factionBase.players.find((p) => p.roleId === 'madman')!;
+    madmanPlayer.madmanState = {
+      fakeRoleId: 'witch',
+      seersInspected: {},
+      piUsed: false,
+      witchHealUsed: false,
+      witchPoisonUsed: false,
+      bgLastProtectedId: null,
+    };
+
+    const factionExpectations: Array<{ idx: number; expected: string; awakened?: boolean }> = [
+      { idx: 1, expected: 'Dân làng' }, // shadow_wolf
+      { idx: 2, expected: 'Ma sói' }, // lycan
+      { idx: 3, expected: 'Dân làng' }, // minion
+      { idx: 4, expected: 'Dân làng' }, // madman (never "Thằng điên")
+      { idx: 5, expected: 'Thần Chết', awakened: true }, // awakened plaguebearer
+      { idx: 6, expected: 'Ma sói' }, // white_wolf
+      { idx: 7, expected: 'Dân làng' }, // bodyguard
+    ];
+
+    for (const { idx, expected, awakened } of factionExpectations) {
+      const g = structuredClone(factionBase);
+      if (awakened) g.pestilenceAwakened = true;
+      const res = resolveNight(g, { seer: { targetId: g.players[idx].id } });
+      expect(res.nextState.lunarState!.sleepwalkerRevealedRoleName).toBe(expected);
+      expect(res.nextState.lunarState!.sleepwalkerRevealedRoleName).not.toBe('Thằng điên');
+    }
+
+    // EXACT_ROLE mode
+    const exactBase = makeLunarGame(roles, 2, { seerRevealMode: 'EXACT_ROLE' });
+    exactBase.lunarState = { ...createInitialLunarState(), sleepwalkerActive: true };
+    const exactMadman = exactBase.players.find((p) => p.roleId === 'madman')!;
+    exactMadman.madmanState = {
+      fakeRoleId: 'witch',
+      seersInspected: {},
+      piUsed: false,
+      witchHealUsed: false,
+      witchPoisonUsed: false,
+      bgLastProtectedId: null,
+    };
+
+    const exactExpectations: Array<{ idx: number; expected: string; awakened?: boolean }> = [
+      { idx: 1, expected: 'Dân làng' }, // shadow_wolf
+      { idx: 2, expected: 'Ma sói' }, // lycan
+      { idx: 4, expected: ROLES_BY_ID['witch']?.nameVi ?? 'Dân làng' }, // madman fakeRoleId
+      { idx: 5, expected: 'Thần Chết', awakened: true }, // awakened plaguebearer
+      { idx: 7, expected: ROLES_BY_ID['bodyguard']?.nameVi ?? 'bodyguard' }, // bodyguard exact
+    ];
+
+    for (const { idx, expected, awakened } of exactExpectations) {
+      const g = structuredClone(exactBase);
+      if (awakened) g.pestilenceAwakened = true;
+      const res = resolveNight(g, { seer: { targetId: g.players[idx].id } });
+      expect(res.nextState.lunarState!.sleepwalkerRevealedRoleName).toBe(expected);
+      expect(res.nextState.lunarState!.sleepwalkerRevealedRoleName).not.toBe('Thằng điên');
+    }
   });
 });

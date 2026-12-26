@@ -82,6 +82,8 @@ export const ROLE_IMAGE_FALLBACKS: Readonly<Record<string, DirectRoleId>> = {
   night_medium: 'medium',
   night_vigilante: 'vigilante',
   night_transporter: 'transporter',
+  night_plaguebearer: 'plaguebearer',
+  night_alchemist: 'alchemist',
   day_priest_hit: 'priest',
   day_priest_backfire: 'priest',
 
