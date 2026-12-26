@@ -8,6 +8,7 @@ export interface LeaveOrCloseRoomModalProps {
   onClose: () => void;
   onConfirm: () => Promise<void> | void;
   onSwitchToEndGame?: () => void;
+  onLeaveAndTransfer?: () => Promise<void> | void;
 }
 
 /**
@@ -22,6 +23,7 @@ export default function LeaveOrCloseRoomModal({
   onClose,
   onConfirm,
   onSwitchToEndGame,
+  onLeaveAndTransfer,
 }: LeaveOrCloseRoomModalProps) {
   const safeBtnRef = useRef<HTMLButtonElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -123,6 +125,28 @@ export default function LeaveOrCloseRoomModal({
           >
             {safeButtonLabel}
           </button>
+
+          {isHostClose && isInActiveMatch && onLeaveAndTransfer && (
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => void onLeaveAndTransfer()}
+              style={{
+                minHeight: '44px',
+                padding: '10px 14px',
+                borderRadius: '8px',
+                border: '1px solid rgba(56, 189, 248, 0.45)',
+                background: 'rgba(14, 165, 233, 0.16)',
+                color: '#bae6fd',
+                fontWeight: 600,
+                fontSize: '14px',
+                cursor: isBusy ? 'not-allowed' : 'pointer',
+                opacity: isBusy ? 0.6 : 1,
+              }}
+            >
+              Rời phòng & giao quyền Quản trò
+            </button>
+          )}
 
           {isHostClose && isInActiveMatch && onSwitchToEndGame && (
             <button

@@ -1349,6 +1349,11 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
           setCloseRoomModalOpen(false);
           setEndGameModalOpen(true);
         }}
+        onLeaveAndTransfer={async () => {
+          setCloseRoomModalOpen(false);
+          await actions.leaveRoom();
+          onNavigate?.('home');
+        }}
         onConfirm={handleHostCloseRoom}
       />
 

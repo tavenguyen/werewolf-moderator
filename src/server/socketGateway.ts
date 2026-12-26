@@ -622,6 +622,13 @@ export class SocketGateway {
             socket.leave(cleanRoomCode);
             return { left: true, closed: true };
           }
+
+          const hasOtherSeatedPlayer = Array.from(room.players.values()).some(
+            (p) => !p.leftRoom && p.playerToken && p.id !== room.host.playerId
+          );
+          if (hasOtherSeatedPlayer) {
+            room.hostTransferPending = true;
+          }
         }
 
         const ok = this.roomService.leaveRoom(cleanRoomCode, token);
