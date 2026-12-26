@@ -776,7 +776,7 @@ export function GameSessionProvider({
   // Dọn tài nguyên khi phòng bị đóng từ phía Host hoặc server
   useEffect(() => {
     if (!state.roomClosedNotice) return;
-    audioController.stopAll();
+    audioController.stopAll({ clearDecodedBytes: true });
     void releaseWakeLock();
     setIsAutoResumed(false);
   }, [state.roomClosedNotice]);
@@ -980,7 +980,7 @@ export function GameSessionProvider({
       leaveRoom: async () => {
         userActionStartedRef.current += 1;
         setIsAutoResumed(false);
-        audioController.stopAll();
+        audioController.stopAll({ clearDecodedBytes: true });
         await activeAdapter.leaveRoom();
         await releaseWakeLock();
       },
@@ -1113,7 +1113,7 @@ export function GameSessionProvider({
       hostCloseRoom: async () => {
         userActionStartedRef.current += 1;
         setIsAutoResumed(false);
-        audioController.stopAll();
+        audioController.stopAll({ clearDecodedBytes: true });
         await activeAdapter.hostCloseRoom();
         await releaseWakeLock();
       },

@@ -134,7 +134,7 @@ describe('AudioController v3.9.0 hardening', () => {
     controller.stopAll();
   });
 
-  it('caps bufferCache and bufferNormalizationGainCache at 24 entries (LRU)', () => {
+  it('caps bufferCache and bufferNormalizationGainCache at 12 entries (LRU)', () => {
     const controller = new AudioController();
     const fakeBuffer = {
       duration: 2,
@@ -151,7 +151,7 @@ describe('AudioController v3.9.0 hardening', () => {
       getCachedNormalizationGain: (k: string) => number | undefined;
     };
 
-    for (let i = 0; i < 30; i += 1) {
+    for (let i = 0; i < 20; i += 1) {
       anyCtrl.setCachedBuffer(`k_${i}`, fakeBuffer);
       anyCtrl.setCachedNormalizationGain(`g_${i}`, 1 + i * 0.01);
       if (i === 5) {
@@ -161,12 +161,12 @@ describe('AudioController v3.9.0 hardening', () => {
       }
     }
 
-    expect(anyCtrl.bufferCache.size).toBe(24);
-    expect(anyCtrl.bufferNormalizationGainCache.size).toBe(24);
+    expect(anyCtrl.bufferCache.size).toBe(12);
+    expect(anyCtrl.bufferNormalizationGainCache.size).toBe(12);
     expect(anyCtrl.bufferCache.has('k_1')).toBe(false);
-    expect(anyCtrl.bufferCache.has('k_29')).toBe(true);
+    expect(anyCtrl.bufferCache.has('k_19')).toBe(true);
     expect(anyCtrl.bufferNormalizationGainCache.has('g_1')).toBe(false);
-    expect(anyCtrl.bufferNormalizationGainCache.has('g_29')).toBe(true);
+    expect(anyCtrl.bufferNormalizationGainCache.has('g_19')).toBe(true);
 
     controller.stopAll();
   });
@@ -433,23 +433,134 @@ describe('AudioController v3.9.0 hardening', () => {
     controller.stopAll();
   });
 
-  it('preloadTurnAudioKeys prefetches both primary and _v2 variation keys', async () => {
+  it('preloadTurnAudioKeys prefetches both primary and _v2 variation keys into decodedBytesCache without decoding PCM', async () => {
     const controller = new AudioController();
+    const { ctx } = createFakeAudioContext();
+    let decodeCallCount = 0;
+    (ctx as unknown as { decodeAudioData: () => Promise<AudioBuffer> }).decodeAudioData = async () => {
+      decodeCallCount += 1;
+      throw new Error('decodeAudioData must not be called during preloadTurnAudioKeys');
+    };
+    attachFakeAudioContext(controller, ctx);
+
     const fetchedUrls: string[] = [];
+    // Valid WMEDIA01 8-byte header + 4 payload bytes so decodePackedAudio succeeds
+    const sampleBytes = new Uint8Array([
+      0x57, 0x4d, 0x45, 0x44, 0x49, 0x41, 0x30, 0x31, 1, 2, 3, 4,
+    ]).buffer;
 
     globalThis.fetch = (async (url: string | URL | Request) => {
       fetchedUrls.push(String(url));
-      return new Response(new ArrayBuffer(0), { status: 404 });
+      return new Response(sampleBytes.slice(0), { status: 200 });
     }) as unknown as typeof fetch;
 
     controller.preloadTurnAudioKeys(['witch', 'seer']);
-    await new Promise((r) => setTimeout(r, 30));
+    await new Promise((r) => setTimeout(r, 40));
+
+    const anyCtrl = controller as unknown as {
+      decodedBytesCache: Map<string, ArrayBuffer>;
+      bufferCache: Map<string, AudioBuffer>;
+    };
 
     expect(fetchedUrls).toContain(AUDIO_MANIFEST.witch.path);
     expect(fetchedUrls).toContain(AUDIO_MANIFEST.witch_v2.path);
     expect(fetchedUrls).toContain(AUDIO_MANIFEST.seer.path);
     expect(fetchedUrls).toContain(AUDIO_MANIFEST.seer_v2.path);
+    expect(decodeCallCount).toBe(0);
+    expect(anyCtrl.decodedBytesCache.has('witch')).toBe(true);
+    expect(anyCtrl.decodedBytesCache.has('witch_v2')).toBe(true);
+    expect(anyCtrl.decodedBytesCache.has('seer')).toBe(true);
+    expect(anyCtrl.decodedBytesCache.has('seer_v2')).toBe(true);
+    expect(anyCtrl.bufferCache.size).toBe(0);
 
+    controller.stopAll({ clearDecodedBytes: true });
+  });
+
+  it('playBGM evicts the opposite BGM key from bufferCache and bufferNormalizationGainCache', async () => {
+    const controller = new AudioController();
+    const { ctx, fakeBuffer } = createFakeAudioContext();
+    attachFakeAudioContext(controller, ctx);
+
+    const anyCtrl = controller as unknown as {
+      bufferCache: Map<string, AudioBuffer>;
+      bufferNormalizationGainCache: Map<string, number>;
+      setCachedBuffer: (k: string, b: AudioBuffer) => void;
+      setCachedNormalizationGain: (k: string, g: number) => void;
+    };
+
+    anyCtrl.setCachedBuffer('bgm_lobby', fakeBuffer);
+    anyCtrl.setCachedNormalizationGain('bgm_lobby', 1.1);
+    anyCtrl.setCachedBuffer('bgm_night', fakeBuffer);
+    anyCtrl.setCachedNormalizationGain('bgm_night', 1.2);
+
+    controller.playBGM('bgm_lobby');
+    await new Promise((r) => setTimeout(r, 10));
+    expect(anyCtrl.bufferCache.has('bgm_lobby')).toBe(true);
+    expect(anyCtrl.bufferCache.has('bgm_night')).toBe(false);
+    expect(anyCtrl.bufferNormalizationGainCache.has('bgm_night')).toBe(false);
+
+    // Put bgm_night back in cache before switching from lobby -> night
+    anyCtrl.setCachedBuffer('bgm_night', fakeBuffer);
+    anyCtrl.setCachedNormalizationGain('bgm_night', 1.2);
+
+    controller.playBGM('bgm_night');
+    await new Promise((r) => setTimeout(r, 10));
+    expect(anyCtrl.bufferCache.has('bgm_night')).toBe(true);
+    expect(anyCtrl.bufferCache.has('bgm_lobby')).toBe(false);
+    expect(anyCtrl.bufferNormalizationGainCache.has('bgm_lobby')).toBe(false);
+
+    controller.stopAll({ clearDecodedBytes: true });
+  });
+
+  it('protects the active bgmKey from LRU eviction when caching more than 12 voice buffers', () => {
+    const controller = new AudioController();
+    const { ctx, fakeBuffer } = createFakeAudioContext();
+    attachFakeAudioContext(controller, ctx);
+
+    const anyCtrl = controller as unknown as {
+      bgmKey: string | null;
+      bufferCache: Map<string, AudioBuffer>;
+      setCachedBuffer: (k: string, b: AudioBuffer) => void;
+    };
+
+    anyCtrl.bgmKey = 'bgm_night';
+    anyCtrl.setCachedBuffer('bgm_night', fakeBuffer);
+
+    for (let i = 0; i < 16; i += 1) {
+      anyCtrl.setCachedBuffer(`voice_${i}`, fakeBuffer);
+    }
+
+    expect(anyCtrl.bufferCache.size).toBe(12);
+    expect(anyCtrl.bufferCache.has('bgm_night')).toBe(true);
+    expect(anyCtrl.bufferCache.has('voice_0')).toBe(false);
+    expect(anyCtrl.bufferCache.has('voice_15')).toBe(true);
+
+    controller.stopAll({ clearDecodedBytes: true });
+  });
+
+  it('stopAll preserves decodedBytesCache by default and clears it when clearDecodedBytes is true', () => {
+    const controller = new AudioController();
+    const anyCtrl = controller as unknown as {
+      decodedBytesCache: Map<string, ArrayBuffer>;
+      bufferCache: Map<string, AudioBuffer>;
+    };
+
+    const fakeBuffer = {
+      duration: 1,
+      numberOfChannels: 1,
+      getChannelData: () => new Float32Array(8).fill(0.1),
+    } as unknown as AudioBuffer;
+
+    anyCtrl.decodedBytesCache.set('witch', new ArrayBuffer(16));
+    anyCtrl.bufferCache.set('witch', fakeBuffer);
+
+    // Default stopAll (e.g. Rematch / Abort / EndGame)
     controller.stopAll();
+    expect(anyCtrl.bufferCache.size).toBe(0);
+    expect(anyCtrl.decodedBytesCache.has('witch')).toBe(true);
+
+    // Explicit clearDecodedBytes (e.g. Leave / Close room)
+    controller.stopAll({ clearDecodedBytes: true });
+    expect(anyCtrl.decodedBytesCache.size).toBe(0);
   });
 });

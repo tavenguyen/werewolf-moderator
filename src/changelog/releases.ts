@@ -1,8 +1,36 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.12.5' as const;
+export const APP_VERSION = 'v3.12.6' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.12.6',
+    releaseType: 'patch',
+    date: '2026-12-27',
+    title: 'Giảm RAM âm thanh trên điện thoại & giữ kết nối tốt hơn khi tắt màn hình',
+    items: [
+      {
+        id: 'v3126-audio-ram-preload',
+        tag: 'audio',
+        summary: 'Giảm bộ nhớ âm thanh trên máy phát loa bằng cách giữ sẵn bản nén trong máy thay vì giải mã toàn bộ giọng đầu đêm. Khi chuyển giữa sảnh chờ và ban đêm, nhạc nền cũ cũng được giải phóng ngay, còn nhạc đang phát vẫn lặp mượt và tự hạ nhỏ khi gọi vai trên iPhone.',
+      },
+      {
+        id: 'v3126-audio-cache-cleanup',
+        tag: 'audio',
+        summary: 'Giữ lại âm thanh đã tải khi chơi tiếp ván mới để đỡ tốn 4G, và dọn sạch bộ nhớ âm thanh tạm khi rời phòng hoặc đóng bàn.',
+      },
+      {
+        id: 'v3126-longer-recovery-window',
+        tag: 'fix',
+        summary: 'Tăng thời gian giữ kết nối tạm trên máy chủ từ 2 phút lên 5 phút. Điện thoại lỡ tắt màn hình giữa đêm dài của bàn 12–16 người sẽ nối lại nhanh và ít bị văng hơn.',
+      },
+      {
+        id: 'v3126-server-sweep-and-logs',
+        tag: 'fix',
+        summary: 'Máy chủ tự dọn bộ đệm giới hạn truy cập cũ mỗi 5 phút và ghi thêm thông số RAM cùng lý do rớt mạng vào log nội bộ (không lưu tên, mã phòng riêng hay vai trò) để tiện theo dõi khi chơi đông.',
+      },
+    ],
+  },
   {
     version: 'v3.12.5',
     releaseType: 'patch',

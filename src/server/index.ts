@@ -429,7 +429,7 @@ export function createServerApp(options: ServerAppOptions = {}): ServerAppInstan
 
   const io = new SocketIOServer(httpServer, {
     connectionStateRecovery: {
-      maxDisconnectionDuration: 2 * 60 * 1000,
+      maxDisconnectionDuration: 5 * 60 * 1000,
       skipMiddlewares: true,
     },
     pingInterval: 15000,
@@ -474,6 +474,7 @@ export function createServerApp(options: ServerAppOptions = {}): ServerAppInstan
   const stop = async (): Promise<void> => {
     timerManager.destroy();
     roomService.destroy();
+    socketGateway?.destroy();
     io.disconnectSockets(true);
     return new Promise<void>((resolve, reject) => {
       io.close((err) => {
