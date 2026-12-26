@@ -246,6 +246,16 @@ function applyAndValidateMadmanFakeAction(
   switch (fakeRoleId) {
     case 'bodyguard':
       if (action.isSkip) {
+        const hasValidTarget = gameState.players.some(
+          (p) =>
+            p.isAlive &&
+            (settings.allowBodyguardSelfProtect !== false || p.id !== playerId) &&
+            (Boolean(gameState.lunarState?.silverShieldActiveTonight) ||
+              p.id !== madmanState.lastProtectedPlayerId)
+        );
+        if (hasValidTarget) {
+          throw new NightActionValidationError('Bảo Vệ bắt buộc chọn 1 người để bảo vệ đêm nay.');
+        }
         fakeEntry.rolledResultSummary = 'skipped';
         break;
       }
@@ -715,6 +725,16 @@ export function applyAndValidateNightAction(
 
     case 'bodyguard':
       if (action.isSkip) {
+        const hasValidTarget = gameState.players.some(
+          (p) =>
+            p.isAlive &&
+            (settings.allowBodyguardSelfProtect !== false || p.id !== playerId) &&
+            (Boolean(gameState.lunarState?.silverShieldActiveTonight) ||
+              p.id !== gameState.lastProtectedPlayerId)
+        );
+        if (hasValidTarget) {
+          throw new NightActionValidationError('Bảo Vệ bắt buộc chọn 1 người để bảo vệ đêm nay.');
+        }
         break;
       }
       if (!action.targetId) {

@@ -15,6 +15,7 @@ import { useServerCountdown } from '../../utils/useServerCountdown';
 import CompactHostControlBar from '../../components/CompactHostControlBar';
 import CircularSeatMap, { type CircularSeatPlayer } from '../../components/CircularSeatMap';
 import { GameIcon } from '../../components/GameIcons';
+import { formatSeatBadge, getDisplaySeatNumber } from '../../utils/formatSeat';
 import GamePausedOverlay from '../../components/GamePausedOverlay';
 import LeaveOrCloseRoomModal from '../../components/LeaveOrCloseRoomModal';
 import QuickEndGameModal from '../../components/QuickEndGameModal';
@@ -549,7 +550,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
     const leaderText =
       pickedPlayers.length === 0
         ? 'Bỏ qua / Không chọn ai'
-        : `Đã chọn: ${pickedPlayers.map((p) => `#${p.seatIndex} ${p.name}`).join(' & ')}`;
+        : `Đã chọn: ${pickedPlayers.map((p) => `#${getDisplaySeatNumber(p.seatIndex, players)} ${p.name}`).join(' & ')}`;
 
     return { pickedPlayers, leaderText };
   })();
@@ -1126,7 +1127,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                   <div className="banner-text">
                     <strong>
                       {princeReveal
-                        ? `Hoàng tử lộ diện (#${princeReveal.seatIndex} ${princeReveal.playerName})`
+                        ? `Hoàng tử lộ diện (#${getDisplaySeatNumber(princeReveal.seatIndex, players)} ${princeReveal.playerName})`
                         : 'Hoàng tử lộ diện'}
                     </strong>
                     <span>Án treo cổ bị hủy bỏ — Giữ nguyên quyền bỏ phiếu.</span>
@@ -1465,7 +1466,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
               </div>
               <p className="special-phase-desc">
                 {deadHunter
-                  ? `Thợ săn ${deadHunter.name} (#${deadHunter.seatIndex}) vừa ngã xuống và có quyền nổ một phát súng cuối cùng kéo theo 1 người chơi còn sống.`
+                  ? `Thợ săn ${deadHunter.name} (#${getDisplaySeatNumber(deadHunter.seatIndex, players)}) vừa ngã xuống và có quyền nổ một phát súng cuối cùng kéo theo 1 người chơi còn sống.`
                   : 'Thợ săn đã bị hạ gục và có quyền nổ một phát súng cuối cùng kéo theo 1 người chơi còn sống.'}
               </p>
 
@@ -1620,7 +1621,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
         {isLunarSeancePhase && lunarView?.seance && (() => {
           const seance = lunarView.seance;
           const deadTarget = players.find((p) => p.id === seance.targetDeadPlayerId);
-          const deadTargetName = deadTarget ? `#${deadTarget.seatIndex} ${deadTarget.name}` : 'Người đã khuất';
+          const deadTargetName = deadTarget ? `#${getDisplaySeatNumber(deadTarget.seatIndex, players)} ${deadTarget.name}` : 'Người đã khuất';
           const canPick = isSingleDevice || Boolean(privateView?.lunarActions?.canPickSeanceQuestion);
           const canAnswer = isSingleDevice || Boolean(privateView?.lunarActions?.canAnswerSeance);
           const questionList: Array<{ id: SeanceQuestionId; text: string }> =
@@ -1747,7 +1748,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
           const executor = lunarView?.activeLastEchoExecutorId
             ? players.find((p) => p.id === lunarView.activeLastEchoExecutorId)
             : null;
-          const executorName = executor ? `#${executor.seatIndex} ${executor.name}` : 'người vừa ngã xuống';
+          const executorName = executor ? `#${getDisplaySeatNumber(executor.seatIndex, players)} ${executor.name}` : 'người vừa ngã xuống';
           const markTargets = privateView?.validTargets?.length
             ? players.filter((p) => privateView.validTargets.includes(p.id))
             : livingPlayers;
@@ -2464,7 +2465,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
         }
         if (privateView.loverId) {
           const partnerText = loverPlayer
-            ? `#${loverPlayer.seatIndex} ${loverPlayer.name}`
+            ? `#${getDisplaySeatNumber(loverPlayer.seatIndex, players)} ${loverPlayer.name}`
             : 'Người chơi bí mật';
           secretStatuses.push(
             `Cặp đôi với ${partnerText}${privateView.isCrossFactionCouple ? ' (Phe Thứ 3)' : ''}`
@@ -2641,7 +2642,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                   <option value="">-- Chọn tên của bạn --</option>
                   {livingPlayers.map((p) => (
                     <option key={p.id} value={p.id}>
-                      #{String(p.seatIndex).padStart(2, '0')} {p.name}
+                      {formatSeatBadge(p.seatIndex, players)} {p.name}
                     </option>
                   ))}
                 </select>
@@ -2667,7 +2668,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                   )
                   .map((p) => (
                     <option key={p.id} value={p.id}>
-                      #{String(p.seatIndex).padStart(2, '0')} {p.name}
+                      {formatSeatBadge(p.seatIndex, players)} {p.name}
                     </option>
                   ))}
               </select>
@@ -2710,8 +2711,8 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                     setShowPriestModal(false);
                     setNotice(
                       res.hitWolf
-                        ? `Nước Thánh trúng Ma Sói! #${killedPlayer?.seatIndex ?? '?'} ${killedPlayer?.name ?? ''} đã bị tiêu diệt ngay lập tức!`
-                        : `Nước Thánh tạt nhầm người vô tội! Mục sư #${killedPlayer?.seatIndex ?? '?'} ${killedPlayer?.name ?? ''} đã ngã xuống!`
+                        ? `Nước Thánh trúng Ma Sói! #${killedPlayer ? getDisplaySeatNumber(killedPlayer.seatIndex, players) : '?'} ${killedPlayer?.name ?? ''} đã bị tiêu diệt ngay lập tức!`
+                        : `Nước Thánh tạt nhầm người vô tội! Mục sư #${killedPlayer ? getDisplaySeatNumber(killedPlayer.seatIndex, players) : '?'} ${killedPlayer?.name ?? ''} đã ngã xuống!`
                     );
                   } catch (err) {
                     const msg = err instanceof Error ? err.message : 'Thao tác không hợp lệ.';

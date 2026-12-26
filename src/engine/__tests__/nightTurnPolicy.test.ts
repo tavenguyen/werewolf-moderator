@@ -4,6 +4,8 @@ import {
   computeWhiteWolfNoTargetFloorMs,
   getNightTurnSkipPolicy,
 } from '../nightTurnPolicy';
+import { applyAndValidateNightAction, NightActionValidationError } from '../nightActionValidator';
+import { createInitialGameState, DEFAULT_ROOM_SETTINGS } from '../gameEngine';
 
 describe('Engine - Night Turn Skip Policy & Timing Helpers', () => {
   it('returns specialized skip labels for pi, fox, and white_wolf', () => {
@@ -51,8 +53,6 @@ describe('Engine - Night Turn Skip Policy & Timing Helpers', () => {
       'night_pied_piper',
       'cult_leader',
       'night_cult_leader',
-      'bodyguard',
-      'night_bodyguard',
       'seer',
       'night_seer',
       'apprentice_seer',
@@ -127,6 +127,8 @@ describe('Engine - Night Turn Skip Policy & Timing Helpers', () => {
       'night_mason',
       'minion',
       'night_minion',
+      'bodyguard',
+      'night_bodyguard',
     ];
 
     for (const key of mandatoryKeys) {
@@ -176,5 +178,110 @@ describe('Engine - Night Turn Skip Policy & Timing Helpers', () => {
       expect(ms).toBeGreaterThanOrEqual(7000);
       expect(ms).toBeLessThanOrEqual(11000);
     }
+  });
+});
+
+describe('Engine - Bodyguard Mandatory Protection (No Skip)', () => {
+  const setup = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'].map((id, i) => ({
+    id,
+    name: `Player ${i + 1}`,
+    seatNumber: i + 1,
+  }));
+
+  it('rejects real bodyguard skip when at least 1 valid target exists', () => {
+    const gameState = createInitialGameState(setup, [
+      'bodyguard',
+      'werewolf',
+      'werewolf',
+      'seer',
+      'villager',
+      'villager',
+    ]);
+    expect(() =>
+      applyAndValidateNightAction({
+        gameState,
+        settings: DEFAULT_ROOM_SETTINGS,
+        accumulator: {},
+        playerId: 'p1',
+        turnKey: 'bodyguard',
+        action: { isSkip: true },
+        mode: 'SINGLE_DEVICE',
+      })
+    ).toThrow(NightActionValidationError);
+  });
+
+  it('allows real bodyguard skip when 0 valid targets exist (no deadlock)', () => {
+    const gameState = createInitialGameState(setup, [
+      'bodyguard',
+      'werewolf',
+      'werewolf',
+      'seer',
+      'villager',
+      'villager',
+    ]);
+    // Only p1 (bodyguard) and p2 are alive; p2 was protected last night and self-protect is disabled
+    for (const p of gameState.players) {
+      p.isAlive = p.id === 'p1' || p.id === 'p2';
+    }
+    gameState.lastProtectedPlayerId = 'p2';
+
+    expect(() =>
+      applyAndValidateNightAction({
+        gameState,
+        settings: { ...DEFAULT_ROOM_SETTINGS, allowBodyguardSelfProtect: false },
+        accumulator: {},
+        playerId: 'p1',
+        turnKey: 'bodyguard',
+        action: { isSkip: true },
+        mode: 'SINGLE_DEVICE',
+      })
+    ).not.toThrow();
+  });
+
+  it('rejects madman fake bodyguard skip when valid targets exist, allows when 0 valid targets exist', () => {
+    const gameState = createInitialGameState(setup, [
+      'madman',
+      'werewolf',
+      'werewolf',
+      'seer',
+      'villager',
+      'villager',
+    ]);
+    const madman = gameState.players.find((p) => p.id === 'p1')!;
+    madman.madmanState = {
+      fakeRoleId: 'bodyguard',
+      fakeHistory: [],
+      lastProtectedPlayerId: null,
+    };
+
+    expect(() =>
+      applyAndValidateNightAction({
+        gameState,
+        settings: DEFAULT_ROOM_SETTINGS,
+        accumulator: {},
+        playerId: 'p1',
+        turnKey: 'bodyguard',
+        action: { isSkip: true },
+        mode: 'SINGLE_DEVICE',
+      })
+    ).toThrow(NightActionValidationError);
+
+    // Eliminate all except p1 and p2; lock p2 via lastProtectedPlayerId and disallow self-protect
+    for (const p of gameState.players) {
+      p.isAlive = p.id === 'p1' || p.id === 'p2';
+    }
+    madman.madmanState.lastProtectedPlayerId = 'p2';
+
+    expect(() =>
+      applyAndValidateNightAction({
+        gameState,
+        settings: { ...DEFAULT_ROOM_SETTINGS, allowBodyguardSelfProtect: false },
+        accumulator: {},
+        playerId: 'p1',
+        turnKey: 'bodyguard',
+        action: { isSkip: true },
+        mode: 'SINGLE_DEVICE',
+      })
+    ).not.toThrow();
   });
 });

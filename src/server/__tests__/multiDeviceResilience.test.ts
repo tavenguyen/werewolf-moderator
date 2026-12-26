@@ -471,4 +471,104 @@ describe('Realtime Backend - Multi-Device Resilience, Grace Timers & Secrecy', (
     expect(room.gameState?.roundNumber).toBe(2);
     expect(room.pendingDayVerdict).toBeNull();
   });
+
+  it('populates PublicRoomView.isHostPlayer and hostPlayerId before and after host leave/failover', async () => {
+    setupGateway();
+    const hostSocket = mockIo.createClientSocket();
+    clientSockets.push(hostSocket);
+
+    const createRes = await emitAck<any>(hostSocket, 'room:create', {
+      isPlayer: true,
+      username: 'HostP1',
+    });
+    expect(createRes.ok).toBe(true);
+    const { roomCode, hostToken, playerId: hostPlayerId } = createRes.data;
+
+    const p2Socket = mockIo.createClientSocket();
+    clientSockets.push(p2Socket);
+    const joinRes = await emitAck<any>(p2Socket, 'room:join', {
+      roomCode,
+      username: 'Player2',
+    });
+    expect(joinRes.ok).toBe(true);
+    const p2Id = joinRes.data.playerId;
+
+    const room = roomService.getRoom(roomCode)!;
+    const beforeView = createPublicRoomView(room);
+    expect(beforeView.isHostPlayer).toBe(true);
+    expect(beforeView.hostPlayerId).toBe(hostPlayerId);
+
+    // Host rời phòng -> chuyển quyền sang Player2 và xóa timer failover
+    const leaveRes = await emitAck<any>(hostSocket, 'room:leave', {
+      roomCode,
+      token: hostToken,
+    });
+    expect(leaveRes.ok).toBe(true);
+    expect(leaveRes.data.transferred).toBe(true);
+
+    const afterView = createPublicRoomView(room);
+    expect(afterView.isHostPlayer).toBe(true);
+    expect(afterView.hostPlayerId).toBe(p2Id);
+    expect(room.hostTransferPending).toBe(false);
+  });
+
+  it('clears hostTransferPending on host reconnect so next player resume does not steal host', async () => {
+    const { roomCode, hostToken, players } = await createStarted6PlayerRoom();
+    const room = roomService.getRoom(roomCode)!;
+
+    // Giả lập trạng thái đang chờ chuyển quyền host
+    room.hostTransferPending = true;
+    const newHostSocket = mockIo.createClientSocket();
+    clientSockets.push(newHostSocket);
+
+    const hostResume = await emitAck<any>(newHostSocket, 'room:resume', {
+      roomCode,
+      token: hostToken,
+    });
+    expect(hostResume.ok).toBe(true);
+    expect(room.hostTransferPending).toBe(false);
+
+    // Tiếp đó một người chơi resume -> không được cướp quyền host
+    const pResumeSocket = mockIo.createClientSocket();
+    clientSockets.push(pResumeSocket);
+    const playerResume = await emitAck<any>(pResumeSocket, 'room:resume', {
+      roomCode,
+      token: players[0].token,
+    });
+    expect(playerResume.ok).toBe(true);
+    expect(playerResume.data.isHost).toBe(false);
+    expect(room.host.hostToken).toBe(hostToken);
+  });
+
+  it('allows 16 players from the same IP to resume without hitting RATE_LIMITED', async () => {
+    setupGateway();
+    const hostSocket = mockIo.createClientSocket();
+    clientSockets.push(hostSocket);
+    const createRes = await emitAck<any>(hostSocket, 'room:create', { isPlayer: false });
+    expect(createRes.ok).toBe(true);
+    const { roomCode } = createRes.data;
+
+    const tokens: string[] = [];
+    for (let i = 1; i <= 16; i++) {
+      const s = mockIo.createClientSocket();
+      clientSockets.push(s);
+      const j = await emitAck<any>(s, 'room:join', {
+        roomCode,
+        username: `WifiP${i}`,
+      });
+      expect(j.ok).toBe(true);
+      tokens.push(j.data.playerToken);
+    }
+
+    // Toàn bộ 16 người cùng IP gọi room:resume liên tiếp
+    for (let i = 0; i < tokens.length; i++) {
+      const s = mockIo.createClientSocket();
+      clientSockets.push(s);
+      const res = await emitAck<any>(s, 'room:resume', {
+        roomCode,
+        token: tokens[i],
+      });
+      expect(res.ok).toBe(true);
+    }
+  });
 });

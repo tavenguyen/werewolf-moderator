@@ -103,9 +103,40 @@ export class SocketAdapter implements GameSessionAdapter {
   private hostTransferredCallback: ((isNowHost: boolean) => void) | null = null;
   private activeResumePromise: Promise<ResumeSessionResult> | null = null;
   private lastAutoResumeAt = 0;
+  private autoResumeRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  private autoResumeRetryAttempt = 0;
   private static readonly AUTO_RESUME_COOLDOWN_MS = 1500;
+  private static readonly AUTO_RESUME_CONNECTED_TIMEOUT_MS = 8000;
+  private static readonly AUTO_RESUME_BACKOFF_MS = [2000, 4000, 8000];
+  private static readonly MAX_CLOCK_OFFSET_JUMP_MS = 5000;
+  private static readonly MAX_CLOCK_OFFSET_CLAMP_STEP_MS = 1000;
+  private static readonly CLOCK_OFFSET_DAMP_FACTOR = 0.2;
+  private hasServerClockOffset = false;
   private pendingSnapshotPatch: Partial<GameSessionState> | null = null;
   private snapshotFlushScheduled = false;
+
+  private computeServerClockOffsetPatch(
+    serverNow: unknown
+  ): Partial<Pick<GameSessionState, 'serverClockOffsetMs'>> {
+    if (typeof serverNow !== 'number' || !Number.isFinite(serverNow)) {
+      return {};
+    }
+    const rawOffset = serverNow - Date.now();
+    if (!this.hasServerClockOffset) {
+      this.hasServerClockOffset = true;
+      return { serverClockOffsetMs: rawOffset };
+    }
+    const currentOffset = this.state.serverClockOffsetMs;
+    const delta = rawOffset - currentOffset;
+    if (Math.abs(delta) > SocketAdapter.MAX_CLOCK_OFFSET_JUMP_MS) {
+      const dampedStep = Math.sign(delta) * Math.min(
+        Math.abs(delta) * SocketAdapter.CLOCK_OFFSET_DAMP_FACTOR,
+        SocketAdapter.MAX_CLOCK_OFFSET_CLAMP_STEP_MS
+      );
+      return { serverClockOffsetMs: Math.round(currentOffset + dampedStep) };
+    }
+    return { serverClockOffsetMs: rawOffset };
+  }
 
   constructor(
     serverUrl?: string,
@@ -149,6 +180,7 @@ export class SocketAdapter implements GameSessionAdapter {
       error: null,
       roomClosedNotice: null,
       hostTransferredNotice: null,
+      pendingReclaimRequests: [],
     };
   }
 
@@ -215,8 +247,43 @@ export class SocketAdapter implements GameSessionAdapter {
     }
   }
 
+  private clearAutoResumeRetryTimer(): void {
+    if (this.autoResumeRetryTimer !== null) {
+      clearTimeout(this.autoResumeRetryTimer);
+      this.autoResumeRetryTimer = null;
+    }
+  }
+
+  private scheduleAutoResumeRetry(): void {
+    if (
+      typeof document !== 'undefined' &&
+      document.visibilityState !== 'visible'
+    ) {
+      return;
+    }
+    if (this.autoResumeRetryAttempt >= SocketAdapter.AUTO_RESUME_BACKOFF_MS.length) {
+      return;
+    }
+    this.clearAutoResumeRetryTimer();
+    const delayMs = SocketAdapter.AUTO_RESUME_BACKOFF_MS[this.autoResumeRetryAttempt];
+    this.autoResumeRetryAttempt += 1;
+    this.autoResumeRetryTimer = setTimeout(() => {
+      this.autoResumeRetryTimer = null;
+      if (!this.state.roomCode && !this.getActiveOrStoredSession()) {
+        return;
+      }
+      if (
+        typeof document !== 'undefined' &&
+        document.visibilityState !== 'visible'
+      ) {
+        return;
+      }
+      this.triggerAutoResume();
+    }, delayMs);
+  }
+
   private triggerAutoResume(): void {
-    if (!this.state.roomCode && !this.hasRecoverableSession()) {
+    if (!this.state.roomCode && !this.getActiveOrStoredSession()) {
       return;
     }
     const now = Date.now();
@@ -227,9 +294,32 @@ export class SocketAdapter implements GameSessionAdapter {
       return;
     }
     this.lastAutoResumeAt = now;
-    void this.resumeSessionWithResult().catch(() => {
-      // ignore silent re-sync error
-    });
+    const isConnected = this.socket?.connected === true;
+    const timeoutOverride = isConnected
+      ? Math.min(this.resumeTimeoutMs, SocketAdapter.AUTO_RESUME_CONNECTED_TIMEOUT_MS)
+      : undefined;
+    void this.runResumeSessionWithResultTracked(timeoutOverride)
+      .then((result) => {
+        if (result.ok) {
+          this.autoResumeRetryAttempt = 0;
+          this.clearAutoResumeRetryTimer();
+          return;
+        }
+        if (result.reason === 'TIMEOUT' && this.socket?.connected) {
+          this.socket.disconnect();
+          this.socket.connect();
+        }
+        if (
+          result.reason === 'TIMEOUT' ||
+          result.reason === 'NETWORK' ||
+          result.reason === 'RATE_LIMITED'
+        ) {
+          this.scheduleAutoResumeRetry();
+        }
+      })
+      .catch(() => {
+        // ignore silent re-sync error
+      });
   }
 
   private ensureSocket(): Socket {
@@ -254,7 +344,7 @@ export class SocketAdapter implements GameSessionAdapter {
     this.attachLifecycleListeners();
 
     this.socket.on('connect', () => {
-      const hadActiveSession = Boolean(this.state.roomCode && this.hasRecoverableSession());
+      const hadActiveSession = Boolean(this.state.roomCode && this.getActiveOrStoredSession());
       this.updateState({ isConnected: true, isConnecting: false, error: null });
       // Chỉ tự động khôi phục phiên (resume) khi adapter đã có phiên phòng hoạt động trước khi rớt mạng
       if (hadActiveSession) {
@@ -266,7 +356,7 @@ export class SocketAdapter implements GameSessionAdapter {
       this.updateState({ isConnected: false, isConnecting: false, onlineCount: null });
       if (
         reason === 'io server disconnect' &&
-        (this.state.roomCode || this.hasRecoverableSession())
+        (this.state.roomCode || this.getActiveOrStoredSession())
       ) {
         this.socket?.connect();
       }
@@ -291,11 +381,19 @@ export class SocketAdapter implements GameSessionAdapter {
     // Projections
     this.socket.on('room:publicSnapshot', (view: PublicRoomView) => {
       if (this.shouldIgnoreRoomEvent(view.roomCode)) return;
-      this.syncStoredSessionPhase(view.phase);
-      const clockOffsetPatch =
-        typeof view.serverNow === 'number' && Number.isFinite(view.serverNow)
-          ? { serverClockOffsetMs: view.serverNow - Date.now() }
-          : {};
+      const clockOffsetPatch = this.computeServerClockOffsetPatch(view.serverNow);
+      const pubHost = view as PublicRoomView & {
+        isHostPlayer?: boolean;
+        hostPlayerId?: PlayerId | null;
+      };
+      let hostReconcilePatch: Partial<GameSessionState> = {};
+      if (typeof pubHost.isHostPlayer === 'boolean' && this.state.playerId) {
+        if (this.state.isHost && pubHost.hostPlayerId !== this.state.playerId) {
+          hostReconcilePatch = { isHost: false, hostMode: 'CENTER_BOARD', hostView: null };
+        } else if (!this.state.isHost && pubHost.hostPlayerId === this.state.playerId) {
+          hostReconcilePatch = { isHost: true, hostMode: 'PLAYER_HOST' };
+        }
+      }
       if (view.phase === 'LOBBY') {
         this.queueSnapshotState({
           publicView: view,
@@ -303,18 +401,22 @@ export class SocketAdapter implements GameSessionAdapter {
           postGameView: null,
           privateView: null,
           ...clockOffsetPatch,
+          ...hostReconcilePatch,
         });
       } else {
-        this.queueSnapshotState({ publicView: view, roomCode: view.roomCode, ...clockOffsetPatch });
+        this.queueSnapshotState({
+          publicView: view,
+          roomCode: view.roomCode,
+          ...clockOffsetPatch,
+          ...hostReconcilePatch,
+        });
       }
+      this.syncStoredSessionPhase(view.phase, view.roomCode);
     });
 
     this.socket.on('timer:snapshot', (snapshot: TimerSnapshotPayload) => {
       if (this.shouldIgnoreRoomEvent()) return;
-      const clockOffsetPatch =
-        typeof snapshot.serverNow === 'number' && Number.isFinite(snapshot.serverNow)
-          ? { serverClockOffsetMs: snapshot.serverNow - Date.now() }
-          : {};
+      const clockOffsetPatch = this.computeServerClockOffsetPatch(snapshot.serverNow);
       this.queueSnapshotState({ timerSnapshot: snapshot, ...clockOffsetPatch });
     });
 
@@ -344,10 +446,13 @@ export class SocketAdapter implements GameSessionAdapter {
       const wasSelfClosing = this.isSelfClosingRoom;
       this.isSelfClosingRoom = false;
       this.sessionEpoch += 1;
+      this.clearAutoResumeRetryTimer();
+      this.autoResumeRetryAttempt = 0;
       this.clearStoredSession();
       this.token = null;
       this.pendingRoomCode = null;
       this.pendingJoinOrCreate = false;
+      this.hasServerClockOffset = false;
       this.updateState({
         roomCode: '',
         playerId: undefined,
@@ -360,6 +465,7 @@ export class SocketAdapter implements GameSessionAdapter {
         postGameView: null,
         timerSnapshot: null,
         hostTransferredNotice: null,
+        pendingReclaimRequests: [],
         error: null,
         roomClosedNotice: wasSelfClosing
           ? null
@@ -369,10 +475,15 @@ export class SocketAdapter implements GameSessionAdapter {
 
     this.socket.on('room:kicked', (payload?: { reason?: string; message?: string }) => {
       this.sessionEpoch += 1;
-      this.clearStoredSession();
+      this.clearAutoResumeRetryTimer();
+      this.autoResumeRetryAttempt = 0;
+      if (payload?.reason !== 'SESSION_REPLACED') {
+        this.clearStoredSession();
+      }
       this.token = null;
       this.pendingRoomCode = null;
       this.pendingJoinOrCreate = false;
+      this.hasServerClockOffset = false;
       this.updateState({
         roomCode: '',
         playerId: undefined,
@@ -385,6 +496,7 @@ export class SocketAdapter implements GameSessionAdapter {
         postGameView: null,
         timerSnapshot: null,
         hostTransferredNotice: null,
+        pendingReclaimRequests: [],
         error: null,
         roomClosedNotice: payload?.message || 'Bạn đã bị Quản trò xóa khỏi phòng.',
       });
@@ -418,13 +530,78 @@ export class SocketAdapter implements GameSessionAdapter {
         } else if (this.state.isHost) {
           const existing = this.getStoredSession();
           if (existing) {
-            this.saveSession({ ...existing, isHost: false });
+            this.saveSession({ ...existing, isHost: false, hostMode: 'CENTER_BOARD' });
           }
           this.updateState({
             isHost: false,
+            hostMode: 'CENTER_BOARD',
             hostView: null,
           });
           this.hostTransferredCallback?.(false);
+        }
+      }
+    );
+
+    this.socket.on(
+      'host:reclaimRequested',
+      (payload?: {
+        requestId: string;
+        playerId: PlayerId;
+        name: string;
+        seatIndex: number;
+        expiresAt: number;
+      }) => {
+        if (!payload || !payload.requestId || !payload.playerId) return;
+        if (this.shouldIgnoreRoomEvent()) return;
+        const now = Date.now();
+        const existing = (this.state.pendingReclaimRequests ?? []).filter(
+          (req) => req.expiresAt > now && req.playerId !== payload.playerId
+        );
+        this.updateState({
+          pendingReclaimRequests: [...existing, payload],
+        });
+      }
+    );
+
+    this.socket.on(
+      'room:reclaimResolved',
+      (payload?: {
+        approved: boolean;
+        roomCode: string;
+        playerId?: PlayerId;
+        playerToken?: string;
+        seatIndex?: number;
+        name?: string;
+        message?: string;
+      }) => {
+        if (!payload) return;
+        if (payload.approved && payload.playerToken && payload.playerId) {
+          this.sessionEpoch += 1;
+          this.clearAutoResumeRetryTimer();
+          this.autoResumeRetryAttempt = 0;
+          this.token = payload.playerToken;
+          this.pendingRoomCode = null;
+          this.pendingJoinOrCreate = false;
+          this.saveSession({
+            roomCode: payload.roomCode,
+            token: payload.playerToken,
+            isHost: false,
+            hostMode: 'CENTER_BOARD',
+            playerId: payload.playerId,
+            mySeatIndex: payload.seatIndex,
+          });
+          this.updateState({
+            roomCode: payload.roomCode,
+            playerId: payload.playerId,
+            mySeatIndex: payload.seatIndex,
+            isHost: false,
+            hostMode: 'CENTER_BOARD',
+            deviceMode: 'MULTI_DEVICE',
+            pendingReclaimRequests: [],
+            error: null,
+            roomClosedNotice: null,
+            hostTransferredNotice: null,
+          });
         }
       }
     );
@@ -466,7 +643,7 @@ export class SocketAdapter implements GameSessionAdapter {
     }
 
     const handleResumeTrigger = () => {
-      if (!this.state.roomCode && !this.hasRecoverableSession()) {
+      if (!this.state.roomCode && !this.getActiveOrStoredSession()) {
         return;
       }
       if (!this.socket || this.socket.disconnected) {
@@ -508,6 +685,8 @@ export class SocketAdapter implements GameSessionAdapter {
   }
 
   public destroy(): void {
+    this.clearAutoResumeRetryTimer();
+    this.autoResumeRetryAttempt = 0;
     if (this.lifecycleCleanup) {
       this.lifecycleCleanup();
       this.lifecycleCleanup = null;
@@ -648,7 +827,6 @@ export class SocketAdapter implements GameSessionAdapter {
   }
 
   private saveSession(session: StoredSession): void {
-    if (typeof localStorage === 'undefined') return;
     try {
       const now = Date.now();
       const phase = session.lastPhase ?? 'LOBBY';
@@ -659,36 +837,92 @@ export class SocketAdapter implements GameSessionAdapter {
         savedAt: now,
         expiresAt: now + ttlMs,
       };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(withExpiry));
+      const serialized = JSON.stringify(withExpiry);
+      if (typeof localStorage !== 'undefined') {
+        try {
+          localStorage.setItem(STORAGE_KEY, serialized);
+        } catch {
+          // ignore localStorage error
+        }
+      }
+      if (typeof sessionStorage !== 'undefined') {
+        try {
+          sessionStorage.setItem(STORAGE_KEY, serialized);
+        } catch {
+          // ignore sessionStorage error
+        }
+      }
     } catch {
       // ignore storage error
     }
   }
 
-  private syncStoredSessionPhase(phase: GamePhase): void {
+  private syncStoredSessionPhase(phase: GamePhase, roomCode?: string): void {
     if (phase === 'GAME_OVER') {
       this.clearStoredSession();
       return;
     }
     const existing = this.getStoredSession();
-    if (!existing) return;
-    this.saveSession({ ...existing, lastPhase: phase });
+    if (existing) {
+      this.saveSession({
+        ...existing,
+        lastPhase: phase,
+        isHost: this.state.isHost,
+        hostMode: this.state.hostMode,
+        playerId: this.state.playerId ?? existing.playerId,
+        mySeatIndex: this.state.mySeatIndex ?? existing.mySeatIndex,
+      });
+      return;
+    }
+    const targetRoomCode = roomCode || this.state.roomCode;
+    if (this.token && targetRoomCode) {
+      this.saveSession({
+        roomCode: targetRoomCode,
+        token: this.token,
+        isHost: this.state.isHost,
+        hostMode: this.state.hostMode,
+        playerId: this.state.playerId,
+        mySeatIndex: this.state.mySeatIndex,
+        lastPhase: phase,
+      });
+    }
   }
 
   public clearStoredSession(): void {
-    if (typeof localStorage === 'undefined') return;
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // ignore
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // ignore
+      }
+    }
+    if (typeof sessionStorage !== 'undefined') {
+      try {
+        sessionStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // ignore
+      }
     }
   }
 
   public getStoredSession(): StoredSession | null {
-    if (typeof localStorage === 'undefined') return null;
+    let data: string | null = null;
+    if (typeof localStorage !== 'undefined') {
+      try {
+        data = localStorage.getItem(STORAGE_KEY);
+      } catch {
+        data = null;
+      }
+    }
+    if (!data && typeof sessionStorage !== 'undefined') {
+      try {
+        data = sessionStorage.getItem(STORAGE_KEY);
+      } catch {
+        data = null;
+      }
+    }
+    if (!data) return null;
     try {
-      const data = localStorage.getItem(STORAGE_KEY);
-      if (!data) return null;
       const session = JSON.parse(data) as StoredSession;
       if (
         session.lastPhase === 'GAME_OVER' ||
@@ -701,6 +935,24 @@ export class SocketAdapter implements GameSessionAdapter {
     } catch {
       return null;
     }
+  }
+
+  private getActiveOrStoredSession(): StoredSession | null {
+    const stored = this.getStoredSession();
+    if (stored && stored.roomCode && stored.token) {
+      return stored;
+    }
+    if (this.state.roomCode && this.token) {
+      return {
+        roomCode: this.state.roomCode,
+        token: this.token,
+        isHost: this.state.isHost,
+        hostMode: this.state.hostMode,
+        playerId: this.state.playerId,
+        mySeatIndex: this.state.mySeatIndex,
+      };
+    }
+    return null;
   }
 
   public getRecoverableSessionSummary(): RecoverableSessionSummary | null {
@@ -737,12 +989,15 @@ export class SocketAdapter implements GameSessionAdapter {
     }
 
     this.pendingJoinOrCreate = true;
+    this.clearAutoResumeRetryTimer();
+    this.autoResumeRetryAttempt = 0;
     this.updateState({
       publicView: null,
       privateView: null,
       hostView: null,
       postGameView: null,
       timerSnapshot: null,
+      pendingReclaimRequests: [],
       error: null,
     });
     let data: CreateResponse;
@@ -811,12 +1066,15 @@ export class SocketAdapter implements GameSessionAdapter {
     }
 
     this.pendingRoomCode = cleanRoomCode;
+    this.clearAutoResumeRetryTimer();
+    this.autoResumeRetryAttempt = 0;
     this.updateState({
       publicView: null,
       privateView: null,
       hostView: null,
       postGameView: null,
       timerSnapshot: null,
+      pendingReclaimRequests: [],
       error: null,
     });
     let data: JoinResponse;
@@ -870,10 +1128,26 @@ export class SocketAdapter implements GameSessionAdapter {
   }
 
   public async resumeSessionWithResult(): Promise<ResumeSessionResult> {
+    return this.runResumeSessionWithResultTracked();
+  }
+
+  public async forceReconnect(): Promise<ResumeSessionResult> {
+    this.clearAutoResumeRetryTimer();
+    this.autoResumeRetryAttempt = 0;
+    const socket = this.ensureSocket();
+    if (!socket.connected || socket.disconnected) {
+      socket.connect();
+    }
+    return this.resumeSessionWithResult();
+  }
+
+  private runResumeSessionWithResultTracked(
+    timeoutMsOverride?: number
+  ): Promise<ResumeSessionResult> {
     if (this.activeResumePromise) {
       return this.activeResumePromise;
     }
-    const promise = this.runResumeSessionWithResult().finally(() => {
+    const promise = this.runResumeSessionWithResult(timeoutMsOverride).finally(() => {
       if (this.activeResumePromise === promise) {
         this.activeResumePromise = null;
       }
@@ -882,9 +1156,11 @@ export class SocketAdapter implements GameSessionAdapter {
     return promise;
   }
 
-  private async runResumeSessionWithResult(): Promise<ResumeSessionResult> {
+  private async runResumeSessionWithResult(
+    timeoutMsOverride?: number
+  ): Promise<ResumeSessionResult> {
     const myEpoch = this.sessionEpoch;
-    const saved = this.getStoredSession();
+    const saved = this.getActiveOrStoredSession();
     if (!saved || !saved.roomCode || !saved.token) {
       return { ok: false, reason: 'NO_SESSION' };
     }
@@ -902,6 +1178,7 @@ export class SocketAdapter implements GameSessionAdapter {
       playerId?: PlayerId;
     }
 
+    const timeoutMs = timeoutMsOverride ?? this.resumeTimeoutMs;
     this.pendingRoomCode = saved.roomCode;
     let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
     try {
@@ -909,14 +1186,14 @@ export class SocketAdapter implements GameSessionAdapter {
         this.emitWithAck<ResumeResponse>(
           'room:resume',
           payload,
-          this.resumeTimeoutMs,
+          timeoutMs,
           undefined,
           myEpoch
         ),
         new Promise<never>((_, reject) => {
           fallbackTimer = setTimeout(() => {
             reject(new AdapterAckError('TIMEOUT', 'Máy chủ chưa phản hồi. Vui lòng thử lại.'));
-          }, this.resumeTimeoutMs);
+          }, timeoutMs);
         }),
       ]);
       if (myEpoch !== this.sessionEpoch) {
@@ -924,10 +1201,17 @@ export class SocketAdapter implements GameSessionAdapter {
       }
       this.token = saved.token;
       const nextPlayerId = data.playerId ?? saved.playerId;
+      const nextHostMode: HostMode = data.isHost
+        ? data.isPlayer
+          ? 'PLAYER_HOST'
+          : 'CENTER_BOARD'
+        : 'CENTER_BOARD';
+      const hostViewPatch = data.isHost ? {} : { hostView: null };
       this.updateState({
         roomCode: saved.roomCode,
         isHost: data.isHost,
-        hostMode: saved.hostMode,
+        hostMode: nextHostMode,
+        ...hostViewPatch,
         playerId: nextPlayerId,
         mySeatIndex: saved.mySeatIndex,
         deviceMode: 'MULTI_DEVICE',
@@ -937,6 +1221,7 @@ export class SocketAdapter implements GameSessionAdapter {
       this.saveSession({
         ...saved,
         isHost: data.isHost,
+        hostMode: nextHostMode,
         playerId: nextPlayerId,
       });
       return { ok: true };
@@ -952,6 +1237,8 @@ export class SocketAdapter implements GameSessionAdapter {
       } else if (errorCode === 'INVALID_TOKEN') {
         reason = 'INVALID_TOKEN';
         this.clearStoredSession();
+      } else if (errorCode === 'RATE_LIMITED') {
+        reason = 'RATE_LIMITED';
       } else if (errorCode === 'TIMEOUT' || errorCode === 'CONNECT_TIMEOUT') {
         reason = 'TIMEOUT';
       } else if (errorCode === 'CONNECT_ERROR' || errorCode === 'NO_RESPONSE') {
@@ -1008,12 +1295,15 @@ export class SocketAdapter implements GameSessionAdapter {
     }
 
     this.pendingRoomCode = cleanRoomCode;
+    this.clearAutoResumeRetryTimer();
+    this.autoResumeRetryAttempt = 0;
     this.updateState({
       publicView: null,
       privateView: null,
       hostView: null,
       postGameView: null,
       timerSnapshot: null,
+      pendingReclaimRequests: [],
       error: null,
     });
     let data: ReclaimResponse;
@@ -1064,8 +1354,49 @@ export class SocketAdapter implements GameSessionAdapter {
     };
   }
 
+  public async requestSeatReclaim(
+    roomCode: string,
+    username: string
+  ): Promise<{ requestId: string; seatIndex: number; name: string; expiresAt: number }> {
+    const cleanRoomCode = roomCode.trim();
+    this.ensureSocket();
+    return this.emitWithAck<{
+      requestId: string;
+      seatIndex: number;
+      name: string;
+      expiresAt: number;
+    }>(
+      'room:requestReclaim',
+      { roomCode: cleanRoomCode, username: username.trim() },
+      this.requestTimeoutMs
+    );
+  }
+
+  public async resolveSeatReclaim(
+    requestId: string,
+    approve: boolean
+  ): Promise<{ resolved: boolean; approved: boolean }> {
+    if (!this.token) throw new Error('Chưa xác thực');
+    const res = await this.emitWithAck<{ resolved: boolean; approved: boolean }>(
+      'host:resolveReclaimRequest',
+      {
+        roomCode: this.state.roomCode,
+        token: this.token,
+        requestId,
+        approve,
+      }
+    );
+    const remaining = (this.state.pendingReclaimRequests ?? []).filter(
+      (req) => req.requestId !== requestId
+    );
+    this.updateState({ pendingReclaimRequests: remaining });
+    return res;
+  }
+
   public async leaveRoom(): Promise<void> {
     this.sessionEpoch += 1;
+    this.clearAutoResumeRetryTimer();
+    this.autoResumeRetryAttempt = 0;
     const roomCode = this.state.roomCode;
     const token = this.token;
     this.clearStoredSession();
@@ -1094,6 +1425,7 @@ export class SocketAdapter implements GameSessionAdapter {
       hostView: null,
       postGameView: null,
       timerSnapshot: null,
+      pendingReclaimRequests: [],
       error: null,
       roomClosedNotice: null,
       hostTransferredNotice: null,
@@ -1409,6 +1741,8 @@ export class SocketAdapter implements GameSessionAdapter {
   }
 
   public async hostCloseRoom(): Promise<void> {
+    this.clearAutoResumeRetryTimer();
+    this.autoResumeRetryAttempt = 0;
     if (!this.token || !this.state.roomCode) {
       this.sessionEpoch += 1;
       this.clearStoredSession();
@@ -1424,6 +1758,7 @@ export class SocketAdapter implements GameSessionAdapter {
         postGameView: null,
         timerSnapshot: null,
         hostTransferredNotice: null,
+        pendingReclaimRequests: [],
         error: null,
         roomClosedNotice: null,
       });
@@ -1456,6 +1791,7 @@ export class SocketAdapter implements GameSessionAdapter {
       postGameView: null,
       timerSnapshot: null,
       hostTransferredNotice: null,
+      pendingReclaimRequests: [],
       error: null,
       roomClosedNotice: null,
     });

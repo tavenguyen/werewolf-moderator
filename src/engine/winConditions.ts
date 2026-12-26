@@ -277,11 +277,11 @@ export function checkWinCondition(state: GameState): WinOutcome | null {
   }
 
   // Phân loại người chơi còn sống:
-  // - activeWolves: Sói có khả năng cắn (không tính Minion và Sorcerer)
+  // - activeWolves: Sói có khả năng cắn (không tính Minion)
   // - totalWolves: toàn bộ người chơi phe WEREWOLF
   // - totalVillagers: người chơi phe VILLAGER
   const activeWolves = alivePlayers.filter(
-    (p) => p.faction === 'WEREWOLF' && p.roleId !== 'minion' && p.roleId !== 'sorcerer'
+    (p) => p.faction === 'WEREWOLF' && p.roleId !== 'minion'
   );
   const totalVillagers = alivePlayers.filter((p) => p.faction === 'VILLAGER');
 
@@ -366,7 +366,7 @@ export function checkWinCondition(state: GameState): WinOutcome | null {
   }
 
   // 5. Phe Dân làng thắng: Toàn bộ Ma sói có khả năng cắn đã chết
-  // (Minion và Sorcerer không thể cắn; khi Sói thật chết hết, Dân thắng ngay)
+  // (Minion không thể cắn; khi Sói thật chết hết, Dân thắng ngay)
   if (activeWolves.length === 0 && totalVillagers.length > 0) {
     const winners = state.players.filter((p) => p.faction === 'VILLAGER').map((p) => p.id);
     return attachHoodlumWin(
@@ -394,7 +394,7 @@ export function checkWinCondition(state: GameState): WinOutcome | null {
       return null;
     }
 
-    // Toàn bộ phe Sói (kể cả Minion, Sorcerer dù còn sống hay đã chết) đều thắng cùng bầy
+    // Toàn bộ phe Sói (kể cả Minion dù còn sống hay đã chết) đều thắng cùng bầy
     const winners = state.players.filter((p) => p.faction === 'WEREWOLF').map((p) => p.id);
     return attachHoodlumWin(
       {
@@ -407,7 +407,7 @@ export function checkWinCondition(state: GameState): WinOutcome | null {
   }
 
   // 7. Deadlock Check: Không còn Sói săn đêm, Dân làng, Người thổi sáo hay Trưởng giáo phái nào sống sót
-  // (ví dụ chỉ còn Minion / Sorcerer / Hoodlum / Tanner sau các cái chết dây chuyền -> không phe chính nào thắng được) -> Hòa (DRAW),
+  // (ví dụ chỉ còn Minion / Hoodlum / Tanner sau các cái chết dây chuyền -> không phe chính nào thắng được) -> Hòa (DRAW),
   // trừ Thiên sứ còn trong Ngày 1 (chờ hóa Dân) hoặc Tanner tự đủ phiếu quá bán (ví dụ giữ Trưởng làng 2/3 phiếu).
   if (
     activeWolves.length === 0 &&

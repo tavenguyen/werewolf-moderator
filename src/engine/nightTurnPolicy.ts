@@ -36,8 +36,6 @@ const OPTIONAL_SKIP_TURN_KEYS = new Set([
   'night_pied_piper',
   'cult_leader',
   'night_cult_leader',
-  'bodyguard',
-  'night_bodyguard',
   'seer',
   'night_seer',
   'apprentice_seer',
@@ -79,6 +77,8 @@ const MANDATORY_NO_SKIP_TURN_KEYS = new Set([
   'night_mason',
   'minion',
   'night_minion',
+  'bodyguard',
+  'night_bodyguard',
 ]);
 
 /**

@@ -133,6 +133,7 @@ export interface RoomState {
 
   // Vé khôi phục ghế dùng 1 lần (Reclaim Ticket) và chống trùng request khi retry
   reclaimTickets?: Map<PlayerId, { ticket: string; expiresAt: number }>;
+  pendingReclaimRequests?: Map<string, PendingReclaimRequest>;
   recentRequestIds?: Map<string, { createdAt: number; result: unknown }>;
   roleHistoryByPlayerId?: Map<PlayerId, string[]>;
 
@@ -234,6 +235,8 @@ export interface PublicRoomView {
   phase: GamePhase;
   roundNumber: number;
   isLobbyLocked?: boolean;
+  isHostPlayer?: boolean;
+  hostPlayerId?: PlayerId | null;
   players: PublicPlayerView[];
   deadlineAt: number | null;
   serverNow?: number;
@@ -575,4 +578,31 @@ export interface HostTransferredPayload {
 export interface RoomKickedPayload {
   reason: string;
   message: string;
+}
+
+export interface PendingReclaimRequest {
+  requestId: string;
+  playerId: PlayerId;
+  name: string;
+  seatIndex: number;
+  requesterSocketId: string;
+  expiresAt: number;
+}
+
+export interface HostReclaimRequestedPayload {
+  requestId: string;
+  playerId: PlayerId;
+  name: string;
+  seatIndex: number;
+  expiresAt: number;
+}
+
+export interface RoomReclaimResolvedPayload {
+  approved: boolean;
+  roomCode: string;
+  playerId?: PlayerId;
+  playerToken?: string;
+  seatIndex?: number;
+  name?: string;
+  message?: string;
 }

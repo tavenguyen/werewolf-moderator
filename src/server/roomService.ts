@@ -6,10 +6,16 @@ import { assignRolesWithAntiRepeat, recordAssignedRoles } from '../engine/roleAs
 import { CommandQueue } from './commandQueue';
 import { sanitizeNickname } from '../utils/mobileEnv';
 import type { PlayerId, RoomSettings } from '../engine/types';
-import type { HostTransferredPayload, RoomPlayer, RoomState } from './types';
+import type {
+  HostReclaimRequestedPayload,
+  HostTransferredPayload,
+  RoomPlayer,
+  RoomState,
+} from './types';
 
 export const ROOM_IDLE_TIMEOUT_MS = 3 * 60 * 60 * 1000; // 3 giờ
 export const RECLAIM_TICKET_TTL_MS = 10 * 60 * 1000; // 10 phút
+export const RECLAIM_REQUEST_TTL_MS = 60 * 1000; // 60 giây
 export const RECENT_REQUEST_TTL_MS = 60 * 1000; // 60 giây
 export const MAX_ACTIVE_ROOMS = 500;
 
@@ -440,6 +446,7 @@ export class RoomService {
     }
 
     room.host.socketId = socketId;
+    room.hostTransferPending = false;
     this.bindSocketToRoom(socketId, roomCode);
     if (room.host.isPlayer && room.host.playerId) {
       const hostPlayer = room.players.get(room.host.playerId);
@@ -522,8 +529,8 @@ export class RoomService {
     if (!player.playerToken) {
       throw new Error('Người chơi đã bị loại khỏi phòng.');
     }
-    if (player.isConnected) {
-      throw new Error('Người chơi vẫn đang kết nối.');
+    if (room.host.isPlayer && room.host.playerId === targetPlayerId) {
+      throw new Error('Host không thể tự cấp link vào lại cho chính mình.');
     }
 
     const ticket = crypto.randomBytes(16).toString('base64url');
@@ -600,6 +607,11 @@ export class RoomService {
     player.isConnected = true;
     player.leftRoom = false;
     player.disconnectedAt = null;
+    if (room.host.isPlayer && room.host.playerId === matchedPlayerId) {
+      room.host.hostToken = newPlayerToken;
+      room.host.socketId = socketId;
+      room.hostTransferPending = false;
+    }
     this.bindSocketToRoom(socketId, cleanRoomCode);
     this.touchRoom(cleanRoomCode);
 
@@ -609,6 +621,171 @@ export class RoomService {
       seatIndex: player.seatIndex,
       name: player.name,
       previousSocketId,
+    };
+  }
+
+  /**
+   * Người chơi gửi yêu cầu "Xin Quản trò cho vào lại ghế" (TTL 60s, không tiết lộ vai trò).
+   */
+  public createReclaimRequest(
+    roomCode: string,
+    username: string,
+    requesterSocketId: string
+  ): HostReclaimRequestedPayload {
+    const cleanRoomCode = roomCode.trim();
+    const room = this.rooms.get(cleanRoomCode);
+    if (!room) {
+      throw new Error('Không thể gửi yêu cầu vào lại ghế với thông tin đã nhập.');
+    }
+
+    const cleanName = sanitizeNickname(username);
+    if (!cleanName) {
+      throw new Error('Không thể gửi yêu cầu vào lại ghế với thông tin đã nhập.');
+    }
+    const normalized = cleanName.normalize('NFC').toLowerCase();
+
+    const now = Date.now();
+    room.pendingReclaimRequests ??= new Map();
+    for (const [id, entry] of room.pendingReclaimRequests.entries()) {
+      if (now > entry.expiresAt) {
+        room.pendingReclaimRequests.delete(id);
+      }
+    }
+
+    let matchedPlayer: RoomPlayer | null = null;
+    for (const player of room.players.values()) {
+      if (player.normalizedName.normalize('NFC') === normalized && Boolean(player.playerToken)) {
+        matchedPlayer = player;
+        break;
+      }
+    }
+
+    if (!matchedPlayer) {
+      throw new Error('Không thể gửi yêu cầu vào lại ghế với thông tin đã nhập.');
+    }
+
+    if (
+      room.host.isPlayer &&
+      room.host.playerId === matchedPlayer.id &&
+      room.host.socketId !== null
+    ) {
+      throw new Error('Không thể gửi yêu cầu vào lại ghế với thông tin đã nhập.');
+    }
+
+    // Chỉ giữ 1 yêu cầu active cho mỗi playerId
+    for (const [id, entry] of room.pendingReclaimRequests.entries()) {
+      if (entry.playerId === matchedPlayer.id) {
+        room.pendingReclaimRequests.delete(id);
+      }
+    }
+
+    const requestId = crypto.randomBytes(16).toString('base64url');
+    const expiresAt = now + RECLAIM_REQUEST_TTL_MS;
+    const reqRecord = {
+      requestId,
+      playerId: matchedPlayer.id,
+      name: matchedPlayer.name,
+      seatIndex: matchedPlayer.seatIndex,
+      requesterSocketId,
+      expiresAt,
+    };
+    room.pendingReclaimRequests.set(requestId, reqRecord);
+    this.touchRoom(cleanRoomCode);
+
+    return {
+      requestId,
+      playerId: reqRecord.playerId,
+      name: reqRecord.name,
+      seatIndex: reqRecord.seatIndex,
+      expiresAt: reqRecord.expiresAt,
+    };
+  }
+
+  /**
+   * Host duyệt hoặc từ chối yêu cầu vào lại ghế.
+   */
+  public resolveReclaimRequest(
+    roomCode: string,
+    hostToken: string,
+    requestId: string,
+    approve: boolean,
+    newSocketId?: string
+  ):
+    | { approved: false; requesterSocketId: string; name: string }
+    | {
+        approved: true;
+        requesterSocketId: string;
+        previousSocketId: string | null;
+        playerId: PlayerId;
+        playerToken: string;
+        seatIndex: number;
+        name: string;
+      } {
+    const cleanRoomCode = roomCode.trim();
+    const room = this.rooms.get(cleanRoomCode);
+    if (!room) {
+      throw new Error('Bàn chưa tồn tại hoặc đã kết thúc.');
+    }
+    if (room.host.hostToken !== hostToken) {
+      throw new Error('Chỉ Host mới có quyền xử lý yêu cầu vào lại ghế.');
+    }
+
+    const cleanRequestId = requestId.trim();
+    const entry = room.pendingReclaimRequests?.get(cleanRequestId);
+    if (!entry) {
+      throw new Error('Yêu cầu vào lại ghế không tồn tại hoặc đã được xử lý.');
+    }
+    room.pendingReclaimRequests?.delete(cleanRequestId);
+
+    if (Date.now() > entry.expiresAt) {
+      throw new Error('Yêu cầu vào lại ghế đã hết hạn.');
+    }
+
+    if (!approve) {
+      this.touchRoom(cleanRoomCode);
+      return {
+        approved: false,
+        requesterSocketId: entry.requesterSocketId,
+        name: entry.name,
+      };
+    }
+
+    const player = room.players.get(entry.playerId);
+    if (!player || !player.playerToken) {
+      throw new Error('Ghế người chơi không còn khả dụng.');
+    }
+
+    const targetSocketId = newSocketId || entry.requesterSocketId;
+    const previousSocketId =
+      player.socketId && player.socketId !== targetSocketId ? player.socketId : null;
+    if (previousSocketId) {
+      this.unbindSocket(previousSocketId);
+    }
+
+    const newPlayerToken = this.generateSecureToken();
+    player.playerToken = newPlayerToken;
+    player.socketId = targetSocketId;
+    player.isConnected = true;
+    player.leftRoom = false;
+    player.disconnectedAt = null;
+    this.bindSocketToRoom(targetSocketId, cleanRoomCode);
+    room.reclaimTickets?.delete(player.id);
+
+    if (room.host.isPlayer && room.host.playerId === player.id) {
+      room.host.hostToken = newPlayerToken;
+      room.host.socketId = targetSocketId;
+      room.hostTransferPending = false;
+    }
+
+    this.touchRoom(cleanRoomCode);
+    return {
+      approved: true,
+      requesterSocketId: entry.requesterSocketId,
+      previousSocketId,
+      playerId: player.id,
+      playerToken: newPlayerToken,
+      seatIndex: player.seatIndex,
+      name: player.name,
     };
   }
 
@@ -933,6 +1110,7 @@ export class RoomService {
     room.mediumInvestigationResult = undefined;
     room.investigationResultsByPlayer = undefined;
     room.reclaimTickets?.clear();
+    room.pendingReclaimRequests?.clear();
     room.recentRequestIds?.clear();
 
     // Reset timers về trạng thái LOBBY
@@ -974,16 +1152,20 @@ export class RoomService {
    * Đưa phòng về lại LOBBY để Host/người chơi có thể chỉnh lại cấu hình trước khi bắt đầu ván mới.
    * Giữ nguyên roster, tokens, settings (bao gồm customDeck), tăng gameGeneration và hồi sinh toàn bộ players.
    */
-  public rematch(roomCode: string, hostToken: string): void {
+  public rematch(roomCode: string, hostToken: string): { alreadyInLobby: boolean } {
     const room = this.rooms.get(roomCode);
     if (!room) throw new Error('Bàn chưa tồn tại hoặc đã kết thúc.');
     if (room.host.hostToken !== hostToken) throw new Error('Chỉ Host mới có quyền khởi động ván mới.');
-    if (!room.gameState || room.gameState.phase !== 'GAME_OVER') {
+    if (room.gameState === null) {
+      return { alreadyInLobby: true };
+    }
+    if (room.gameState.phase !== 'GAME_OVER') {
       throw new Error('Chỉ có thể tái đấu khi ván chơi đã kết thúc (GAME_OVER).');
     }
 
     this.resetRoomToLobbyState(room);
     this.touchRoom(roomCode);
+    return { alreadyInLobby: false };
   }
 
   /**

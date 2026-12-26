@@ -26,9 +26,9 @@ describe('Engine - Role Registry & Single-Source Helpers (48 Roles)', () => {
     }
   });
 
-  it('derives the exact 9 night-hunting wolf role IDs via getNightHuntingWolfRoleIds()', () => {
+  it('derives the exact 10 night-hunting wolf role IDs via getNightHuntingWolfRoleIds()', () => {
     const wolfIds = getNightHuntingWolfRoleIds();
-    expect(wolfIds).toHaveLength(9);
+    expect(wolfIds).toHaveLength(10);
     expect(wolfIds).toEqual(
       expect.arrayContaining([
         'werewolf',
@@ -38,12 +38,12 @@ describe('Engine - Role Registry & Single-Source Helpers (48 Roles)', () => {
         'big_bad_wolf',
         'wolf_accursed',
         'dire_wolf',
+        'sorcerer',
         'white_wolf',
         'shadow_wolf',
       ])
     );
     expect(wolfIds).not.toContain('minion');
-    expect(wolfIds).not.toContain('sorcerer');
     expect(wolfIds).not.toContain('lycan');
   });
 
@@ -51,7 +51,7 @@ describe('Engine - Role Registry & Single-Source Helpers (48 Roles)', () => {
     expect(isWolfSpeciesRole('shadow_wolf')).toBe(true);
     expect(isWolfSpeciesRole('white_wolf')).toBe(true);
     expect(isWolfSpeciesRole('minion')).toBe(false);
-    expect(isWolfSpeciesRole('sorcerer')).toBe(false);
+    expect(isWolfSpeciesRole('sorcerer')).toBe(true);
     expect(isWolfSpeciesRole('lycan')).toBe(false);
 
     expect(isWolfSpeciesPlayer({ roleId: 'shadow_wolf' })).toBe(true);

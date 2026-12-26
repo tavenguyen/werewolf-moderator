@@ -6,6 +6,7 @@ import { ROLES_BY_ID } from '../../engine/roles';
 import { getRoleImage } from '../../assets/roles';
 import { PROJECT_CREDIT } from '../../config/projectMeta';
 import { GameIcon, type GameIconName } from '../../components/GameIcons';
+import { formatSeatBadge } from '../../utils/formatSeat';
 import LeaveOrCloseRoomModal from '../../components/LeaveOrCloseRoomModal';
 import { getRoleSymbol } from '../home/rolesData';
 import type { WinOutcome } from '../../engine/types';
@@ -314,20 +315,12 @@ export default function SummaryScreen({ onNavigate, onOpenRules }: SummaryScreen
           <i aria-hidden="true" />
           <strong>KẾT QUẢ VÁN ĐẤU <span>• PHÒNG #{roomCode}</span></strong>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <div className="summary-header-actions">
           {onOpenRules && (
             <button
               type="button"
+              className="summary-rules-btn"
               onClick={() => onOpenRules('roles')}
-              style={{
-                background: 'rgba(255,255,255,0.06)',
-                border: '1px solid rgba(255,255,255,0.16)',
-                color: '#e2e8f0',
-                borderRadius: '6px',
-                padding: '6px 12px',
-                fontSize: '12px',
-                cursor: 'pointer',
-              }}
             >
               <GameIcon name="scroll" size={14} /> Luật &amp; Vai trò
             </button>
@@ -405,7 +398,7 @@ export default function SummaryScreen({ onNavigate, onOpenRules }: SummaryScreen
                   </div>
                   <div className="summary-role-meta">
                     <div className="summary-role-top">
-                      <span className="summary-seat">#{String(player.seatIndex).padStart(2, '0')}</span>
+                      <span className="summary-seat">{formatSeatBadge(player.seatIndex, rolesList)}</span>
                       <strong className="summary-player-name">{player.name}</strong>
                     </div>
                     <div className="summary-role-bottom">

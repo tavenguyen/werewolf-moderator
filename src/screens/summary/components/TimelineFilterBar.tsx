@@ -1,5 +1,6 @@
 import type { TimelineFilterMode } from '../../../engine/matchLog';
 import type { PlayerId } from '../../../engine/types';
+import { formatSeatBadge } from '../../../utils/formatSeat';
 
 export interface TimelinePlayerChipItem {
   id: PlayerId;
@@ -96,7 +97,7 @@ export default function TimelineFilterBar({
                 className={`tl-player-chip${isSelected ? ' is-active' : ''}`}
                 onClick={() => onSelectPlayer(p.id)}
               >
-                <span className="tl-chip-seat">#{String(p.seatIndex).padStart(2, '0')}</span>
+                <span className="tl-chip-seat">{formatSeatBadge(p.seatIndex, sortedPlayers)}</span>
                 <span>{p.name}</span>
               </button>
             );

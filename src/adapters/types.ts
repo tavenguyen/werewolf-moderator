@@ -16,6 +16,7 @@ export type ResumeFailureReason =
   | 'INVALID_TOKEN'
   | 'NETWORK'
   | 'TIMEOUT'
+  | 'RATE_LIMITED'
   | 'CANCELLED'
   | 'UNKNOWN';
 
@@ -42,6 +43,13 @@ export interface GameSessionState {
   error?: { code: string; message: string } | null;
   roomClosedNotice?: string | null;
   hostTransferredNotice?: { newHostPlayerId: PlayerId; newHostName: string; message: string } | null;
+  pendingReclaimRequests?: Array<{
+    requestId: string;
+    playerId: PlayerId;
+    name: string;
+    seatIndex: number;
+    expiresAt: number;
+  }>;
 }
 
 export interface CreateRoomOptions {
@@ -82,6 +90,15 @@ export interface GameSessionAdapter {
     roomCode: string,
     ticket: string
   ): Promise<{ playerId: PlayerId; seatIndex: number; name: string }>;
+  requestSeatReclaim?(
+    roomCode: string,
+    username: string
+  ): Promise<{ requestId: string; seatIndex: number; name: string; expiresAt: number }>;
+  resolveSeatReclaim?(
+    requestId: string,
+    approve: boolean
+  ): Promise<{ resolved: boolean; approved: boolean }>;
+  forceReconnect?(): Promise<ResumeSessionResult>;
 
   updateSettings(settings: Partial<RoomSettings>): Promise<void>;
   startGame(customRoleIds?: string[]): Promise<void>;

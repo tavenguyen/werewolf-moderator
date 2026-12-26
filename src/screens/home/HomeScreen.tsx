@@ -32,6 +32,23 @@ type Props = {
   isRulesOpen?: boolean;
 };
 
+function readStoredSessionRoomCode(): string | null {
+  if (typeof window === 'undefined') return null;
+  for (const store of [window.localStorage, window.sessionStorage]) {
+    try {
+      const raw = store.getItem('werewolf_socket_session');
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as { roomCode?: unknown };
+      if (typeof parsed?.roomCode === 'string' && parsed.roomCode.trim()) {
+        return parsed.roomCode.trim();
+      }
+    } catch {
+      // ignore storage parse error
+    }
+  }
+  return null;
+}
+
 export default function HomeScreen({ onNavigate: _onNavigate, onPlayerJoined, onOpenRules, isRulesOpen }: Props) {
   const { state, presence, actions, pendingResumePrompt } = useGameSession();
 
@@ -102,9 +119,47 @@ export default function HomeScreen({ onNavigate: _onNavigate, onPlayerJoined, on
   const attemptIdRef = useRef(0);
   const [roomCode, setRoomCode] = useState('');
   const [notice, setNotice] = useState('');
+  const [canRequestReclaim, setCanRequestReclaim] = useState(false);
+  const [reclaimRequestMessage, setReclaimRequestMessage] = useState<string | null>(null);
+  const [isRequestingReclaim, setIsRequestingReclaim] = useState(false);
   const [deviceSelection, setDeviceSelection] = useState<'multi' | 'shared'>('multi');
   const [hostRoleSelection, setHostRoleSelection] = useState<'player' | 'board'>('player');
-  const hasRecoverable = actions.hasRecoverableSession();
+  const [hasRecoverable, setHasRecoverable] = useState<boolean>(() =>
+    actions.hasRecoverableSession()
+  );
+  const [storedRoomCode, setStoredRoomCode] = useState<string | null>(() =>
+    readStoredSessionRoomCode()
+  );
+
+  const actionsWithReclaim = actions as typeof actions & {
+    requestSeatReclaim?: (
+      roomCode: string,
+      username: string
+    ) => Promise<{ requestId: string; seatIndex: number; name: string; expiresAt: number }>;
+  };
+
+  useEffect(() => {
+    const syncRecoveryState = () => {
+      setHasRecoverable(actions.hasRecoverableSession());
+      setStoredRoomCode(readStoredSessionRoomCode());
+    };
+    syncRecoveryState();
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        syncRecoveryState();
+      }
+    };
+    window.addEventListener('storage', syncRecoveryState);
+    window.addEventListener('focus', syncRecoveryState);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.removeEventListener('storage', syncRecoveryState);
+      window.removeEventListener('focus', syncRecoveryState);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [actions, pendingResumePrompt]);
+
+  const recoveryRoomCode = pendingResumePrompt?.roomCode ?? storedRoomCode;
 
   // Realtime Presence: Kết nối sớm để hiển thị số người đang online trên màn hình chính
   useEffect(() => {
@@ -398,6 +453,8 @@ export default function HomeScreen({ onNavigate: _onNavigate, onPlayerJoined, on
     const myAttemptId = ++attemptIdRef.current;
     setIsLoading(true);
     setNotice('');
+    setCanRequestReclaim(false);
+    setReclaimRequestMessage(null);
 
     try {
       if (action === 'join') {
@@ -423,11 +480,39 @@ export default function HomeScreen({ onNavigate: _onNavigate, onPlayerJoined, on
       if (attemptIdRef.current !== myAttemptId) return;
       const msg = err instanceof Error ? err.message : 'Không thể thực hiện thao tác';
       setNotice(msg);
+      if (action === 'join' && msg.toLowerCase().includes('đã bắt đầu')) {
+        setCanRequestReclaim(true);
+      }
     } finally {
       if (attemptIdRef.current === myAttemptId) {
         submittingRef.current = false;
         setIsLoading(false);
       }
+    }
+  };
+
+  const handleRequestSeatReclaim = async () => {
+    if (isRequestingReclaim || !actionsWithReclaim.requestSeatReclaim) return;
+    const cleanCode = extractRoomCodeFromInput(roomCode);
+    const cleanName = sanitizeNickname(nickname);
+    if (cleanCode.length !== 4 || cleanName.length === 0) {
+      setNotice('Vui lòng nhập đủ 4 số mã bàn và tên của bạn.');
+      return;
+    }
+    triggerHaptic();
+    setIsRequestingReclaim(true);
+    setNotice('');
+    try {
+      await actionsWithReclaim.requestSeatReclaim(cleanCode, cleanName);
+      setReclaimRequestMessage(
+        'Đã gửi yêu cầu tới Quản trò. Giữ màn hình này mở để tự động vào lại khi được duyệt.'
+      );
+      setCanRequestReclaim(false);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Không thể gửi yêu cầu vào lại ghế.';
+      setNotice(msg);
+    } finally {
+      setIsRequestingReclaim(false);
     }
   };
 
@@ -617,6 +702,8 @@ export default function HomeScreen({ onNavigate: _onNavigate, onPlayerJoined, on
                     <span>
                       {pendingResumePrompt
                         ? `Phòng #${pendingResumePrompt.roomCode} · Bạn đã rời web một lúc`
+                        : recoveryRoomCode
+                        ? `Phòng #${recoveryRoomCode} · Quay lại bàn đấu trước khi rời đi`
                         : 'Quay lại bàn đấu trước khi rời đi'}
                     </span>
                   </div>
@@ -662,6 +749,8 @@ export default function HomeScreen({ onNavigate: _onNavigate, onPlayerJoined, on
                   actions.clearRoomClosedNotice();
                   setActiveModal('join');
                   setNotice('');
+                  setCanRequestReclaim(false);
+                  setReclaimRequestMessage(null);
                 }}
               >
                 <span className="btn-text">Vào bàn</span>
@@ -676,6 +765,8 @@ export default function HomeScreen({ onNavigate: _onNavigate, onPlayerJoined, on
                   actions.clearRoomClosedNotice();
                   setActiveModal('create');
                   setNotice('');
+                  setCanRequestReclaim(false);
+                  setReclaimRequestMessage(null);
                 }}
               >
                 <span className="btn-text">Lập bàn</span>
@@ -825,10 +916,14 @@ export default function HomeScreen({ onNavigate: _onNavigate, onPlayerJoined, on
                       event.preventDefault();
                       const pasted = event.clipboardData.getData('text');
                       setNotice('');
+                      setCanRequestReclaim(false);
+                      setReclaimRequestMessage(null);
                       setRoomCode(extractRoomCodeFromInput(pasted));
                     }}
                     onChange={(event) => {
                       setNotice('');
+                      setCanRequestReclaim(false);
+                      setReclaimRequestMessage(null);
                       setRoomCode(extractRoomCodeFromInput(event.target.value));
                     }}
                   />
@@ -858,6 +953,8 @@ export default function HomeScreen({ onNavigate: _onNavigate, onPlayerJoined, on
                   enterKeyHint="go"
                   onChange={(event) => {
                     setNotice('');
+                    setCanRequestReclaim(false);
+                    setReclaimRequestMessage(null);
                     setNickname(event.target.value);
                   }}
                   placeholder="Tên của bạn"
@@ -886,15 +983,57 @@ export default function HomeScreen({ onNavigate: _onNavigate, onPlayerJoined, on
                 </button>
               )}
 
-              {actions.hasRecoverableSession() && (
+              {hasRecoverable && (
                 <button
                   type="button"
                   className="join-reconnect-inline"
                   disabled={isLoading}
                   onClick={handleReconnect}
                 >
-                  <span>Khôi phục ván chơi dở gần nhất</span>
+                  <span>
+                    {recoveryRoomCode
+                      ? `Khôi phục ván chơi dở (Phòng #${recoveryRoomCode})`
+                      : 'Khôi phục ván chơi dở gần nhất'}
+                  </span>
                 </button>
+              )}
+
+              {canRequestReclaim && actionsWithReclaim.requestSeatReclaim && !reclaimRequestMessage && (
+                <button
+                  type="button"
+                  className="home-button"
+                  style={{
+                    width: '100%',
+                    border: '1px solid rgba(212, 175, 55, 0.55)',
+                    background: 'rgba(212, 175, 55, 0.14)',
+                    color: '#f5d77f',
+                    fontWeight: 600,
+                  }}
+                  disabled={isRequestingReclaim || isLoading}
+                  onClick={() => void handleRequestSeatReclaim()}
+                >
+                  <span>
+                    {isRequestingReclaim
+                      ? 'Đang gửi yêu cầu...'
+                      : 'Xin Quản trò cho vào lại ghế'}
+                  </span>
+                </button>
+              )}
+
+              {reclaimRequestMessage && (
+                <div
+                  className="home-modal-alert"
+                  role="status"
+                  aria-live="polite"
+                  style={{
+                    borderColor: 'rgba(121, 215, 153, 0.5)',
+                    background: 'rgba(34, 197, 94, 0.14)',
+                    color: '#bbf7d0',
+                  }}
+                >
+                  <span className="home-alert-icon"><GameIcon name="check" size={14} /></span>
+                  <span>{reclaimRequestMessage}</span>
+                </div>
               )}
 
               {notice && (

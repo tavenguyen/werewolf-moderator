@@ -1211,5 +1211,34 @@ describe('Realtime Backend - Projections & Targets for Phase 3 (wolf_accursed, b
       expect(spellView!.validTargets).toContain(spellcaster.id);
       expect(spellView!.validTargets).not.toContain(villager.id);
     });
+
+    it('wolves and minion see sorcerer as a wolf teammate while minion stays hidden', async () => {
+      const roles = ['werewolf', 'sorcerer', 'minion', 'seer', 'villager', 'villager'];
+      const { roomCode, players } = await setupGame(roles);
+      const room = roomService.getRoom(roomCode)!;
+      const wolf = players.find((p) =>
+        room.gameState!.players.some((gp) => gp.id === p.id && gp.roleId === 'werewolf')
+      )!;
+      const sorcerer = players.find((p) =>
+        room.gameState!.players.some((gp) => gp.id === p.id && gp.roleId === 'sorcerer')
+      )!;
+      const minion = players.find((p) =>
+        room.gameState!.players.some((gp) => gp.id === p.id && gp.roleId === 'minion')
+      )!;
+
+      const wolfView = createPlayerPrivateView(room, wolf.id)!;
+      expect(wolfView.teammates.some((t) => t.id === sorcerer.id && t.roleId === 'sorcerer')).toBe(
+        true
+      );
+      expect(wolfView.teammates.some((t) => t.id === minion.id)).toBe(false);
+
+      const minionView = createPlayerPrivateView(room, minion.id)!;
+      expect(
+        minionView.teammates.some((t) => t.id === sorcerer.id && t.roleId === 'sorcerer')
+      ).toBe(true);
+      expect(minionView.teammates.some((t) => t.id === wolf.id && t.roleId === 'werewolf')).toBe(
+        true
+      );
+    });
   });
 });

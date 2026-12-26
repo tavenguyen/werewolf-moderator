@@ -320,7 +320,7 @@ describe('Phase 1 Roles - Passive & Day Event Roles', () => {
       expect(evaluateBearGrowl(state)).toBe(false);
     });
 
-    it('gấu KHÔNG gầm khi ngồi cạnh Minion, Sorcerer hoặc Lycan', () => {
+    it('gấu KHÔNG gầm khi ngồi cạnh Minion hoặc Lycan', () => {
       // p1: minion (seat 0)
       // p2: bear_tamer (seat 1)
       // p3: lycan (seat 2)

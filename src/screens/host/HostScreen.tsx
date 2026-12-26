@@ -15,6 +15,7 @@ import { useServerCountdown } from '../../utils/useServerCountdown';
 import { generateQrSvgString } from '../../utils/qrCodeSvg';
 import { getAfkMinutes } from '../../utils/mobileEnv';
 import { GameIcon } from '../../components/GameIcons';
+import { formatSeatBadge } from '../../utils/formatSeat';
 import QuickEndGameModal from '../../components/QuickEndGameModal';
 import LeaveOrCloseRoomModal from '../../components/LeaveOrCloseRoomModal';
 import ReclaimTicketModal from '../../components/ReclaimTicketModal';
@@ -341,11 +342,18 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
     }
   };
 
-  const isHostPlayer = Boolean(hostView?.isHostPlayer);
-  const hostPlayerId = state.playerId || state.privateView?.playerId || hostView?.hostPlayerId;
+  const publicViewWithHost = publicView as
+    | (typeof publicView & { isHostPlayer?: boolean; hostPlayerId?: string | null })
+    | null;
+  const isHostPlayer = Boolean(hostView?.isHostPlayer ?? publicViewWithHost?.isHostPlayer);
+  const myPlayerId = state.playerId || state.privateView?.playerId || null;
+  const authoritativeHostPlayerId =
+    publicViewWithHost?.hostPlayerId ?? hostView?.hostPlayerId ?? null;
   const livingPlayers = players.filter((p) => p.isAlive);
   const eliminatablePlayers = isHostPlayer
-    ? livingPlayers.filter((p) => p.seatIndex !== 0 && p.id !== hostPlayerId)
+    ? livingPlayers.filter((p) =>
+        authoritativeHostPlayerId ? p.id !== authoritativeHostPlayerId : p.id !== myPlayerId
+      )
     : livingPlayers;
   const deadPlayers = players.filter((p) => !p.isAlive);
   const isUrgent = remainingTime <= 30;
@@ -551,7 +559,7 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
                 key={player.id}
               >
                 <div className="host-player-name">
-                  <span className="host-seat">#{String(player.seatIndex).padStart(2, '0')}</span>
+                  <span className="host-seat">{formatSeatBadge(player.seatIndex, players)}</span>
                   <i
                     className={`host-connect-dot ${player.isConnected ? 'is-online' : 'is-offline'}`}
                     title={

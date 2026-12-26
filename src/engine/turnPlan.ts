@@ -16,7 +16,7 @@ export interface NightTurnPlanItem {
 
 /**
  * Danh sách các role Ma sói có khả năng cắn đêm trực tiếp.
- * Không bao gồm minion hoặc sorcerer.
+ * Không bao gồm minion.
  */
 export const BITING_WOLF_ROLES = new Set(
   getNightHuntingWolfRoleIds().filter((id) => id !== 'dream_wolf')
@@ -24,9 +24,9 @@ export const BITING_WOLF_ROLES = new Set(
 
 /**
  * Kiểm tra xem có bất kỳ Ma sói cắn đêm nào đã chết hay chưa.
- * Bao gồm werewolf, wolf_cub, white_wolf, lone_wolf, big_bad_wolf, wolf_accursed, dire_wolf,
+ * Bao gồm werewolf, wolf_cub, white_wolf, lone_wolf, big_bad_wolf, wolf_accursed, dire_wolf, sorcerer,
  * hoặc cursed / wild_child đã biến thành Ma Sói và chết với roleId='werewolf'.
- * Không tính minion hoặc sorcerer.
+ * Không tính minion.
  */
 export function hasAnyBitingWolfDied(state: GameState): boolean {
   return (
@@ -236,15 +236,15 @@ export function generateNightTurnPlan(state: GameState): NightTurnPlanItem[] {
     (p) =>
       WOLF_PACK_ROLE_IDS.has(p.roleId) ||
       WOLF_PACK_ROLE_IDS.has(p.initialRoleId) ||
-      (p.faction === 'WEREWOLF' && p.roleId !== 'minion' && p.roleId !== 'sorcerer')
+      (p.faction === 'WEREWOLF' && p.roleId !== 'minion')
   );
 
   if (hasWolfPackRole) {
     const wakingWolves = effectivePlayers.filter((p) => {
       if (!p.isAlive) return false;
       if (p.faction !== 'WEREWOLF' && p.roleId !== 'white_wolf') return false;
-      // Minion và Sorcerer không cắn cùng bầy
-      if (p.roleId === 'minion' || p.roleId === 'sorcerer') return false;
+      // Minion không cắn cùng bầy
+      if (p.roleId === 'minion') return false;
       // Dream wolf chỉ thức khi đã thức tỉnh
       if (p.roleId === 'dream_wolf' && !dreamWolfAwakened) return false;
       return true;
@@ -303,6 +303,22 @@ export function generateNightTurnPlan(state: GameState): NightTurnPlanItem[] {
       isFake: !canAct,
       canAct,
       audioKey: 'night_big_bad_wolf',
+    });
+  }
+
+  // 4d. Pháp sư sói (Sorcerer) - Mỗi đêm (Priority 34, ngay sau bầy Sói)
+  if (hasRole('sorcerer')) {
+    const aliveSorcerer = effectivePlayers.find((p) => p.isAlive && p.roleId === 'sorcerer');
+    plan.push({
+      roleId: 'sorcerer',
+      turnKey: 'sorcerer',
+      priority: 34,
+      titleVi: 'Pháp sư sói',
+      titleEn: 'Sorcerer',
+      activePlayerIds: aliveSorcerer ? [aliveSorcerer.id] : [],
+      isFake: !aliveSorcerer,
+      canAct: Boolean(aliveSorcerer),
+      audioKey: 'night_sorcerer',
     });
   }
 
@@ -425,22 +441,6 @@ export function generateNightTurnPlan(state: GameState): NightTurnPlanItem[] {
       isFake: !aliveMedium,
       canAct: Boolean(aliveMedium),
       audioKey: 'night_medium',
-    });
-  }
-
-  // 7. Pháp sư sói (Sorcerer) - Mỗi đêm
-  if (hasRole('sorcerer')) {
-    const aliveSorcerer = effectivePlayers.find((p) => p.isAlive && p.roleId === 'sorcerer');
-    plan.push({
-      roleId: 'sorcerer',
-      turnKey: 'sorcerer',
-      priority: 45,
-      titleVi: 'Pháp sư sói',
-      titleEn: 'Sorcerer',
-      activePlayerIds: aliveSorcerer ? [aliveSorcerer.id] : [],
-      isFake: !aliveSorcerer,
-      canAct: Boolean(aliveSorcerer),
-      audioKey: 'night_sorcerer',
     });
   }
 

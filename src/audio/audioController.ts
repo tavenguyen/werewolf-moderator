@@ -2786,17 +2786,12 @@ export class AudioController {
     let startAtCtxTime: number | undefined;
     if (targetLocalMs !== undefined && Number.isFinite(targetLocalMs)) {
       const deltaSec = (targetLocalMs - Date.now()) / 1000;
-      if (deltaSec < -3.0) {
-        return false;
-      }
       if (deltaSec > 0) {
         startAtCtxTime = ctx.currentTime + deltaSec;
       } else if (deltaSec > -1.5) {
-        const seekSec = Math.abs(deltaSec);
-        if (buffer.duration > 0 && seekSec >= buffer.duration) {
-          return false;
-        }
-        offsetSec = seekSec;
+        offsetSec = Math.min(Math.abs(deltaSec), Math.max(0, (buffer.duration || 0) - 0.1));
+      } else {
+        offsetSec = 0;
       }
     }
 
@@ -3361,6 +3356,77 @@ export class AudioController {
     this.lastPlayedTurnKey = null;
   }
 
+  public resetServerCueSync(): void {
+    this.lastServerCueSeq = null;
+    this.lastPlayedTurnKey = null;
+    this.pendingTurnKey = null;
+    this.pendingTurnSetAt = null;
+  }
+
+  public preloadTurnAudioKeys(turnKeys: readonly string[]): void {
+    if (!Array.isArray(turnKeys) || turnKeys.length === 0) return;
+
+    const uniqueKeys = new Set<string>();
+    for (const turnKey of turnKeys) {
+      const primary = NARRATION_PROMPTS[turnKey];
+      if (primary?.audioKey) {
+        uniqueKeys.add(primary.audioKey);
+      }
+      const variations = NARRATION_VARIATIONS[turnKey];
+      if (variations) {
+        for (const variant of variations) {
+          if (variant?.audioKey) {
+            uniqueKeys.add(variant.audioKey);
+          }
+        }
+      }
+    }
+
+    const keysToFetch = Array.from(uniqueKeys).filter(
+      (key) => Boolean(AUDIO_MANIFEST[key]) && !this.decodedBytesCache.has(key)
+    );
+    if (keysToFetch.length === 0) return;
+
+    const concurrency = 3;
+    let nextIndex = 0;
+
+    const worker = async (): Promise<void> => {
+      while (nextIndex < keysToFetch.length) {
+        const idx = nextIndex;
+        nextIndex += 1;
+        const audioKey = keysToFetch[idx];
+        if (!audioKey) continue;
+        try {
+          const result = await this.fetchDecodedAudioBytes(audioKey);
+          if (
+            result.ok &&
+            this.ctx &&
+            this.ctx.state === 'running' &&
+            !this.bufferCache.has(audioKey) &&
+            typeof this.ctx.decodeAudioData === 'function'
+          ) {
+            const ctx = this.ctx;
+            try {
+              const buffer = await decodeAudioDataCompat(ctx, result.bytes);
+              if (!this.bufferCache.has(audioKey)) {
+                this.setCachedBuffer(audioKey, buffer);
+              }
+            } catch {
+              // Swallow best-effort decode errors during background preload
+            }
+          }
+        } catch {
+          // Swallow fetch errors during background preload
+        }
+      }
+    };
+
+    const workerCount = Math.min(concurrency, keysToFetch.length);
+    for (let i = 0; i < workerCount; i += 1) {
+      void worker();
+    }
+  }
+
   private selectPromptForTurn(turnKey: string): NarrationPrompt | undefined {
     const variations = NARRATION_VARIATIONS[turnKey];
     if (variations && variations.length > 0) {
@@ -3418,6 +3484,7 @@ export class AudioController {
     turnKey?: string,
     ignoreVoicePolicy = false,
     targetLocalMs?: number,
+    isTurn = false,
   ): void {
     const voiceBlocked = ignoreVoicePolicy
       ? this.isMuted
@@ -3427,6 +3494,14 @@ export class AudioController {
       onComplete?.();
       return;
     }
+
+    const markTurnPlaybackStarted = () => {
+      if (isTurn && turnKey) {
+        this.pendingTurnKey = null;
+        this.pendingTurnSetAt = null;
+        this.lastPlayedTurnKey = turnKey;
+      }
+    };
 
     // Nếu môi trường không có AudioContext (như bun test / node), dừng ở đây và hoàn tất
     const ctx = this.ensureContext();
@@ -3479,34 +3554,34 @@ export class AudioController {
     const maxSafetyMs = Math.max(4000, (prompt.durationMs ?? 6000) + 2000);
     this.voiceSafetyTimer = setTimeout(finishVoice, maxSafetyMs);
 
-    // Thử tải audio biến thể qua Web Audio; nếu thiếu thì fallback về NARRATION_PROMPTS[turnKey].
+    const tryHtmlFallback = async (audioKey: string): Promise<boolean> => {
+      const bytesResult = await this.fetchDecodedAudioBytes(audioKey);
+      if (seq !== this.narrationSeq) return false;
+      if (!bytesResult.ok) return false;
+      return this.playHtmlAudioFallback(audioKey, bytesResult.bytes, seq, maxSafetyMs, finishVoice);
+    };
+
+    // Thử tải audio biến thể qua Web Audio; nếu Web Audio bị khóa hoặc decode lỗi thì fallback HTML5 <audio> MP3 Blob.
     void (async () => {
       try {
-        let activeCtx = ctx;
+        let activeCtx: AudioContext | null = ctx;
+        let webAudioReady = false;
         if (activeCtx.state === 'suspended' || (activeCtx.state as string) === 'interrupted') {
           const unlocked = await this.unlockAudio();
           if (seq !== this.narrationSeq) return;
-          if (!unlocked || !this.ctx || this.ctx.state !== 'running') {
-            finishVoice();
-            return;
+          if (unlocked && this.ctx && this.ctx.state === 'running') {
+            activeCtx = this.ctx;
+            webAudioReady = true;
+          } else {
+            activeCtx = null;
           }
-          activeCtx = this.ctx;
+        } else if (activeCtx.state === 'running') {
+          webAudioReady = true;
         }
 
-        const played = await this.playVoiceBuffer(
-          prompt.audioKey,
-          activeCtx,
-          seq,
-          finishVoice,
-          ignoreVoicePolicy,
-          maxSafetyMs,
-          targetLocalMs,
-        );
-        if (played || seq !== this.narrationSeq) return;
-
-        if (fallbackPrompt && fallbackPrompt.audioKey !== prompt.audioKey) {
-          const fallbackPlayed = await this.playVoiceBuffer(
-            fallbackPrompt.audioKey,
+        if (webAudioReady && activeCtx) {
+          const played = await this.playVoiceBuffer(
+            prompt.audioKey,
             activeCtx,
             seq,
             finishVoice,
@@ -3514,7 +3589,55 @@ export class AudioController {
             maxSafetyMs,
             targetLocalMs,
           );
-          if (fallbackPlayed || seq !== this.narrationSeq) return;
+          if (seq !== this.narrationSeq) return;
+          if (played) {
+            markTurnPlaybackStarted();
+            return;
+          }
+
+          if (fallbackPrompt && fallbackPrompt.audioKey !== prompt.audioKey) {
+            const fallbackPlayed = await this.playVoiceBuffer(
+              fallbackPrompt.audioKey,
+              activeCtx,
+              seq,
+              finishVoice,
+              ignoreVoicePolicy,
+              maxSafetyMs,
+              targetLocalMs,
+            );
+            if (seq !== this.narrationSeq) return;
+            if (fallbackPlayed) {
+              markTurnPlaybackStarted();
+              return;
+            }
+          }
+        }
+
+        if (!this.playbackContext.isPaused || ignoreVoicePolicy) {
+          const voiceBlockedNow = ignoreVoicePolicy
+            ? this.isMuted
+            : this.isEffectivelyVoiceMuted(turnKey);
+          if (!voiceBlockedNow) {
+            const htmlPlayed = await tryHtmlFallback(prompt.audioKey);
+            if (seq !== this.narrationSeq) return;
+            if (htmlPlayed) {
+              markTurnPlaybackStarted();
+              return;
+            }
+            if (fallbackPrompt && fallbackPrompt.audioKey !== prompt.audioKey) {
+              const htmlFallbackPlayed = await tryHtmlFallback(fallbackPrompt.audioKey);
+              if (seq !== this.narrationSeq) return;
+              if (htmlFallbackPlayed) {
+                markTurnPlaybackStarted();
+                return;
+              }
+            }
+          }
+        }
+
+        if (!webAudioReady && isTurn && turnKey) {
+          this.pendingTurnKey = turnKey;
+          this.pendingTurnSetAt = Date.now();
         }
         finishVoice();
       } catch {
@@ -3890,17 +4013,9 @@ export class AudioController {
       onComplete?.();
       return;
     }
-    if (typeof window !== 'undefined' && (!this.ctx || this.ctx.state !== 'running')) {
-      this.pendingTurnKey = turnKey;
-      this.pendingTurnSetAt = Date.now();
-      this.setSubtitle(prompt.subtitle);
-      onComplete?.();
-      return;
+    if (typeof window === 'undefined') {
+      this.lastPlayedTurnKey = turnKey;
     }
-
-    this.pendingTurnKey = null;
-    this.pendingTurnSetAt = null;
-    this.lastPlayedTurnKey = turnKey;
 
     // 2. Phụ đề trực quan
     this.setSubtitle(prompt.subtitle);
@@ -3910,14 +4025,14 @@ export class AudioController {
 
     // 4. Dừng voice trước đó và phát câu lệnh mới
     const seq = this.resetVoicePlayback();
-    this.playPromptAudio(prompt, fallbackPrompt, seq, onComplete, turnKey);
+    this.playPromptAudio(prompt, fallbackPrompt, seq, onComplete, turnKey, false, undefined, true);
   }
 
   /**
    * Phát audio cue được đồng bộ từ server (MULTI_DEVICE):
    * - Khử trùng lặp theo seq (trừ khi force = true).
    * - Chọn biến thể cố định theo variationIndex để mọi máy phát cùng một câu.
-   * - Bỏ qua cue đã trễ > 3.0s; lên lịch Web Audio nếu chưa tới giờ; seek bù nếu trễ < 1.5s.
+   * - Chỉ bỏ qua cue quá cũ trước khi tải (overlay > 5s, turn > 12s); lên lịch Web Audio nếu chưa tới giờ; seek bù nếu trễ < 1.5s; phát từ đầu nếu tải 4G chậm.
    */
   public playAudioCue(cue: AudioCuePayload, serverClockOffsetMs: number): void {
     if (!cue || typeof cue.audioKey !== 'string') return;
@@ -3933,7 +4048,7 @@ export class AudioController {
       this.lastServerCueSeq = cue.seq;
     }
 
-    if (deltaSec < -3.0) {
+    if ((cue.mode === 'overlay' && deltaSec < -5.0) || (cue.mode === 'turn' && deltaSec < -12.0)) {
       return;
     }
 
@@ -3953,13 +4068,13 @@ export class AudioController {
     void this.unlockAudio();
 
     if (cue.mode === 'turn') {
-      this.lastPlayedTurnKey = cue.audioKey;
       this.setSubtitle(prompt.subtitle);
     }
 
     const muteReason = this.getVoiceMuteReason(cue.audioKey);
     if (muteReason !== null) {
       if (cue.mode === 'turn') {
+        this.lastPlayedTurnKey = cue.audioKey;
         this.playTransitionChime();
         this.resetVoicePlayback();
         this.duckBGM(false);
@@ -3967,22 +4082,21 @@ export class AudioController {
       return;
     }
 
-    if (typeof window !== 'undefined' && (!this.ctx || this.ctx.state !== 'running')) {
-      if (cue.mode === 'turn') {
-        this.pendingTurnKey = cue.audioKey;
-        this.pendingTurnSetAt = Date.now();
-      }
-      return;
-    }
-
     if (cue.mode === 'turn') {
-      this.pendingTurnKey = null;
-      this.pendingTurnSetAt = null;
       this.playTransitionChime();
     }
 
     const seq = this.resetVoicePlayback();
-    this.playPromptAudio(prompt, fallbackPrompt, seq, undefined, cue.audioKey, false, targetLocalMs);
+    this.playPromptAudio(
+      prompt,
+      fallbackPrompt,
+      seq,
+      undefined,
+      cue.audioKey,
+      false,
+      targetLocalMs,
+      cue.mode === 'turn',
+    );
   }
 
   /**

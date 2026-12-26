@@ -235,7 +235,7 @@ describe('AudioController v3.9.0 hardening', () => {
     controller.stopAll();
   });
 
-  it('playAudioCue skips stale cues (>3s late), schedules future cues, and seeks late-join cues (<1.5s late)', async () => {
+  it('playAudioCue skips truly stale cues (turn >12s, overlay >5s), schedules future cues, and seeks late-join cues (<1.5s late)', async () => {
     const controller = new AudioController();
     const { ctx, fakeBuffer, startCalls } = createFakeAudioContext();
     attachFakeAudioContext(controller, ctx);
@@ -249,14 +249,28 @@ describe('AudioController v3.9.0 hardening', () => {
 
     const now = Date.now();
 
-    // 1. Stale cue (> 3s late) -> skipped
+    // 1. Stale turn cue (> 12s late) -> skipped
     controller.playAudioCue(
       {
         seq: 1,
         audioKey: 'wolf_pack',
         variationIndex: 0,
-        playAtServerMs: now - 4000,
+        playAtServerMs: now - 13000,
         mode: 'turn',
+      },
+      0
+    );
+    await new Promise((r) => setTimeout(r, 20));
+    expect(startCalls.length).toBe(0);
+
+    // 1b. Stale overlay cue (> 5s late) -> skipped
+    controller.playAudioCue(
+      {
+        seq: 2,
+        audioKey: 'wolf_pack',
+        variationIndex: 0,
+        playAtServerMs: now - 6000,
+        mode: 'overlay',
       },
       0
     );
@@ -266,7 +280,7 @@ describe('AudioController v3.9.0 hardening', () => {
     // 2. Future cue (+0.5s with serverClockOffsetMs = 1000)
     controller.playAudioCue(
       {
-        seq: 2,
+        seq: 3,
         audioKey: 'wolf_pack',
         variationIndex: 0,
         playAtServerMs: Date.now() + 1000 + 500,
@@ -282,7 +296,7 @@ describe('AudioController v3.9.0 hardening', () => {
     // 3. Late-join cue (-0.6s) -> seeks into buffer
     controller.playAudioCue(
       {
-        seq: 3,
+        seq: 4,
         audioKey: 'wolf_pack',
         variationIndex: 0,
         playAtServerMs: Date.now() - 600,
@@ -294,6 +308,147 @@ describe('AudioController v3.9.0 hardening', () => {
     expect(startCalls.length).toBe(2);
     expect(startCalls[1].offset).toBeGreaterThan(0.5);
     expect(startCalls[1].offset).toBeLessThan(0.85);
+
+    controller.stopAll();
+  });
+
+  it('playAudioCue for witch at deltaSec = -4.15 plays from offsetSec = 0 instead of dropping', async () => {
+    const controller = new AudioController();
+    const { ctx, fakeBuffer, startCalls } = createFakeAudioContext();
+    attachFakeAudioContext(controller, ctx);
+
+    const anyCtrl = controller as unknown as {
+      setCachedBuffer: (k: string, b: AudioBuffer) => void;
+    };
+    for (const v of NARRATION_VARIATIONS.witch) {
+      anyCtrl.setCachedBuffer(v.audioKey, fakeBuffer);
+    }
+
+    controller.playAudioCue(
+      {
+        seq: 1,
+        audioKey: 'witch',
+        variationIndex: 0,
+        playAtServerMs: Date.now() - 4150,
+        mode: 'turn',
+      },
+      0
+    );
+    await new Promise((r) => setTimeout(r, 20));
+
+    expect(startCalls.length).toBe(1);
+    expect(startCalls[0].offset ?? 0).toBe(0);
+
+    controller.stopAll();
+  });
+
+  it('playAudioCue awaits async unlockAudio when ctx.state is suspended without bailing early', async () => {
+    const controller = new AudioController();
+    const { ctx, fakeBuffer, startCalls } = createFakeAudioContext();
+    (ctx as unknown as { state: AudioContextState }).state = 'suspended';
+    (ctx as unknown as { resume: () => Promise<void> }).resume = async () => {
+      await new Promise((r) => setTimeout(r, 15));
+      (ctx as unknown as { state: AudioContextState }).state = 'running';
+    };
+    attachFakeAudioContext(controller, ctx);
+
+    const anyCtrl = controller as unknown as {
+      setCachedBuffer: (k: string, b: AudioBuffer) => void;
+    };
+    for (const v of NARRATION_VARIATIONS.seer) {
+      anyCtrl.setCachedBuffer(v.audioKey, fakeBuffer);
+    }
+
+    controller.playAudioCue(
+      {
+        seq: 1,
+        audioKey: 'seer',
+        variationIndex: 0,
+        playAtServerMs: Date.now() + 50,
+        mode: 'turn',
+      },
+      0
+    );
+
+    await new Promise((r) => setTimeout(r, 50));
+    expect(startCalls.length).toBe(1);
+
+    controller.stopAll();
+  });
+
+  it('resetServerCueSync allows seq = 1 in a new room after previous room reached seq = 50', async () => {
+    const controller = new AudioController();
+    const { ctx, fakeBuffer, startCalls } = createFakeAudioContext();
+    attachFakeAudioContext(controller, ctx);
+
+    const anyCtrl = controller as unknown as {
+      setCachedBuffer: (k: string, b: AudioBuffer) => void;
+    };
+    for (const v of NARRATION_VARIATIONS.wolf_pack) {
+      anyCtrl.setCachedBuffer(v.audioKey, fakeBuffer);
+    }
+
+    controller.playAudioCue(
+      {
+        seq: 50,
+        audioKey: 'wolf_pack',
+        variationIndex: 0,
+        playAtServerMs: Date.now() + 50,
+        mode: 'turn',
+      },
+      0
+    );
+    await new Promise((r) => setTimeout(r, 20));
+    expect(startCalls.length).toBe(1);
+
+    // Without reset, seq = 1 is ignored as duplicate/stale
+    controller.playAudioCue(
+      {
+        seq: 1,
+        audioKey: 'wolf_pack',
+        variationIndex: 0,
+        playAtServerMs: Date.now() + 50,
+        mode: 'turn',
+      },
+      0
+    );
+    await new Promise((r) => setTimeout(r, 20));
+    expect(startCalls.length).toBe(1);
+
+    // After resetServerCueSync, seq = 1 plays
+    controller.resetServerCueSync();
+    controller.playAudioCue(
+      {
+        seq: 1,
+        audioKey: 'wolf_pack',
+        variationIndex: 0,
+        playAtServerMs: Date.now() + 50,
+        mode: 'turn',
+      },
+      0
+    );
+    await new Promise((r) => setTimeout(r, 20));
+    expect(startCalls.length).toBe(2);
+
+    controller.stopAll();
+  });
+
+  it('preloadTurnAudioKeys prefetches both primary and _v2 variation keys', async () => {
+    const controller = new AudioController();
+    const fetchedUrls: string[] = [];
+
+    globalThis.fetch = (async (url: string | URL | Request) => {
+      fetchedUrls.push(String(url));
+      return new Response(new ArrayBuffer(0), { status: 404 });
+    }) as unknown as typeof fetch;
+
+    controller.preloadTurnAudioKeys(['witch', 'seer']);
+    await new Promise((r) => setTimeout(r, 30));
+
+    expect(fetchedUrls).toContain(AUDIO_MANIFEST.witch.path);
+    expect(fetchedUrls).toContain(AUDIO_MANIFEST.witch_v2.path);
+    expect(fetchedUrls).toContain(AUDIO_MANIFEST.seer.path);
+    expect(fetchedUrls).toContain(AUDIO_MANIFEST.seer_v2.path);
 
     controller.stopAll();
   });

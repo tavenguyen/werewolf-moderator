@@ -1,0 +1,235 @@
+.conn-status-stack {
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1250;
+  width: min(94vw, 520px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.conn-status-bar,
+.reclaim-approval-banner {
+  pointer-events: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(24, 18, 15, 0.96);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+  color: #f0e6d2;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.conn-status-bar {
+  border: 1px solid rgba(245, 158, 11, 0.55);
+}
+
+.conn-status-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.conn-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f59e0b;
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.85);
+  flex-shrink: 0;
+  animation: connPulse 1.4s ease-in-out infinite;
+}
+
+.conn-status-text {
+  color: #fde68a;
+  font-weight: 600;
+}
+
+.conn-status-actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.conn-status-btn {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 7px;
+  border: 1px solid rgba(212, 175, 55, 0.6);
+  background: rgba(212, 175, 55, 0.16);
+  color: #f5d77f;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.conn-status-btn:hover:not(:disabled) {
+  background: rgba(212, 175, 55, 0.28);
+  border-color: rgba(212, 175, 55, 0.85);
+}
+
+.conn-status-btn:focus-visible,
+.reclaim-approval-btn:focus-visible {
+  outline: 2px solid #f5d77f;
+  outline-offset: 2px;
+}
+
+.conn-status-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.conn-status-error {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(185, 28, 28, 0.22);
+  border: 1px solid rgba(239, 68, 68, 0.42);
+  color: #fca5a5;
+  font-size: 12px;
+}
+
+.reclaim-approval-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.reclaim-approval-banner {
+  border: 1px solid rgba(212, 175, 55, 0.58);
+  background: rgba(28, 21, 18, 0.97);
+}
+
+.reclaim-approval-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.reclaim-approval-icon {
+  color: #f5d77f;
+  flex-shrink: 0;
+}
+
+.reclaim-approval-text {
+  color: #f0e6d2;
+  overflow-wrap: anywhere;
+}
+
+.reclaim-approval-text strong {
+  color: #f5d77f;
+}
+
+.reclaim-approval-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.reclaim-approval-btn {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.reclaim-approval-btn.is-approve {
+  border: 1px solid rgba(121, 215, 153, 0.65);
+  background: rgba(34, 197, 94, 0.2);
+  color: #bbf7d0;
+}
+
+.reclaim-approval-btn.is-approve:hover:not(:disabled) {
+  background: rgba(34, 197, 94, 0.34);
+  border-color: rgba(121, 215, 153, 0.9);
+}
+
+.reclaim-approval-btn.is-reject {
+  border: 1px solid rgba(239, 68, 68, 0.5);
+  background: rgba(220, 38, 38, 0.16);
+  color: #fecaca;
+}
+
+.reclaim-approval-btn.is-reject:hover:not(:disabled) {
+  background: rgba(220, 38, 38, 0.3);
+  border-color: rgba(239, 68, 68, 0.78);
+}
+
+.reclaim-approval-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.reclaim-approval-error {
+  width: 100%;
+  font-size: 12px;
+  color: #fca5a5;
+}
+
+@keyframes connPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+
+@media (max-width: 520px) {
+  .conn-status-stack {
+    width: calc(100vw - 16px);
+  }
+
+  .conn-status-bar,
+  .reclaim-approval-banner {
+    padding: 9px 10px;
+  }
+
+  .conn-status-actions,
+  .reclaim-approval-actions {
+    width: 100%;
+  }
+
+  .conn-status-btn,
+  .reclaim-approval-btn {
+    flex: 1;
+    min-height: 40px;
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conn-status-dot {
+    animation: none;
+  }
+
+  .conn-status-btn,
+  .reclaim-approval-btn {
+    transition: none;
+  }
+}

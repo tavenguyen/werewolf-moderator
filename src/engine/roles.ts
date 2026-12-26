@@ -379,16 +379,19 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     pack: 'DEDUCTION',
     faction: 'WEREWOLF',
     seerResult: 'WEREWOLF',
-    balanceWeight: -3,
+    balanceWeight: -7,
     infoScore: -1,
     wakeFrequency: 'EVERY_NIGHT',
-    wakePriority: 45,
+    wakePriority: 34,
     audioKey: 'night_sorcerer',
-    shortDesc: 'Phe Sói: mỗi đêm soi 1 người để tìm đúng Tiên tri thật (không tham gia cắn người cùng bầy Sói).',
+    isNightHuntingWolf: true,
+    isWolfSpecies: true,
+    shortDesc: 'Phe Sói: mỗi đêm thức dậy đi cắn cùng bầy Sói, sau đó soi riêng 1 người để tìm xem họ có phải Tiên tri thật không.',
     edgeCases: [
-      'Hệ thống chỉ trả lời đúng hoặc không phải Tiên tri; soi vào bất kỳ ai khác đều báo không phải.',
-      'Khi Tiên tri thật đã ngã xuống, soi vào bất kỳ ai cũng đều ra kết quả không phải.',
-      'Nếu toàn bộ Sói cắn người bị tiêu diệt, phe Dân thắng ngay vì bạn không thể tự đi cắn người.',
+      'Thấy mặt và bỏ phiếu cắn đêm cùng bầy Sói; nếu các Sói khác đều chết hết, bạn vẫn tiếp tục đi cắn một mình được.',
+      'Lượt soi riêng chỉ báo đúng Tiên tri hoặc không phải Tiên tri; soi trúng vai khác (kể cả Tiên tri tập sự) đều báo không phải.',
+      'Khi Tiên tri thật đã chết, mọi lần soi sau đó đều trả về không phải Tiên tri.',
+      'Tiên tri, Con cáo, Thám tử, Gấu thuần hóa và Mục sư đều nhận diện bạn là Ma Sói.',
     ],
     implementedInEngine: true,
   },
@@ -1232,7 +1235,7 @@ export function calculateInfoScore(roleIds: readonly string[]): number {
 }
 
 export function isBitingWolf(player: { faction: Faction; roleId: string; isAlive?: boolean }): boolean {
-  if (player.roleId === 'minion' || player.roleId === 'sorcerer') return false;
+  if (player.roleId === 'minion') return false;
   return player.faction === 'WEREWOLF' || player.roleId === 'white_wolf';
 }
 

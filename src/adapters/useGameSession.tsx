@@ -73,6 +73,15 @@ export interface GameSessionContextValue {
       roomCode: string,
       ticket: string
     ) => Promise<{ playerId: PlayerId; seatIndex: number; name: string }>;
+    requestSeatReclaim: (
+      roomCode: string,
+      username: string
+    ) => Promise<{ requestId: string; seatIndex: number; name: string; expiresAt: number }>;
+    resolveSeatReclaim: (
+      requestId: string,
+      approve: boolean
+    ) => Promise<{ resolved: boolean; approved: boolean }>;
+    forceReconnect: () => Promise<ResumeSessionResult>;
     hasRecoverableSession: () => boolean;
     leaveRoom: () => Promise<void>;
     updateSettings: (settings: Partial<RoomSettings>) => Promise<void>;
@@ -149,6 +158,11 @@ export function GameSessionProvider({
       hasInviteOrReclaimParamRef.current = false;
     }
   }
+  const prevCueSyncRef = useRef<{ roomCode: string; gameGeneration?: number }>({
+    roomCode: '',
+    gameGeneration: undefined,
+  });
+  const preloadedAudioMatchRef = useRef<string | null>(null);
   const prevHostAudioRef = useRef<{
     gameGeneration?: number;
     phase?: GamePhase;
@@ -207,7 +221,8 @@ export function GameSessionProvider({
           prev.isConnecting === newState.isConnecting &&
           prev.error === newState.error &&
           prev.roomClosedNotice === newState.roomClosedNotice &&
-          prev.hostTransferredNotice === newState.hostTransferredNotice
+          prev.hostTransferredNotice === newState.hostTransferredNotice &&
+          prev.pendingReclaimRequests === newState.pendingReclaimRequests
         ) {
           return prev;
         }
@@ -290,16 +305,37 @@ export function GameSessionProvider({
               continue;
             }
             if (!candidate.summary.isStale) {
-              const ok =
-                candidate.mode === 'SINGLE_DEVICE'
-                  ? await localEngineAdapter.resumeSession()
-                  : await socketAdapter.resumeSession();
-              if (isAborted()) return;
-              if (ok) {
-                audioController.setDeviceMode(candidate.mode);
-                setDeviceModeState(candidate.mode);
-                setIsAutoResumed(true);
-                return;
+              if (candidate.mode === 'SINGLE_DEVICE') {
+                const ok = await localEngineAdapter.resumeSession();
+                if (isAborted()) return;
+                if (ok) {
+                  audioController.setDeviceMode(candidate.mode);
+                  setDeviceModeState(candidate.mode);
+                  setIsAutoResumed(true);
+                  return;
+                }
+              } else {
+                const res = await socketAdapter.resumeSessionWithResult();
+                if (isAborted()) return;
+                if (res.ok) {
+                  audioController.setDeviceMode(candidate.mode);
+                  setDeviceModeState(candidate.mode);
+                  setIsAutoResumed(true);
+                  return;
+                }
+                if (
+                  res.reason === 'TIMEOUT' ||
+                  res.reason === 'NETWORK' ||
+                  res.reason === 'RATE_LIMITED' ||
+                  res.reason === 'UNKNOWN'
+                ) {
+                  setPendingResumePrompt({
+                    roomCode: candidate.summary.roomCode,
+                    deviceMode: candidate.mode,
+                    phase: candidate.summary.phase,
+                  });
+                  return;
+                }
               }
             } else {
               setPendingResumePrompt({
@@ -351,6 +387,64 @@ export function GameSessionProvider({
       autoUnmuteOnNight: deviceMode === 'SINGLE_DEVICE' || state.isHost,
     });
   }, [state.publicView?.phase, state.publicView?.isPaused, deviceMode, state.isHost]);
+
+  // Đặt lại đồng bộ audio cue khi đổi phòng hoặc bắt đầu ván mới (rematch)
+  useEffect(() => {
+    const roomCode = state.roomCode ?? '';
+    const gameGeneration = state.publicView?.gameGeneration;
+    const prev = prevCueSyncRef.current;
+    if (prev.roomCode !== roomCode || prev.gameGeneration !== gameGeneration) {
+      prev.roomCode = roomCode;
+      prev.gameGeneration = gameGeneration;
+      audioController.resetServerCueSync?.();
+    }
+  }, [state.roomCode, state.publicView?.gameGeneration]);
+
+  // Tải trước file audio các lượt cần thiết một lần mỗi ván trên thiết bị có bật loa
+  useEffect(() => {
+    const phase = state.publicView?.phase;
+    if (phase !== 'FIRST_NIGHT_SETUP' && phase !== 'NIGHT') {
+      return;
+    }
+    const isSpeakerDevice =
+      deviceMode === 'SINGLE_DEVICE' || state.isHost || !audioController.getIsVoiceMuted();
+    if (!isSpeakerDevice) {
+      return;
+    }
+    const roomCode = state.roomCode ?? '';
+    const gameGeneration = state.publicView?.gameGeneration ?? 0;
+    const matchKey = `${roomCode}:${gameGeneration}`;
+    if (preloadedAudioMatchRef.current === matchKey) {
+      return;
+    }
+    preloadedAudioMatchRef.current = matchKey;
+
+    const systemKeys = [
+      'night_start',
+      'night_end',
+      'night_peaceful',
+      'night_casualties',
+      'wolf_pack',
+      'witch',
+      'seer',
+      'bodyguard',
+      'day_discuss',
+      'day_vote',
+    ];
+    const customDeck = state.publicView?.settings?.customDeck ?? {};
+    const deckRoleKeys = Object.entries(customDeck)
+      .filter(([, count]) => count > 0)
+      .map(([roleId]) => roleId);
+    const keysToPreload = Array.from(new Set([...systemKeys, ...deckRoleKeys]));
+    audioController.preloadTurnAudioKeys?.(keysToPreload);
+  }, [
+    deviceMode,
+    state.isHost,
+    state.roomCode,
+    state.publicView?.gameGeneration,
+    state.publicView?.phase,
+    state.publicView?.settings?.customDeck,
+  ]);
 
   // Điều phối âm thanh tự động trong chế độ nhiều máy (MULTI_DEVICE):
   // Host phát loa mặc định, máy người chơi mặc định tắt tiếng và chỉ phát nếu người chơi tự bật loa
@@ -864,6 +958,21 @@ export function GameSessionProvider({
         const result = await socketAdapter.reclaimSeat(roomCode, ticket);
         setDeviceMode('MULTI_DEVICE');
         return result;
+      },
+      requestSeatReclaim: async (roomCode: string, username: string) => {
+        return socketAdapter.requestSeatReclaim(roomCode, username);
+      },
+      resolveSeatReclaim: async (requestId: string, approve: boolean) => {
+        return socketAdapter.resolveSeatReclaim(requestId, approve);
+      },
+      forceReconnect: async (): Promise<ResumeSessionResult> => {
+        const res = await socketAdapter.forceReconnect();
+        if (res.ok) {
+          setPendingResumePrompt(null);
+          audioController.setDeviceMode('MULTI_DEVICE');
+          setDeviceModeState('MULTI_DEVICE');
+        }
+        return res;
       },
       hasRecoverableSession: () => {
         return localEngineAdapter.hasRecoverableSession() || socketAdapter.hasRecoverableSession();
