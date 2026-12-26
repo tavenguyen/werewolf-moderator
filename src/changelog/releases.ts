@@ -1,8 +1,31 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.12.2' as const;
+export const APP_VERSION = 'v3.12.3' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.12.3',
+    releaseType: 'patch',
+    date: '2026-12-26',
+    title: 'Giọng đọc vai mới & gọn lại sự kiện Tuần Trăng',
+    items: [
+      {
+        id: 'v3123-plaguebearer-alchemist-voice',
+        tag: 'audio',
+        summary: 'Quản trò giờ đã gọi tên trực tiếp Kẻ gieo dịch và Luyện đan sư vào ban đêm để cả bàn dễ bắt nhịp hơn.',
+      },
+      {
+        id: 'v3123-lunar-dead-and-reveal-guards',
+        tag: 'balance',
+        summary: 'Mặc định tắt các sự kiện bắt người chết thao tác (Cầu Hồn, Oan Hồn Chỉ Mặt, Lời Trăng Trối). Khi phòng tắt lộ vai lúc chết, các sự kiện gây lộ vai như Trăng Máu, Thừa Thắng Xông Lên và Đao Phủ cũng tự ẩn đi.',
+      },
+      {
+        id: 'v3123-sleepwalker-secrecy-fix',
+        tag: 'fix',
+        summary: 'Sửa Tiên Tri Mộng Du không còn đọc thẳng các vai ẩn như Sói ẩn mình, Người lai sói hay Thằng điên lên loa, và gọi đúng tên Thần Chết khi dịch bệnh đã bùng phát.',
+      },
+    ],
+  },
   {
     version: 'v3.12.2',
     releaseType: 'patch',

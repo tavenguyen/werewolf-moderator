@@ -480,7 +480,7 @@ export function generateNightTurnPlan(state: GameState): NightTurnPlanItem[] {
       activePlayerIds: canAct && aliveAlchemist ? [aliveAlchemist.id] : [],
       isFake: !canAct,
       canAct,
-      audioKey: null,
+      audioKey: 'night_alchemist',
     });
   }
 
@@ -512,7 +512,7 @@ export function generateNightTurnPlan(state: GameState): NightTurnPlanItem[] {
       activePlayerIds: alivePlaguebearer ? [alivePlaguebearer.id] : [],
       isFake: !alivePlaguebearer,
       canAct: Boolean(alivePlaguebearer),
-      audioKey: null,
+      audioKey: 'night_plaguebearer',
     });
   }
 

@@ -151,7 +151,7 @@ export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
   allowHunterSkipShot: true,
   lunarEventsEnabled: false,
   lunarEventCadence: 'ALTERNATE_DAYS',
-  lunarAllowSpiritism: true,
+  lunarAllowSpiritism: false,
   arsonistTargetKnowsDoused: false,
   spellcasterAnnounceMutedPublicly: true,
   customDeck: {

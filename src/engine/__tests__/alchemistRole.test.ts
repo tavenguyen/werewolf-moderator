@@ -40,7 +40,7 @@ describe('Engine - Alchemist (Luyện đan sư) Role #48', () => {
     expect(alch.infoScore).toBe(2);
     expect(alch.wakeFrequency).toBe('EVERY_NIGHT');
     expect(alch.wakePriority).toBe(51);
-    expect(alch.audioKey).toBeNull();
+    expect(alch.audioKey).toBe('night_alchemist');
     expect(alch.implementedInEngine).toBe(true);
     expect(alch.playableInUI).toBe(true);
     expect(alch.multiDeviceOnly).toBe(false);
@@ -61,7 +61,7 @@ describe('Engine - Alchemist (Luyện đan sư) Role #48', () => {
     expect(turn?.priority).toBe(51);
     expect(turn?.isFake).toBe(false);
     expect(turn?.canAct).toBe(true);
-    expect(turn?.audioKey).toBeNull();
+    expect(turn?.audioKey).toBe('night_alchemist');
 
     // All 3 pills used -> fake turn
     state.alchemistCleanseUsed = true;

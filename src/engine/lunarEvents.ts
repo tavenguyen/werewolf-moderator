@@ -101,8 +101,8 @@ export const LUNAR_EVENT_CATALOG: ReadonlyArray<LunarEventDefinition> = [
     titleVi: 'Trăng Máu',
     summaryVi: 'Đêm nay bầy Sói được cắn 2 nạn nhân và toàn bộ nạn nhân đêm nay sẽ bị lật vai trò khi bình minh.',
     ruleGuideVi:
-      'Đêm tới bầy Sói được cắn hai nạn nhân. Sáng hôm sau, ai chết trong đêm đó đều bị lật vai trò thật, kể cả khi phòng đang tắt chế độ lộ vai.',
-    conditionBadgeVi: 'Còn từ 7 người sống',
+      'Đêm tới bầy Sói được cắn hai nạn nhân. Sáng hôm sau, ai chết trong đêm đó đều bị lật vai trò thật (chỉ xuất hiện khi phòng bật Lộ vai khi chết).',
+    conditionBadgeVi: 'Từ 7 người sống, bật Lộ vai khi chết',
     durationBadgeVi: 'Dùng một lần (cuối ngày / đêm tới)',
   },
   {
@@ -141,8 +141,8 @@ export const LUNAR_EVENT_CATALOG: ReadonlyArray<LunarEventDefinition> = [
     titleVi: 'Lời Trăng Trối',
     summaryVi: 'Từ nay đến hết ván, mỗi người bị treo cổ được chọn 1 người còn sống để gán sẵn 1 phiếu treo cổ cho ngày hôm sau.',
     ruleGuideVi:
-      'Từ lúc này đến hết ván, mỗi người bị treo cổ ban ngày được chỉ định một người còn sống để gán sẵn 1 phiếu phạt vào ngày hôm sau.',
-    conditionBadgeVi: 'Hiệu lực đến hết ván',
+      'Từ lúc này đến hết ván, mỗi người bị treo cổ ban ngày được chỉ định một người còn sống để gán sẵn 1 phiếu phạt vào ngày hôm sau. Cần bật Cho phép người chết tương tác.',
+    conditionBadgeVi: 'Bật Cho phép người chết tương tác',
     durationBadgeVi: 'Hiệu lực đến hết ván',
   },
   {
@@ -152,7 +152,7 @@ export const LUNAR_EVENT_CATALOG: ReadonlyArray<LunarEventDefinition> = [
     summaryVi: 'Linh hồn người mới khuất được triệu hồi để trả lời một câu hỏi Có/Không từ làng.',
     ruleGuideVi:
       'Trưởng làng (hoặc một người sống được chọn ngẫu nhiên) gọi hồn người vừa chết gần nhất trong 20 giây để hỏi một trong bốn câu có sẵn. Linh hồn chỉ được bấm trả lời "Có" hoặc "Không".',
-    conditionBadgeVi: 'Đã có người chết, phòng bật Chiêu Hồn',
+    conditionBadgeVi: 'Đã có người chết, bật Cho phép người chết tương tác',
     durationBadgeVi: 'Trong 20 giây lúc rút lá',
   },
   {
@@ -184,8 +184,8 @@ export const LUNAR_EVENT_CATALOG: ReadonlyArray<LunarEventDefinition> = [
     summaryVi:
       'Từ nay đến hết ván, 1 người sống được chọn làm Đao Phủ và sẽ thấy bí mật vai trò thật của mỗi người bị treo cổ ban ngày.',
     ruleGuideVi:
-      'Hệ thống chọn kín một người còn sống làm Đao Phủ. Từ đó về sau, mỗi khi có người bị treo cổ ban ngày, chỉ mình Đao Phủ nhìn thấy vai trò thật của người đó.',
-    conditionBadgeVi: 'Chỉ Nhiều máy, còn từ 4 người sống',
+      'Hệ thống chọn kín một người còn sống làm Đao Phủ. Từ đó về sau, mỗi khi có người bị treo cổ ban ngày, chỉ mình Đao Phủ nhìn thấy vai trò thật của người đó. Cần bật Lộ vai khi chết.',
+    conditionBadgeVi: 'Chỉ Nhiều máy, từ 4 người sống, bật Lộ vai khi chết',
     durationBadgeVi: 'Hiệu lực đến hết ván',
     multiDeviceOnly: true,
   },
@@ -207,8 +207,8 @@ export const LUNAR_EVENT_CATALOG: ReadonlyArray<LunarEventDefinition> = [
     summaryVi:
       'Nếu người bị treo cổ hôm nay thuộc phe Ma Sói, làng lập tức mở thêm 1 lượt bỏ phiếu treo cổ nữa (30 giây).',
     ruleGuideVi:
-      'Nếu người bị treo cổ hôm nay thuộc phe Ma Sói, cả làng lập tức có thêm một lượt bỏ phiếu 30 giây để treo cổ tiếp người thứ hai (không chạy trùng ngày Kẻ phá rối).',
-    conditionBadgeVi: 'Còn từ 7 người sống',
+      'Nếu người bị treo cổ hôm nay thuộc phe Ma Sói, cả làng lập tức có thêm một lượt bỏ phiếu 30 giây để treo cổ tiếp người thứ hai (không chạy trùng ngày Kẻ phá rối). Cần bật Lộ vai khi chết.',
+    conditionBadgeVi: 'Từ 7 người sống, bật Lộ vai khi chết',
     durationBadgeVi: 'Trong ngày hôm đó',
   },
   {
@@ -229,8 +229,8 @@ export const LUNAR_EVENT_CATALOG: ReadonlyArray<LunarEventDefinition> = [
     summaryVi:
       'Người chết gần nhất chỉ định 1 người sống lên giàn. Phải có ít nhất 2 người sống khác bảo lãnh trong 45 giây để cứu người này.',
     ruleGuideVi:
-      'Người chết gần nhất chỉ đích danh một người còn sống lên giàn. Trong 45 giây, cần ít nhất 2 người sống khác bấm bảo lãnh thì người bị chỉ mặt mới thoát nạn.',
-    conditionBadgeVi: 'Đã có người chết, còn từ 5 người sống',
+      'Người chết gần nhất chỉ đích danh một người còn sống lên giàn. Trong 45 giây, cần ít nhất 2 người sống khác bấm bảo lãnh thì người bị chỉ mặt mới thoát nạn. Cần bật Cho phép người chết tương tác.',
+    conditionBadgeVi: 'Đã có người chết, từ 5 người sống, bật Cho phép người chết tương tác',
     durationBadgeVi: 'Trong ngày hôm đó',
   },
   {
@@ -320,7 +320,11 @@ function isEventEligible(
     case 'blood_oath':
       return living.length >= 7;
     case 'blood_moon':
-      return living.length >= 7 && !state.wolfCubDoubleKillNextNight;
+      return (
+        state.settings.revealOnDeath === true &&
+        living.length >= 7 &&
+        !state.wolfCubDoubleKillNextNight
+      );
     case 'silver_shield':
       return !state.villagePowerStripped && hasAliveRole('bodyguard');
     case 'misty_moon':
@@ -334,10 +338,13 @@ function isEventEligible(
     case 'mirror_moon':
       return !state.villagePowerStripped && (hasAliveRole('seer') || hasAliveRole('apprentice_seer'));
     case 'last_echo':
-      return !lunarState?.lastEchoPermanentActive;
+      return (
+        state.settings.lunarAllowSpiritism === true &&
+        !lunarState?.lastEchoPermanentActive
+      );
     case 'seance':
       return (
-        state.settings.lunarAllowSpiritism !== false &&
+        state.settings.lunarAllowSpiritism === true &&
         state.deaths.length >= 1 &&
         living.length >= 1
       );
@@ -351,6 +358,7 @@ function isEventEligible(
       );
     case 'executioner':
       return (
+        state.settings.revealOnDeath === true &&
         deviceMode === 'MULTI_DEVICE' &&
         !lunarState?.executionerPlayerId &&
         living.length >= 4
@@ -358,11 +366,19 @@ function isEventEligible(
     case 'total_mistrust':
       return living.length >= 4;
     case 'euphoria':
-      return living.length >= 7 && !state.doubleVoteDay;
+      return (
+        state.settings.revealOnDeath === true &&
+        living.length >= 7 &&
+        !state.doubleVoteDay
+      );
     case 'heads_or_tails':
       return living.length >= 4;
     case 'retribution':
-      return state.deaths.length >= 1 && living.length >= 5;
+      return (
+        state.settings.lunarAllowSpiritism === true &&
+        state.deaths.length >= 1 &&
+        living.length >= 5
+      );
     case 'nightmare':
       return state.deaths.length >= 1 && living.length >= 4;
     default:

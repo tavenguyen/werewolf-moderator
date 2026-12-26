@@ -348,6 +348,26 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
     subtitle: 'Kẻ báo thù dậy đi...',
     durationMs: 1750,
   },
+  night_plaguebearer: {
+    audioKey: 'night_plaguebearer',
+    subtitle: 'Kẻ gieo dịch dậy đi...',
+    durationMs: 2000,
+  },
+  plaguebearer: {
+    audioKey: 'night_plaguebearer',
+    subtitle: 'Kẻ gieo dịch dậy đi...',
+    durationMs: 2000,
+  },
+  night_alchemist: {
+    audioKey: 'night_alchemist',
+    subtitle: 'Luyện đan sư dậy đi...',
+    durationMs: 2000,
+  },
+  alchemist: {
+    audioKey: 'night_alchemist',
+    subtitle: 'Luyện đan sư dậy đi...',
+    durationMs: 2000,
+  },
   day_priest_hit: {
     audioKey: 'day_priest_hit',
     subtitle: 'Mục sư đã tạt Nước Thánh trúng Ma Sói!',
