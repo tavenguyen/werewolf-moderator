@@ -1460,7 +1460,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                 {publicView?.deadlineAt != null ? (
                   <span className="unlocked-label"><GameIcon name="clock" size={13} /> {remainingTime}S</span>
                 ) : (
-                  <span className="unlocked-label">Đang chờ...</span>
+                  <span className="unlocked-label"><GameIcon name="target" size={13} /> Không giới hạn</span>
                 )}
               </div>
               <p className="special-phase-desc">
