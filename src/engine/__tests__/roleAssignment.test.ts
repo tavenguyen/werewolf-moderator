@@ -117,4 +117,69 @@ describe('roleAssignment - CSPRNG Fisher-Yates & Soft Anti-Repeat', () => {
 
     expect(history.get('p1')).toEqual(['werewolf', 'hunter', 'witch']);
   });
+
+  it('chặn triệt để chuỗi lặp 3 ván liên tiếp (3-peat) cho TẤT CẢ các vai trên bàn 13 người trong 500 ván', () => {
+    const players = Array.from({ length: 13 }, (_, i) => `p${i + 1}`);
+    const deck = [
+      'werewolf',
+      'werewolf',
+      'werewolf',
+      'seer',
+      'witch',
+      'bodyguard',
+      'hunter',
+      'fox',
+      'tanner',
+      'villager',
+      'villager',
+      'villager',
+      'villager',
+    ];
+    const history = new Map<string, string[]>();
+    let threePeats = 0;
+
+    for (let g = 0; g < 500; g++) {
+      const assigned = assignRolesWithAntiRepeat(players, deck, history);
+      expect([...assigned].sort()).toEqual([...deck].sort());
+      for (let i = 0; i < players.length; i++) {
+        const h = history.get(players[i]!);
+        if (h && h.length >= 2 && h[0] === assigned[i] && h[1] === assigned[i]) {
+          threePeats++;
+        }
+      }
+      recordAssignedRoles(history, players, assigned, 3);
+    }
+
+    expect(threePeats).toBe(0);
+  });
+
+  it('vẫn sửa 2-opt để chặn 3-peat ngay cả khi rơi vào nhánh ngẫu nhiên 100% (pureRandomChancePct: 100)', () => {
+    const players = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'];
+    const deck = ['werewolf', 'werewolf', 'seer', 'witch', 'villager', 'villager'];
+    const history = new Map<string, string[]>([
+      ['p1', ['seer', 'seer']],
+      ['p2', ['villager', 'villager']],
+      ['p3', ['werewolf', 'werewolf']],
+    ]);
+
+    for (let trial = 0; trial < 100; trial++) {
+      const assigned = assignRolesWithAntiRepeat(players, deck, history, {
+        pureRandomChancePct: 100,
+      });
+      expect([...assigned].sort()).toEqual([...deck].sort());
+      expect(assigned[0]).not.toBe('seer');
+      expect(assigned[1]).not.toBe('villager');
+      expect(assigned[2]).not.toBe('werewolf');
+    }
+  });
+
+  it('không crash và bảo toàn multiset khi cả bàn chỉ có 1 vai duy nhất', () => {
+    const players = ['p1', 'p2', 'p3', 'p4'];
+    const deck = ['villager', 'villager', 'villager', 'villager'];
+    const history = new Map<string, string[]>(
+      players.map((p) => [p, ['villager', 'villager']])
+    );
+    const assigned = assignRolesWithAntiRepeat(players, deck, history);
+    expect(assigned).toEqual(deck);
+  });
 });

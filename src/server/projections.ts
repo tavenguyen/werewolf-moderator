@@ -225,6 +225,8 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
     phase: gameState?.phase ?? 'LOBBY',
     roundNumber: gameState?.roundNumber ?? 0,
     isLobbyLocked: Boolean(room.isLobbyLocked),
+    isHostPlayer: room.host.isPlayer,
+    hostPlayerId: room.host.isPlayer ? (room.host.playerId ?? null) : null,
     players: publicPlayers,
     deadlineAt: hideNightTurnTimer ? null : room.timers.deadlineAt,
     serverNow: Date.now(),
@@ -287,8 +289,11 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
  * Kế thừa publicRoomView và bổ sung metadata quyền thao tác.
  * TUYỆT ĐỐI không hiển thị vai trò người chơi còn sống nếu Host là bảng trung tâm.
  */
-export function createHostBoardView(room: RoomState): HostBoardView {
-  const publicRoom = createPublicRoomView(room);
+export function createHostBoardView(
+  room: RoomState,
+  prebuiltPublicRoom?: PublicRoomView
+): HostBoardView {
+  const publicRoom = prebuiltPublicRoom ?? createPublicRoomView(room);
   const gameState = room.gameState;
   const playerCount = room.players.size;
 
@@ -771,7 +776,7 @@ export function createPlayerPrivateView(
         if (pl.id === playerId) continue;
         const other = getEffectiveIdentity(pl);
         const isOtherWolf = other.faction === 'WEREWOLF' || other.roleId === 'white_wolf';
-        if (isOtherWolf && other.roleId !== 'minion' && other.roleId !== 'sorcerer') {
+        if (isOtherWolf && other.roleId !== 'minion') {
           // Sói thường chỉ thấy Sói trắng là 'werewolf' bình thường để bảo mật danh tính
           const displayedRoleId =
             other.roleId === 'white_wolf' && effectiveRoleId !== 'white_wolf'
@@ -791,7 +796,7 @@ export function createPlayerPrivateView(
         if (pl.id === playerId) continue;
         const other = getEffectiveIdentity(pl);
         const isOtherWolf = other.faction === 'WEREWOLF' || other.roleId === 'white_wolf';
-        if (isOtherWolf && other.roleId !== 'minion' && other.roleId !== 'sorcerer') {
+        if (isOtherWolf && other.roleId !== 'minion') {
           const displayedRoleId = other.roleId === 'white_wolf' ? 'werewolf' : other.roleId;
 
           teammates.push({

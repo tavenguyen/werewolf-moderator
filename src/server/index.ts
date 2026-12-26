@@ -432,8 +432,9 @@ export function createServerApp(options: ServerAppOptions = {}): ServerAppInstan
       maxDisconnectionDuration: 2 * 60 * 1000,
       skipMiddlewares: true,
     },
-    pingInterval: 25000,
-    pingTimeout: 60000,
+    pingInterval: 15000,
+    pingTimeout: 30000,
+    perMessageDeflate: false,
     cors:
       corsOrigin === '*'
         ? {

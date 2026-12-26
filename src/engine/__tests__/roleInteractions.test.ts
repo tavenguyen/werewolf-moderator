@@ -332,7 +332,7 @@ describe('Engine - 18 Master Role Interactions (roleInteractions.test.ts)', () =
   // Kịch bản 10: bear_tamer ngồi cạnh Minion/Sorcerer/Lycan
   // Gấu KHÔNG gầm với Minion/Sorcerer. Ngồi cạnh Lycan -> Gấu KHÔNG gầm. Chỉ gầm khi cạnh Sói cắn thật.
   // =========================================================================
-  it('Scenario 10: bear_tamer ngồi cạnh Minion/Sorcerer/Lycan -> Gấu không gầm; chỉ gầm cạnh Sói cắn thật', () => {
+  it('Scenario 10: bear_tamer ngồi cạnh Minion/Lycan -> Gấu không gầm; ngồi cạnh Sorcerer/Werewolf -> Gấu gầm', () => {
     // Test 10a: Ngồi cạnh Minion
     const gameMinion = createTestGame([
       'villager',
@@ -344,7 +344,7 @@ describe('Engine - 18 Master Role Interactions (roleInteractions.test.ts)', () =
     ]);
     expect(evaluateBearGrowl(gameMinion)).toBe(false);
 
-    // Test 10b: Ngồi cạnh Sorcerer
+    // Test 10b: Ngồi cạnh Sorcerer (nay là thành viên bầy Sói cắn đêm -> Gấu gầm)
     const gameSorcerer = createTestGame([
       'villager',
       'bear_tamer',
@@ -353,7 +353,7 @@ describe('Engine - 18 Master Role Interactions (roleInteractions.test.ts)', () =
       'villager',
       'villager',
     ]);
-    expect(evaluateBearGrowl(gameSorcerer)).toBe(false);
+    expect(evaluateBearGrowl(gameSorcerer)).toBe(true);
 
     // Test 10c: Ngồi cạnh Lycan
     const gameLycan = createTestGame([

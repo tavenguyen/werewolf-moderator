@@ -7,6 +7,7 @@ export interface AntiRepeatOptions {
   candidateCount?: number;
   pureRandomChancePct?: number;
   randomIntFn?: RandomIntFn;
+  preventThreePeat?: boolean;
 }
 
 /**
@@ -52,11 +53,37 @@ export function fisherYatesShuffle<T>(
   return arr;
 }
 
+const THREE_PEAT_PENALTY = 1000;
+
+function countConsecutiveSameRole(
+  history: readonly string[] | undefined,
+  role: string
+): number {
+  if (!history || history.length === 0) return 0;
+  let streak = 0;
+  for (let i = 0; i < history.length; i++) {
+    if (history[i] === role) {
+      streak++;
+    } else {
+      break;
+    }
+  }
+  return streak;
+}
+
+function wouldCauseThreePeat(
+  history: readonly string[] | undefined,
+  role: string
+): boolean {
+  return countConsecutiveSameRole(history, role) >= 2;
+}
+
 function scoreCandidatePermutation(
   playerIds: readonly PlayerId[],
   candidateRoles: readonly string[],
   roleCounts: ReadonlyMap<string, number>,
-  roleHistoryByPlayerId: ReadonlyMap<PlayerId, readonly string[]>
+  roleHistoryByPlayerId: ReadonlyMap<PlayerId, readonly string[]>,
+  preventThreePeat: boolean
 ): number {
   let penalty = 0;
 
@@ -66,8 +93,11 @@ function scoreCandidatePermutation(
     const history = roleHistoryByPlayerId.get(pid);
     if (!history || history.length === 0) continue;
 
+    const streak = countConsecutiveSameRole(history, role);
     const isMultiCopy = (roleCounts.get(role) ?? 1) > 1;
-    if (history[0] === role) {
+    if (preventThreePeat && streak >= 2) {
+      penalty += THREE_PEAT_PENALTY;
+    } else if (history[0] === role) {
       penalty += isMultiCopy ? 6 : 10;
     } else if (history[1] === role) {
       penalty += isMultiCopy ? 2 : 3;
@@ -83,6 +113,62 @@ function scoreCandidatePermutation(
   }
 
   return penalty;
+}
+
+/**
+ * Sửa cục bộ (greedy 2-opt swap) để triệt tiêu mọi chuỗi lặp 3 ván liên tiếp
+ * trên tất cả các vai (kể cả vai nhiều lá như Dân làng / Ma sói) khi bộ bài còn lựa chọn khác.
+ */
+function repairThreePeats(
+  playerIds: readonly PlayerId[],
+  roles: string[],
+  roleHistoryByPlayerId: ReadonlyMap<PlayerId, readonly string[]>,
+  randomIntFn: RandomIntFn
+): string[] {
+  const result = [...roles];
+  const indices = Array.from({ length: playerIds.length }, (_, idx) => idx);
+
+  for (const i of indices) {
+    const pidI = playerIds[i]!;
+    const roleI = result[i]!;
+    const histI = roleHistoryByPlayerId.get(pidI);
+    if (!wouldCauseThreePeat(histI, roleI)) continue;
+
+    const otherIndices = fisherYatesShuffle(
+      indices.filter((j) => j !== i),
+      randomIntFn
+    );
+
+    let bestSwapIdx = -1;
+    let bestSwapScore = Number.POSITIVE_INFINITY;
+
+    for (const j of otherIndices) {
+      const roleJ = result[j]!;
+      if (roleJ === roleI) continue;
+      if (wouldCauseThreePeat(histI, roleJ)) continue;
+
+      const pidJ = playerIds[j]!;
+      const histJ = roleHistoryByPlayerId.get(pidJ);
+      if (wouldCauseThreePeat(histJ, roleI)) continue;
+
+      // Ưu tiên đổi với người cũng không bị lặp ván gần nhất
+      const swapScore =
+        (histI?.[0] === roleJ ? 2 : 0) + (histJ?.[0] === roleI ? 2 : 0);
+      if (swapScore < bestSwapScore) {
+        bestSwapScore = swapScore;
+        bestSwapIdx = j;
+        if (swapScore === 0) break;
+      }
+    }
+
+    if (bestSwapIdx !== -1) {
+      const tmp = result[i]!;
+      result[i] = result[bestSwapIdx]!;
+      result[bestSwapIdx] = tmp;
+    }
+  }
+
+  return result;
 }
 
 /**
@@ -105,7 +191,9 @@ export function assignRolesWithAntiRepeat(
   }
 
   const randomIntFn = options.randomIntFn ?? secureRandomInt;
-  const candidateCount = Math.max(1, options.candidateCount ?? 12);
+  const preventThreePeat = options.preventThreePeat ?? true;
+  const defaultCandidateCount = Math.min(200, Math.max(48, playerIds.length * 10));
+  const candidateCount = Math.max(1, options.candidateCount ?? defaultCandidateCount);
   const pureRandomChancePct = Math.max(0, Math.min(100, options.pureRandomChancePct ?? 10));
 
   if (!roleHistoryByPlayerId || roleHistoryByPlayerId.size === 0) {
@@ -126,7 +214,8 @@ export function assignRolesWithAntiRepeat(
       playerIds,
       shuffled,
       roleCounts,
-      roleHistoryByPlayerId
+      roleHistoryByPlayerId,
+      preventThreePeat
     );
     candidates.push({ roles: shuffled, penalty });
     if (penalty < minPenalty) {
@@ -134,12 +223,17 @@ export function assignRolesWithAntiRepeat(
     }
   }
 
+  let chosen: string[];
   if (pureRandomChancePct > 0 && randomIntFn(100) < pureRandomChancePct) {
-    return candidates[randomIntFn(candidates.length)]!.roles;
+    chosen = candidates[randomIntFn(candidates.length)]!.roles;
+  } else {
+    const bestCandidates = candidates.filter((c) => c.penalty === minPenalty);
+    chosen = bestCandidates[randomIntFn(bestCandidates.length)]!.roles;
   }
 
-  const bestCandidates = candidates.filter((c) => c.penalty === minPenalty);
-  return bestCandidates[randomIntFn(bestCandidates.length)]!.roles;
+  return preventThreePeat
+    ? repairThreePeats(playerIds, chosen, roleHistoryByPlayerId, randomIntFn)
+    : chosen;
 }
 
 /**

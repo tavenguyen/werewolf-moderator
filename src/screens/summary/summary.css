@@ -23,19 +23,30 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 10px;
 }
 
 .summary-header-title {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
   font-size: 14px;
   letter-spacing: 0.08em;
   color: var(--parchment);
   font-family: var(--headline);
 }
 
+.summary-header-title strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 6px;
+  min-width: 0;
+}
+
 .summary-header-title i {
+  flex: none;
   width: 9px;
   height: 9px;
   border-radius: 50%;
@@ -46,6 +57,29 @@
 
 .summary-header-title span {
   color: var(--lantern);
+  white-space: nowrap;
+}
+
+.summary-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+.summary-rules-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #e2e8f0;
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-size: 12px;
+  cursor: pointer;
 }
 
 .summary-badge-complete {

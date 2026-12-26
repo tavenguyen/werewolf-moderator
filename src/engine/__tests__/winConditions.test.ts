@@ -243,4 +243,28 @@ describe('Engine - Win Conditions & Edge Cases', () => {
     expect(idiot.isAlive).toBe(true);
     expect(idiot.voteWeight).toBe(0); // Bị tước quyền biểu quyết
   });
+
+  it('should count Sorcerer as an active biting wolf in win conditions', () => {
+    const game = createTestGame([
+      'werewolf', // p1 - chết
+      'sorcerer', // p2 - còn sống
+      'seer',     // p3 - còn sống
+      'villager', // p4 - còn sống
+      'villager', // p5 - chết
+      'villager', // p6 - chết
+    ]);
+
+    game.players[0].isAlive = false;
+    game.players[4].isAlive = false;
+    game.players[5].isAlive = false;
+
+    // 1 Sorcerer vs 2 Villagers -> chưa ai thắng (Dân không thắng sớm dù werewolf chết hết)
+    expect(checkWinCondition(game)).toBeNull();
+
+    // 1 Sorcerer vs 1 Villager -> Phe Sói thắng
+    game.players[3].isAlive = false;
+    const outcome = checkWinCondition(game);
+    expect(outcome).not.toBeNull();
+    expect(outcome!.winner).toBe('WEREWOLF');
+  });
 });

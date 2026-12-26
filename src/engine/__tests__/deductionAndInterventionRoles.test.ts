@@ -284,9 +284,9 @@ describe('Engine - Deduction & Intervention Roles (Phase 4)', () => {
       expect(piTurn2?.isFake).toBe(true);
     });
 
-    it('Helper isWerewolfForInvestigation: lycan & wolves are true; minion & sorcerer are false', () => {
+    it('Helper isWerewolfForInvestigation: lycan, sorcerer & wolves are true; minion is false', () => {
       expect(isWerewolfForInvestigation({ roleId: 'minion', faction: 'WEREWOLF' } as any)).toBe(false);
-      expect(isWerewolfForInvestigation({ roleId: 'sorcerer', faction: 'WEREWOLF' } as any)).toBe(false);
+      expect(isWerewolfForInvestigation({ roleId: 'sorcerer', faction: 'WEREWOLF' } as any)).toBe(true);
       expect(isWerewolfForInvestigation({ roleId: 'lycan', faction: 'VILLAGER' } as any)).toBe(true);
       expect(isWerewolfForInvestigation({ roleId: 'werewolf', faction: 'WEREWOLF' } as any)).toBe(true);
       expect(isWerewolfForInvestigation({ roleId: 'white_wolf', faction: 'THIRD_PARTY' } as any)).toBe(true);
@@ -336,7 +336,7 @@ describe('Engine - Deduction & Intervention Roles (Phase 4)', () => {
       });
     });
 
-    it('Night Resolution: detects Lycan as werewolf, does NOT detect Minion/Sorcerer', () => {
+    it('Night Resolution: detects Lycan as werewolf, does NOT detect Minion', () => {
       // p1: pi, p2: villager, p3: minion, p4: villager, p5: lycan, p6: villager
       const state = createTestGame(['pi', 'villager', 'minion', 'villager', 'lycan', 'villager']);
 
@@ -407,6 +407,26 @@ describe('Engine - Deduction & Intervention Roles (Phase 4)', () => {
       });
       expect(res.nextState.foxLostPower).toBe(false);
       expect(res.output.infoResults.foxResult).toBeUndefined();
+    });
+
+    it('Night Resolution: Fox skips dead werewolf between living neighbors and ignores dead targets', () => {
+      // p1: fox, p2: werewolf (dead), p3: villager, p4: villager, p5: villager, p6: villager
+      const state = createTestGame(['fox', 'werewolf', 'villager', 'villager', 'villager', 'villager']);
+      state.players.find((p) => p.id === 'p2')!.isAlive = false;
+
+      // Target p3: living cluster is [p1, p3, p4] (dead p2 skipped) -> no werewolf, loses power
+      const resCluster = resolveNight(state, {
+        fox: { targetId: 'p3' },
+      });
+      expect(resCluster.output.infoResults.foxResult?.hasWerewolf).toBe(false);
+      expect(resCluster.output.infoResults.foxResult?.inspectedPlayerIds).toEqual(['p1', 'p3', 'p4']);
+      expect(resCluster.nextState.foxLostPower).toBe(true);
+
+      // Targeting dead p2 directly yields no result
+      const resDeadTarget = resolveNight(state, {
+        fox: { targetId: 'p2' },
+      });
+      expect(resDeadTarget.output.infoResults.foxResult).toBeUndefined();
     });
   });
 

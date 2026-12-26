@@ -139,4 +139,34 @@ describe('Engine - Night Turn Plan & Dream Wolf Awakening', () => {
     expect(wolfPackTurn!.canAct).toBe(true);
     expect(wolfPackTurn!.activePlayerIds).toEqual(['p1']);
   });
+
+  it('should wake Sorcerer inside wolf_pack (30) and schedule its own inspect turn at priority 34', () => {
+    const game = createTestGame([
+      'werewolf',
+      'sorcerer',
+      'white_wolf',
+      'seer',
+      'villager',
+      'villager',
+    ]);
+    game.roundNumber = 2; // Đêm chẵn để có white_wolf (35)
+
+    const plan = generateNightTurnPlan(game);
+    const wolfPackTurn = plan.find((p) => p.turnKey === 'wolf_pack');
+    const sorcererTurn = plan.find((p) => p.turnKey === 'sorcerer');
+    const whiteWolfTurn = plan.find((p) => p.turnKey === 'white_wolf');
+
+    expect(wolfPackTurn).toBeDefined();
+    expect(wolfPackTurn!.priority).toBe(30);
+    expect(wolfPackTurn!.activePlayerIds).toEqual(expect.arrayContaining(['p1', 'p2', 'p3']));
+
+    expect(sorcererTurn).toBeDefined();
+    expect(sorcererTurn!.priority).toBe(34);
+    expect(sorcererTurn!.activePlayerIds).toEqual(['p2']);
+
+    expect(whiteWolfTurn).toBeDefined();
+    expect(whiteWolfTurn!.priority).toBe(35);
+    expect(plan.indexOf(wolfPackTurn!)).toBeLessThan(plan.indexOf(sorcererTurn!));
+    expect(plan.indexOf(sorcererTurn!)).toBeLessThan(plan.indexOf(whiteWolfTurn!));
+  });
 });

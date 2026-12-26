@@ -155,13 +155,17 @@ describe('Server - Session Resilience, Validation, Reclaim Ticket & AFK (J1, J8,
     if (!joinRes.ok) return;
     const { playerId, playerToken: oldToken } = joinRes.data;
 
-    // Host không thể cấp ticket khi player vẫn online
-    const onlineTicketRes = await emitAck(host, 'host:issueReclaimTicket', {
-      roomCode,
-      token: hostToken,
-      targetPlayerId: playerId,
-    });
-    expect(onlineTicketRes.ok).toBe(false);
+    // Host CÓ THỂ cấp ticket ngay cả khi player vẫn còn isConnected (zombie socket chưa hết pingTimeout)
+    const onlineTicketRes = await emitAck<{ ticket: string; expiresAt: number }>(
+      host,
+      'host:issueReclaimTicket',
+      {
+        roomCode,
+        token: hostToken,
+        targetPlayerId: playerId,
+      }
+    );
+    expect(onlineTicketRes.ok).toBe(true);
 
     // Ngắt kết nối player1 -> disconnectedAt được ghi nhận và xuất ra PublicPlayerView
     player1.disconnect();
@@ -339,5 +343,159 @@ describe('Server - Session Resilience, Validation, Reclaim Ticket & AFK (J1, J8,
     if (leaveRes.ok) {
       expect(leaveRes.data.left).toBe(true);
     }
+  });
+
+  it('host:issueReclaimTicket chặn host kiêm người chơi tự cấp link cho chính mình', async () => {
+    const { connectClient } = setupGateway();
+    const host = connectClient('host-player');
+
+    const createRes = await emitAck<{
+      roomCode: string;
+      hostToken: string;
+      playerId: string;
+    }>(host, 'room:create', { isPlayer: true, username: 'QuanTro' });
+    expect(createRes.ok).toBe(true);
+    if (!createRes.ok) return;
+
+    const selfTicketRes = await emitAck(host, 'host:issueReclaimTicket', {
+      roomCode: createRes.data.roomCode,
+      token: createRes.data.hostToken,
+      targetPlayerId: createRes.data.playerId,
+    });
+    expect(selfTicketRes.ok).toBe(false);
+  });
+
+  it('room:requestReclaim -> host:reclaimRequested -> host:resolveReclaimRequest (approve, reject, auth, kicked, no role leak)', async () => {
+    const { connectClient, roomService } = setupGateway();
+    const host = connectClient('host-1');
+    const p1Old = connectClient('p1-old');
+    const p2 = connectClient('p2');
+
+    const createRes = await emitAck<{ roomCode: string; hostToken: string }>(host, 'room:create', {
+      isPlayer: false,
+    });
+    expect(createRes.ok).toBe(true);
+    if (!createRes.ok) return;
+    const { roomCode, hostToken } = createRes.data;
+
+    const join1 = await emitAck<{ playerId: string; playerToken: string; seatIndex: number }>(
+      p1Old,
+      'room:join',
+      { roomCode, username: 'Minh Anh' }
+    );
+    const join2 = await emitAck<{ playerId: string; playerToken: string; seatIndex: number }>(
+      p2,
+      'room:join',
+      { roomCode, username: 'Bảo' }
+    );
+    expect(join1.ok && join2.ok).toBe(true);
+    if (!join1.ok || !join2.ok) return;
+
+    // Thu thập payload host:reclaimRequested gửi riêng cho host
+    const hostRequests: Array<Record<string, unknown>> = [];
+    host.on('host:reclaimRequested', (payload: Record<string, unknown>) => {
+      hostRequests.push(payload);
+    });
+    // Đảm bảo người chơi khác không nhận được host:reclaimRequested
+    const p2Requests: Array<Record<string, unknown>> = [];
+    p2.on('host:reclaimRequested', (payload: Record<string, unknown>) => {
+      p2Requests.push(payload);
+    });
+
+    // 1. Thiết bị mới của Minh Anh gửi yêu cầu (không cần token cũ)
+    const reqClient1 = connectClient('p1-new-approve');
+    let resolved1: Record<string, unknown> | null = null;
+    reqClient1.on('room:reclaimResolved', (payload: Record<string, unknown>) => {
+      resolved1 = payload;
+    });
+
+    const reqRes1 = await emitAck<{ requested: boolean; expiresAt: number }>(
+      reqClient1,
+      'room:requestReclaim',
+      { roomCode, username: 'minh anh' }
+    );
+    expect(reqRes1.ok).toBe(true);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(hostRequests.length).toBe(1);
+    expect(p2Requests.length).toBe(0);
+
+    const requestObj1 = hostRequests[0];
+    expect(requestObj1.playerId).toBe(join1.data.playerId);
+    expect(requestObj1.name).toBe('Minh Anh');
+    expect(requestObj1.seatIndex).toBe(join1.data.seatIndex);
+    // Không lộ vai trò hay token
+    expect(requestObj1.roleId).toBeUndefined();
+    expect(requestObj1.faction).toBeUndefined();
+    expect(requestObj1.playerToken).toBeUndefined();
+
+    // Non-host không được duyệt
+    const nonHostResolve = await emitAck(p2, 'host:resolveReclaimRequest', {
+      roomCode,
+      token: join2.data.playerToken,
+      requestId: requestObj1.requestId,
+      approve: true,
+    });
+    expect(nonHostResolve.ok).toBe(false);
+    if (!nonHostResolve.ok) {
+      expect(nonHostResolve.error.code).toBe('NOT_HOST');
+    }
+
+    // Host duyệt yêu cầu -> xoay token mới, đuổi socket cũ
+    let oldKicked = false;
+    p1Old.on('room:kicked', () => {
+      oldKicked = true;
+    });
+    const approveRes = await emitAck<{ approved: boolean; playerId: string }>(
+      host,
+      'host:resolveReclaimRequest',
+      {
+        roomCode,
+        token: hostToken,
+        requestId: requestObj1.requestId,
+        approve: true,
+      }
+    );
+    expect(approveRes.ok).toBe(true);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(oldKicked).toBe(true);
+    expect(resolved1).not.toBeNull();
+    expect(resolved1!.approved).toBe(true);
+    expect(resolved1!.playerId).toBe(join1.data.playerId);
+    expect(typeof resolved1!.playerToken).toBe('string');
+    expect(resolved1!.playerToken).not.toBe(join1.data.playerToken);
+
+    // 2. Host từ chối yêu cầu
+    const reqClient2 = connectClient('p1-new-reject');
+    let resolved2: Record<string, unknown> | null = null;
+    reqClient2.on('room:reclaimResolved', (payload: Record<string, unknown>) => {
+      resolved2 = payload;
+    });
+    const reqRes2 = await emitAck(reqClient2, 'room:requestReclaim', {
+      roomCode,
+      username: 'Minh Anh',
+    });
+    expect(reqRes2.ok).toBe(true);
+    await new Promise((r) => setTimeout(r, 20));
+    const requestObj2 = hostRequests[1];
+
+    const rejectRes = await emitAck<{ approved: boolean }>(host, 'host:resolveReclaimRequest', {
+      roomCode,
+      token: hostToken,
+      requestId: requestObj2.requestId,
+      approve: false,
+    });
+    expect(rejectRes.ok).toBe(true);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(resolved2).not.toBeNull();
+    expect(resolved2!.approved).toBe(false);
+    expect(resolved2!.playerToken).toBeUndefined();
+
+    // 3. Người chơi đã bị loại khẩn cấp không thể gửi room:requestReclaim
+    roomService.emergencyEliminate(roomCode, hostToken, join2.data.playerId);
+    const kickedReqRes = await emitAck(connectClient('p2-kicked-req'), 'room:requestReclaim', {
+      roomCode,
+      username: 'Bảo',
+    });
+    expect(kickedReqRes.ok).toBe(false);
   });
 });

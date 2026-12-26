@@ -1,10 +1,11 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { PlayerId } from '../engine/types';
 import { GameIcon } from './GameIcons';
 import {
   computeCircularSeatLayout,
   type CircularSeatPlayer,
 } from './circularSeatLayout';
+import { formatSeatBadge, getDisplaySeatNumber } from '../utils/formatSeat';
 import './circularSeatMap.css';
 
 export type { CircularSeatPlayer };
@@ -60,8 +61,10 @@ export default function CircularSeatMap({
 }: CircularSeatMapProps) {
   const [isRotated, setIsRotated] = useState(false);
   const [preferGrid, setPreferGrid] = useState(false);
+  const [containerSizePx, setContainerSizePx] = useState(340);
+  const mapRef = useRef<HTMLDivElement | null>(null);
 
-  const { items, isDense } = computeCircularSeatLayout({
+  const { items, isDense, metrics } = computeCircularSeatLayout({
     players,
     targets,
     selectedIds,
@@ -70,10 +73,48 @@ export default function CircularSeatMap({
     isSingleDevice,
     selectable,
     isRotated,
+    containerSizePx,
   });
 
   const canToggleGrid = allowGridToggle ?? isDense;
   const showGrid = canToggleGrid && preferGrid;
+
+  useEffect(() => {
+    if (showGrid) return;
+    const node = mapRef.current;
+    if (!node) return;
+
+    const updateSize = (width: number) => {
+      if (width > 0) {
+        setContainerSizePx(Math.round(width));
+      }
+    };
+
+    const initialWidth = node.getBoundingClientRect().width;
+    if (initialWidth > 0) {
+      updateSize(initialWidth);
+    }
+
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width ?? node.getBoundingClientRect().width;
+      updateSize(width);
+    });
+    observer.observe(node);
+
+    return () => {
+      observer.disconnect();
+    };
+  }, [showGrid]);
+
+  const mapStyle = {
+    '--seat-center-size': `${metrics.centerSizePx.toFixed(1)}px`,
+    '--seat-node-w': `${metrics.nodeWidthPx.toFixed(1)}px`,
+    '--seat-node-h': `${metrics.nodeHeightPx.toFixed(1)}px`,
+    '--seat-name-max-w': `${metrics.nameMaxWidthPx.toFixed(1)}px`,
+    '--seat-font-size': `${metrics.fontSizePx.toFixed(2)}px`,
+    '--seat-pad-y': `${metrics.verticalPadPx}px`,
+  } as CSSProperties;
   const resolvedCenterSubtext =
     centerSubtext ??
     (selectable
@@ -117,14 +158,14 @@ export default function CircularSeatMap({
               isSelected && variant !== 'default' ? `${variant}-selected` : '';
             const orderLabel = showOrderBadge && isSelected ? `, đã chọn #${orderIdx + 1}` : '';
             const mayorLabel = player.isMayor ? ', Trưởng làng' : '';
-            const seatAriaLabel = `Ghế #${player.seatIndex} ${player.name}${isSelf ? ' (Bạn)' : ''}${mayorLabel}${isDead ? ' (Đã chết)' : ''}${orderLabel}`;
+            const seatAriaLabel = `Ghế #${getDisplaySeatNumber(player.seatIndex, players)} ${player.name}${isSelf ? ' (Bạn)' : ''}${mayorLabel}${isDead ? ' (Đã chết)' : ''}${orderLabel}`;
 
             const cardContent = (
               <>
                 <div className="circular-seat-grid-meta">
                   <div className="circular-seat-grid-header">
                     <span className="circular-seat-grid-num">
-                      #{String(player.seatIndex).padStart(2, '0')}
+                      {formatSeatBadge(player.seatIndex, players)}
                     </span>
                     <span className="circular-seat-grid-name">{player.name}</span>
                     {isSelf && <span className="circular-seat-self-tag">(Bạn)</span>}
@@ -221,7 +262,9 @@ export default function CircularSeatMap({
         </div>
       ) : (
         <div
+          ref={mapRef}
           className={`circular-seat-map ${isDense ? 'is-dense' : ''}`}
+          style={mapStyle}
           data-count={items.length}
           role={selectable ? 'group' : 'list'}
           aria-label={ariaLabel}
@@ -247,7 +290,7 @@ export default function CircularSeatMap({
               isSelected && variant !== 'default' ? `${variant}-selected` : '';
             const orderLabel = showOrderBadge && isSelected ? `, đã chọn #${orderIdx + 1}` : '';
             const mayorLabel = player.isMayor ? ', Trưởng làng' : '';
-            const seatAriaLabel = `Ghế #${player.seatIndex} ${player.name}${isSelf ? ' (Bạn)' : ''}${mayorLabel}${isDead ? ' (Đã chết)' : ''}${orderLabel}`;
+            const seatAriaLabel = `Ghế #${getDisplaySeatNumber(player.seatIndex, players)} ${player.name}${isSelf ? ' (Bạn)' : ''}${mayorLabel}${isDead ? ' (Đã chết)' : ''}${orderLabel}`;
 
             const nodeClasses = [
               'circular-seat-node',
@@ -321,7 +364,7 @@ export default function CircularSeatMap({
                   </span>
                 ) : null}
                 <span className="circular-seat-num">
-                  #{String(player.seatIndex).padStart(2, '0')}
+                  {formatSeatBadge(player.seatIndex, players)}
                 </span>
                 <span className="circular-seat-name">{player.name}</span>
               </>

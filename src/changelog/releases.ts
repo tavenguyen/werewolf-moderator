@@ -1,8 +1,66 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.12.4' as const;
+export const APP_VERSION = 'v3.12.5' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.12.5',
+    releaseType: 'patch',
+    date: '2026-12-27',
+    title: 'Sửa lỗi 2 Host, dễ vào lại bàn & chỉnh Pháp sư sói, Bảo vệ',
+    items: [
+      {
+        id: 'v3125-fix-dual-host',
+        tag: 'fix',
+        summary: 'Sửa lỗi phòng chờ hiện 2 nhãn HOST cùng lúc sau khi đổi Quản trò. Quản trò mới giờ có thể mời rời bàn hoặc cấp link vào lại cho ghế #00 bình thường.',
+      },
+      {
+        id: 'v3125-session-recovery-and-reclaim',
+        tag: 'ux',
+        summary: 'Giữ nút Khôi phục ván đấu xuyên suốt khi chơi liên tiếp nhiều ván, kể cả lúc rớt 4G hay tải lại trang. Nếu mất hẳn phiên trên máy, bạn có thể bấm Xin Quản trò cho vào lại ghế để chủ bàn duyệt ngay, hoặc Quản trò cấp link QR trực tiếp trong menu ⋮.',
+      },
+      {
+        id: 'v3125-connection-bar-and-retry',
+        tag: 'fix',
+        summary: 'Thêm thanh báo mất kết nối kèm nút thử nối lại ngay giữa ván, đồng thời tự ngắt kết nối kẹt khi mở lại từ ứng dụng nền để vào bàn nhanh hơn.',
+      },
+      {
+        id: 'v3125-sorcerer-wolf-pack',
+        tag: 'balance',
+        summary: 'Pháp sư sói giờ thức dậy đi cắn chung cùng bầy Sói, thấy mặt đồng đội và soi tìm Tiên tri ngay sau lượt cắn thay vì tách riêng cuối đêm. Các bộ bài gợi ý có Pháp sư sói cũng được cân lại số Sói cho hợp lý.',
+      },
+      {
+        id: 'v3125-bodyguard-mandatory-protect',
+        tag: 'balance',
+        summary: 'Bảo Vệ bắt buộc chọn 1 người để che chắn mỗi đêm khi vẫn còn mục tiêu hợp lệ.',
+      },
+      {
+        id: 'v3125-ui-rematch-seatmap-fixes',
+        tag: 'fix',
+        summary: 'Sửa lỗi bấm Chơi ván mới ở màn tổng kết khi phòng đã về sảnh, giữ tiêu đề gọn trên điện thoại, và đánh số ghế người chơi từ #01 cho cả chế độ 1 máy lẫn nhiều máy.',
+      },
+      {
+        id: 'v3125-dynamic-seatmap-and-lobby-buttons',
+        tag: 'ux',
+        summary: 'Vòng tròn ghế giờ tự co giãn kích thước ô, bán kính và khoảng cách theo đúng số người (6 đến 16) cùng chiều rộng màn hình nên bớt cắt tên và không đè nhãn. Ba nút Gợi ý bài, Luật phòng, Đặt lại trong Phòng chờ cũng được làm thành nút bấm lớn, có màu và icon rõ ràng hơn.',
+      },
+      {
+        id: 'v3125-lighter-broadcast-large-tables',
+        tag: 'fix',
+        summary: 'Giảm lượng dữ liệu gửi lại cho cả bàn khi có người rớt mạng hoặc vào lại ở phòng 11–16 người, đồng thời phát hiện kết nối kẹt nhanh hơn để hạn chế rớt mạng dây chuyền.',
+      },
+      {
+        id: 'v3125-anti-repeat-all-roles',
+        tag: 'balance',
+        summary: 'Chặn tình trạng 1 người chơi nhận trùng 1 vai 3 ván liên tiếp cho tất cả các vai (kể cả Dân làng và Ma sói) khi chơi nhiều ván liền nhau trong cùng phòng.',
+      },
+      {
+        id: 'v3125-night-voice-reliability',
+        tag: 'fix',
+        summary: 'Sửa lỗi đôi lúc mất tiếng gọi dậy ở Phù thủy và các vai ban đêm trên 4G. Giọng các vai trong bộ bài giờ được tải sẵn từ lúc xem vai, tải chậm vẫn phát đầy đủ từ đầu câu thay vì bỏ lỡ, và tự chuyển sang kênh phát dự phòng khi trình duyệt chặn âm thanh nền.',
+      },
+    ],
+  },
   {
     version: 'v3.12.4',
     releaseType: 'patch',

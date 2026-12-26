@@ -220,4 +220,23 @@ describe('Realtime Backend - Rematch Lifecycle', () => {
     expect(createPostGameView(room)).toBeNull();
     expect(room.publicHistoryLogs).toEqual([]);
   });
+
+  it('rematch là idempotent khi phòng đã được đưa về LOBBY sau lần gọi đầu tiên', async () => {
+    const { hostClient, roomCode, hostToken, room } = await setupGameOverGame();
+
+    const firstRes: any = await new Promise((resolve) => {
+      hostClient.emit('host:rematch', { roomCode, token: hostToken }, resolve);
+    });
+    expect(firstRes.ok).toBe(true);
+    expect(firstRes.data.alreadyInLobby).toBe(false);
+    expect(room.gameState).toBeNull();
+
+    const secondRes: any = await new Promise((resolve) => {
+      hostClient.emit('host:rematch', { roomCode, token: hostToken }, resolve);
+    });
+    expect(secondRes.ok).toBe(true);
+    expect(secondRes.data.alreadyInLobby).toBe(true);
+    expect(room.gameState).toBeNull();
+    expect(room.timers.phase).toBe('LOBBY');
+  });
 });

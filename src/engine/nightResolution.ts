@@ -95,7 +95,6 @@ export function isWerewolfForInvestigation(
 
   if (
     effectiveRoleId === 'minion' ||
-    effectiveRoleId === 'sorcerer' ||
     effectiveRoleId === 'shadow_wolf'
   ) {
     return false;
@@ -211,7 +210,7 @@ export function getLivingBitingWolves(state: GameState): PlayerState[] {
   return state.players.filter((p) => {
     if (!p.isAlive) return false;
     if (p.faction !== 'WEREWOLF' && p.roleId !== 'white_wolf') return false;
-    if (p.roleId === 'minion' || p.roleId === 'sorcerer') return false;
+    if (p.roleId === 'minion') return false;
     if (p.roleId === 'dream_wolf' && !state.dreamWolfAwakened) return false;
     return true;
   });
@@ -718,8 +717,7 @@ export function resolveNight(
         (p) =>
           p.id !== aliveMinion.id &&
           (p.faction === 'WEREWOLF' || p.roleId === 'white_wolf') &&
-          p.roleId !== 'minion' &&
-          p.roleId !== 'sorcerer'
+          p.roleId !== 'minion'
       );
       appendMatchEvent(nextState, {
         roundNumber: round,

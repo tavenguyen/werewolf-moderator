@@ -9,11 +9,13 @@ import {
 } from '../audio/audioController';
 import { AMPLIFIER_PRESETS } from '../audio/audioAmplifierEffect';
 import { generateQrSvgString } from '../utils/qrCodeSvg';
+import { formatSeatBadge } from '../utils/formatSeat';
 import { isPausablePhase } from '../effects/pauseMachine';
 import { GameIcon } from './GameIcons';
 import SpeakerAmplifierControl from './SpeakerAmplifierControl';
 import QuickEndGameModal from './QuickEndGameModal';
 import LeaveOrCloseRoomModal from './LeaveOrCloseRoomModal';
+import ReclaimTicketModal from './ReclaimTicketModal';
 import type { PlayerId } from '../engine/types';
 import './compactHostControlBar.css';
 
@@ -37,6 +39,12 @@ export default function CompactHostControlBar({ onNavigate }: CompactHostControl
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [showEndModal, setShowEndModal] = useState(false);
   const [showCloseModal, setShowCloseModal] = useState(false);
+  const [reclaimPickerOpen, setReclaimPickerOpen] = useState(false);
+  const [reclaimModalData, setReclaimModalData] = useState<{
+    playerName: string;
+    reclaimUrl: string;
+  } | null>(null);
+  const [issuingReclaimId, setIssuingReclaimId] = useState<PlayerId | null>(null);
   const [isLifecycleBusy, setIsLifecycleBusy] = useState(false);
   const [lifecycleError, setLifecycleError] = useState<string | null>(null);
 
@@ -62,19 +70,20 @@ export default function CompactHostControlBar({ onNavigate }: CompactHostControl
   }, []);
 
   useEffect(() => {
-    if (!emergencyOpen && !moreMenuOpen) return;
+    if (!emergencyOpen && !moreMenuOpen && !reclaimPickerOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setConfirmEliminateId(null);
         setEmergencyOpen(false);
         setMoreMenuOpen(false);
+        setReclaimPickerOpen(false);
       }
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [emergencyOpen, moreMenuOpen]);
+  }, [emergencyOpen, moreMenuOpen, reclaimPickerOpen]);
 
   const handleToggleVoiceMute = () => {
     audioController.toggleVoiceMute();
@@ -89,12 +98,59 @@ export default function CompactHostControlBar({ onNavigate }: CompactHostControl
   const isTimedDayPhase =
     phase === 'DAY_DISCUSS' || phase === 'DAY_RUNOFF' || phase === 'DAY_MAYOR_ELECTION';
   const extensionsUsed = state.publicView?.extensionsUsed ?? 0;
-  const isHostPlayer = state.hostMode === 'PLAYER_HOST' || Boolean(state.hostView?.isHostPlayer);
-  const hostPlayerId = state.playerId || state.privateView?.playerId || state.hostView?.hostPlayerId;
+  const publicViewWithHost = state.publicView as
+    | (typeof state.publicView & { isHostPlayer?: boolean; hostPlayerId?: string | null })
+    | null;
+  const isHostPlayer =
+    state.hostMode === 'PLAYER_HOST' ||
+    Boolean(state.hostView?.isHostPlayer) ||
+    Boolean(publicViewWithHost?.isHostPlayer);
+  const myPlayerId = state.playerId || state.privateView?.playerId || null;
+  const authoritativeHostPlayerId =
+    publicViewWithHost?.hostPlayerId ?? state.hostView?.hostPlayerId ?? null;
   const livingPlayers = state.publicView?.players.filter((p) => p.isAlive) ?? [];
   const eliminatablePlayers = isHostPlayer
-    ? livingPlayers.filter((p) => p.seatIndex !== 0 && p.id !== hostPlayerId)
+    ? livingPlayers.filter((p) =>
+        authoritativeHostPlayerId ? p.id !== authoritativeHostPlayerId : p.id !== myPlayerId
+      )
     : livingPlayers;
+  const reclaimablePlayers = [...(state.publicView?.players ?? [])]
+    .filter((p) =>
+      isHostPlayer
+        ? authoritativeHostPlayerId
+          ? p.id !== authoritativeHostPlayerId
+          : p.id !== myPlayerId
+        : true
+    )
+    .sort((a, b) => {
+      if (a.isConnected !== b.isConnected) {
+        return a.isConnected ? 1 : -1;
+      }
+      return a.seatIndex - b.seatIndex;
+    });
+
+  const handleIssueReclaim = async (playerId: PlayerId, playerName: string) => {
+    if (issuingReclaimId) return;
+    setIssuingReclaimId(playerId);
+    setLifecycleError(null);
+    try {
+      const result = await actions.issueReclaimTicket?.(playerId);
+      if (!result?.ticket) {
+        throw new Error('Không thể tạo link vào lại ghế lúc này.');
+      }
+      const origin = typeof window !== 'undefined' ? window.location.origin : '';
+      const code = state.roomCode || state.publicView?.roomCode || '';
+      setReclaimPickerOpen(false);
+      setReclaimModalData({
+        playerName,
+        reclaimUrl: `${origin}/?room=${code}&reclaim=${encodeURIComponent(result.ticket)}`,
+      });
+    } catch (err: unknown) {
+      setLifecycleError(toErrorMessage(err, 'Không thể cấp link vào lại ghế lúc này.'));
+    } finally {
+      setIssuingReclaimId(null);
+    }
+  };
 
   const toErrorMessage = (err: unknown, fallback: string) =>
     err instanceof Error && err.message ? err.message : fallback;
@@ -548,17 +604,31 @@ export default function CompactHostControlBar({ onNavigate }: CompactHostControl
                       </button>
                     )}
                     {isMultiDevice && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="compact-more-item"
-                        onClick={() => {
-                          setMoreMenuOpen(false);
-                          setQrOpen(true);
-                        }}
-                      >
-                        ▦ Mã QR mời vào bàn
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="compact-more-item"
+                          onClick={() => {
+                            setMoreMenuOpen(false);
+                            setQrOpen(true);
+                          }}
+                        >
+                          ▦ Mã QR mời vào bàn
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="compact-more-item"
+                          onClick={() => {
+                            setMoreMenuOpen(false);
+                            setLifecycleError(null);
+                            setReclaimPickerOpen(true);
+                          }}
+                        >
+                          <GameIcon name="link" size={14} /> Cấp link vào lại ghế...
+                        </button>
+                      </>
                     )}
                   </div>
 
@@ -703,6 +773,125 @@ export default function CompactHostControlBar({ onNavigate }: CompactHostControl
           onNavigate?.('home');
         }}
         onConfirm={handleConfirmCloseRoom}
+      />
+      {reclaimPickerOpen && isMultiDevice && (
+        <>
+          <button
+            type="button"
+            className="compact-emergency-backdrop"
+            style={{ display: 'block', position: 'fixed', inset: 0, zIndex: 1040, border: 0, background: 'rgba(5, 7, 12, 0.72)' }}
+            aria-label="Đóng danh sách cấp link vào lại ghế"
+            onClick={() => setReclaimPickerOpen(false)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Cấp link vào lại ghế"
+            style={{
+              position: 'fixed',
+              left: '50%',
+              top: '50%',
+              transform: 'translate(-50%, -50%)',
+              zIndex: 1060,
+              width: 'min(92vw, 380px)',
+              maxHeight: 'min(75dvh, 460px)',
+              overflowY: 'auto',
+              background: '#1c1512',
+              border: '1px solid rgba(212, 175, 55, 0.45)',
+              borderRadius: '12px',
+              padding: '14px',
+              boxShadow: '0 14px 36px rgba(0,0,0,0.85)',
+              color: '#f0e6d2',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '10px',
+            }}
+          >
+            <div className="emergency-menu-head" style={{ marginBottom: 0 }}>
+              <span>Cấp link vào lại ghế</span>
+              <button
+                type="button"
+                className="emergency-close"
+                aria-label="Đóng"
+                onClick={() => setReclaimPickerOpen(false)}
+              >
+                ×
+              </button>
+            </div>
+            <p style={{ margin: 0, fontSize: '12px', color: '#b8ad9d', lineHeight: 1.4 }}>
+              Chọn người chơi cần cấp link dùng 1 lần (hiệu lực 10 phút, thu hồi token cũ).
+            </p>
+            <div className="emergency-player-list" style={{ maxHeight: '280px', gap: '6px' }}>
+              {reclaimablePlayers.map((p) => {
+                const isIssuing = issuingReclaimId === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    disabled={Boolean(issuingReclaimId)}
+                    onClick={() => void handleIssueReclaim(p.id, p.name)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '8px',
+                      minHeight: '44px',
+                      padding: '8px 10px',
+                      borderRadius: '8px',
+                      border: !p.isConnected
+                        ? '1px solid rgba(245, 158, 11, 0.5)'
+                        : '1px solid rgba(255, 255, 255, 0.1)',
+                      background: !p.isConnected
+                        ? 'rgba(245, 158, 11, 0.12)'
+                        : 'rgba(255, 255, 255, 0.04)',
+                      color: '#f0e6d2',
+                      fontSize: '12.5px',
+                      cursor: issuingReclaimId ? 'wait' : 'pointer',
+                      textAlign: 'left',
+                    }}
+                  >
+                    <span style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+                      <span style={{ color: '#f5d77f', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                        {formatSeatBadge(p.seatIndex, state.publicView?.players)}
+                      </span>
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {p.name}
+                      </span>
+                    </span>
+                    <span
+                      style={{
+                        flexShrink: 0,
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        padding: '2px 7px',
+                        borderRadius: '999px',
+                        background: !p.isConnected
+                          ? 'rgba(245, 158, 11, 0.25)'
+                          : 'rgba(148, 163, 184, 0.16)',
+                        color: !p.isConnected ? '#fbbf24' : '#cbd5e1',
+                      }}
+                    >
+                      {isIssuing
+                        ? 'Đang tạo...'
+                        : !p.isConnected
+                        ? 'Offline'
+                        : 'Đổi máy/trình duyệt'}
+                    </span>
+                  </button>
+                );
+              })}
+              {reclaimablePlayers.length === 0 && (
+                <span className="emergency-empty">Không có người chơi khác để cấp link</span>
+              )}
+            </div>
+          </div>
+        </>
+      )}
+      <ReclaimTicketModal
+        isOpen={reclaimModalData !== null}
+        playerName={reclaimModalData?.playerName ?? ''}
+        reclaimUrl={reclaimModalData?.reclaimUrl ?? ''}
+        onClose={() => setReclaimModalData(null)}
       />
     </aside>
   );

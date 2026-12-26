@@ -88,4 +88,47 @@ describe('computeCircularSeatLayout', () => {
       expect(item.topPct + rotated.items[idx].topPct).toBeCloseTo(100, 2);
     });
   });
+
+  test('tính toán kích thước động an toàn cho mọi số ghế 6..16 và kích thước khung 280..420px', () => {
+    const sizes = [280, 320, 360, 420];
+    for (const size of sizes) {
+      for (let n = 6; n <= 16; n += 1) {
+        const players = makePlayers(n);
+        const { items, isDense, metrics } = computeCircularSeatLayout({
+          players,
+          targets: players.filter((p) => p.isAlive).map((p) => p.id),
+          containerSizePx: size,
+        });
+
+        expect(metrics.containerSizePx).toBe(size);
+        expect(metrics.useTwoRings).toBe(n >= 11);
+        expect(isDense).toBe(n >= 12);
+
+        // Node và tâm nằm trong ngưỡng an toàn đã clamp
+        expect(metrics.nodeWidthPx).toBeGreaterThanOrEqual(48);
+        expect(metrics.nodeWidthPx).toBeLessThanOrEqual(84);
+        expect(metrics.centerSizePx).toBeGreaterThanOrEqual(58);
+        expect(metrics.centerSizePx).toBeLessThanOrEqual(86);
+        expect(metrics.nameMaxWidthPx).toBeGreaterThanOrEqual(40);
+        expect(metrics.verticalPadPx).toBeGreaterThanOrEqual(14);
+
+        // Mọi node nằm gọn trong khung [0, 100]%
+        for (const item of items) {
+          expect(item.leftPct).toBeGreaterThanOrEqual(0);
+          expect(item.leftPct).toBeLessThanOrEqual(100);
+          expect(item.topPct).toBeGreaterThanOrEqual(0);
+          expect(item.topPct).toBeLessThanOrEqual(100);
+        }
+
+        // Vòng trong cách vòng tròn trung tâm ít nhất 6px
+        const innerRadiusPx = (metrics.innerRadiusPct / 100) * size;
+        const innerClearancePx = innerRadiusPx - metrics.nodeHeightPx / 2 - metrics.centerSizePx / 2;
+        expect(innerClearancePx).toBeGreaterThanOrEqual(6);
+
+        // Vòng ngoài không tràn quá mép container (cách biên ít nhất 4px)
+        const outerRadiusPx = (metrics.outerRadiusPct / 100) * size;
+        expect(outerRadiusPx).toBeLessThanOrEqual(size / 2 - metrics.nodeHeightPx / 2 - 4 + 1e-6);
+      }
+    }
+  });
 });

@@ -77,10 +77,12 @@ import type {
   ClientSkipSpecialPhasePayload,
   ClientStartGamePayload,
   ClientUpdateSettingsPayload,
+  HostReclaimRequestedPayload,
   PresenceUpdatePayload,
   PublicRoomView,
   RoomKickedPayload,
   RoomPlayer,
+  RoomReclaimResolvedPayload,
   RoomState,
   ServerErrorCode,
   ServerResponse,
@@ -105,7 +107,11 @@ export class SocketGateway {
   private static readonly PRESENCE_THROTTLE_MS = 2000;
   private static readonly RATE_LIMIT_WINDOW_MS = 60_000;
   private static readonly RATE_LIMIT_CREATE_MAX = 5;
-  private static readonly RATE_LIMIT_JOIN_MAX = 20;
+  private static readonly RATE_LIMIT_JOIN_MAX = 60;
+  private static readonly RATE_LIMIT_RESUME_TOKEN_MAX = 30;
+  private static readonly RATE_LIMIT_RESUME_IP_MAX = 120;
+  private static readonly RATE_LIMIT_RECLAIM_MAX = 60;
+  private static readonly RATE_LIMIT_REQUEST_RECLAIM_MAX = 20;
 
   constructor(io: Server, roomService: RoomService, timerManager: TimerManager) {
     this.io = io;
@@ -174,6 +180,22 @@ export class SocketGateway {
     )
       .in?.(socketId)
       ?.socketsLeave?.(roomCode);
+  }
+
+  private getGameOverAudioKey(winner?: string): string {
+    switch (winner) {
+      case 'ANGEL':
+        return 'angel_win';
+      case 'TANNER':
+        return 'tanner_win_reveal';
+      case 'VILLAGER':
+        return 'game_over_village';
+      case 'WEREWOLF':
+        return 'game_over_werewolf';
+      case 'DRAW':
+      default:
+        return 'game_over_third_party';
+    }
   }
 
   private emitAudioCue(
@@ -355,6 +377,13 @@ export class SocketGateway {
             this.leaveOtherRooms(socket, cleanRoomCode);
             socket.join(cleanRoomCode);
 
+            if (room.hostTransferPending && room.host.socketId === null) {
+              const transferred = this.roomService.transferHostToNextPlayer(cleanRoomCode);
+              if (transferred) {
+                this.io.to(cleanRoomCode).emit('room:hostTransferred', transferred);
+              }
+            }
+
             this.broadcastRoom(room);
             return result;
           } catch (err: unknown) {
@@ -391,10 +420,20 @@ export class SocketGateway {
         return;
       }
 
+      const tokenHash = crypto
+        .createHash('sha256')
+        .update(payload.token)
+        .digest('hex')
+        .slice(0, 16);
       if (
         !this.checkRateLimit(
-          this.getClientRateLimitKey(socket, 'room:join'),
-          SocketGateway.RATE_LIMIT_JOIN_MAX,
+          `resume:tok:${tokenHash}`,
+          SocketGateway.RATE_LIMIT_RESUME_TOKEN_MAX,
+          SocketGateway.RATE_LIMIT_WINDOW_MS
+        ) ||
+        !this.checkRateLimit(
+          this.getClientRateLimitKey(socket, 'resume:ip'),
+          SocketGateway.RATE_LIMIT_RESUME_IP_MAX,
           SocketGateway.RATE_LIMIT_WINDOW_MS
         )
       ) {
@@ -427,7 +466,7 @@ export class SocketGateway {
           this.timerManager.clearHostFailoverTimer(cleanRoomCode);
           this.leaveOtherRooms(socket, cleanRoomCode);
           socket.join(cleanRoomCode);
-          this.broadcastRoom(room);
+          this.broadcastRoomReconnect(room, room.host.playerId, socket.id);
           return {
             isHost: true,
             isPlayer: room.host.isPlayer,
@@ -454,14 +493,14 @@ export class SocketGateway {
           socket.join(cleanRoomCode);
           this.timerManager.clearNightDisconnectGraceTimer(cleanRoomCode);
 
-          if (room.hostTransferPending) {
+          if (room.hostTransferPending && room.host.socketId === null) {
             const transferred = this.roomService.transferHostToNextPlayer(cleanRoomCode);
             if (transferred) {
               this.io.to(cleanRoomCode).emit('room:hostTransferred', transferred);
             }
           }
 
-          this.broadcastRoom(room);
+          this.broadcastRoomReconnect(room, player.id, socket.id);
           return {
             isHost: room.host.playerId === player.id && room.host.isPlayer,
             playerId: player.id,
@@ -522,8 +561,8 @@ export class SocketGateway {
 
       if (
         !this.checkRateLimit(
-          this.getClientRateLimitKey(socket, 'room:join'),
-          SocketGateway.RATE_LIMIT_JOIN_MAX,
+          this.getClientRateLimitKey(socket, 'room:reclaim'),
+          SocketGateway.RATE_LIMIT_RECLAIM_MAX,
           SocketGateway.RATE_LIMIT_WINDOW_MS
         )
       ) {
@@ -552,7 +591,7 @@ export class SocketGateway {
           this.leaveOtherRooms(socket, cleanRoomCode);
           socket.join(cleanRoomCode);
           this.timerManager.clearNightDisconnectGraceTimer(cleanRoomCode);
-          this.broadcastRoom(room);
+          this.broadcastRoomReconnect(room, result.playerId, socket.id);
           const { previousSocketId: _ignored, ...publicResult } = result;
           return publicResult;
         } catch (err: unknown) {
@@ -562,6 +601,150 @@ export class SocketGateway {
         }
       });
     });
+
+    // 3a-3. Người chơi gửi yêu cầu xin Quản trò cho vào lại ghế (60s TTL, không lộ vai trò)
+    socket.on('room:requestReclaim', (payload: unknown, cb?: (res: ServerResponse) => void) => {
+      if (
+        !isPlainObject(payload) ||
+        typeof payload.roomCode !== 'string' ||
+        !payload.roomCode.trim() ||
+        typeof payload.username !== 'string' ||
+        !payload.username.trim()
+      ) {
+        this.sendError(cb, 'INVALID_PAYLOAD', 'Dữ liệu yêu cầu vào lại ghế không hợp lệ.');
+        return;
+      }
+
+      if (
+        !this.checkRateLimit(
+          this.getClientRateLimitKey(socket, 'room:requestReclaim'),
+          SocketGateway.RATE_LIMIT_REQUEST_RECLAIM_MAX,
+          SocketGateway.RATE_LIMIT_WINDOW_MS
+        )
+      ) {
+        this.sendError(
+          cb,
+          'RATE_LIMITED',
+          'Bạn đang gửi yêu cầu quá nhanh, vui lòng chờ ít giây.'
+        );
+        return;
+      }
+
+      const cleanRoomCode = payload.roomCode.trim();
+      const username = payload.username;
+
+      this.runInQueue(cleanRoomCode, cb, async (room) => {
+        try {
+          const reqPayload: HostReclaimRequestedPayload = this.roomService.createReclaimRequest(
+            cleanRoomCode,
+            username,
+            socket.id
+          );
+          if (room.host.socketId) {
+            this.io.to(room.host.socketId).emit('host:reclaimRequested', reqPayload);
+          }
+          return {
+            requested: true,
+            expiresAt: reqPayload.expiresAt,
+          };
+        } catch (err: unknown) {
+          const message =
+            err instanceof Error
+              ? err.message
+              : 'Không thể gửi yêu cầu vào lại ghế với thông tin đã nhập.';
+          throw { code: 'INVALID_TARGET', message };
+        }
+      });
+    });
+
+    // 3a-4. Host duyệt hoặc từ chối yêu cầu xin vào lại ghế
+    socket.on(
+      'host:resolveReclaimRequest',
+      (payload: unknown, cb?: (res: ServerResponse) => void) => {
+        if (
+          !isPlainObject(payload) ||
+          typeof payload.roomCode !== 'string' ||
+          !payload.roomCode.trim() ||
+          typeof payload.token !== 'string' ||
+          typeof payload.requestId !== 'string' ||
+          !payload.requestId.trim() ||
+          typeof payload.approve !== 'boolean'
+        ) {
+          this.sendError(cb, 'INVALID_PAYLOAD', 'Dữ liệu xử lý yêu cầu vào lại không hợp lệ.');
+          return;
+        }
+
+        const cleanRoomCode = payload.roomCode.trim();
+        const token = payload.token;
+        const requestId = payload.requestId.trim();
+        const approve = payload.approve;
+
+        this.runInQueue(cleanRoomCode, cb, async (room) => {
+          if (room.host.hostToken !== token) {
+            throw { code: 'NOT_HOST', message: 'Chỉ Host mới có quyền xử lý yêu cầu vào lại ghế.' };
+          }
+          try {
+            const result = this.roomService.resolveReclaimRequest(
+              cleanRoomCode,
+              token,
+              requestId,
+              approve
+            );
+
+            if (!result.approved) {
+              const rejectPayload: RoomReclaimResolvedPayload = {
+                approved: false,
+                roomCode: cleanRoomCode,
+                message: 'Quản trò đã từ chối yêu cầu vào lại ghế.',
+              };
+              this.io.to(result.requesterSocketId).emit('room:reclaimResolved', rejectPayload);
+              return { approved: false };
+            }
+
+            if (result.previousSocketId) {
+              this.evictSocketFromRoom(
+                result.previousSocketId,
+                cleanRoomCode,
+                'SESSION_REPLACED',
+                'Ghế của bạn đã được khôi phục trên thiết bị hoặc tab khác.'
+              );
+            }
+
+            const requesterSocket = this.io.sockets?.sockets?.get(result.requesterSocketId);
+            if (requesterSocket) {
+              this.leaveOtherRooms(requesterSocket, cleanRoomCode);
+              requesterSocket.join(cleanRoomCode);
+            }
+
+            this.timerManager.clearNightDisconnectGraceTimer(cleanRoomCode);
+
+            const approvePayload: RoomReclaimResolvedPayload = {
+              approved: true,
+              roomCode: cleanRoomCode,
+              playerId: result.playerId,
+              playerToken: result.playerToken,
+              seatIndex: result.seatIndex,
+              name: result.name,
+            };
+            this.io.to(result.requesterSocketId).emit('room:reclaimResolved', approvePayload);
+            this.broadcastRoom(room);
+
+            return {
+              approved: true,
+              playerId: result.playerId,
+              seatIndex: result.seatIndex,
+              name: result.name,
+            };
+          } catch (err: unknown) {
+            const message =
+              err instanceof Error
+                ? err.message
+                : 'Yêu cầu vào lại ghế không tồn tại hoặc đã hết hạn.';
+            throw { code: 'INVALID_TARGET', message };
+          }
+        });
+      }
+    );
 
     // 3b. Rời phòng (Leave)
     socket.on('room:leave', (payload: unknown, cb?: (res: ServerResponse) => void) => {
@@ -590,6 +773,7 @@ export class SocketGateway {
 
           if (hasOtherConnectedPlayer) {
             const transferred = this.roomService.transferHostToNextPlayer(cleanRoomCode);
+            this.timerManager.clearHostFailoverTimer(cleanRoomCode);
             const ok = this.roomService.leaveRoom(cleanRoomCode, token);
             socket.leave(cleanRoomCode);
             this.roomService.unbindSocket(socket.id);
@@ -2012,9 +2196,9 @@ export class SocketGateway {
           if (room.host.hostToken !== payload.token) {
             throw { code: 'NOT_HOST', message: 'Chỉ Host mới có quyền tái đấu.' };
           }
-          this.roomService.rematch(payload.roomCode, payload.token);
+          const result = this.roomService.rematch(payload.roomCode, payload.token);
           this.broadcastRoom(room);
-          return { rematched: true };
+          return { rematched: true, alreadyInLobby: result.alreadyInLobby };
         });
       }
     );
@@ -2093,7 +2277,7 @@ export class SocketGateway {
           if (room.gameState?.phase === 'NIGHT' && room.nightIntroUntil == null) {
             this.evaluateNightTurnProgress(room);
           }
-          this.broadcastRoom(room);
+          this.broadcastRoomReconnect(room);
         }
       }
       if (this.connectedSocketIds.delete(socket.id)) {
@@ -2500,8 +2684,9 @@ export class SocketGateway {
 
     if (winOutcome) {
       room.gameState.phase = 'GAME_OVER';
+      room.timers.phase = 'GAME_OVER';
       this.timerManager.clearRoomTimer(room);
-      this.emitAudioCue(room, 'game_over', 'turn');
+      this.emitAudioCue(room, this.getGameOverAudioKey(winOutcome.winner), 'turn');
       this.broadcastRoom(room);
       return;
     }
@@ -2600,7 +2785,7 @@ export class SocketGateway {
       room.pendingDayVerdict = null;
       nextState.phase = 'GAME_OVER';
       this.timerManager.clearRoomTimer(room);
-      this.emitAudioCue(room, 'game_over', 'turn');
+      this.emitAudioCue(room, this.getGameOverAudioKey(winOutcome?.winner), 'turn');
     }
 
     return true;
@@ -2802,8 +2987,9 @@ export class SocketGateway {
       room.pendingDayVerdictDraft = null;
       room.pendingDayVerdict = null;
       room.gameState.phase = 'GAME_OVER';
+      room.timers.phase = 'GAME_OVER';
       this.timerManager.clearRoomTimer(room);
-      this.emitAudioCue(room, 'game_over', 'turn');
+      this.emitAudioCue(room, this.getGameOverAudioKey(winOutcome.winner), 'turn');
       this.broadcastRoom(room);
       return;
     }
@@ -2886,8 +3072,9 @@ export class SocketGateway {
       room.pendingDayVerdictDraft = null;
       room.pendingDayVerdict = null;
       room.gameState.phase = 'GAME_OVER';
+      room.timers.phase = 'GAME_OVER';
       this.timerManager.clearRoomTimer(room);
-      this.emitAudioCue(room, 'game_over', 'turn');
+      this.emitAudioCue(room, this.getGameOverAudioKey(winOutcome.winner), 'turn');
       this.broadcastRoom(room);
       return;
     }
@@ -2955,6 +3142,10 @@ export class SocketGateway {
       return;
     }
 
+    const firstTurn = room.nightTurnPlan[room.currentNightTurnIndex];
+    if (firstTurn) {
+      this.emitAudioCue(room, firstTurn.turnKey, 'turn');
+    }
     this.startCurrentNightTurnTimer(room);
     this.broadcastRoom(room);
   }
@@ -2969,6 +3160,10 @@ export class SocketGateway {
 
       room.nightIntroUntil = null;
       room.nightIntroRemainingMs = null;
+      const firstTurn = room.nightTurnPlan[room.currentNightTurnIndex];
+      if (firstTurn) {
+        this.emitAudioCue(room, firstTurn.turnKey, 'turn');
+      }
       this.startCurrentNightTurnTimer(room);
       this.broadcastRoom(room);
     });
@@ -3550,7 +3745,7 @@ export class SocketGateway {
 
     // 3. Host Board View (chỉ gửi riêng cho Host)
     if (room.host.socketId) {
-      const hostView = createHostBoardView(room);
+      const hostView = createHostBoardView(room, publicView);
       this.io.to(room.host.socketId).emit('room:hostSnapshot', hostView);
     }
 
@@ -3564,6 +3759,50 @@ export class SocketGateway {
       const postGameView = createPostGameView(room);
       if (postGameView) {
         this.io.to(room.roomCode).emit('game:postGame', postGameView);
+      }
+    }
+  }
+
+  /**
+   * Broadcast nhẹ cho sự kiện reconnect/reclaim/disconnect:
+   * - Gửi publicSnapshot, timer:snapshot, và hostSnapshot (tái sử dụng publicView)
+   * - Chỉ gửi playerSnapshot cho đúng reconnectedPlayerId (tránh gửi lại cho cả bàn)
+   * - Nếu GAME_OVER và có postGameSocketId, chỉ gửi game:postGame cho socket đó
+   */
+  private broadcastRoomReconnect(
+    room: RoomState,
+    reconnectedPlayerId?: PlayerId,
+    postGameSocketId?: string | null
+  ): void {
+    this.syncRoomPlayersAlive(room);
+
+    // 1. Public Room View (gửi tới toàn phòng)
+    const publicView = createPublicRoomView(room);
+    this.io.to(room.roomCode).emit('room:publicSnapshot', publicView);
+
+    // 2. Timer Snapshot
+    const timerSnapshot = this.timerManager.createTimerSnapshot(room);
+    this.io.to(room.roomCode).emit('timer:snapshot', timerSnapshot);
+
+    // 3. Host Board View (chỉ gửi riêng cho Host, tái sử dụng publicView)
+    if (room.host.socketId) {
+      const hostView = createHostBoardView(room, publicView);
+      this.io.to(room.host.socketId).emit('room:hostSnapshot', hostView);
+    }
+
+    // 4. Player Private View (chỉ gửi cho người chơi vừa kết nối lại)
+    if (reconnectedPlayerId) {
+      const reconnectedPlayer = room.players.get(reconnectedPlayerId);
+      if (reconnectedPlayer) {
+        this.sendPrivateView(room, reconnectedPlayer);
+      }
+    }
+
+    // 5. Post Game View (chỉ gửi cho socket vừa kết nối lại nếu GAME_OVER)
+    if (room.gameState?.phase === 'GAME_OVER' && postGameSocketId) {
+      const postGameView = createPostGameView(room);
+      if (postGameView) {
+        this.io.to(postGameSocketId).emit('game:postGame', postGameView);
       }
     }
   }

@@ -13,6 +13,7 @@ import SpeakerAmplifierControl from '../../components/SpeakerAmplifierControl';
 import { ROLES_BY_ID } from '../../engine/roles';
 import { getRoleImage } from '../../assets/roles';
 import { GameIcon } from '../../components/GameIcons';
+import { formatSeatBadge } from '../../utils/formatSeat';
 import GamePausedOverlay from '../../components/GamePausedOverlay';
 import { getRoleSymbol } from '../home/rolesData';
 import './reveal.css';
@@ -696,7 +697,7 @@ export default function RoleRevealScreen({ onNavigate }: Props) {
                 return (
                   <li key={p.id} className="ritual-readiness-row">
                     <span className="ritual-readiness-name">
-                      <span className="ritual-readiness-seat">#{String(p.seatIndex).padStart(2, '0')}</span>
+                      <span className="ritual-readiness-seat">{formatSeatBadge(p.seatIndex, publicView?.players)}</span>
                       <span>{p.name}</span>
                     </span>
                     <span className={`ritual-status-pill ${statusInfo.className}`}>

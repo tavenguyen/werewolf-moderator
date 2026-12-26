@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import HomeScreen from './screens/home/HomeScreen';
+import ConnectionStatusBar from './components/ConnectionStatusBar';
 import { GameSessionProvider, useGameSession } from './adapters/useGameSession';
 import type { GamePhase } from './engine/types';
 import type { ScreenName } from './navigation';
@@ -198,6 +199,8 @@ function AppContent() {
           </nav>
         </div>
       )}
+
+      <ConnectionStatusBar screen={screen} />
 
       {state.hostTransferredNotice && (
         <div

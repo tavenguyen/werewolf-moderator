@@ -7,6 +7,7 @@ import { generateQrSvgString } from '../../utils/qrCodeSvg';
 import { getAfkMinutes } from '../../utils/mobileEnv';
 import { getRoleImage } from '../../assets/roles';
 import { GameIcon } from '../../components/GameIcons';
+import { formatSeatBadge } from '../../utils/formatSeat';
 import ReclaimTicketModal from '../../components/ReclaimTicketModal';
 import SpeakerAmplifierControl from '../../components/SpeakerAmplifierControl';
 import type { ScreenName } from '../../navigation';
@@ -50,8 +51,17 @@ export default function LobbyScreen({
   const players = state.publicView?.players ?? [];
   const isSingleDevice = deviceMode === 'SINGLE_DEVICE';
   const isHost = isSingleDevice ? true : state.isHost;
-  const isHostPlayer = !isSingleDevice && (state.hostMode === 'PLAYER_HOST' || Boolean(state.hostView?.isHostPlayer));
-  const hostPlayerId = state.playerId || state.privateView?.playerId || state.hostView?.hostPlayerId;
+  const publicViewWithHost = state.publicView as
+    | (typeof state.publicView & { isHostPlayer?: boolean; hostPlayerId?: string | null })
+    | null;
+  const isHostPlayer =
+    !isSingleDevice &&
+    (state.hostMode === 'PLAYER_HOST' ||
+      Boolean(state.hostView?.isHostPlayer) ||
+      Boolean(publicViewWithHost?.isHostPlayer));
+  const myPlayerId = state.playerId || state.privateView?.playerId || null;
+  const authoritativeHostPlayerId =
+    publicViewWithHost?.hostPlayerId ?? state.hostView?.hostPlayerId ?? null;
 
   // Tabs on Mobile
   const [activeMobileTab, setActiveMobileTab] = useState<'players' | 'deck'>('players');
@@ -619,11 +629,13 @@ export default function LobbyScreen({
                 </div>
               ) : (
                 sortedPlayers.map((player, index) => {
-                  const isThisPlayerHost =
+                  const isThisPlayerHost = Boolean(
                     !isSingleDevice &&
-                    isHostPlayer &&
-                    (player.seatIndex === 0 || player.id === hostPlayerId);
-                  const isSelfPlayer = Boolean(!isSingleDevice && hostPlayerId && player.id === hostPlayerId);
+                      isHostPlayer &&
+                      authoritativeHostPlayerId &&
+                      player.id === authoritativeHostPlayerId
+                  );
+                  const isSelfPlayer = Boolean(!isSingleDevice && myPlayerId && player.id === myPlayerId);
                   const isEditing = isSingleDevice && editingPlayerId === player.id;
                   const isConfirmingDelete = confirmDeleteId === player.id;
                   const afkMinutes =
@@ -634,7 +646,7 @@ export default function LobbyScreen({
                   return (
                     <div className="compact-player-item" key={player.id}>
                       <div className="player-left">
-                        <span className="seat-idx">#{String(player.seatIndex).padStart(2, '0')}</span>
+                        <span className="seat-idx">{formatSeatBadge(player.seatIndex, sortedPlayers)}</span>
                         {!isSingleDevice && (
                           <span
                             className={`player-dot ${player.isConnected ? 'online' : 'offline'}`}
@@ -817,13 +829,13 @@ export default function LobbyScreen({
                Khối A: Tóm tắt & Đang chọn (Selected Deck)
                ========================================================================= */}
             <div className="deck-summary-block">
-              {/* Dòng 1: Thông số 1 dòng + Đúng 2 nút chữ thuần: Gợi ý bài · Đặt lại */}
+              {/* Dòng 1: Thông số 1 dòng + Các nút thao tác dạng pill */}
               <div className="deck-summary-top-row">
                 <span className="summary-text-lead">{formatDeckSummaryText(metrics)}</span>
                 <div className="deck-quick-actions">
                   <button
                     type="button"
-                    className="quick-action-text-btn"
+                    className="lobby-action-pill is-recommend"
                     disabled={!isHost}
                     onClick={() => {
                       setPresetSeedRoles([]);
@@ -831,26 +843,30 @@ export default function LobbyScreen({
                     }}
                     title="Mở bảng chọn mẫu bài và gợi ý theo vai (58 bộ bài chuẩn)"
                   >
-                    Gợi ý bài
+                    <GameIcon name="dice" size={14} />
+                    <span>Gợi ý bài</span>
                   </button>
-                  <span className="action-divider" aria-hidden="true">·</span>
                   <button
                     type="button"
-                    className="quick-action-text-btn"
+                    className="lobby-action-pill is-rules"
+                    onClick={() => setSettingsModalOpen(true)}
+                    title={isHost ? 'Xem và tùy chỉnh luật phòng' : 'Xem cài đặt luật phòng (Chỉ xem)'}
+                  >
+                    <GameIcon name="scroll" size={14} />
+                    <span>Luật phòng</span>
+                    {modifiedRulesCount > 0 && (
+                      <span className="lobby-rules-count">{modifiedRulesCount}</span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="lobby-action-pill is-reset"
                     disabled={!isHost}
                     onClick={handleResetDefault}
                     title="Đặt lại về 6 lá cơ bản cân bằng"
                   >
-                    Đặt lại
-                  </button>
-                  <span className="action-divider" aria-hidden="true">·</span>
-                  <button
-                    type="button"
-                    className="quick-action-text-btn"
-                    onClick={() => setSettingsModalOpen(true)}
-                    title={isHost ? 'Xem và tùy chỉnh luật phòng' : 'Xem cài đặt luật phòng (Chỉ xem)'}
-                  >
-                    {modifiedRulesCount > 0 ? `Luật phòng (${modifiedRulesCount})` : 'Luật phòng'}
+                    <GameIcon name="close" size={13} />
+                    <span>Đặt lại</span>
                   </button>
                 </div>
               </div>
@@ -1080,7 +1096,8 @@ export default function LobbyScreen({
                               className="role-inline-recommend-btn"
                               onClick={() => handleOpenRecommenderForRole(role.id)}
                             >
-                              Gợi ý bộ bài có vai này
+                              <GameIcon name="dice" size={13} />
+                              <span>Gợi ý bộ bài có vai này</span>
                             </button>
                           )}
                         </div>
@@ -1352,7 +1369,8 @@ export default function LobbyScreen({
                                 className="role-inline-recommend-btn"
                                 onClick={() => handleOpenRecommenderForRole(role.id)}
                               >
-                                Gợi ý bộ bài có vai này
+                                <GameIcon name="dice" size={13} />
+                                <span>Gợi ý bộ bài có vai này</span>
                               </button>
                             )}
                           </div>
