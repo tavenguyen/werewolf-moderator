@@ -716,7 +716,7 @@ export interface AudioCuePayload {
 }
 
 export class AudioController {
-  private static readonly MAX_BUFFER_CACHE_ENTRIES = 24;
+  private static readonly MAX_BUFFER_CACHE_ENTRIES = 12;
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private bgmGain: GainNode | null = null;
@@ -2377,9 +2377,15 @@ export class AudioController {
     }
     this.bufferCache.set(audioKey, buffer);
     while (this.bufferCache.size > AudioController.MAX_BUFFER_CACHE_ENTRIES) {
-      const oldestKey = this.bufferCache.keys().next().value;
-      if (oldestKey === undefined) break;
-      this.bufferCache.delete(oldestKey);
+      let evictKey: string | undefined;
+      for (const candidate of this.bufferCache.keys()) {
+        if (candidate !== this.bgmKey) {
+          evictKey = candidate;
+          break;
+        }
+      }
+      if (evictKey === undefined) break;
+      this.bufferCache.delete(evictKey);
     }
   }
 
@@ -3193,6 +3199,9 @@ export class AudioController {
     this.pausedBgmSnapshot = null;
     this.bgmActive = true;
     this.bgmKey = key;
+    const otherBgmKey: BgmKey = key === 'bgm_lobby' ? 'bgm_night' : 'bgm_lobby';
+    this.bufferCache.delete(otherBgmKey);
+    this.bufferNormalizationGainCache.delete(otherBgmKey);
     const seq = ++this.bgmSeq;
 
     this.setAudioParam(this.bgmGain.gain, this.getEffectiveBgmTargetVolume(), ctx.currentTime);
@@ -3397,24 +3406,7 @@ export class AudioController {
         const audioKey = keysToFetch[idx];
         if (!audioKey) continue;
         try {
-          const result = await this.fetchDecodedAudioBytes(audioKey);
-          if (
-            result.ok &&
-            this.ctx &&
-            this.ctx.state === 'running' &&
-            !this.bufferCache.has(audioKey) &&
-            typeof this.ctx.decodeAudioData === 'function'
-          ) {
-            const ctx = this.ctx;
-            try {
-              const buffer = await decodeAudioDataCompat(ctx, result.bytes);
-              if (!this.bufferCache.has(audioKey)) {
-                this.setCachedBuffer(audioKey, buffer);
-              }
-            } catch {
-              // Swallow best-effort decode errors during background preload
-            }
-          }
+          await this.fetchDecodedAudioBytes(audioKey);
         } catch {
           // Swallow fetch errors during background preload
         }
@@ -4102,7 +4094,7 @@ export class AudioController {
   /**
    * Dọn sạch toàn bộ âm thanh và giải phóng tài nguyên (dùng khi Rời phòng hoặc Rematch).
    */
-  public stopAll(): void {
+  public stopAll(options?: { clearDecodedBytes?: boolean }): void {
     this.pendingBgmKey = null;
     this.pendingTurnKey = null;
     this.pendingTurnSetAt = null;
@@ -4116,6 +4108,9 @@ export class AudioController {
     this.stopBGM(0);
     this.bufferCache.clear();
     this.bufferNormalizationGainCache.clear();
+    if (options?.clearDecodedBytes === true) {
+      this.decodedBytesCache.clear();
+    }
     this.clearSubtitle();
     this.resetLastPlayedTurn();
     this.syncVoiceGain();

@@ -91,6 +91,10 @@ export class RoomService {
     return this.rooms.get(roomCode);
   }
 
+  public getRoomCount(): number {
+    return this.rooms.size;
+  }
+
   public getCommandQueue(roomCode: string): CommandQueue {
     let queue = this.commandQueues.get(roomCode);
     if (!queue) {

@@ -102,10 +102,12 @@ export class SocketGateway {
   private lastPresenceEmitAt = 0;
   private lastPresenceCount = -1;
   private presenceThrottleTimer: NodeJS.Timeout | null = null;
+  private maintenanceTimer: NodeJS.Timeout | null = null;
   private rateLimitBuckets = new Map<string, number[]>();
 
   private static readonly PRESENCE_THROTTLE_MS = 2000;
   private static readonly RATE_LIMIT_WINDOW_MS = 60_000;
+  private static readonly RATE_LIMIT_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
   private static readonly RATE_LIMIT_CREATE_MAX = 5;
   private static readonly RATE_LIMIT_JOIN_MAX = 60;
   private static readonly RATE_LIMIT_RESUME_TOKEN_MAX = 30;
@@ -128,6 +130,46 @@ export class SocketGateway {
         'Phòng đã tự động đóng do không có hoạt động trong thời gian dài.'
       );
     });
+    this.maintenanceTimer = setInterval(() => {
+      this.sweepRateLimitBuckets();
+      const roomCount = this.roomService.getRoomCount();
+      if (roomCount > 0) {
+        const mem = process.memoryUsage();
+        const rssMb = Math.round(mem.rss / 1024 / 1024);
+        const heapMb = Math.round(mem.heapUsed / 1024 / 1024);
+        // eslint-disable-next-line no-console
+        console.info(
+          `[Metrics] rooms=${roomCount} online=${this.getOnlineCountInternal()} rss=${rssMb}MB heap=${heapMb}MB rateBuckets=${this.rateLimitBuckets.size}`
+        );
+      }
+    }, SocketGateway.RATE_LIMIT_SWEEP_INTERVAL_MS);
+    this.maintenanceTimer.unref?.();
+  }
+
+  public sweepRateLimitBuckets(now = Date.now()): number {
+    const cutoff = now - SocketGateway.RATE_LIMIT_WINDOW_MS;
+    let deletedCount = 0;
+    for (const [key, timestamps] of this.rateLimitBuckets.entries()) {
+      const recent = timestamps.filter((ts) => ts > cutoff);
+      if (recent.length === 0) {
+        this.rateLimitBuckets.delete(key);
+        deletedCount++;
+      } else if (recent.length !== timestamps.length) {
+        this.rateLimitBuckets.set(key, recent);
+      }
+    }
+    return deletedCount;
+  }
+
+  public destroy(): void {
+    if (this.maintenanceTimer) {
+      clearInterval(this.maintenanceTimer);
+      this.maintenanceTimer = null;
+    }
+    if (this.presenceThrottleTimer) {
+      clearTimeout(this.presenceThrottleTimer);
+      this.presenceThrottleTimer = null;
+    }
   }
 
   private getOnlineCountInternal(): number {
@@ -416,10 +458,17 @@ export class SocketGateway {
         !payload.roomCode.trim() ||
         typeof payload.token !== 'string'
       ) {
+        const logRoom =
+          isPlainObject(payload) && typeof payload.roomCode === 'string' && payload.roomCode.trim()
+            ? payload.roomCode.trim()
+            : 'unknown';
+        // eslint-disable-next-line no-console
+        console.info(`[ResumeFailed] room=${logRoom} code=INVALID_PAYLOAD`);
         this.sendError(cb, 'INVALID_TOKEN', 'Dữ liệu khôi phục phiên không hợp lệ.');
         return;
       }
 
+      const cleanRoomCode = payload.roomCode.trim();
       const tokenHash = crypto
         .createHash('sha256')
         .update(payload.token)
@@ -437,6 +486,8 @@ export class SocketGateway {
           SocketGateway.RATE_LIMIT_WINDOW_MS
         )
       ) {
+        // eslint-disable-next-line no-console
+        console.info(`[ResumeFailed] room=${cleanRoomCode} code=RATE_LIMITED`);
         this.sendError(
           cb,
           'RATE_LIMITED',
@@ -445,7 +496,13 @@ export class SocketGateway {
         return;
       }
 
-      const cleanRoomCode = payload.roomCode.trim();
+      if (!this.roomService.getRoom(cleanRoomCode)) {
+        // eslint-disable-next-line no-console
+        console.info(`[ResumeFailed] room=${cleanRoomCode} code=ROOM_NOT_FOUND`);
+        this.sendError(cb, 'ROOM_NOT_FOUND', 'Bàn chưa tồn tại hoặc đã kết thúc.');
+        return;
+      }
+
       const token = payload.token;
       this.runInQueue(cleanRoomCode, cb, async (room) => {
         // Kiểm tra Host
@@ -507,6 +564,8 @@ export class SocketGateway {
           };
         }
 
+        // eslint-disable-next-line no-console
+        console.info(`[ResumeFailed] room=${cleanRoomCode} code=INVALID_TOKEN`);
         throw { code: 'INVALID_TOKEN', message: 'Token không hợp lệ hoặc đã hết hạn.' };
       });
     });
@@ -2253,11 +2312,19 @@ export class SocketGateway {
     );
 
     // 13. Ngắt kết nối socket
-    socket.on('disconnect', () => {
+    socket.on('disconnect', (reason: string) => {
       const info = this.roomService.handleSocketDisconnect(socket.id);
       if (info) {
         const room = this.roomService.getRoom(info.roomCode);
         if (room) {
+          const phase = room.gameState?.phase ?? 'LOBBY';
+          const connectedPlayers = Array.from(room.players.values()).filter(
+            (p) => p.isConnected && !p.leftRoom
+          ).length;
+          // eslint-disable-next-line no-console
+          console.info(
+            `[Disconnect] room=${info.roomCode} phase=${phase} isHost=${info.isHost} reason=${reason ?? 'unknown'} connectedPlayers=${connectedPlayers}`
+          );
           if (info.isHost) {
             this.timerManager.startHostFailoverTimer(room.roomCode, () => {
               const queue = this.roomService.getCommandQueue(room.roomCode);
