@@ -775,7 +775,11 @@ export default function HostScreen({ onNavigate, onOpenRules }: HostScreenProps)
             isDayVoteLunarPhase ? (
             <div className="host-clock-block">
               <div className="host-clock" aria-live="off">
-                {publicView?.deadlineAt != null ? formatTime(remainingTime) : 'ĐANG CHỜ'}
+                {publicView?.deadlineAt != null
+                  ? formatTime(remainingTime)
+                  : isHunterShotPhase
+                    ? 'KHÔNG GIỚI HẠN'
+                    : 'ĐANG CHỜ'}
               </div>
               <div className="host-lock locked">
                 <span aria-hidden="true">
