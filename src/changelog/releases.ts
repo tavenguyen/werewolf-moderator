@@ -1,8 +1,21 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.12.3' as const;
+export const APP_VERSION = 'v3.12.4' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.12.4',
+    releaseType: 'patch',
+    date: '2026-12-26',
+    title: 'Tự tăng thời gian thảo luận theo số người sống',
+    items: [
+      {
+        id: 'v3124-auto-scale-day-discussion',
+        tag: 'ux',
+        summary: 'Bàn trên 6 người sống giờ sẽ tự có thêm 30 giây thảo luận cho mỗi người (tối đa 10 phút), rồi ngắn dần khi ít người lại. Phiên Xử Gấp cũng tự chia đôi theo mức này. Bạn có thể chọn thêm mốc 360 giây hoặc tắt tự tăng trong Cài đặt phòng.',
+      },
+    ],
+  },
   {
     version: 'v3.12.3',
     releaseType: 'patch',

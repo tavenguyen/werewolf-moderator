@@ -144,6 +144,7 @@ export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
   nightWolfTurnSeconds: 120,
   nightRoleTurnSeconds: 30,
   dayDiscussionSeconds: 180,
+  autoScaleDayDiscussion: true,
   dayVoteLockSeconds: 60,
   revealVoterIdentities: false,
   lynchThreshold: 'MAJORITY',
@@ -1326,4 +1327,20 @@ export function createRematchGameState(
     state.settings,
     state.generation + 1
   );
+}
+
+/**
+ * Tự động co giãn thời gian thảo luận ban ngày theo số người chơi còn sống.
+ * Mặc định cộng thêm +30s cho mỗi người sống vượt quá 6 (trần 600s = 10 phút).
+ */
+export function computeDayDiscussionSeconds(
+  baseSeconds: number,
+  aliveCount: number,
+  autoScale: boolean,
+  isFlashTrial: boolean = false
+): number {
+  const safeBase = Math.max(60, Math.round(baseSeconds));
+  const extraAlive = Math.max(0, aliveCount - 6);
+  const scaled = autoScale ? Math.min(600, safeBase + extraAlive * 30) : safeBase;
+  return isFlashTrial ? Math.max(60, Math.round(scaled / 2)) : scaled;
 }

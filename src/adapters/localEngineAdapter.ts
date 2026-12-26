@@ -5,6 +5,7 @@ import {
   planResumeEffect,
 } from '../effects/pauseMachine';
 import {
+  computeDayDiscussionSeconds,
   createInitialGameState,
   executeDayVote,
   executeEmergencyEliminate,
@@ -1349,11 +1350,19 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     this.clearDayTimer();
 
     const isFlashTrial = Boolean(this.roomState.gameState?.lunarState?.flashTrialActiveToday);
+    const aliveCount = this.roomState.gameState
+      ? this.roomState.gameState.players.filter((p) => p.isAlive).length
+      : this.roomState.players.size;
     const durationSec =
       customDurationSec ??
-      (isFlashTrial ? 90 : (this.roomState.settings.dayDiscussionSeconds ?? 180));
+      computeDayDiscussionSeconds(
+        this.roomState.settings.dayDiscussionSeconds ?? 180,
+        aliveCount,
+        this.roomState.settings.autoScaleDayDiscussion !== false,
+        isFlashTrial
+      );
     const lockSec = isFlashTrial
-      ? Math.min(15, 90)
+      ? Math.min(15, durationSec)
       : (this.roomState.settings.dayVoteLockSeconds ?? 60);
 
     if (!isResume) {
