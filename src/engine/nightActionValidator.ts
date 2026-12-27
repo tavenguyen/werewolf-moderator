@@ -1398,6 +1398,27 @@ export function applyAndValidateNightAction(
       }
       break;
     }
+
+    case 'voodoo_wolf':
+    case 'night_voodoo_wolf':
+      if (action.isSkip || !action.targetId) {
+        acc.voodoo_wolf = { targetId: null, isSkip: true };
+        break;
+      }
+      {
+        const actor = gameState.players.find((p) => p.id === playerId);
+        if (actor && (actor.voodooChargesLeft ?? 2) <= 0) {
+          throw new NightActionValidationError('Sói trù yểm đã hết lượt nguyền.');
+        }
+        assertAliveTarget(gameState, action.targetId, 'Mục tiêu Sói trù yểm không hợp lệ.');
+        if (gameState.lastVoodooTargetId && action.targetId === gameState.lastVoodooTargetId) {
+          throw new NightActionValidationError(
+            'Không thể trù yểm cùng một người hai đêm liên tiếp.'
+          );
+        }
+        acc.voodoo_wolf = { targetId: action.targetId };
+      }
+      break;
   }
 
   return results;

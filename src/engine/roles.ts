@@ -1189,6 +1189,63 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     playableInUI: true,
     multiDeviceOnly: false,
   },
+  // =========================================================================
+  // 6. WAVE 6 EXPANSION (ALPHA WOLF & VOODOO WOLF)
+  // =========================================================================
+  {
+    id: 'alpha_wolf',
+    nameVi: 'Sói đầu đàn',
+    nameEn: 'Alpha Werewolf',
+    pack: 'CHAOS',
+    faction: 'WEREWOLF',
+    seerResult: 'WEREWOLF',
+    balanceWeight: -8,
+    infoScore: 0,
+    wakeFrequency: 'EVERY_NIGHT',
+    wakePriority: 30,
+    audioKey: 'night_werewolf',
+    shortDesc:
+      'Đi săn cùng bầy Sói. Khi đã có ít nhất 1 Sói chết, dùng 1 lần ban ngày để hú nhân đôi phiếu toàn bộ bầy Sói hôm đó và ẩn tên người bầu.',
+    edgeCases: [
+      'Chỉ mở khóa khi đã có ít nhất 1 Ma Sói thuộc chủng tộc Sói ngã xuống trong ván.',
+      'Dùng 1 lần duy nhất trong pha Thảo luận hoặc Bỏ phiếu ban ngày (không dùng lúc bầu Trưởng làng hay Thợ săn nổ súng).',
+      'Áp dụng cho cả vòng bỏ phiếu chính và vòng Runoff trong ngày hôm đó; nếu Sói đồng thời là Trưởng làng thì tối đa 3 phiếu.',
+      'Trong ngày cất tiếng hú, tên người bỏ phiếu bị ẩn hoàn toàn kể cả khi phòng bật công khai lá phiếu.',
+      'Đêm kế tiếp bầy Sói vẫn thức dậy đi săn bình thường và hiệu ứng nhân đôi phiếu tự tắt.',
+    ],
+    implementedInEngine: true,
+    playableInUI: true,
+    multiDeviceOnly: false,
+    isNightHuntingWolf: true,
+    isWolfSpecies: true,
+  },
+  {
+    id: 'voodoo_wolf',
+    nameVi: 'Sói trù yểm',
+    nameEn: 'Voodoo Wolf',
+    pack: 'CHAOS',
+    faction: 'WEREWOLF',
+    seerResult: 'WEREWOLF',
+    balanceWeight: -9,
+    infoScore: 0,
+    wakeFrequency: 'EVERY_NIGHT',
+    wakePriority: 36,
+    audioKey: 'night_voodoo_wolf',
+    shortDesc:
+      'Đi săn cùng bầy Sói; có 2 lần/ván (bàn 12+ là 3 lần) nguyền 1 người (kể cả Sói) bị cấm nói và mất quyền bỏ phiếu ngày hôm sau.',
+    edgeCases: [
+      'Có 2 lượt nguyền cho bàn 6–11 người và 3 lượt cho bàn 12–16 người; có thể bỏ qua đêm bất kỳ để giữ lượt.',
+      'Được phép nguyền chính mình hoặc đồng đội Sói để tạo vỏ bọc, nhưng không được chọn trùng 1 người 2 đêm liên tiếp.',
+      'Chạy song song với Người phù phép mà không ghi đè nhau; cả hai mục tiêu đều hiển thị danh sách bị cấm nói.',
+      'Bị chặn nếu mục tiêu uống Dưỡng Hồn Đan (Trì Mệnh) đêm đó, và có thể bị gỡ bởi Tẩy Tủy Đan (Tẩy Trần) của Luyện đan sư.',
+      'Nếu Sói trù yểm chết sau đó trong cùng đêm, lời nguyền vẫn có hiệu lực vào sáng hôm sau (trừ khi nạn nhân cũng chết trong đêm).',
+    ],
+    implementedInEngine: true,
+    playableInUI: true,
+    multiDeviceOnly: false,
+    isNightHuntingWolf: true,
+    isWolfSpecies: true,
+  },
 ];
 
 export const ROLES: RoleDefinition[] = RAW_ROLES.map((role) => ({
@@ -1206,7 +1263,7 @@ export const IMPLEMENTED_ROLE_IDS: readonly string[] = ROLES
   .filter((role) => role.implementedInEngine)
   .map((role) => role.id);
 
-function getEffectiveRoleIdForRound(
+export function getEffectiveRoleIdForRound(
   player: { roleId: string; drunkRealRoleId?: string | null },
   roundNumber?: number
 ): string {

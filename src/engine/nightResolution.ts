@@ -424,6 +424,9 @@ export function resolveNight(
   const interactionPairs: Array<[PlayerId, PlayerId]> = [];
   nextState.alchemistCleanseResult = null;
   nextState.plagueLastNightInfectedIds = [];
+  nextState.alphaWolfHowlActiveToday = false;
+  nextState.voodooSilencedPlayerId = null;
+  nextState.mutedPlayerIds = [];
 
   // =========================================================================
   // 1. KIỂM TRA SÓI CHIÊM BAO THỨC TỈNH (Đầu mỗi đêm)
@@ -538,6 +541,9 @@ export function resolveNight(
         }
         if (realRoleId === 'vigilante' && p.vigilanteBulletsLeft === undefined) {
           p.vigilanteBulletsLeft = 2;
+        }
+        if (realRoleId === 'voodoo_wolf' && p.voodooChargesLeft === undefined) {
+          p.voodooChargesLeft = nextState.players.length >= 12 ? 3 : 2;
         }
         nextState.historyLogs.push(
           `Kẻ say rượu (${p.name}) đã tỉnh rượu ở Đêm 3 và nhận thức được vai trò thật của mình: [${realRoleId}]!`
@@ -3118,6 +3124,63 @@ export function resolveNight(
     }
   }
 
+  // 7g2. Sói trù yểm (Voodoo Wolf)
+  let chosenVoodooTargetId: PlayerId | null = null;
+  const aliveVoodooWolf = nextState.players.find(
+    (p) => p.isAlive && p.roleId === 'voodoo_wolf' && !isAbilitySilencedByMiracle(nextState, p.id)
+  );
+  let voodooAttempt: {
+    actor: EventParticipantSnapshot;
+    target: EventParticipantSnapshot;
+    invalidReason?: string;
+  } | null = null;
+
+  if (aliveVoodooWolf && actions.voodoo_wolf) {
+    if (actions.voodoo_wolf.isSkip || !actions.voodoo_wolf.targetId) {
+      nextState.lastVoodooTargetId = null;
+      appendMatchEvent(nextState, {
+        roundNumber: round,
+        stage: 'NIGHT',
+        actionType: 'VOODOO_SILENCE',
+        visibility: 'SECRET_NIGHT',
+        actor: snapshotPlayer(aliveVoodooWolf),
+        targets: [],
+        outcome: 'SKIPPED',
+      });
+    } else if ((aliveVoodooWolf.voodooChargesLeft ?? 2) > 0) {
+      const rawVoodooTargetId = actions.voodoo_wolf.targetId;
+      const rawVoodooTarget = nextState.players.find((p) => p.id === rawVoodooTargetId && p.isAlive);
+      const effectiveVoodooTargetId = swap(rawVoodooTargetId);
+      const target = nextState.players.find((p) => p.id === effectiveVoodooTargetId);
+      if (rawVoodooTarget && target && target.isAlive) {
+        if (rawVoodooTargetId !== nextState.lastVoodooTargetId) {
+          aliveVoodooWolf.voodooChargesLeft = Math.max(0, (aliveVoodooWolf.voodooChargesLeft ?? 2) - 1);
+          nextState.lastVoodooTargetId = rawVoodooTargetId;
+          interactionPairs.push([aliveVoodooWolf.id, target.id]);
+          if (target.id !== sustainedTargetId) {
+            chosenVoodooTargetId = target.id;
+            voodooAttempt = {
+              actor: snapshotPlayer(aliveVoodooWolf),
+              target: snapshotPlayer(target),
+            };
+          } else {
+            voodooAttempt = {
+              actor: snapshotPlayer(aliveVoodooWolf),
+              target: snapshotPlayer(target),
+              invalidReason: 'mục tiêu miễn nhiễm debuff nhờ đan Trì Mệnh',
+            };
+          }
+        } else {
+          voodooAttempt = {
+            actor: snapshotPlayer(aliveVoodooWolf),
+            target: snapshotPlayer(target),
+            invalidReason: 'chọn trùng mục tiêu đêm trước',
+          };
+        }
+      }
+    }
+  }
+
   // 7h. Người thổi sáo (Pied Piper)
   const alivePiedPiper = nextState.players.find(
     (p) => p.isAlive && p.roleId === 'pied_piper'
@@ -3581,6 +3644,24 @@ export function resolveNight(
           chosenMuteTargetId = null;
         }
       }
+      if (
+        nextState.voodooSilencedPlayerId === target.id ||
+        chosenVoodooTargetId === target.id
+      ) {
+        hadDebuff = true;
+        if (nextState.voodooSilencedPlayerId === target.id) {
+          nextState.voodooSilencedPlayerId = null;
+        }
+        if (chosenVoodooTargetId === target.id) {
+          chosenVoodooTargetId = null;
+          if (voodooAttempt) {
+            voodooAttempt = {
+              ...voodooAttempt,
+              invalidReason: 'đã bị Tẩy Trần bởi Luyện đan sư',
+            };
+          }
+        }
+      }
       if (target.isDoused) {
         hadDebuff = true;
         target.isDoused = false;
@@ -3887,10 +3968,77 @@ export function resolveNight(
     }
   }
 
-  for (const p of nextState.players) {
-    if (p.id !== nextState.mutedPlayerId) {
-      p.isMuted = false;
+  // Xử lý trù yểm của Voodoo Wolf sau death cascade
+  if (chosenVoodooTargetId) {
+    const targetPlayer = nextState.players.find((p) => p.id === chosenVoodooTargetId);
+    if (targetPlayer && targetPlayer.isAlive) {
+      nextState.voodooSilencedPlayerId = chosenVoodooTargetId;
+      targetPlayer.isMuted = true;
+      if (voodooAttempt) {
+        appendMatchEvent(nextState, {
+          roundNumber: round,
+          stage: 'NIGHT',
+          actionType: 'VOODOO_SILENCE',
+          visibility: 'SECRET_NIGHT',
+          actor: voodooAttempt.actor,
+          targets: [voodooAttempt.target],
+          outcome: 'SUCCESS',
+        });
+      }
+      nextState.historyLogs.push(
+        `[${targetPlayer.name}] đã bị Sói trù yểm cấm nói và tước quyền bỏ phiếu trong hôm nay!`
+      );
+      appendMatchEvent(nextState, {
+        roundNumber: round,
+        stage: 'DAY_ANNOUNCEMENT',
+        actionType: 'VOODOO_SILENCE',
+        visibility: 'PUBLIC',
+        actor: null,
+        targets: [snapshotPlayer(targetPlayer)],
+        outcome: 'SUCCESS',
+      });
+    } else {
+      nextState.voodooSilencedPlayerId = null;
+      if (voodooAttempt) {
+        appendMatchEvent(nextState, {
+          roundNumber: round,
+          stage: 'NIGHT',
+          actionType: 'VOODOO_SILENCE',
+          visibility: 'SECRET_NIGHT',
+          actor: voodooAttempt.actor,
+          targets: [voodooAttempt.target],
+          outcome: 'NO_EFFECT',
+          metadata: { note: 'nạn nhân tử vong trước bình minh' },
+        });
+      }
     }
+  } else {
+    nextState.voodooSilencedPlayerId = null;
+    if (voodooAttempt?.invalidReason) {
+      appendMatchEvent(nextState, {
+        roundNumber: round,
+        stage: 'NIGHT',
+        actionType: 'VOODOO_SILENCE',
+        visibility: 'SECRET_NIGHT',
+        actor: voodooAttempt.actor,
+        targets: [voodooAttempt.target],
+        outcome: 'NO_EFFECT',
+        metadata: { note: voodooAttempt.invalidReason },
+      });
+    }
+  }
+
+  const mutedSet = new Set<PlayerId>();
+  if (nextState.mutedPlayerId) {
+    mutedSet.add(nextState.mutedPlayerId);
+  }
+  if (nextState.voodooSilencedPlayerId) {
+    mutedSet.add(nextState.voodooSilencedPlayerId);
+  }
+  nextState.mutedPlayerIds = Array.from(mutedSet);
+
+  for (const p of nextState.players) {
+    p.isMuted = mutedSet.has(p.id);
   }
 
   if (idleNotes.length > 0) {
@@ -3976,6 +4124,7 @@ export function resolveNight(
       activatedSkillCount++;
     }
     if (chosenMuteTargetId !== null) activatedSkillCount++;
+    if (chosenVoodooTargetId !== null) activatedSkillCount++;
     if (!state.troublemakerUsed && nextState.troublemakerUsed) activatedSkillCount++;
     if (alivePiedPiper && (actions.piedPiper?.targetIds?.length ?? 0) > 0) {
       activatedSkillCount++;

@@ -90,6 +90,8 @@ const ROLE_VISUALS: Record<string, { symbol: string; auraColor: string }> = {
   madman: { symbol: '🪞', auraColor: '#6c5ce7' },
   alchemist: { symbol: '⚗️', auraColor: '#3b7f78' },
   night_rider: { symbol: '🏇', auraColor: '#437388' },
+  alpha_wolf: { symbol: '🐺', auraColor: '#b5382a' },
+  voodoo_wolf: { symbol: '🪡', auraColor: '#6b2248' },
 };
 
 interface RoleTextData {
@@ -602,6 +604,28 @@ const HUMANIZED_ROLE_DATA: Record<string, RoleTextData> = {
       'Hướng bẻ lái là bắt buộc mỗi đêm, tính theo hai người còn sống gần nhất bên trái và bên phải ghế của bạn.',
       'Bứt Tốc là tùy chọn dùng một lần cả ván. Sau khi đã dùng, các đêm sau bạn chỉ cần chốt hướng bẻ lái.',
       'Khi không dùng Bứt Tốc, bạn vẫn có thể đổi hướng trái hoặc phải tùy tình hình bàn chơi.',
+    ],
+  },
+  alpha_wolf: {
+    desc: 'Bạn thuộc phe Ma Sói và đi cắn cùng bầy mỗi đêm. Một lần duy nhất trong ván vào ban ngày, sau khi đã có ít nhất một đồng đội Sói ngã xuống, bạn có thể bí mật cất tiếng hú để nhân đôi trọng số phiếu bầu của toàn bộ bầy Sói trong ngày hôm đó.',
+    ruleNote: 'Tiếng hú vang lên công khai để cả làng nghe thấy nhưng không lộ danh tính Sói Đầu Đàn. Khi tiếng hú đang hiệu lực, kết quả kiểm phiếu trong ngày sẽ ẩn tên người bầu để bầy Sói không bị lộ mặt.',
+    winCond: 'Số Sói bằng hoặc nhiều hơn số Dân',
+    edgeCases: [
+      'Chỉ mở khóa sau khi có ít nhất 1 Ma Sói trong đàn đã chết; khi cả đàn vẫn sống đủ, nút Hú sẽ tạm khóa trong menu tùy chọn kèm lý do.',
+      'Kích hoạt bí mật trong giờ thảo luận hoặc bỏ phiếu ban ngày qua nút tùy chọn (⋮) trên thanh tiêu đề.',
+      'Hiệu ứng nhân đôi áp dụng cho mọi thành viên phe Sói còn sống trong ngày đó, cộng dồn với huy hiệu Trưởng làng nếu có.',
+      'Chỉ dùng được 1 lần cả ván. Tiên tri soi bạn ra Ma Sói; Tiên tri hào quang soi bạn ra Hào quang đặc biệt.',
+    ],
+  },
+  voodoo_wolf: {
+    desc: 'Bạn thuộc phe Ma Sói, đi cắn cùng bầy mỗi đêm rồi thức dậy thêm một lượt riêng để yểm bùa một người chơi còn sống. Nạn nhân bị trù yểm sẽ vừa bị khóa miệng, vừa mất luôn quyền bỏ phiếu trong ngày hôm sau.',
+    ruleNote: 'Số lượt trù yểm trong ván có giới hạn nên bạn có thể bấm bỏ qua để dành lượt cho đêm then chốt. Bạn được chọn bất kỳ ai còn sống (kể cả chính mình hoặc đồng đội Sói), nhưng không được chọn trùng người vừa yểm đêm trước.',
+    winCond: 'Số Sói bằng hoặc nhiều hơn số Dân',
+    edgeCases: [
+      'Sáng hôm sau hệ thống công bố người bị trù yểm; nạn nhân bị cấm phát biểu và nút bỏ phiếu trên máy sẽ bị khóa suốt ngày đó.',
+      'Khác với Người phù phép chỉ khóa miệng, Sói Trù Yểm tước cả quyền bỏ phiếu nên rất hiệu quả khi bầy Sói cần đảo chiều phiếu ngày.',
+      'Bạn có thể tự yểm mình hoặc đồng đội để tạo vỏ bọc trước dân làng, miễn là không lặp lại mục tiêu của đêm liền trước.',
+      'Kẻ đổi chỗ có thể tráo mục tiêu yểm bùa trong đêm; Tẩy Tủy Đan của Luyện đan sư có thể hóa giải bùa trù yểm.',
     ],
   },
 };

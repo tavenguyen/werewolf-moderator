@@ -53,6 +53,8 @@ export const ROLE_SEMANTIC_ALIASES: Record<string, string[]> = {
   priest: ['mục sư', 'nước thánh', 'thanh tẩy', 'thánh thủy', 'ném nước thánh'],
   transporter: ['đổi chỗ', 'hoán đổi', 'tráo chỗ', 'chuyển hướng', 'đảo vị trí'],
   night_rider: ['kỵ sĩ đêm', 'night rider', 'đua đêm', 'băng qua nhà', 'bẻ lái', 'đâm trái phải', 'bứt tốc', 'racing'],
+  alpha_wolf: ['sói đầu đàn', 'alpha', 'hú', 'nhân đôi phiếu', 'x2 phiếu', 'ẩn phiếu', 'howl'],
+  voodoo_wolf: ['sói trù yểm', 'voodoo', 'trù yểm', 'cấm nói', 'mất phiếu', 'nguyền', 'khóa miệng', 'silence'],
 };
 
 // =========================================================================

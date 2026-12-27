@@ -61,6 +61,7 @@ import {
 } from './timerManager';
 import type {
   AudioCuePayload,
+  ClientAlphaWolfHowlPayload,
   ClientCreateRoomPayload,
   ClientDayVotePayload,
   ClientEmergencyEliminatePayload,
@@ -1517,6 +1518,128 @@ export class SocketGateway {
 
           this.broadcastRoom(room);
           return { hitWolf, killedPlayerId };
+        });
+      }
+    );
+
+    // 8c. Kỹ năng Sói Đầu Đàn ban ngày (Alpha Wolf Howl)
+    socket.on(
+      'day:alphaWolfHowl',
+      (payload: ClientAlphaWolfHowlPayload, cb?: (res: ServerResponse) => void) => {
+        this.runInQueueWithPayload(payload, cb, async (room) => {
+          const rawPayload = payload as unknown as Record<string, unknown>;
+          const rawPlayerToken =
+            typeof rawPayload.playerToken === 'string'
+              ? rawPayload.playerToken
+              : typeof rawPayload.token === 'string'
+                ? rawPayload.token
+                : undefined;
+          const rawHostToken =
+            typeof rawPayload.hostToken === 'string'
+              ? rawPayload.hostToken
+              : typeof rawPayload.token === 'string' && room.host.hostToken === rawPayload.token
+                ? rawPayload.token
+                : undefined;
+
+          let actorId: PlayerId | undefined;
+          if (rawPlayerToken) {
+            const matchedPlayer = this.findPlayerByToken(room, rawPlayerToken);
+            if (matchedPlayer) {
+              actorId = matchedPlayer.id;
+            }
+          }
+
+          if (!actorId && rawHostToken && room.host.hostToken === rawHostToken) {
+            const claimedActorId = rawPayload.claimedActorId;
+            if (typeof claimedActorId === 'string' && claimedActorId.trim()) {
+              actorId = claimedActorId.trim();
+            } else if (room.host.isPlayer && room.host.playerId) {
+              actorId = room.host.playerId;
+            } else {
+              throw { code: 'INVALID_PAYLOAD', message: 'Thao tác không hợp lệ.' };
+            }
+          }
+
+          if (!actorId) {
+            throw { code: 'INVALID_TOKEN', message: 'Người chơi không hợp lệ.' };
+          }
+
+          if (
+            !room.gameState ||
+            (room.gameState.phase !== 'DAY_DISCUSS' && room.gameState.phase !== 'DAY_VOTE') ||
+            room.pendingDayVerdict?.isPendingNextNight
+          ) {
+            throw {
+              code: 'INVALID_PHASE',
+              message: 'Chỉ có thể thực hiện thao tác này trong pha ban ngày.',
+            };
+          }
+
+          this.assertNotPaused(room, 'day:alphaWolfHowl');
+
+          const rawRequestId = rawPayload.requestId;
+          const requestId =
+            typeof rawRequestId === 'string' && rawRequestId.trim() ? rawRequestId.trim() : null;
+          const dedupeKey = requestId ? `day:alphaWolfHowl:${actorId}:${requestId}` : null;
+          if (dedupeKey && room.recentRequestIds?.has(dedupeKey)) {
+            const cached = room.recentRequestIds.get(dedupeKey)!;
+            if (Date.now() - cached.createdAt < 60_000) {
+              return cached.result as { activated: boolean };
+            }
+            room.recentRequestIds.delete(dedupeKey);
+          }
+
+          const actor = room.gameState.players.find((p) => p.id === actorId);
+          const effectiveActorRole =
+            actor &&
+            actor.roleId === 'drunk' &&
+            room.gameState.roundNumber >= 3 &&
+            actor.drunkRealRoleId
+              ? actor.drunkRealRoleId
+              : actor?.roleId;
+          if (!actor || !actor.isAlive || effectiveActorRole !== 'alpha_wolf') {
+            throw { code: 'NOT_AUTHORIZED', message: 'Thao tác không hợp lệ.' };
+          }
+
+          const executeAlphaWolfHowlFn = (
+            gameEngine as typeof gameEngine & {
+              executeAlphaWolfHowl?: (
+                state: NonNullable<typeof room.gameState>,
+                id: PlayerId
+              ) => { nextState: NonNullable<typeof room.gameState> };
+            }
+          ).executeAlphaWolfHowl;
+          if (typeof executeAlphaWolfHowlFn !== 'function') {
+            throw { code: 'INTERNAL_ERROR', message: 'Thao tác chưa khả dụng.' };
+          }
+
+          let nextState: NonNullable<typeof room.gameState>;
+          try {
+            ({ nextState } = executeAlphaWolfHowlFn(room.gameState, actor.id));
+          } catch {
+            throw { code: 'NOT_AUTHORIZED', message: 'Thao tác không hợp lệ.' };
+          }
+
+          room.gameState = nextState;
+
+          const result = { activated: true };
+          if (dedupeKey) {
+            if (!room.recentRequestIds) {
+              room.recentRequestIds = new Map();
+            }
+            if (room.recentRequestIds.size > 100) {
+              const cutoff = Date.now() - 60_000;
+              for (const [k, v] of room.recentRequestIds.entries()) {
+                if (v.createdAt < cutoff) {
+                  room.recentRequestIds.delete(k);
+                }
+              }
+            }
+            room.recentRequestIds.set(dedupeKey, { createdAt: Date.now(), result });
+          }
+
+          this.broadcastRoom(room);
+          return result;
         });
       }
     );
@@ -3711,6 +3834,7 @@ export class SocketGateway {
     if (!gameState) return;
 
     const isNightRiderTurn = turnKey === 'night_rider' || turnKey === 'night_night_rider';
+    const isVoodooWolfTurn = turnKey === 'voodoo_wolf' || turnKey === 'night_voodoo_wolf';
     if (isNightRiderTurn) {
       if (!isPlainObject(action)) {
         throw { code: 'INVALID_PAYLOAD', message: 'Dữ liệu hành động Kỵ Sĩ Đêm không hợp lệ.' };
@@ -3730,6 +3854,21 @@ export class SocketGateway {
         throw { code: 'INVALID_PAYLOAD', message: 'Mục tiêu tuần tra Kỵ Sĩ Đêm không hợp lệ.' };
       }
     }
+    if (isVoodooWolfTurn) {
+      if (!isPlainObject(action)) {
+        throw { code: 'INVALID_PAYLOAD', message: 'Dữ liệu hành động Sói Trù Yểm không hợp lệ.' };
+      }
+      if (
+        action.targetId !== undefined &&
+        action.targetId !== null &&
+        typeof action.targetId !== 'string'
+      ) {
+        throw { code: 'INVALID_TARGET', message: 'Mục tiêu Sói Trù Yểm không hợp lệ.' };
+      }
+      if (action.isSkip !== undefined && typeof action.isSkip !== 'boolean') {
+        throw { code: 'INVALID_PAYLOAD', message: 'Dữ liệu hành động Sói Trù Yểm không hợp lệ.' };
+      }
+    }
 
     const normalizedAction = isNightRiderTurn
       ? {
@@ -3737,7 +3876,12 @@ export class SocketGateway {
           steerDirection: action.steerDirection,
           patrolTargetId: action.patrolTargetId ?? null,
         }
-      : action;
+      : isVoodooWolfTurn
+        ? {
+            targetId: action.isSkip ? null : (action.targetId ?? null),
+            isSkip: Boolean(action.isSkip),
+          }
+        : action;
 
     const results = applyAndValidateNightAction({
       gameState,

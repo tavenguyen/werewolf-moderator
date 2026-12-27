@@ -140,6 +140,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
   const isNightRider =
     currentTurnKey === 'night_rider' || currentTurnKey === 'night_night_rider';
   const isVigilante = currentTurnKey === 'vigilante' || currentTurnKey === 'night_vigilante';
+  const isVoodooWolf = currentTurnKey === 'voodoo_wolf' || currentTurnKey === 'night_voodoo_wolf';
   const isWitch = currentTurnKey === 'witch';
   const wolfPackRequiresFinalConfirm = Boolean(privateView?.skills?.wolfPackRequiresFinalConfirm);
   const wolfPackAllPicked = Boolean(privateView?.skills?.wolfPackAllPicked);
@@ -256,6 +257,8 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
     (p) => p.isAlive && p.id !== (privateView?.playerId ?? state.playerId)
   );
   const vigilanteBulletsLeft = privateView?.skills?.vigilanteBulletsLeft ?? 2;
+  const voodooWolfSkills = privateView?.skills as { voodooChargesLeft?: number } | undefined;
+  const voodooChargesLeft = voodooWolfSkills?.voodooChargesLeft;
 
   const renderInvestigationResult = (
     inv: NonNullable<NonNullable<typeof privateView>['investigationResult']>
@@ -1273,6 +1276,18 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
             targetId: selectedTargetId,
           });
         }
+      } else if (isVoodooWolf) {
+        if (overrideSkip || validTargets.length === 0 || voodooChargesLeft === 0) {
+          await actions.sendNightAction('voodoo_wolf', { targetId: null, isSkip: true });
+        } else {
+          if (!selectedTargetId) {
+            setNotice('Vui lòng chọn 1 người để trù yểm hoặc bấm Bỏ qua để dành lượt.');
+            return;
+          }
+          await actions.sendNightAction('voodoo_wolf', {
+            targetId: selectedTargetId,
+          });
+        }
       } else if (isWolfPack) {
         if (overrideSkip) {
           if (!skipPolicy.canSkip) {
@@ -1332,6 +1347,8 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
           ? '✓ Sói Trắng đã bỏ qua đêm nay.'
           : isFox
           ? '✓ Cáo bỏ qua lượt đánh hơi đêm nay.'
+          : isVoodooWolf
+          ? '✓ Sói Trù Yểm đã bỏ qua, giữ lại lượt trù yểm.'
           : '✓ Đã bỏ qua hành động đêm nay.'
         : isMason
         ? '✓ Đã nhận diện anh em Hội Tam Điểm.'
@@ -1377,6 +1394,8 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
         ? nightRiderPatrolId && !nightRiderBoostUsed
           ? `✓ Đã bẻ lái ${nightRiderSteer === 'LEFT' ? 'Trái' : 'Phải'} và kích hoạt Bứt Tốc.`
           : `✓ Đã chốt hướng bẻ lái ${nightRiderSteer === 'LEFT' ? 'Trái' : 'Phải'}.`
+        : isVoodooWolf
+        ? '✓ Đã gieo bùa trù yểm (khóa miệng & khóa bỏ phiếu ngày mai).'
         : '✓ Đã xác nhận hành động đêm.';
       setNotice(successMsg);
       const shouldShowResult =
@@ -2161,6 +2180,9 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
         }
         if (privateView.roleId === 'fox' && privateView.skills?.foxLostPower) {
           secretStatuses.push('Đã mất khứu giác');
+        }
+        if (privateView.roleId === 'voodoo_wolf' && typeof voodooChargesLeft === 'number') {
+          secretStatuses.push(`Lượt trù yểm còn lại: ${voodooChargesLeft} lần`);
         }
         if (privateView.skills?.isMuted) {
           secretStatuses.push('Đang bị phù phép câm lặng');
@@ -2959,6 +2981,8 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                       ? 'CHỌN 1 NGƯỜI VÀO GIÁO PHÁI'
                       : isNightRider
                       ? 'KỴ SĨ ĐÊM · CHỐT HƯỚNG TUẦN TRA'
+                      : isVoodooWolf
+                      ? 'CHỌN 1 NGƯỜI ĐỂ TRÙ YỂM'
                       : 'CHỌN MỤC TIÊU HÀNH ĐỘNG'}
                   </strong>
                   <small>
@@ -3012,6 +3036,8 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                       ? 'Chọn hướng bẻ lái bắt buộc đêm nay; tùy chọn dùng Bứt Tốc nếu còn.'
                       : isVigilante
                       ? `Còn ${vigilanteBulletsLeft}/2 viên đạn · Xuyên Bảo vệ, bắn nhầm phe Dân sẽ tự sát đêm sau`
+                      : isVoodooWolf
+                      ? 'Có thể chọn bất kỳ ai còn sống (kể cả chính mình hoặc đồng đội Sói), không chọn trùng đêm trước.'
                       : 'Chọn người chơi theo luật'}
                   </small>
                 </div>
@@ -3056,6 +3082,12 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                     ? selectedTargetId
                       ? `Mục tiêu bắn: ${publicView?.players.find((p) => p.id === selectedTargetId)?.name}`
                       : `Còn ${vigilanteBulletsLeft}/2 đạn`
+                    : isVoodooWolf
+                    ? selectedTargetId
+                      ? `Trù yểm: ${publicView?.players.find((p) => p.id === selectedTargetId)?.name}`
+                      : typeof voodooChargesLeft === 'number'
+                      ? `Còn ${voodooChargesLeft} lượt`
+                      : 'Chọn 1 người để trù yểm'
                     : isWolfDoubleKill
                     ? wolfTargets.length === 0
                       ? 'Chọn đủ 2 nạn nhân (0/2)'
@@ -3121,6 +3153,32 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                     : 'Chưa chọn ai'}
                 </span>
               </div>
+
+              {isVoodooWolf && (
+                <div
+                  className="plaguebearer-status-banner"
+                  role="status"
+                  style={{
+                    padding: '10px 12px',
+                    marginBottom: 10,
+                    borderRadius: 10,
+                    border: '1px solid rgba(190, 24, 93, 0.5)',
+                    background: 'rgba(107, 34, 72, 0.24)',
+                    color: '#fce7f3',
+                    fontSize: 13,
+                    display: 'grid',
+                    gap: 4,
+                  }}
+                >
+                  <strong>
+                    🪡 Lượt trù yểm còn lại:{' '}
+                    {typeof voodooChargesLeft === 'number' ? `${voodooChargesLeft} lần` : '—'}
+                  </strong>
+                  <span style={{ fontSize: 12, opacity: 0.92 }}>
+                    Có thể chọn bất kỳ ai còn sống (kể cả chính mình hoặc đồng đội Sói), không chọn trùng đêm trước.
+                  </span>
+                </div>
+              )}
 
               {isArsonist && (
                 <div className="arsonist-mode-switch" role="tablist" aria-label="Hành động Kẻ Phóng Hỏa">
@@ -3773,6 +3831,12 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                           ? selectedTargetId
                             ? `XÁC NHẬN BẮN (CÒN ${vigilanteBulletsLeft}/2 ĐẠN)`
                             : 'CHỌN 1 MỤC TIÊU ĐỂ BẮN'
+                          : isVoodooWolf
+                          ? selectedTargetId
+                            ? typeof voodooChargesLeft === 'number'
+                              ? `XÁC NHẬN TRÙ YỂM (CÒN ${voodooChargesLeft} LẦN)`
+                              : 'XÁC NHẬN TRÙ YỂM'
+                            : 'CHỌN 1 NGƯỜI ĐỂ TRÙ YỂM'
                           : selectedTargetId
                           ? 'XÁC NHẬN HÀNH ĐỘNG'
                           : 'CHỌN 1 NGƯỜI CHƠI'}

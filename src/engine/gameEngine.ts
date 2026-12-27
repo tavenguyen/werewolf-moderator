@@ -6,7 +6,7 @@ import {
   snapshotPlayer,
 } from './matchLog';
 import { resolveNight, type NightResolutionOutput } from './nightResolution';
-import { isWolfSpeciesPlayer, ROLES_BY_ID } from './roles';
+import { getEffectiveRoleIdForRound, isWolfSpeciesPlayer, ROLES_BY_ID } from './roles';
 import { getAliveNeighbors } from './seating';
 import {
   createInitialLunarState,
@@ -222,6 +222,8 @@ export function createInitialGameState(
       voteWeight: 1,
       elderHp: roleId === 'elder' ? 2 : undefined,
       vigilanteBulletsLeft: roleId === 'vigilante' ? 2 : undefined,
+      voodooChargesLeft:
+        roleId === 'voodoo_wolf' ? (playersInput.length >= 12 ? 3 : 2) : undefined,
       isDoused: false,
       isInfected: roleId === 'plaguebearer',
       drunkRealRoleId,
@@ -254,6 +256,11 @@ export function createInitialGameState(
     villagePowerStripped: false,
     lastMutedPlayerId: null,
     mutedPlayerId: null,
+    mutedPlayerIds: [],
+    voodooSilencedPlayerId: null,
+    lastVoodooTargetId: null,
+    alphaWolfHowlUsed: false,
+    alphaWolfHowlActiveToday: false,
     mayorId: null,
     pendingHunterShotPlayerId: null,
     pendingHunterQueue: [],
@@ -1187,6 +1194,59 @@ export function executePriestHolyWater(
   }
 
   return { nextState, hitWolf, killedPlayerId: killedPlayer.id, winOutcome: null };
+}
+
+/**
+ * Kích hoạt tiếng hú của Sói Đầu Đàn (Alpha Werewolf) trong pha Thảo luận hoặc Bỏ phiếu ban ngày — Pure Function.
+ */
+export function executeAlphaWolfHowl(
+  state: GameState,
+  actorId: PlayerId
+): {
+  nextState: GameState;
+} {
+  if (state.phase !== 'DAY_DISCUSS' && state.phase !== 'DAY_VOTE') {
+    throw new Error(
+      'Chỉ có thể sử dụng tiếng hú của Sói Đầu Đàn trong pha thảo luận hoặc bỏ phiếu ban ngày.'
+    );
+  }
+  if (state.alphaWolfHowlUsed) {
+    throw new Error('Sói Đầu Đàn đã sử dụng tiếng hú trong ván này rồi.');
+  }
+
+  const nextState: GameState = structuredClone(state);
+  const actor = nextState.players.find((p) => p.id === actorId);
+  const isActorAlphaWolf =
+    actor &&
+    actor.isAlive &&
+    getEffectiveRoleIdForRound(actor, nextState.roundNumber) === 'alpha_wolf';
+  if (!actor || !isActorAlphaWolf) {
+    throw new Error('Người chơi không phải Sói Đầu Đàn còn sống hợp lệ.');
+  }
+
+  const hasDeadWolf = nextState.players.some(
+    (p) => !p.isAlive && isWolfSpeciesPlayer(p, nextState.roundNumber)
+  );
+  if (!hasDeadWolf) {
+    throw new Error('Chỉ có thể cất tiếng hú khi đã có ít nhất 1 Ma Sói ngã xuống.');
+  }
+
+  nextState.alphaWolfHowlUsed = true;
+  nextState.alphaWolfHowlActiveToday = true;
+  nextState.historyLogs.push(
+    'Sói Đầu Đàn đã cất tiếng hú! Phiếu bầu của toàn bộ bầy Sói hôm nay sẽ được nhân đôi!'
+  );
+  appendMatchEvent(nextState, {
+    roundNumber: nextState.roundNumber,
+    stage: 'DAY_VOTE',
+    actionType: 'ALPHA_WOLF_HOWL',
+    visibility: 'PUBLIC',
+    actor: null,
+    targets: [],
+    outcome: 'SUCCESS',
+  });
+
+  return { nextState };
 }
 
 /**

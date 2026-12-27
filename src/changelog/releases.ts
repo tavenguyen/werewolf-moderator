@@ -1,8 +1,31 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.13.0' as const;
+export const APP_VERSION = 'v3.14.0' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.14.0',
+    releaseType: 'minor',
+    date: '2026-12-27',
+    title: 'Thêm 2 vai Ma Sói mới: Sói Đầu Đàn & Sói Trù Yểm',
+    items: [
+      {
+        id: 'v3140-add-alpha-wolf',
+        tag: 'update',
+        summary: 'Thêm Sói Đầu Đàn (phe Ma Sói). Sau khi có ít nhất 1 đồng đội Sói ngã xuống, bạn mở khóa nút hú ẩn trong menu pha Ngày (dùng 1 lần/ván) để thông báo toàn bàn nhân đôi phiếu bầu của toàn bộ bầy Sói hôm đó và ẩn tên người bỏ phiếu (tối đa 3 phiếu nếu kiêm Trưởng làng).',
+      },
+      {
+        id: 'v3140-add-voodoo-wolf',
+        tag: 'update',
+        summary: 'Thêm Sói Trù Yểm (phe Ma Sói). Ngoài lượt đi săn cùng bầy, bạn có 2 lần/ván (bàn 12–16 người là 3 lần) nguyền 1 người sống bất kỳ — kể cả chính mình hay đồng đội Sói — bị cấm nói và khóa luôn quyền bỏ phiếu ngày hôm sau. Không chọn trùng 2 đêm liên tiếp, chạy song song cùng Người phù phép và có thể bị Luyện đan sư chặn hoặc giải.',
+      },
+      {
+        id: 'v3140-wolf-icons-and-ui',
+        tag: 'ux',
+        summary: 'Bổ sung ảnh biểu tượng Sói Đầu Đàn và Sói Trù Yểm theo bộ vector viền vàng – xanh ngọc chung của web, kèm giao diện chọn lượt đêm, banner công khai ngày Sói hú và khóa nút bỏ phiếu cho người bị trù yểm.',
+      },
+    ],
+  },
   {
     version: 'v3.13.0',
     releaseType: 'minor',

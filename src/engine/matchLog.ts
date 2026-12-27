@@ -196,6 +196,7 @@ export function buildPublicTimeline(state: GameState): PublicMatchLogItem[] {
       evt.actionType === 'VOTE_SURVIVED_REVEAL' ||
       evt.actionType === 'HUNTER_SHOT' ||
       evt.actionType === 'HOLY_WATER' ||
+      evt.actionType === 'ALPHA_WOLF_HOWL' ||
       evt.actionType === 'WIN';
 
     items.push({
@@ -216,6 +217,7 @@ const ANNOUNCEMENT_PRIORITY: Partial<Record<MatchActionType, number>> = {
   DAWN_SUMMARY: 0,
   BEAR_GROWL: 1,
   MUTE_ANNOUNCE: 2,
+  VOODOO_SILENCE: 2,
   TROUBLEMAKER_ANNOUNCE: 3,
 };
 
@@ -377,6 +379,9 @@ export function consolidateRoundEventsForPostGame(
   const hasSuccessSilence = roundGroup.nightActions.some(
     (e) => e.actionType === 'SILENCE' && e.outcome === 'SUCCESS'
   );
+  const hasSuccessVoodooSilence = roundGroup.nightActions.some(
+    (e) => e.actionType === 'VOODOO_SILENCE' && e.outcome === 'SUCCESS'
+  );
   const hasSuccessDoubleVote = roundGroup.nightActions.some(
     (e) => e.actionType === 'DOUBLE_VOTE_SABOTAGE' && e.outcome === 'SUCCESS'
   );
@@ -387,6 +392,9 @@ export function consolidateRoundEventsForPostGame(
       return deaths.length === 0;
     }
     if (evt.actionType === 'MUTE_ANNOUNCE' && hasSuccessSilence) {
+      return false;
+    }
+    if (evt.actionType === 'VOODOO_SILENCE' && hasSuccessVoodooSilence) {
       return false;
     }
     if (evt.actionType === 'TROUBLEMAKER_ANNOUNCE' && hasSuccessDoubleVote) {

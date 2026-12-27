@@ -53,6 +53,8 @@ const OPTIONAL_SKIP_TURN_KEYS = new Set([
   'night_arsonist',
   'vigilante',
   'night_vigilante',
+  'voodoo_wolf',
+  'night_voodoo_wolf',
 ]);
 
 const DEDICATED_SKIP_UI_TURN_KEYS = new Set([
@@ -229,6 +231,8 @@ export const NIGHT_TURN_NARRATION_MAX_MS: Readonly<Record<string, number>> = {
   arsonist: 1750,
   night_vigilante: 1750,
   vigilante: 1750,
+  night_voodoo_wolf: 6500,
+  voodoo_wolf: 6500,
 };
 
 /**

@@ -78,6 +78,8 @@ export type MatchActionType =
   | 'POISON'
   | 'INSPECT'
   | 'SILENCE'
+  | 'VOODOO_SILENCE'
+  | 'ALPHA_WOLF_HOWL'
   | 'DOUBLE_VOTE_SABOTAGE'
   | 'ENCHANT'
   | 'CONVERT_CULT'
@@ -307,6 +309,7 @@ export interface MadmanFakeState {
   vigilanteBulletsLeft?: number;
   nightRiderBoostUsed?: boolean;
   nightRiderSteerDirection?: 'LEFT' | 'RIGHT' | null;
+  voodooChargesLeft?: number;
 }
 
 export interface PlayerState {
@@ -341,6 +344,7 @@ export interface PlayerState {
   delayedDeathCause?: 'ALCHEMIST_POISON' | 'SUSTAINED_FATAL' | null;
   nightRiderBoostUsed?: boolean;
   nightRiderSteerDirection?: 'LEFT' | 'RIGHT' | null;
+  voodooChargesLeft?: number;
 }
 
 export interface RoomSettings {
@@ -539,6 +543,7 @@ export interface NightActions {
   alchemist?: { mode: 'CLEANSE' | 'SUSTAIN' | 'POISON'; targetId: PlayerId; isSkip?: boolean };
   vigilante?: { targetId: PlayerId | null; isSkip?: boolean };
   night_rider?: { steerDirection: 'LEFT' | 'RIGHT'; patrolTargetId?: PlayerId | null; isSkip?: boolean };
+  voodoo_wolf?: { targetId: PlayerId | null; isSkip?: boolean };
   madmanFakeActions?: Record<
     PlayerId,
     {
@@ -667,6 +672,11 @@ export interface GameState {
   lastProtectedPlayerId?: PlayerId | null;
   lastMutedPlayerId?: PlayerId | null;
   mutedPlayerId?: PlayerId | null;
+  mutedPlayerIds?: PlayerId[];
+  voodooSilencedPlayerId?: PlayerId | null;
+  lastVoodooTargetId?: PlayerId | null;
+  alphaWolfHowlUsed?: boolean;
+  alphaWolfHowlActiveToday?: boolean;
   witchHealUsed: boolean;
   witchPoisonUsed: boolean;
   wolfCubDoubleKillNextNight: boolean;

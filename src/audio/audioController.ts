@@ -111,6 +111,7 @@ const DAY_NARRATION_KEYS = new Set<string>([
   'day_prince_reveal',
   'day_village_idiot_reveal',
   'day_bear_growl',
+  'day_alpha_wolf_howl',
   'day_lunar_event',
   'day_twilight',
   'mayor_election',
@@ -377,6 +378,21 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
     audioKey: 'night_night_rider',
     subtitle: 'Kỵ Sĩ Đêm ơi, thức dậy đi! Chọn hướng bẻ lái trái hoặc phải đêm nay, và quyết định xem có dùng Bứt Tốc băng qua nhà ai không nhé!',
     durationMs: 9000,
+  },
+  night_voodoo_wolf: {
+    audioKey: 'night_voodoo_wolf',
+    subtitle: 'Sói Trù Yểm ơi, thức dậy đi! Chọn một người để khóa miệng và tước quyền bỏ phiếu ngày mai, hoặc bấm bỏ qua để dành lượt.',
+    durationMs: 9000,
+  },
+  voodoo_wolf: {
+    audioKey: 'night_voodoo_wolf',
+    subtitle: 'Sói Trù Yểm ơi, thức dậy đi! Chọn một người để khóa miệng và tước quyền bỏ phiếu ngày mai, hoặc bấm bỏ qua để dành lượt.',
+    durationMs: 9000,
+  },
+  day_alpha_wolf_howl: {
+    audioKey: 'day_alpha_wolf_howl',
+    subtitle: 'Sói Đầu Đàn đã cất tiếng hú! Phiếu bầu của toàn bộ bầy Sói hôm nay sẽ được nhân đôi!',
+    durationMs: 7000,
   },
   day_priest_hit: {
     audioKey: 'day_priest_hit',

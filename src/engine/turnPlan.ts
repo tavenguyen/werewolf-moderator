@@ -356,6 +356,27 @@ export function generateNightTurnPlan(state: GameState): NightTurnPlanItem[] {
     });
   }
 
+  // 5b. Sói trù yểm (Voodoo Wolf) - Mỗi đêm khi còn lượt nguyền (Priority 36)
+  if (hasRole('voodoo_wolf')) {
+    const aliveVoodooWolf = effectivePlayers.find(
+      (p) => p.isAlive && p.roleId === 'voodoo_wolf'
+    );
+    const canAct = Boolean(
+      aliveVoodooWolf && (aliveVoodooWolf.voodooChargesLeft ?? 2) > 0
+    );
+    plan.push({
+      roleId: 'voodoo_wolf',
+      turnKey: 'voodoo_wolf',
+      priority: 36,
+      titleVi: 'Sói trù yểm',
+      titleEn: 'Voodoo Wolf',
+      activePlayerIds: canAct && aliveVoodooWolf ? [aliveVoodooWolf.id] : [],
+      isFake: !canAct,
+      canAct,
+      audioKey: 'night_voodoo_wolf',
+    });
+  }
+
   // 6. Tiên tri (Seer) & Tiên tri tập sự (Apprentice Seer) - Mỗi đêm (Priority 40)
   if (hasRole('seer') || hasRole('apprentice_seer')) {
     const hasAliveSeer = effectivePlayers.some((p) => p.isAlive && p.roleId === 'seer');

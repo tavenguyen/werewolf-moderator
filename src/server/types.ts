@@ -268,6 +268,9 @@ export interface PublicRoomView {
   princeRevealed?: boolean;
   voteRevealCards?: VoteRevealCard[];
   mutedPlayerId?: PlayerId | null;
+  mutedPlayerIds?: PlayerId[];
+  voodooSilencedPlayerId?: PlayerId | null;
+  alphaWolfHowlActiveToday?: boolean;
   doubleVoteDay?: boolean;
   runoffCandidates?: PlayerId[];
   activeHunterPlayerId?: PlayerId | null;
@@ -363,6 +366,12 @@ export interface PlayerPrivateView {
     alchemistPoisonUsed?: boolean;
     alchemistCleanseResult?: { targetId: PlayerId; hadDebuff: boolean } | null;
     delayedDeathWarning?: 'ALCHEMIST_POISON' | 'SUSTAINED_FATAL' | null;
+    canUseAlphaWolfHowl?: boolean;
+    alphaWolfHowlUsed?: boolean;
+    alphaWolfHowlLockedReason?: string | null;
+    voodooChargesLeft?: number;
+    lastVoodooTargetId?: PlayerId | null;
+    isVoteSilencedToday?: boolean;
   };
   teammates: Array<{ id: PlayerId; name: string; roleId: string }>;
   investigationResult?: {
@@ -485,6 +494,15 @@ export interface ClientPriestActionPayload {
   roomCode: string;
   token: string;
   targetPlayerId: PlayerId;
+}
+
+export interface ClientAlphaWolfHowlPayload {
+  roomCode: string;
+  token?: string;
+  playerToken?: string;
+  hostToken?: string;
+  claimedActorId?: PlayerId;
+  requestId?: string;
 }
 
 export interface ClientDayVotePayload {
