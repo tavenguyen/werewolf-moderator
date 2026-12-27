@@ -1,8 +1,36 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.12.6' as const;
+export const APP_VERSION = 'v3.13.0' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.13.0',
+    releaseType: 'minor',
+    date: '2026-12-27',
+    title: 'Thêm vai trò mới Kỵ Sĩ Đêm',
+    items: [
+      {
+        id: 'v3130-add-night-rider',
+        tag: 'update',
+        summary: 'Thêm vai trò Kỵ Sĩ Đêm (phe Dân, gói Suy Luận). Bạn có một lượt Bứt Tốc dùng chung cho cả ván: giữ ở nhà thì thoát chết lần đầu khi bị Sói cắn, còn khi băng qua nhà người khác để đỡ đòn thay thì mất giáp ngay dù Sói có cắn trúng hay không.',
+      },
+      {
+        id: 'v3130-night-rider-steer',
+        tag: 'balance',
+        summary: 'Mỗi đêm Kỵ Sĩ Đêm chọn sẵn hướng Trái hoặc Phải. Nếu đã hết Bứt Tốc mà bị Sói cắn chết tại nhà, người còn sống ngồi sát bên theo hướng đó sẽ chết theo và không thông báo vai trò. Khi đỡ đòn thay ở nhà người khác thì Phù thủy vẫn thấy và cứu được bình thường.',
+      },
+      {
+        id: 'v3130-night-rider-art-ui',
+        tag: 'ux',
+        summary: 'Bổ sung ảnh biểu tượng Kỵ Sĩ Đêm theo phong cách viền vàng – xanh ngọc chung của web, kèm giao diện chọn hướng Trái/Phải và danh sách người băng qua nhà gọn trên điện thoại.',
+      },
+      {
+        id: 'v3130-fix-role-image-count-test',
+        tag: 'fix',
+        summary: 'Sửa lại mô tả ngắn của Kỵ Sĩ Đêm cho gọn trên màn hình xem vai và đồng bộ danh sách kiểm tra ảnh đủ 49 vai trò.',
+      },
+    ],
+  },
   {
     version: 'v3.12.6',
     releaseType: 'patch',

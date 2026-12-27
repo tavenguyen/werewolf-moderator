@@ -257,6 +257,9 @@ export function isLethalOrVoteEvent(event: MatchEvent): boolean {
     case 'IGNITE':
       return event.outcome === 'SUCCESS';
     case 'HOLY_WATER':
+    case 'NIGHT_RIDER_BOOST_BLOCK':
+    case 'NIGHT_RIDER_INTERCEPT':
+    case 'NIGHT_RIDER_STEER_KILL':
     case 'VOTE_EXECUTION':
     case 'VOTE_SURVIVED_REVEAL':
     case 'CASCADE_DEATH':

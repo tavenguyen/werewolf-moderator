@@ -381,6 +381,10 @@ export interface PlayerPrivateView {
     canMarkLastEcho: boolean;
     seanceQuestions?: Array<{ id: SeanceQuestionId; text: string }>;
   } | null;
+  nightRiderBoostUsed?: boolean;
+  nightRiderSteerDirection?: 'LEFT' | 'RIGHT' | null;
+  aliveLeftNeighbor?: { id: string; seatIndex: number; username: string } | null;
+  aliveRightNeighbor?: { id: string; seatIndex: number; username: string } | null;
 }
 
 export interface PostGameView {
@@ -472,6 +476,8 @@ export interface ClientNightActionPayload {
     curseTargetId?: PlayerId | null;
     activate?: boolean;
     mode?: 'DOUSE' | 'IGNITE' | 'CLEANSE' | 'SUSTAIN' | 'POISON';
+    steerDirection?: 'LEFT' | 'RIGHT';
+    patrolTargetId?: PlayerId | null;
   };
 }
 

@@ -1160,6 +1160,32 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     playableInUI: true,
     multiDeviceOnly: false,
   },
+  {
+    id: 'night_rider',
+    nameVi: 'Kỵ Sĩ Đêm',
+    nameEn: 'Night Rider',
+    pack: 'DEDUCTION',
+    faction: 'VILLAGER',
+    seerResult: 'VILLAGER',
+    balanceWeight: 3,
+    infoScore: 0,
+    wakeFrequency: 'EVERY_NIGHT',
+    wakePriority: 21,
+    audioKey: 'night_night_rider',
+    shortDesc:
+      'Một lượt Bứt Tốc để tự thoát chết lần đầu hoặc băng qua nhà đỡ đòn thay. Chết vì Sói cắn tại nhà khi hết giáp sẽ kéo hàng xóm trái/phải.',
+    edgeCases: [
+      'Một lượt Bứt Tốc dùng chung cho cả ván: giữ ở nhà sẽ tự đỡ đòn Sói cắn đầu tiên, còn khi Băng qua nhà người khác thì mất giáp ngay trong đêm đó dù Sói có cắn trúng hay không.',
+      'Khi Băng qua nhà mục tiêu bị Sói cắn (chưa có khiên Bảo vệ), đòn cắn dội sang bạn. Phù thủy vẫn thấy bạn bị cắn và có thể cứu; nếu bạn chết do đỡ đòn thay thì không kéo theo hàng xóm.',
+      'Khi đã hết Bứt Tốc mà bị Sói cắn chết ngay tại nhà, người sống sát bên theo hướng Trái hoặc Phải bạn chọn đêm đó sẽ chết theo và không lộ vai trò.',
+      'Chỉ cái chết do Sói cắn trực tiếp tại nhà mới kích hoạt đòn kéo theo Trái hoặc Phải. Treo cổ, độc Phù thủy, Sói trắng, Thợ săn hay dây chuyền Cupid đều không kích hoạt.',
+      'Khiên Bảo vệ ưu tiên hơn pha Băng qua nhà: nếu Bảo vệ đã đỡ trúng mục tiêu thì Bứt Tốc của bạn không bị kích hoạt đỡ đòn thay (nhưng vẫn mất lượt nếu đã xuất phát băng qua nhà).',
+      'Nếu Già làng chết oan khiến phe Dân mất phép, bạn mất cả giáp Bứt Tốc, quyền Băng qua nhà lẫn đòn kéo theo Trái hoặc Phải.',
+    ],
+    implementedInEngine: true,
+    playableInUI: true,
+    multiDeviceOnly: false,
+  },
 ];
 
 export const ROLES: RoleDefinition[] = RAW_ROLES.map((role) => ({

@@ -26,6 +26,7 @@ import LeaveOrCloseRoomModal from '../../components/LeaveOrCloseRoomModal';
 import QuickEndGameModal from '../../components/QuickEndGameModal';
 import SpeakerAmplifierControl from '../../components/SpeakerAmplifierControl';
 import { formatTime } from '../../utils/formatTime';
+import { formatSeatBadge } from '../../utils/formatSeat';
 import { useServerCountdown } from '../../utils/useServerCountdown';
 import type { PlayerId } from '../../engine/types';
 import './night.css';
@@ -66,6 +67,8 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
   const [arsonistMode, setArsonistMode] = useState<'DOUSE' | 'IGNITE'>('DOUSE');
   const [arsonistTargets, setArsonistTargets] = useState<PlayerId[]>([]);
   const [alchemistMode, setAlchemistMode] = useState<'CLEANSE' | 'SUSTAIN' | 'POISON'>('CLEANSE');
+  const [nightRiderSteer, setNightRiderSteer] = useState<'LEFT' | 'RIGHT'>('LEFT');
+  const [nightRiderPatrolId, setNightRiderPatrolId] = useState<PlayerId | null>(null);
   const [wolfTargets, setWolfTargets] = useState<PlayerId[]>([]);
   const [witchPoisonTargetId, setWitchPoisonTargetId] = useState<PlayerId | null>(null);
   const [isWitchHeal, setIsWitchHeal] = useState(false);
@@ -134,6 +137,8 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
     currentTurnKey === 'plaguebearer' || currentTurnKey === 'night_plaguebearer';
   const isAlchemist =
     currentTurnKey === 'alchemist' || currentTurnKey === 'night_alchemist';
+  const isNightRider =
+    currentTurnKey === 'night_rider' || currentTurnKey === 'night_night_rider';
   const isVigilante = currentTurnKey === 'vigilante' || currentTurnKey === 'night_vigilante';
   const isWitch = currentTurnKey === 'witch';
   const wolfPackRequiresFinalConfirm = Boolean(privateView?.skills?.wolfPackRequiresFinalConfirm);
@@ -198,6 +203,50 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
   const alchemistAllUsed =
     alchemistCleanseUsed && alchemistSustainUsed && alchemistPoisonUsed;
   const alchemistCleanseResult = alchemistSkills?.alchemistCleanseResult;
+  type NightRiderNeighbor =
+    | { id?: PlayerId; playerId?: PlayerId; seatIndex?: number; name?: string }
+    | PlayerId
+    | null
+    | undefined;
+  type NightRiderFields = {
+    aliveLeftNeighbor?: NightRiderNeighbor;
+    aliveRightNeighbor?: NightRiderNeighbor;
+    nightRiderSteerDirection?: 'LEFT' | 'RIGHT' | null;
+    nightRiderBoostUsed?: boolean;
+  };
+  const nightRiderView = privateView as (typeof privateView & NightRiderFields) | null;
+  const nightRiderSkills = privateView?.skills as NightRiderFields | undefined;
+  const nightRiderLeftRaw =
+    nightRiderView?.aliveLeftNeighbor ?? nightRiderSkills?.aliveLeftNeighbor ?? null;
+  const nightRiderRightRaw =
+    nightRiderView?.aliveRightNeighbor ?? nightRiderSkills?.aliveRightNeighbor ?? null;
+  const nightRiderDefaultSteer: 'LEFT' | 'RIGHT' =
+    (nightRiderView?.nightRiderSteerDirection ?? nightRiderSkills?.nightRiderSteerDirection) ===
+    'RIGHT'
+      ? 'RIGHT'
+      : 'LEFT';
+  const nightRiderBoostUsed = Boolean(
+    nightRiderView?.nightRiderBoostUsed ?? nightRiderSkills?.nightRiderBoostUsed
+  );
+  const formatNightRiderNeighbor = (raw: NightRiderNeighbor): string => {
+    if (!raw) return 'Chưa rõ';
+    const playerId = typeof raw === 'string' ? raw : raw.id ?? raw.playerId;
+    const found = playerId ? publicView?.players.find((p) => p.id === playerId) : undefined;
+    const seatIndex =
+      typeof raw === 'object' && typeof raw.seatIndex === 'number'
+        ? raw.seatIndex
+        : found?.seatIndex;
+    const name = (typeof raw === 'object' && raw.name) || found?.name || '';
+    if (typeof seatIndex === 'number' && name) {
+      return `${formatSeatBadge(seatIndex, publicView?.players)} ${name}`;
+    }
+    return name || 'Chưa rõ';
+  };
+  const nightRiderLeftLabel = formatNightRiderNeighbor(nightRiderLeftRaw);
+  const nightRiderRightLabel = formatNightRiderNeighbor(nightRiderRightRaw);
+  const nightRiderPatrolCandidates = (publicView?.players ?? []).filter(
+    (p) => p.isAlive && p.id !== (privateView?.playerId ?? state.playerId)
+  );
   const vigilanteBulletsLeft = privateView?.skills?.vigilanteBulletsLeft ?? 2;
 
   const renderInvestigationResult = (
@@ -505,6 +554,12 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
     alchemistPoisonUsed,
   ]);
 
+  useEffect(() => {
+    if (isNightRider) {
+      setNightRiderSteer(nightRiderDefaultSteer);
+    }
+  }, [isNightRider, nightRiderDefaultSteer]);
+
   // Đóng băng mốc thời gian local khi Pause để auto-advance không nhảy sớm khi Resume
   useEffect(() => {
     if (isPaused) {
@@ -643,6 +698,8 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
         ? 'SUSTAIN'
         : 'POISON'
     );
+    setNightRiderSteer(nightRiderDefaultSteer);
+    setNightRiderPatrolId(null);
     setWolfTargets([]);
     setWitchPoisonTargetId(null);
     setIsWitchHeal(false);
@@ -1191,6 +1248,11 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
             targetId: selectedTargetId,
           });
         }
+      } else if (isNightRider) {
+        await actions.sendNightAction('night_rider', {
+          steerDirection: nightRiderSteer,
+          patrolTargetId: nightRiderBoostUsed ? null : (nightRiderPatrolId || null),
+        });
       } else if (isVigilante) {
         if (overrideSkip || validTargets.length === 0) {
           await actions.sendNightAction('vigilante', { targetId: null, isSkip: true });
@@ -1303,6 +1365,10 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
         ? '✓ Đã cất tiếng sáo thôi miên.'
         : isCultLeader
         ? '✓ Đã kết nạp tín đồ mới.'
+        : isNightRider
+        ? nightRiderPatrolId && !nightRiderBoostUsed
+          ? `✓ Đã bẻ lái ${nightRiderSteer === 'LEFT' ? 'Trái' : 'Phải'} và kích hoạt Bứt Tốc.`
+          : `✓ Đã chốt hướng bẻ lái ${nightRiderSteer === 'LEFT' ? 'Trái' : 'Phải'}.`
         : '✓ Đã xác nhận hành động đêm.';
       setNotice(successMsg);
       const shouldShowResult =
@@ -1545,6 +1611,8 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
             (alchemistMode === 'SUSTAIN' && alchemistSustainUsed) ||
             (alchemistMode === 'POISON' && alchemistPoisonUsed)
           ))
+      : isNightRider
+      ? true
       : isPiedPiper
       ? isPiedPiperValid
       : isWolfAccursed
@@ -2881,6 +2949,8 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                       ? `CHỌN NGƯỜI ĐỂ THÔI MIÊN (TỐI ĐA ${maxPiedPiperTargets})`
                       : isCultLeader
                       ? 'CHỌN 1 NGƯỜI VÀO GIÁO PHÁI'
+                      : isNightRider
+                      ? 'KỴ SĨ ĐÊM · CHỐT HƯỚNG TUẦN TRA'
                       : 'CHỌN MỤC TIÊU HÀNH ĐỘNG'}
                   </strong>
                   <small>
@@ -2930,6 +3000,8 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                         : alchemistMode === 'SUSTAIN'
                         ? 'Dưỡng Hồn Đan: miễn debuff đêm và giữ mạng sống qua buổi sáng (rời ván trước giờ bỏ phiếu nếu bị giết).'
                         : 'Hóa Công Tán: độc trễ — nạn nhân được báo bí mật lúc bình minh và gục ngã ngay trước giờ bỏ phiếu.'
+                      : isNightRider
+                      ? 'Chọn hướng bẻ lái bắt buộc đêm nay; tùy chọn dùng Bứt Tốc nếu còn.'
                       : isVigilante
                       ? `Còn ${vigilanteBulletsLeft}/2 viên đạn · Xuyên Bảo vệ, bắn nhầm phe Dân sẽ tự sát đêm sau`
                       : 'Chọn người chơi theo luật'}
@@ -2964,6 +3036,10 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                       : alchemistAllUsed
                       ? 'Đã dùng hết 3 đan dược'
                       : 'Chọn 1 người dùng đan'
+                    : isNightRider
+                    ? nightRiderPatrolId && !nightRiderBoostUsed
+                      ? `Bẻ lái ${nightRiderSteer === 'LEFT' ? 'Trái' : 'Phải'} + Bứt Tốc`
+                      : `Hướng: ${nightRiderSteer === 'LEFT' ? 'Trái' : 'Phải'}`
                     : isMedium
                     ? selectedTargetId
                       ? `Gọi hồn: ${publicView?.players.find((p) => p.id === selectedTargetId)?.name}`
@@ -3143,7 +3219,205 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                 </>
               )}
 
-              {isArsonist && arsonistMode === 'IGNITE' ? (
+              {isNightRider ? (
+                <div
+                  className="night-rider-panel"
+                  style={{
+                    display: 'grid',
+                    gap: 14,
+                    marginTop: 4,
+                  }}
+                >
+                  <section
+                    aria-label="Chốt hướng bẻ lái bắt buộc"
+                    style={{
+                      display: 'grid',
+                      gap: 8,
+                    }}
+                  >
+                    <strong style={{ fontSize: 13, letterSpacing: '0.04em', color: '#bae6fd' }}>
+                      1. CHỐT HƯỚNG BẺ LÁI BẮT BUỘC
+                    </strong>
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                        gap: 10,
+                      }}
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={nightRiderSteer === 'LEFT'}
+                        onClick={() => setNightRiderSteer('LEFT')}
+                        style={{
+                          minHeight: 64,
+                          padding: '10px 12px',
+                          borderRadius: 12,
+                          border:
+                            nightRiderSteer === 'LEFT'
+                              ? '1.5px solid #38bdf8'
+                              : '1px solid rgba(148, 163, 184, 0.28)',
+                          background:
+                            nightRiderSteer === 'LEFT'
+                              ? 'rgba(56, 189, 248, 0.18)'
+                              : 'rgba(15, 23, 42, 0.72)',
+                          color: nightRiderSteer === 'LEFT' ? '#e0f2fe' : '#cbd5e1',
+                          fontWeight: nightRiderSteer === 'LEFT' ? 700 : 500,
+                          fontSize: 13,
+                          lineHeight: 1.35,
+                          textAlign: 'left',
+                          cursor: 'pointer',
+                          boxShadow:
+                            nightRiderSteer === 'LEFT'
+                              ? '0 0 0 1px rgba(56, 189, 248, 0.35), 0 8px 20px rgba(8, 47, 73, 0.35)'
+                              : 'none',
+                        }}
+                      >
+                        ← Trái ({nightRiderLeftLabel})
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={nightRiderSteer === 'RIGHT'}
+                        onClick={() => setNightRiderSteer('RIGHT')}
+                        style={{
+                          minHeight: 64,
+                          padding: '10px 12px',
+                          borderRadius: 12,
+                          border:
+                            nightRiderSteer === 'RIGHT'
+                              ? '1.5px solid #38bdf8'
+                              : '1px solid rgba(148, 163, 184, 0.28)',
+                          background:
+                            nightRiderSteer === 'RIGHT'
+                              ? 'rgba(56, 189, 248, 0.18)'
+                              : 'rgba(15, 23, 42, 0.72)',
+                          color: nightRiderSteer === 'RIGHT' ? '#e0f2fe' : '#cbd5e1',
+                          fontWeight: nightRiderSteer === 'RIGHT' ? 700 : 500,
+                          fontSize: 13,
+                          lineHeight: 1.35,
+                          textAlign: 'right',
+                          cursor: 'pointer',
+                          boxShadow:
+                            nightRiderSteer === 'RIGHT'
+                              ? '0 0 0 1px rgba(56, 189, 248, 0.35), 0 8px 20px rgba(8, 47, 73, 0.35)'
+                              : 'none',
+                        }}
+                      >
+                        Phải ({nightRiderRightLabel}) →
+                      </button>
+                    </div>
+                  </section>
+
+                  <section
+                    aria-label="Băng qua nhà — 1 lần/ván"
+                    style={{
+                      display: 'grid',
+                      gap: 8,
+                    }}
+                  >
+                    <strong style={{ fontSize: 13, letterSpacing: '0.04em', color: '#bae6fd' }}>
+                      2. BĂNG QUA NHÀ — 1 LẦN/VÁN
+                    </strong>
+                    {nightRiderBoostUsed ? (
+                      <div
+                        role="status"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          padding: '8px 12px',
+                          borderRadius: 999,
+                          border: '1px solid rgba(148, 163, 184, 0.28)',
+                          background: 'rgba(30, 41, 59, 0.65)',
+                          color: '#94a3b8',
+                          fontSize: 12.5,
+                          fontWeight: 500,
+                        }}
+                      >
+                        Đã dùng Bứt Tốc — không thể băng qua nhà
+                      </div>
+                    ) : (
+                      <>
+                        <p
+                          style={{
+                            margin: 0,
+                            fontSize: 12.5,
+                            color: '#cbd5e1',
+                            lineHeight: 1.4,
+                          }}
+                        >
+                          Dùng Bứt Tốc là mất luôn giáp tự thoát chết tại nhà.
+                        </p>
+                        <div
+                          style={{
+                            display: 'grid',
+                            gridTemplateColumns: 'repeat(auto-fill, minmax(128px, 1fr))',
+                            gap: 8,
+                          }}
+                        >
+                          <button
+                            type="button"
+                            aria-pressed={nightRiderPatrolId === null}
+                            onClick={() => setNightRiderPatrolId(null)}
+                            style={{
+                              minHeight: 42,
+                              padding: '8px 10px',
+                              borderRadius: 10,
+                              border:
+                                nightRiderPatrolId === null
+                                  ? '1.5px solid #94a3b8'
+                                  : '1px solid rgba(148, 163, 184, 0.24)',
+                              background:
+                                nightRiderPatrolId === null
+                                  ? 'rgba(71, 85, 105, 0.45)'
+                                  : 'rgba(15, 23, 42, 0.55)',
+                              color: '#e2e8f0',
+                              fontSize: 12.5,
+                              fontWeight: nightRiderPatrolId === null ? 700 : 500,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Không dùng
+                          </button>
+                          {nightRiderPatrolCandidates.map((p) => {
+                            const isSelected = nightRiderPatrolId === p.id;
+                            return (
+                              <button
+                                key={p.id}
+                                type="button"
+                                aria-pressed={isSelected}
+                                onClick={() =>
+                                  setNightRiderPatrolId((prev) => (prev === p.id ? null : p.id))
+                                }
+                                style={{
+                                  minHeight: 42,
+                                  padding: '8px 10px',
+                                  borderRadius: 10,
+                                  border: isSelected
+                                    ? '1.5px solid #38bdf8'
+                                    : '1px solid rgba(148, 163, 184, 0.24)',
+                                  background: isSelected
+                                    ? 'rgba(56, 189, 248, 0.2)'
+                                    : 'rgba(15, 23, 42, 0.55)',
+                                  color: isSelected ? '#e0f2fe' : '#cbd5e1',
+                                  fontSize: 12.5,
+                                  fontWeight: isSelected ? 700 : 500,
+                                  textAlign: 'left',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                {formatSeatBadge(p.seatIndex, publicView?.players)} {p.name}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )}
+                  </section>
+                </div>
+              ) : isArsonist && arsonistMode === 'IGNITE' ? (
                 <div className="arsonist-ignite-preview" role="status">
                   <strong>Danh sách sẽ bị thiêu rụi đêm nay ({dousedPlayerIds.length} người):</strong>
                   <p>
@@ -3325,7 +3599,7 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
               })()}
 
               <div className="role-actions">
-                {!isWitch && !(isFox && privateView?.skills?.foxLostPower) && validTargets.length === 0 ? (
+                {!isWitch && !isNightRider && !(isFox && privateView?.skills?.foxLostPower) && validTargets.length === 0 ? (
                   <button
                     type="button"
                     className={`primary-confirm-btn ${isSubmitting || (!isSingleDevice && !state.isConnected) ? 'disabled' : ''}`}
@@ -3472,6 +3746,10 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                               ? 'XÁC NHẬN DÙNG DƯỠNG HỒN ĐAN'
                               : 'XÁC NHẬN DÙNG HÓA CÔNG TÁN'
                             : 'CHỌN 1 NGƯỜI DÙNG ĐAN'
+                          : isNightRider
+                          ? nightRiderPatrolId && !nightRiderBoostUsed
+                            ? 'XÁC NHẬN BẺ LÁI & BỨT TỐC'
+                            : `XÁC NHẬN BẺ LÁI ${nightRiderSteer === 'LEFT' ? 'TRÁI' : 'PHẢI'}`
                           : isVigilante
                           ? selectedTargetId
                             ? `XÁC NHẬN BẮN (CÒN ${vigilanteBulletsLeft}/2 ĐẠN)`

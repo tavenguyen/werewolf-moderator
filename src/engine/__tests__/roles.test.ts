@@ -10,10 +10,10 @@ import {
   ROLES_BY_ID,
 } from '../roles';
 
-describe('Engine - Role Registry & Single-Source Helpers (48 Roles)', () => {
-  it('registers all 48 roles in ROLES and IMPLEMENTED_ROLE_IDS with playableInUI=true', () => {
-    expect(ROLES).toHaveLength(48);
-    expect(IMPLEMENTED_ROLE_IDS).toHaveLength(48);
+describe('Engine - Role Registry & Single-Source Helpers (49 Roles)', () => {
+  it('registers all 49 roles in ROLES and IMPLEMENTED_ROLE_IDS with playableInUI=true', () => {
+    expect(ROLES).toHaveLength(49);
+    expect(IMPLEMENTED_ROLE_IDS).toHaveLength(49);
 
     const newRoleIds = ['arsonist', 'shadow_wolf', 'medium', 'vigilante', 'priest', 'transporter', 'plaguebearer', 'alchemist'];
     for (const id of newRoleIds) {

@@ -368,6 +368,16 @@ export const NARRATION_PROMPTS: Record<string, NarrationPrompt> = {
     subtitle: 'Luyện đan sư dậy đi...',
     durationMs: 2000,
   },
+  night_night_rider: {
+    audioKey: 'night_night_rider',
+    subtitle: 'Kỵ Sĩ Đêm ơi, thức dậy đi! Chọn hướng bẻ lái trái hoặc phải đêm nay, và quyết định xem có dùng Bứt Tốc băng qua nhà ai không nhé!',
+    durationMs: 9000,
+  },
+  night_rider: {
+    audioKey: 'night_night_rider',
+    subtitle: 'Kỵ Sĩ Đêm ơi, thức dậy đi! Chọn hướng bẻ lái trái hoặc phải đêm nay, và quyết định xem có dùng Bứt Tốc băng qua nhà ai không nhé!',
+    durationMs: 9000,
+  },
   day_priest_hit: {
     audioKey: 'day_priest_hit',
     subtitle: 'Mục sư đã tạt Nước Thánh trúng Ma Sói!',

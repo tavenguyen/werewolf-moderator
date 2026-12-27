@@ -3,7 +3,7 @@
  */
 
 /**
- * Danh sách đầy đủ 48 vai trò có ảnh minh họa riêng trong thư mục public/images/roles/*.webp
+ * Danh sách đầy đủ 49 vai trò có ảnh minh họa riêng trong thư mục public/images/roles/*.webp
  */
 export const DIRECT_ROLE_IMAGES = {
   angel: '/images/roles/angel.webp',
@@ -31,6 +31,7 @@ export const DIRECT_ROLE_IMAGES = {
   mason: '/images/roles/mason.webp',
   medium: '/images/roles/medium.webp',
   minion: '/images/roles/minion.webp',
+  night_rider: '/images/roles/night_rider.webp',
   pi: '/images/roles/pi.webp',
   pied_piper: '/images/roles/pied_piper.webp',
   plaguebearer: '/images/roles/plaguebearer.webp',
@@ -84,6 +85,7 @@ export const ROLE_IMAGE_FALLBACKS: Readonly<Record<string, DirectRoleId>> = {
   night_transporter: 'transporter',
   night_plaguebearer: 'plaguebearer',
   night_alchemist: 'alchemist',
+  night_night_rider: 'night_rider',
   day_priest_hit: 'priest',
   day_priest_backfire: 'priest',
 

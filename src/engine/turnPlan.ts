@@ -230,6 +230,24 @@ export function generateNightTurnPlan(state: GameState): NightTurnPlanItem[] {
     });
   }
 
+  // 3b. Kỵ Sĩ Đêm (Night Rider) - Mỗi đêm (Priority 21)
+  if (hasRole('night_rider')) {
+    const aliveNightRider = effectivePlayers.find(
+      (p) => p.isAlive && p.roleId === 'night_rider' && !state.villagePowerStripped
+    );
+    plan.push({
+      roleId: 'night_rider',
+      turnKey: 'night_rider',
+      priority: 21,
+      titleVi: 'Kỵ Sĩ Đêm',
+      titleEn: 'Night Rider',
+      activePlayerIds: aliveNightRider ? [aliveNightRider.id] : [],
+      isFake: !aliveNightRider,
+      canAct: Boolean(aliveNightRider),
+      audioKey: 'night_night_rider',
+    });
+  }
+
   // 4. Bầy Ma sói (Werewolf Pack) - Mỗi đêm
   const WOLF_PACK_ROLE_IDS = new Set(getNightHuntingWolfRoleIds());
   const hasWolfPackRole = effectivePlayers.some(
@@ -619,6 +637,7 @@ export function generateNightTurnPlan(state: GameState): NightTurnPlanItem[] {
   > = {
     transporter: { priority: 19, titleVi: 'Kẻ đổi chỗ', titleEn: 'Transporter', audioKey: 'night_transporter' },
     bodyguard: { priority: 20, titleVi: 'Bảo vệ', titleEn: 'Bodyguard', audioKey: 'night_bodyguard' },
+    night_rider: { priority: 21, titleVi: 'Kỵ Sĩ Đêm', titleEn: 'Night Rider', audioKey: 'night_night_rider' },
     seer: { priority: 40, titleVi: 'Tiên tri', titleEn: 'Seer', audioKey: 'night_seer' },
     aura_seer: { priority: 41, titleVi: 'Tiên tri hào quang', titleEn: 'Aura Seer', audioKey: 'night_aura_seer' },
     pi: { priority: 42, titleVi: 'Thám tử', titleEn: 'P.I.', audioKey: 'night_pi' },

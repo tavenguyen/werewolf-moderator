@@ -89,6 +89,7 @@ const ROLE_VISUALS: Record<string, { symbol: string; auraColor: string }> = {
   transporter: { symbol: '🌀', auraColor: '#3b586e' },
   madman: { symbol: '🪞', auraColor: '#6c5ce7' },
   alchemist: { symbol: '⚗️', auraColor: '#3b7f78' },
+  night_rider: { symbol: '🏇', auraColor: '#437388' },
 };
 
 interface RoleTextData {
@@ -590,6 +591,16 @@ const HUMANIZED_ROLE_DATA: Record<string, RoleTextData> = {
       'Dưỡng Hồn Đan chặn các dấu xấu mới trong đêm. Nếu người uống bị Sói cắn, trúng độc Phù thủy hay đạn Kẻ báo thù, họ vẫn sống để tranh luận cả buổi sáng rồi mới chết ngay trước giờ bỏ phiếu. Thuốc này không chặn được lửa Kẻ phóng hỏa hay Thần Chết.',
       'Hóa Công Tán báo bí mật cho nạn nhân lúc bình minh và phát tác ngay trước giờ bỏ phiếu cùng ngày. Không giết được Thần Chết.',
       'Kẻ đổi chỗ tráo được mục tiêu của bạn. Nếu mục tiêu lỡ chết ngay trong đêm thì viên đan vẫn tính đã dùng.',
+    ],
+  },
+  night_rider: {
+    desc: 'Mỗi đêm bạn phải bẻ lái sang người sống kề bên trái hoặc phải để tuần tra. Chừng nào chưa dùng Bứt Tốc, bạn giữ lớp giáp tự thoát chết tại nhà.',
+    ruleNote: 'Một lần duy nhất trong ván, bạn có thể kích hoạt Bứt Tốc để băng qua nhà một người sống khác. Dùng xong Bứt Tốc là mất luôn giáp tự thoát chết tại nhà.',
+    winCond: 'Tiêu diệt hết Ma sói',
+    edgeCases: [
+      'Hướng bẻ lái là bắt buộc mỗi đêm, tính theo hai người còn sống gần nhất bên trái và bên phải ghế của bạn.',
+      'Bứt Tốc là tùy chọn dùng một lần cả ván. Sau khi đã dùng, các đêm sau bạn chỉ cần chốt hướng bẻ lái.',
+      'Khi không dùng Bứt Tốc, bạn vẫn có thể đổi hướng trái hoặc phải tùy tình hình bàn chơi.',
     ],
   },
 };

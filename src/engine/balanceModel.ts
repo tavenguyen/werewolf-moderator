@@ -83,6 +83,7 @@ export const ROLE_MECHANISM_TAGS: Readonly<Record<string, readonly RoleMechanism
   madman: ['DECEPTION', 'CAUSE_AMBIGUITY'],
   plaguebearer: ['CAUSE_AMBIGUITY', 'DECEPTION'],
   alchemist: ['INFO_RELATIONAL', 'SKILL_DISRUPTION'],
+  night_rider: ['CAUSE_AMBIGUITY'],
 };
 
 const EMPTY_TAGS: readonly RoleMechanismTag[] = [];
@@ -95,6 +96,7 @@ const ZERO_DEATH_AMBIGUITY_ROLES = new Set<string>([
   'tough_guy',
   'elder',
   'transporter',
+  'night_rider',
 ]);
 
 const MULTI_DEATH_AMBIGUITY_ROLES = new Set<string>([
@@ -108,6 +110,7 @@ const MULTI_DEATH_AMBIGUITY_ROLES = new Set<string>([
   'cupid',
   'arsonist',
   'vigilante',
+  'night_rider',
 ]);
 
 const SEER_COUNTERPLAY_ROLES = new Set<string>([

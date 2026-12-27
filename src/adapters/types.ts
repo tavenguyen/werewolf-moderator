@@ -72,6 +72,8 @@ export interface NightActionInput {
   curseTargetId?: PlayerId | null;
   activate?: boolean;
   mode?: 'DOUSE' | 'IGNITE' | 'CLEANSE' | 'SUSTAIN' | 'POISON';
+  steerDirection?: 'LEFT' | 'RIGHT';
+  patrolTargetId?: PlayerId | null;
 }
 
 export interface GameSessionAdapter {

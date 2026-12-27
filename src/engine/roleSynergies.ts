@@ -433,6 +433,15 @@ export const ROLE_SYNERGIES: Readonly<Record<string, RoleRelationSpec>> = {
       { targetRoleId: 'plaguebearer', weight: 3.0, reasonVi: 'Tẩy Trần làm chậm tốc độ lây dịch nhưng Độc Đan vô hiệu trước Thần Chết' },
     ],
   },
+  night_rider: {
+    synergies: [
+      { targetRoleId: 'bodyguard', weight: 2.5, reasonVi: 'Bảo vệ và Kỵ Sĩ Đêm tạo thêm lớp chắn và nhiều giả thuyết đêm không người chết' },
+      { targetRoleId: 'witch', weight: 2.5, reasonVi: 'Phù thủy có thể cứu Kỵ Sĩ Đêm khi băng qua nhà đỡ đòn thay' },
+      { targetRoleId: 'bear_tamer', weight: 2.0, reasonVi: 'Người thuần gấu tận dụng hướng Trái hoặc Phải quanh ghế ngồi cùng Kỵ Sĩ Đêm' },
+      { targetRoleId: 'fox', weight: 2.0, reasonVi: 'Con cáo khoanh vùng hàng xóm giúp Kỵ Sĩ Đêm chọn hướng bẻ lái chính xác' },
+      { targetRoleId: 'lycan', weight: 1.5, reasonVi: 'Người lai sói tạo áp lực phán đoán trước khi bẻ lái sang người sát bên' },
+    ],
+  },
 };
 
 export function getRoleRelation(roleId: string): RoleRelationSpec {
