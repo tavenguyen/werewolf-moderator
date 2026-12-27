@@ -819,13 +819,26 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     const acc = this.roomState.nightActionsAccumulator;
     const actorId = this.activeLocalPlayerId ?? currentTurn.activePlayerIds[0] ?? 'local_actor';
 
+    const isNightRiderTurn =
+      currentTurn.turnKey === 'night_rider' || currentTurn.turnKey === 'night_night_rider';
+
     const normalizedAction =
       currentTurn.turnKey === 'witch' &&
       this.roomState.settings.allowWitchBothPotionsSameNight === false &&
       action.heal &&
       !gameState.witchHealUsed
         ? { ...action, poisonTargetId: null }
-        : action;
+        : isNightRiderTurn
+          ? {
+              isSkip: action.isSkip,
+              steerDirection:
+                action.steerDirection === 'LEFT' || action.steerDirection === 'RIGHT'
+                  ? action.steerDirection
+                  : undefined,
+              patrolTargetId:
+                typeof action.patrolTargetId === 'string' ? action.patrolTargetId : null,
+            }
+          : action;
 
     const results = applyAndValidateNightAction({
       gameState,

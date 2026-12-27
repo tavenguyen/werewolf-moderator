@@ -4,6 +4,7 @@ import { SEANCE_QUESTIONS } from '../engine/lunarEvents';
 import { getRawWolfTargets, getWitchVictimsPreview } from '../engine/nightResolution';
 import { buildPublicTimeline, getMorningAnnouncements } from '../engine/matchLog';
 import { getArsonistMaxDousePerNight, ROLES_BY_ID, isWolfSpeciesPlayer } from '../engine/roles';
+import { getAliveNeighbors } from '../engine/seating';
 import { isPausablePhase } from '../effects/pauseMachine';
 import type {
   HostBoardView,
@@ -510,10 +511,19 @@ export function createPlayerPrivateView(
   }
 
   if (!isMadman && effectiveRoleId === 'plaguebearer') {
+    const plagueState = gameState as typeof gameState & {
+      plagueLastNightInfectedIds?: PlayerId[];
+    };
     skills.infectedPlayerIds = gameState.players
       .filter((p) => p.isAlive && p.isInfected && p.id !== playerId)
       .map((p) => p.id);
     skills.pestilenceAwakened = Boolean(gameState.pestilenceAwakened);
+    (skills as typeof skills & { lastNightInfectedIds?: PlayerId[] }).lastNightInfectedIds = (
+      plagueState.plagueLastNightInfectedIds ?? []
+    ).filter(
+      (id) =>
+        id !== playerId && gameState.players.some((p) => p.id === id && p.isAlive && p.isInfected)
+    );
   }
 
   if (!isMadman && effectiveRoleId === 'alchemist') {
@@ -867,6 +877,47 @@ export function createPlayerPrivateView(
     }
   }
 
+  const isNightRiderView = effectiveRoleId === 'night_rider';
+  let nightRiderBoostUsed: boolean | undefined;
+  let nightRiderSteerDirection: 'LEFT' | 'RIGHT' | null | undefined;
+  let aliveLeftNeighbor: PlayerPrivateView['aliveLeftNeighbor'];
+  let aliveRightNeighbor: PlayerPrivateView['aliveRightNeighbor'];
+
+  if (isNightRiderView) {
+    const nightRiderPlayerState = pState as typeof pState & {
+      nightRiderBoostUsed?: boolean;
+      nightRiderSteerDirection?: 'LEFT' | 'RIGHT' | null;
+    };
+    const madmanNightRiderState = madmanState as
+      | (NonNullable<typeof madmanState> & {
+          nightRiderBoostUsed?: boolean;
+          nightRiderSteerDirection?: 'LEFT' | 'RIGHT' | null;
+        })
+      | undefined;
+    nightRiderBoostUsed = isMadman
+      ? Boolean(madmanNightRiderState?.nightRiderBoostUsed)
+      : Boolean(nightRiderPlayerState.nightRiderBoostUsed);
+    nightRiderSteerDirection = isMadman
+      ? (madmanNightRiderState?.nightRiderSteerDirection ?? null)
+      : (nightRiderPlayerState.nightRiderSteerDirection ?? null);
+
+    const neighbors = getAliveNeighbors(gameState.players, playerId);
+    aliveLeftNeighbor = neighbors
+      ? {
+          id: neighbors.left.id,
+          seatIndex: neighbors.left.seatIndex,
+          username: neighbors.left.name,
+        }
+      : null;
+    aliveRightNeighbor = neighbors
+      ? {
+          id: neighbors.right.id,
+          seatIndex: neighbors.right.seatIndex,
+          username: neighbors.right.name,
+        }
+      : null;
+  }
+
   return {
     playerId: pState.id,
     seatIndex: pState.seatIndex,
@@ -888,6 +939,14 @@ export function createPlayerPrivateView(
     teammates,
     investigationResult,
     lunarActions,
+    ...(isNightRiderView
+      ? {
+          nightRiderBoostUsed,
+          nightRiderSteerDirection,
+          aliveLeftNeighbor,
+          aliveRightNeighbor,
+        }
+      : {}),
   };
 }
 
@@ -986,6 +1045,10 @@ function calculateNightValidTargets(
     case 'night_alchemist':
       // Trả về tất cả người còn sống (UI tự lọc self cho POISON / SUSTAIN khi allowWitchSelfHeal === false)
       return livingPlayers.map((p) => p.id);
+
+    case 'night_rider':
+    case 'night_night_rider':
+      return livingPlayers.filter((p) => p.id !== playerId).map((p) => p.id);
 
     case 'wild_child':
     case 'night_wild_child':

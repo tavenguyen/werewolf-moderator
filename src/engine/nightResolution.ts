@@ -3,6 +3,7 @@ import { appendMatchEvent, snapshotPlayer } from './matchLog';
 import {
   getApparentFaction,
   getArsonistMaxDousePerNight,
+  isWolfSpeciesPlayer,
   ROLES_BY_ID,
   type SeerResult,
 } from './roles';
@@ -351,10 +352,37 @@ export function getWitchVictimsPreview(
     (silverShield || rawBgTargetId !== state.lastProtectedPlayerId);
   const protectedId = isProtectedValid && rawBgTargetId ? swap(rawBgTargetId) : undefined;
 
-  return rawTargets.filter((id) => {
+  const nightRiderPlayer = state.players.find(
+    (p) =>
+      p.isAlive &&
+      p.roleId === 'night_rider' &&
+      !isAbilitySilencedByMiracle(state, p.id)
+  );
+  const rawPatrolId = actions.night_rider?.patrolTargetId;
+  const nightRiderPatrolId =
+    nightRiderPlayer &&
+    !state.villagePowerStripped &&
+    !nightRiderPlayer.nightRiderBoostUsed &&
+    rawPatrolId
+      ? swap(rawPatrolId)
+      : null;
+
+  const afterBg = rawTargets.filter((id) => {
     if (protectedId && id === protectedId) return false;
     return true;
   });
+
+  if (nightRiderPlayer && nightRiderPatrolId) {
+    return Array.from(
+      new Set(
+        afterBg.map((id) =>
+          id === nightRiderPatrolId && id !== nightRiderPlayer.id ? nightRiderPlayer.id : id
+        )
+      )
+    );
+  }
+
+  return afterBg;
 }
 
 function getStartOfNightSnapshot(
@@ -395,6 +423,7 @@ export function resolveNight(
   const directInfectedIds = new Set<PlayerId>();
   const interactionPairs: Array<[PlayerId, PlayerId]> = [];
   nextState.alchemistCleanseResult = null;
+  nextState.plagueLastNightInfectedIds = [];
 
   // =========================================================================
   // 1. KIỂM TRA SÓI CHIÊM BAO THỨC TỈNH (Đầu mỗi đêm)
@@ -1005,6 +1034,50 @@ export function resolveNight(
   }
 
   // =========================================================================
+  // 3b. KỴ SĨ ĐÊM (Night Rider) — Chọn hướng Trái/Phải & tùy chọn Băng qua nhà
+  // =========================================================================
+  const nightRiderPlayer = nextState.players.find(
+    (p) => p.isAlive && p.roleId === 'night_rider'
+  );
+  const nightRiderEffective = Boolean(
+    nightRiderPlayer &&
+      !nextState.villagePowerStripped &&
+      !isAbilitySilencedByMiracle(nextState, nightRiderPlayer.id)
+  );
+  let nightRiderPatrolTargetId: PlayerId | null = null;
+  let nightRiderSteerDirection: 'LEFT' | 'RIGHT' =
+    nightRiderPlayer?.nightRiderSteerDirection ?? 'LEFT';
+
+  if (nightRiderPlayer && nightRiderEffective && actions.night_rider) {
+    const nrAction = actions.night_rider;
+    if (nrAction.steerDirection === 'LEFT' || nrAction.steerDirection === 'RIGHT') {
+      nightRiderSteerDirection = nrAction.steerDirection;
+      nightRiderPlayer.nightRiderSteerDirection = nightRiderSteerDirection;
+    }
+    if (!nightRiderPlayer.nightRiderBoostUsed && nrAction.patrolTargetId) {
+      const effectivePatrolId = swap(nrAction.patrolTargetId);
+      const patrolTarget = nextState.players.find(
+        (p) => p.id === effectivePatrolId && p.isAlive && p.id !== nightRiderPlayer.id
+      );
+      if (patrolTarget) {
+        nightRiderPatrolTargetId = patrolTarget.id;
+        nightRiderPlayer.nightRiderBoostUsed = true;
+        interactionPairs.push([nightRiderPlayer.id, patrolTarget.id]);
+        appendMatchEvent(nextState, {
+          roundNumber: round,
+          stage: 'NIGHT',
+          actionType: 'NIGHT_RIDER_PATROL',
+          visibility: 'SECRET_NIGHT',
+          actor: snapshotPlayer(nightRiderPlayer),
+          targets: [snapshotPlayer(patrolTarget)],
+          outcome: 'SUCCESS',
+          metadata: { note: nightRiderSteerDirection },
+        });
+      }
+    }
+  }
+
+  // =========================================================================
   // 4. TÍNH TOÁN ĐÒN CẮN, NGUYỀN, SÓI ĐẠI CA, SÓI TRẮNG & PHÙ THỦY
   // =========================================================================
   const targetCount = Math.min(
@@ -1058,12 +1131,47 @@ export function resolveNight(
 
   let wolfVictims: PlayerId[] = [];
   const blockedPackTargets = new Set<PlayerId>();
+  const interceptedPackTargets = new Map<PlayerId, PlayerId>();
 
   for (const tId of deduplicatedTargets) {
     if (tId === protectedPlayerId) {
       blockedPackTargets.add(tId);
       bodyguardBlockedAny = true;
       nextState.historyLogs.push(`Bảo vệ đã đỡ trúng vết cắn của Sói nhắm vào [${tId}]!`);
+    } else if (
+      nightRiderEffective &&
+      nightRiderPlayer &&
+      nightRiderPatrolTargetId &&
+      tId === nightRiderPatrolTargetId &&
+      tId !== nightRiderPlayer.id
+    ) {
+      interceptedPackTargets.set(tId, nightRiderPlayer.id);
+      if (!wolfVictims.includes(nightRiderPlayer.id)) {
+        wolfVictims.push(nightRiderPlayer.id);
+      }
+      events.push({
+        type: 'NIGHT_RIDER_INTERCEPT',
+        sourceRole: 'night_rider',
+        targetPlayerId: tId,
+        isPublic: false,
+        details: 'Kỵ Sĩ Đêm băng qua nhà đỡ đòn cắn thay cho mục tiêu',
+      });
+      const origTarget = nextState.players.find((p) => p.id === tId);
+      appendMatchEvent(nextState, {
+        roundNumber: round,
+        stage: 'NIGHT',
+        actionType: 'NIGHT_RIDER_INTERCEPT',
+        visibility: 'SECRET_NIGHT',
+        actor: snapshotPlayer(nightRiderPlayer),
+        targets: origTarget ? [snapshotPlayer(origTarget)] : [],
+        outcome: 'SUCCESS',
+      });
+      events.push({
+        type: 'WOLF_ATTACK',
+        sourceRole: 'werewolf',
+        targetPlayerId: nightRiderPlayer.id,
+        isPublic: false,
+      });
     } else {
       wolfVictims.push(tId);
       events.push({
@@ -1115,6 +1223,7 @@ export function resolveNight(
   );
   let bbTargetId: PlayerId | null = null;
   let bbBlockedByBg = false;
+  let bbInterceptedByNightRider = false;
 
   if (
     bigBadWolfPlayer &&
@@ -1133,6 +1242,39 @@ export function resolveNight(
         nextState.historyLogs.push(
           `Bảo vệ đã đỡ trúng vết cắn của Sói đại ca nhắm vào [${bbTargetId}]!`
         );
+      } else if (
+        nightRiderEffective &&
+        nightRiderPlayer &&
+        nightRiderPatrolTargetId &&
+        bbTargetId === nightRiderPatrolTargetId &&
+        bbTargetId !== nightRiderPlayer.id
+      ) {
+        bbInterceptedByNightRider = true;
+        if (!wolfVictims.includes(nightRiderPlayer.id)) {
+          wolfVictims.push(nightRiderPlayer.id);
+        }
+        events.push({
+          type: 'NIGHT_RIDER_INTERCEPT',
+          sourceRole: 'night_rider',
+          targetPlayerId: bbTargetId,
+          isPublic: false,
+          details: 'Kỵ Sĩ Đêm băng qua nhà đỡ đòn cắn Sói đại ca thay cho mục tiêu',
+        });
+        appendMatchEvent(nextState, {
+          roundNumber: round,
+          stage: 'NIGHT',
+          actionType: 'NIGHT_RIDER_INTERCEPT',
+          visibility: 'SECRET_NIGHT',
+          actor: snapshotPlayer(nightRiderPlayer),
+          targets: [snapshotPlayer(bbTarget)],
+          outcome: 'SUCCESS',
+        });
+        events.push({
+          type: 'WOLF_ATTACK',
+          sourceRole: 'big_bad_wolf',
+          targetPlayerId: nightRiderPlayer.id,
+          isPublic: false,
+        });
       } else {
         if (!wolfVictims.includes(bbTargetId)) {
           wolfVictims.push(bbTargetId);
@@ -1376,6 +1518,7 @@ export function resolveNight(
           for (const p of nextState.players) {
             p.isInfected = false;
           }
+          nextState.plagueLastNightInfectedIds = [];
         }
         events.push({
           type: 'AWAKENED',
@@ -1410,6 +1553,11 @@ export function resolveNight(
   }
 
   let miracleUsedTonight = false;
+  const nightRiderSteerKillTriggers: Array<{
+    nightRiderId: PlayerId;
+    direction: 'LEFT' | 'RIGHT';
+    parentEventId: string;
+  }> = [];
 
   // Helper dùng chung giải quyết 1 vết cắn của phe Sói (wolf_pack hoặc big_bad_wolf)
   const emitAndQueueWolfBite = (
@@ -1418,6 +1566,7 @@ export function resolveNight(
       isBigBadWolfExtra: boolean;
       wasBlockedByBodyguard: boolean;
       wasCursedInstead: boolean;
+      wasNightRiderIntercept?: boolean;
     }
   ) => {
     const victim = nextState.players.find((p) => p.id === targetId);
@@ -1542,6 +1691,48 @@ export function resolveNight(
         targets: [snapshotPlayer(victim)],
         outcome: 'IMMUNE',
         metadata: { wolfPack: baseWolfMeta },
+      });
+      return;
+    }
+
+    // Kỵ Sĩ Đêm (Night Rider) bị cắn trực tiếp khi còn Bứt Tốc -> tự thoát chết (không thông báo công khai)
+    if (
+      victim.roleId === 'night_rider' &&
+      !options.wasNightRiderIntercept &&
+      !nextState.villagePowerStripped &&
+      !isAbilitySilencedByMiracle(nextState, victim.id) &&
+      !victim.nightRiderBoostUsed
+    ) {
+      victim.nightRiderBoostUsed = true;
+      events.push({
+        type: 'NIGHT_RIDER_BOOST_BLOCK',
+        sourceRole: 'night_rider',
+        targetPlayerId: victim.id,
+        isPublic: false,
+        details: 'Kỵ Sĩ Đêm dùng Bứt Tốc thoát chết tại nhà',
+      });
+      appendMatchEvent(nextState, {
+        roundNumber: round,
+        stage: 'NIGHT',
+        actionType: 'NIGHT_RIDER_BOOST_BLOCK',
+        visibility: 'SECRET_NIGHT',
+        actor: snapshotPlayer(victim),
+        targets: [snapshotPlayer(victim)],
+        outcome: 'SUCCESS',
+      });
+      appendMatchEvent(nextState, {
+        roundNumber: round,
+        stage: 'NIGHT',
+        actionType: 'ATTACK',
+        visibility: 'SECRET_NIGHT',
+        actor: actorSnap,
+        coActors,
+        targets: [snapshotPlayer(victim)],
+        outcome: 'IMMUNE',
+        metadata: {
+          wolfPack: baseWolfMeta,
+          note: 'Kỵ Sĩ Đêm dùng Bứt Tốc thoát chết tại nhà',
+        },
       });
       return;
     }
@@ -1691,6 +1882,20 @@ export function resolveNight(
       },
     });
     pendingDeaths.push({ playerId: victim.id, cause: 'WOLF_PACK', parentEventId: atkEvt.id });
+
+    // Nếu Kỵ Sĩ Đêm bị Sói cắn trực tiếp tại nhà (đã hết Bứt Tốc, không phải do đỡ đòn thay) -> xếp hàng bẻ lái Trái/Phải
+    if (
+      victim.roleId === 'night_rider' &&
+      !options.wasNightRiderIntercept &&
+      !nextState.villagePowerStripped &&
+      !isAbilitySilencedByMiracle(nextState, victim.id)
+    ) {
+      nightRiderSteerKillTriggers.push({
+        nightRiderId: victim.id,
+        direction: nightRiderSteerDirection,
+        parentEventId: atkEvt.id,
+      });
+    }
   };
 
   // 2) Bầy Ma sói (wolf_pack)
@@ -1728,12 +1933,16 @@ export function resolveNight(
     });
   } else {
     for (const tId of deduplicatedTargets) {
-      emitAndQueueWolfBite(tId, {
+      const interceptedBy = interceptedPackTargets.get(tId);
+      const effectiveTargetId = interceptedBy ?? tId;
+      emitAndQueueWolfBite(effectiveTargetId, {
         isBigBadWolfExtra: false,
         wasBlockedByBodyguard: blockedPackTargets.has(tId),
         wasCursedInstead:
-          cursedSucceededId === tId ||
-          ((cursedBlockedByBg || cursedBlockedByWitch) && cursedTargetPreSnap?.playerId === tId),
+          !interceptedBy &&
+          (cursedSucceededId === tId ||
+            ((cursedBlockedByBg || cursedBlockedByWitch) && cursedTargetPreSnap?.playerId === tId)),
+        wasNightRiderIntercept: Boolean(interceptedBy),
       });
     }
   }
@@ -1821,10 +2030,13 @@ export function resolveNight(
 
   // 4) Sói đại ca (big_bad_wolf)
   if (bigBadWolfPlayer && bbTargetId && !deduplicatedTargets.includes(bbTargetId)) {
-    emitAndQueueWolfBite(bbTargetId, {
+    const effectiveBbTargetId =
+      bbInterceptedByNightRider && nightRiderPlayer ? nightRiderPlayer.id : bbTargetId;
+    emitAndQueueWolfBite(effectiveBbTargetId, {
       isBigBadWolfExtra: true,
       wasBlockedByBodyguard: bbBlockedByBg,
       wasCursedInstead: false,
+      wasNightRiderIntercept: bbInterceptedByNightRider,
     });
   }
 
@@ -3150,6 +3362,24 @@ export function resolveNight(
             pushTarget(targetId);
           }
           break;
+
+        case 'night_rider': {
+          fakeActionType = 'NIGHT_RIDER_PATROL';
+          if (ms && (rawAction.steerDirection === 'LEFT' || rawAction.steerDirection === 'RIGHT')) {
+            ms.nightRiderSteerDirection = rawAction.steerDirection;
+          }
+          const patrolId =
+            typeof rawAction.patrolTargetId === 'string' && rawAction.patrolTargetId
+              ? rawAction.patrolTargetId
+              : null;
+          if (!isSkip && patrolId) {
+            if (ms) ms.nightRiderBoostUsed = true;
+            pushTarget(patrolId);
+          } else {
+            fakeOutcome = 'SKIPPED';
+          }
+          break;
+        }
       }
 
       if (ms) {
@@ -3222,9 +3452,12 @@ export function resolveNight(
   }
 
   // =========================================================================
-  // 7z. LÂY LAN DỊCH BỆNH (1 bước/đêm, tối đa 1 Sói/đêm, bỏ qua Madman & Medium)
+  // 7z. LÂY LAN DỊCH BỆNH (1 bước <10 người, tối đa 2 bước >=10 người, tối đa 1 Sói/đêm, bỏ qua Madman & Medium)
   // =========================================================================
-  if (!nextState.pestilenceAwakened && nextState.players.some((p) => p.isAlive && p.roleId === 'plaguebearer')) {
+  const alivePbBeforeSpread = nextState.players.find(
+    (p) => p.isAlive && p.roleId === 'plaguebearer'
+  );
+  if (!nextState.pestilenceAwakened && alivePbBeforeSpread) {
     if (witchPlayer) {
       for (const savedId of witchSavedIds) {
         interactionPairs.push([witchPlayer.id, savedId]);
@@ -3233,22 +3466,32 @@ export function resolveNight(
 
     const sourceInfected = new Set<PlayerId>([...startInfectedIds, ...directInfectedIds]);
     const spreadInfectedIds = new Set<PlayerId>();
+    const hop1NewIds = new Set<PlayerId>();
+    const hop2NewIds = new Set<PlayerId>();
+    let newlyInfectedWolfCount = 0;
 
-    const trySpreadTo = (id: PlayerId) => {
+    const trySpreadTo = (id: PlayerId, targetSet: Set<PlayerId>) => {
       if (id === sustainedTargetId) return;
       if (sourceInfected.has(id) || spreadInfectedIds.has(id)) return;
       const pl = nextState.players.find((p) => p.id === id && p.isAlive);
       if (!pl || pl.isInfected) return;
+      const isWolf = isWolfSpeciesPlayer(pl, round);
+      if (isWolf && newlyInfectedWolfCount >= 1) return;
       pl.isInfected = true;
       spreadInfectedIds.add(id);
+      targetSet.add(id);
+      if (isWolf) {
+        newlyInfectedWolfCount += 1;
+      }
     };
 
+    // Bước 1 (mọi cỡ bàn)
     for (const [aId, bId] of interactionPairs) {
       const pA = nextState.players.find((p) => p.id === aId && p.isAlive);
       const pB = nextState.players.find((p) => p.id === bId && p.isAlive);
       if (!pA || !pB) continue;
-      if (sourceInfected.has(aId)) trySpreadTo(bId);
-      if (sourceInfected.has(bId)) trySpreadTo(aId);
+      if (sourceInfected.has(aId)) trySpreadTo(bId, hop1NewIds);
+      if (sourceInfected.has(bId)) trySpreadTo(aId, hop1NewIds);
     }
 
     // Bầy Sói: tối đa 1 Sói chưa nhiễm bị lây mỗi đêm (ưu tiên seatIndex nhỏ nhất)
@@ -3268,17 +3511,33 @@ export function resolveNight(
           )
           .sort((a, b) => a.seatIndex - b.seatIndex)[0];
         if (uninfectedWolf) {
-          trySpreadTo(uninfectedWolf.id);
+          trySpreadTo(uninfectedWolf.id, hop1NewIds);
         }
       }
 
       const anyWolfInfected = livingWakingWolves.some((w) => sourceInfected.has(w.id));
       if (anyWolfInfected) {
         for (const tid of deduplicatedTargets) {
-          trySpreadTo(tid);
+          trySpreadTo(tid, hop1NewIds);
         }
       }
     }
+
+    // Bước 2 (CHỈ khi bàn >= 10 người; cố định hop2Sources để không bao giờ tràn sang bước 3)
+    if (nextState.players.length >= 10 && hop1NewIds.size > 0) {
+      const hop2Sources = new Set<PlayerId>(hop1NewIds);
+      for (const [aId, bId] of interactionPairs) {
+        const pA = nextState.players.find((p) => p.id === aId && p.isAlive);
+        const pB = nextState.players.find((p) => p.id === bId && p.isAlive);
+        if (!pA || !pB) continue;
+        if (hop2Sources.has(aId)) trySpreadTo(bId, hop2NewIds);
+        if (hop2Sources.has(bId)) trySpreadTo(aId, hop2NewIds);
+      }
+    }
+
+    nextState.plagueLastNightInfectedIds = Array.from(
+      new Set<PlayerId>([...directInfectedIds, ...spreadInfectedIds])
+    ).filter((id) => id !== alivePbBeforeSpread.id);
 
     if (spreadInfectedIds.size > 0) {
       const spreadTargets = nextState.players.filter((p) => spreadInfectedIds.has(p.id));
@@ -3426,6 +3685,114 @@ export function resolveNight(
   }
 
   // =========================================================================
+  // 7z3. KỴ SĨ ĐÊM BẺ LÁI KÉO THEO (chỉ chạy sau Alchemist Sustain để tránh kích hoạt nếu đã được cứu/trì hoãn)
+  // =========================================================================
+  for (const trigger of nightRiderSteerKillTriggers) {
+    const nrDying = pendingDeaths.some(
+      (d) => d.playerId === trigger.nightRiderId && d.cause === 'WOLF_PACK'
+    );
+    if (!nrDying) continue;
+    const nrPlayer = nextState.players.find((p) => p.id === trigger.nightRiderId);
+    if (!nrPlayer) continue;
+    const neighbors = getAliveNeighbors(state.players, trigger.nightRiderId);
+    if (!neighbors) continue;
+    const neighborTarget = trigger.direction === 'LEFT' ? neighbors.left : neighbors.right;
+    if (!neighborTarget || neighborTarget.id === trigger.nightRiderId) continue;
+    const targetState = nextState.players.find((p) => p.id === neighborTarget.id && p.isAlive);
+    if (!targetState) continue;
+
+    if (protectedPlayerId === targetState.id) {
+      appendMatchEvent(nextState, {
+        roundNumber: round,
+        stage: 'NIGHT',
+        actionType: 'NIGHT_RIDER_STEER_KILL',
+        visibility: 'SECRET_NIGHT',
+        actor: snapshotPlayer(nrPlayer),
+        targets: [snapshotPlayer(targetState)],
+        outcome: 'BLOCKED_BY_BODYGUARD',
+        parentEventId: trigger.parentEventId,
+        involvedPlayerIds: bodyguardSnap ? [bodyguardSnap.playerId] : [],
+        metadata: bodyguardSnap
+          ? { protector: bodyguardSnap, note: trigger.direction }
+          : { note: trigger.direction },
+      });
+      continue;
+    }
+
+    if (isPestilencePlayer(targetState)) {
+      events.push({
+        type: 'SURVIVED',
+        sourceRole: 'night_rider',
+        targetPlayerId: targetState.id,
+        isPublic: false,
+        details: 'Thần Chết miễn nhiễm đòn bẻ lái của Kỵ Sĩ Đêm',
+      });
+      appendMatchEvent(nextState, {
+        roundNumber: round,
+        stage: 'NIGHT',
+        actionType: 'NIGHT_RIDER_STEER_KILL',
+        visibility: 'SECRET_NIGHT',
+        actor: snapshotPlayer(nrPlayer),
+        targets: [snapshotPlayer(targetState)],
+        outcome: 'IMMUNE',
+        parentEventId: trigger.parentEventId,
+        metadata: { note: trigger.direction },
+      });
+      continue;
+    }
+
+    if (sustainedTargetId === targetState.id) {
+      events.push({
+        type: 'SURVIVED',
+        sourceRole: 'alchemist',
+        targetPlayerId: targetState.id,
+        isPublic: false,
+        details: 'Đan Trì Mệnh chặn đòn bẻ lái của Kỵ Sĩ Đêm',
+      });
+      appendMatchEvent(nextState, {
+        roundNumber: round,
+        stage: 'NIGHT',
+        actionType: 'NIGHT_RIDER_STEER_KILL',
+        visibility: 'SECRET_NIGHT',
+        actor: snapshotPlayer(nrPlayer),
+        targets: [snapshotPlayer(targetState)],
+        outcome: 'NO_EFFECT',
+        parentEventId: trigger.parentEventId,
+        metadata: { note: 'bị chặn bởi đan Trì Mệnh của Luyện đan sư' },
+      });
+      continue;
+    }
+
+    if (pendingDeaths.some((d) => d.playerId === targetState.id)) {
+      continue;
+    }
+
+    events.push({
+      type: 'NIGHT_RIDER_STEER_KILL',
+      sourceRole: 'night_rider',
+      targetPlayerId: targetState.id,
+      isPublic: false,
+      details: `Bị Kỵ Sĩ Đêm bẻ lái (${trigger.direction}) lao trúng`,
+    });
+    const steerEvt = appendMatchEvent(nextState, {
+      roundNumber: round,
+      stage: 'NIGHT',
+      actionType: 'NIGHT_RIDER_STEER_KILL',
+      visibility: 'SECRET_NIGHT',
+      actor: snapshotPlayer(nrPlayer),
+      targets: [snapshotPlayer(targetState)],
+      outcome: 'SUCCESS',
+      parentEventId: trigger.parentEventId,
+      metadata: { note: trigger.direction },
+    });
+    pendingDeaths.push({
+      playerId: targetState.id,
+      cause: 'NIGHT_RIDER_CRUSH',
+      parentEventId: steerEvt.id,
+    });
+  }
+
+  // =========================================================================
   // 8. CHỐT SÁT THƯƠNG ĐÊM & CHUỖI TỬ VONG
   // =========================================================================
   const newDeaths = processDeathCascade(nextState, pendingDeaths);
@@ -3446,6 +3813,7 @@ export function resolveNight(
       const otherAlive = nextState.players.filter((p) => p.isAlive && p.id !== alivePb.id);
       if (otherAlive.length > 0 && otherAlive.every((p) => p.isInfected === true)) {
         nextState.pestilenceAwakened = true;
+        nextState.plagueLastNightInfectedIds = [];
         const awakenMsg = 'Dịch bệnh đã bùng phát! Thần Chết đã giáng thế!';
         nextState.historyLogs.push(awakenMsg);
         events.push({
@@ -3466,6 +3834,8 @@ export function resolveNight(
           metadata: { note: awakenMsg },
         });
       }
+    } else {
+      nextState.plagueLastNightInfectedIds = [];
     }
   }
 
@@ -3584,6 +3954,7 @@ export function resolveNight(
   if (nextState.lunarState) {
     let activatedSkillCount = 0;
     if (protectedPlayerId !== null) activatedSkillCount++;
+    if (nightRiderPatrolTargetId !== null) activatedSkillCount++;
     if (!state.witchHealUsed && nextState.witchHealUsed) activatedSkillCount++;
     if (!state.witchPoisonUsed && nextState.witchPoisonUsed) activatedSkillCount++;
     if (infoResults.seerResult) activatedSkillCount++;

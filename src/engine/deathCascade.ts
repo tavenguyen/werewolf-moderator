@@ -421,6 +421,7 @@ export function processDeathCascade(
         for (const p of state.players) {
           p.isInfected = false;
         }
+        state.plagueLastNightInfectedIds = [];
         state.historyLogs.push('Kẻ gieo dịch đã ngã xuống! Toàn bộ dấu nhiễm dịch trên bàn đều tan biến!');
       }
     }

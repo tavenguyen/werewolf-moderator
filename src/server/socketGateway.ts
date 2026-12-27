@@ -3710,13 +3710,42 @@ export class SocketGateway {
     const gameState = room.gameState;
     if (!gameState) return;
 
+    const isNightRiderTurn = turnKey === 'night_rider' || turnKey === 'night_night_rider';
+    if (isNightRiderTurn) {
+      if (!isPlainObject(action)) {
+        throw { code: 'INVALID_PAYLOAD', message: 'Dữ liệu hành động Kỵ Sĩ Đêm không hợp lệ.' };
+      }
+      if (
+        action.steerDirection !== undefined &&
+        action.steerDirection !== 'LEFT' &&
+        action.steerDirection !== 'RIGHT'
+      ) {
+        throw { code: 'INVALID_PAYLOAD', message: 'Hướng lái Kỵ Sĩ Đêm không hợp lệ.' };
+      }
+      if (
+        action.patrolTargetId !== undefined &&
+        action.patrolTargetId !== null &&
+        typeof action.patrolTargetId !== 'string'
+      ) {
+        throw { code: 'INVALID_PAYLOAD', message: 'Mục tiêu tuần tra Kỵ Sĩ Đêm không hợp lệ.' };
+      }
+    }
+
+    const normalizedAction = isNightRiderTurn
+      ? {
+          isSkip: action.isSkip,
+          steerDirection: action.steerDirection,
+          patrolTargetId: action.patrolTargetId ?? null,
+        }
+      : action;
+
     const results = applyAndValidateNightAction({
       gameState,
       settings: room.settings,
       accumulator: room.nightActionsAccumulator,
       playerId,
       turnKey,
-      action,
+      action: normalizedAction,
       mode: 'MULTI_DEVICE',
       rawWolfPackVictim:
         turnKey === 'wolf_accursed' || turnKey === 'night_wolf_accursed'

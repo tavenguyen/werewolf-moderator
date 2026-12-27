@@ -52,6 +52,7 @@ export const ROLE_SEMANTIC_ALIASES: Record<string, string[]> = {
   vigilante: ['báo thù', 'bắn đêm', 'súng', 'đạn', 'tự sát', 'dằn vặt'],
   priest: ['mục sư', 'nước thánh', 'thanh tẩy', 'thánh thủy', 'ném nước thánh'],
   transporter: ['đổi chỗ', 'hoán đổi', 'tráo chỗ', 'chuyển hướng', 'đảo vị trí'],
+  night_rider: ['kỵ sĩ đêm', 'night rider', 'đua đêm', 'băng qua nhà', 'bẻ lái', 'đâm trái phải', 'bứt tốc', 'racing'],
 };
 
 // =========================================================================

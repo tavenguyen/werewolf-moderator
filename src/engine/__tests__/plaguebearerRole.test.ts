@@ -19,7 +19,7 @@ function makePlayers(count: number): PlayerSetupInput[] {
 
 describe('Engine - Plaguebearer / Pestilence (47th Role)', () => {
   it('registers plaguebearer metadata (#47, THIRD_PARTY, isThirdPartyKiller, weights)', () => {
-    expect(ROLES.length).toBe(48);
+    expect(ROLES.length).toBe(49);
     const def = ROLES_BY_ID['plaguebearer'];
     expect(def).toBeDefined();
     expect(def.nameVi).toBe('Kẻ gieo dịch');
@@ -30,7 +30,7 @@ describe('Engine - Plaguebearer / Pestilence (47th Role)', () => {
     expect(def.balanceWeight).toBe(-9);
     expect(def.infoScore).toBe(-1);
     expect(def.wakeFrequency).toBe('EVERY_NIGHT');
-    expect(def.wakePriority).toBe(53);
+    expect(def.wakePriority).toBe(54);
     expect(def.audioKey).toBe('night_plaguebearer');
     expect(def.implementedInEngine).toBe(true);
     expect(def.playableInUI).toBe(true);
@@ -371,5 +371,198 @@ describe('Engine - Plaguebearer / Pestilence (47th Role)', () => {
         mode: 'MULTI_DEVICE',
       })
     ).toThrow();
+  });
+
+  it('stops at 1 hop on <10 player tables (e.g., 8p: A -> B -> C only infects A and B)', () => {
+    const state = createInitialGameState(makePlayers(8), [
+      'plaguebearer', // p1
+      'villager', // p2 (A, infected)
+      'bodyguard', // p3 (B)
+      'seer', // p4 (C)
+      'werewolf', // p5
+      'villager', // p6
+      'villager', // p7
+      'villager', // p8
+    ]);
+    state.players[1].isInfected = true;
+
+    const { nextState } = resolveNight(state, {
+      plaguebearer: { targetId: 'p1', isSkip: true },
+      bodyguard: { targetId: 'p2' }, // [p3, p2] -> hop 1: p3
+      seer: { targetId: 'p3' }, // [p4, p3] -> would be hop 2: p4
+    });
+
+    expect(nextState.players.find((p) => p.id === 'p2')?.isInfected).toBe(true);
+    expect(nextState.players.find((p) => p.id === 'p3')?.isInfected).toBe(true);
+    expect(nextState.players.find((p) => p.id === 'p4')?.isInfected).toBe(false);
+    expect(nextState.plagueLastNightInfectedIds).toEqual(['p3']);
+  });
+
+  it('spreads strictly 2 hops on >=10 player tables (e.g., 10p: A -> B -> C -> D infects A, B, C only)', () => {
+    const state = createInitialGameState(makePlayers(10), [
+      'plaguebearer', // p1
+      'villager', // p2 (A, infected)
+      'bodyguard', // p3 (B)
+      'seer', // p4 (C)
+      'aura_seer', // p5 (D)
+      'werewolf', // p6
+      'villager', // p7
+      'villager', // p8
+      'villager', // p9
+      'villager', // p10
+    ]);
+    state.players[1].isInfected = true;
+
+    const { nextState } = resolveNight(state, {
+      plaguebearer: { targetId: 'p1', isSkip: true },
+      bodyguard: { targetId: 'p2' }, // [p3, p2] -> hop 1: p3
+      seer: { targetId: 'p3' }, // [p4, p3] -> hop 2: p4
+      auraSeer: { targetId: 'p4' }, // [p5, p4] -> hop 3: MUST NOT infect p5
+    });
+
+    expect(nextState.players.find((p) => p.id === 'p2')?.isInfected).toBe(true);
+    expect(nextState.players.find((p) => p.id === 'p3')?.isInfected).toBe(true);
+    expect(nextState.players.find((p) => p.id === 'p4')?.isInfected).toBe(true);
+    expect(nextState.players.find((p) => p.id === 'p5')?.isInfected).toBe(false);
+    expect(nextState.plagueLastNightInfectedIds?.slice().sort()).toEqual(['p3', 'p4']);
+  });
+
+  it('blocks hop 2 on >=10 player tables when bridge B is sustained by Alchemist or dead', () => {
+    // Subcase A: B (p3) protected by Alchemist Sustain
+    const stateSustained = createInitialGameState(makePlayers(10), [
+      'plaguebearer', // p1
+      'villager', // p2 (A, infected)
+      'bodyguard', // p3 (B, sustained)
+      'seer', // p4 (C)
+      'alchemist', // p5
+      'werewolf', // p6
+      'villager', // p7
+      'villager', // p8
+      'villager', // p9
+      'villager', // p10
+    ]);
+    stateSustained.players[1].isInfected = true;
+
+    const resSustained = resolveNight(stateSustained, {
+      plaguebearer: { targetId: 'p1', isSkip: true },
+      alchemist: { mode: 'SUSTAIN', targetId: 'p3' },
+      bodyguard: { targetId: 'p2' }, // [p3, p2] blocked by sustain
+      seer: { targetId: 'p3' }, // [p4, p3] must NOT get hop 2
+    });
+    expect(resSustained.nextState.players.find((p) => p.id === 'p3')?.isInfected).toBe(false);
+    expect(resSustained.nextState.players.find((p) => p.id === 'p4')?.isInfected).toBe(false);
+    expect(resSustained.nextState.plagueLastNightInfectedIds).toEqual([]);
+
+    // Subcase B: B (p3) is already dead
+    const stateDeadBridge = createInitialGameState(makePlayers(10), [
+      'plaguebearer', // p1
+      'villager', // p2 (A, infected)
+      'bodyguard', // p3 (B, dead)
+      'seer', // p4 (C)
+      'werewolf', // p5
+      'villager', // p6
+      'villager', // p7
+      'villager', // p8
+      'villager', // p9
+      'villager', // p10
+    ]);
+    stateDeadBridge.players[1].isInfected = true;
+    stateDeadBridge.players[2].isAlive = false;
+
+    const resDeadBridge = resolveNight(stateDeadBridge, {
+      plaguebearer: { targetId: 'p1', isSkip: true },
+      bodyguard: { targetId: 'p2' },
+      seer: { targetId: 'p3' },
+    });
+    expect(resDeadBridge.nextState.players.find((p) => p.id === 'p3')?.isInfected).toBe(false);
+    expect(resDeadBridge.nextState.players.find((p) => p.id === 'p4')?.isInfected).toBe(false);
+    expect(resDeadBridge.nextState.plagueLastNightInfectedIds).toEqual([]);
+  });
+
+  it('enforces 1-wolf-per-night cap across hop 1 and hop 2 on >=10 player tables', () => {
+    const state = createInitialGameState(makePlayers(10), [
+      'plaguebearer', // p1
+      'villager', // p2 (A, infected)
+      'werewolf', // p3 (B, wolf #1, lower seatIndex)
+      'white_wolf', // p4 (C, wolf #2)
+      'villager', // p5
+      'villager', // p6
+      'villager', // p7
+      'villager', // p8
+      'villager', // p9
+      'villager', // p10
+    ]);
+    state.roundNumber = 2; // even night for white_wolf
+    state.players[1].isInfected = true;
+
+    const { nextState } = resolveNight(state, {
+      plaguebearer: { targetId: 'p1', isSkip: true },
+      wolfPack: { targets: ['p2'] }, // p2 infected -> hop 1 infects p3 (werewolf)
+      whiteWolf: { targetId: 'p3' }, // [p4, p3] -> hop 2 touches p4 (white_wolf), MUST be capped!
+    });
+
+    expect(nextState.players.find((p) => p.id === 'p3')?.isInfected).toBe(true);
+    expect(nextState.players.find((p) => p.id === 'p4')?.isInfected).toBe(false);
+  });
+
+  it('tracks plagueLastNightInfectedIds, resets when none occur, and clears on pre-awaken death or Pestilence awaken', () => {
+    // 1. Direct + spread recorded (excluding self)
+    const state = createInitialGameState(makePlayers(6), [
+      'plaguebearer', // p1
+      'villager', // p2
+      'bodyguard', // p3
+      'werewolf', // p4
+      'seer', // p5
+      'villager', // p6
+    ]);
+
+    const night1 = resolveNight(state, {
+      plaguebearer: { targetId: 'p2' },
+      bodyguard: { targetId: 'p2' },
+    });
+    expect(night1.nextState.plagueLastNightInfectedIds?.slice().sort()).toEqual(['p2', 'p3']);
+
+    // 2. Resets to [] when no new infections occur
+    const night2 = resolveNight(night1.nextState, {
+      plaguebearer: { targetId: 'p1', isSkip: true },
+    });
+    expect(night2.nextState.plagueLastNightInfectedIds).toEqual([]);
+
+    // 3. Clears to [] on pre-awaken PB death (no doppelganger inheritance)
+    const stateDeath = createInitialGameState(makePlayers(6), [
+      'plaguebearer', // p1
+      'villager', // p2
+      'bodyguard', // p3
+      'werewolf', // p4
+      'seer', // p5
+      'villager', // p6
+    ]);
+    stateDeath.plagueLastNightInfectedIds = ['p2'];
+    const deathRes = resolveNight(stateDeath, {
+      plaguebearer: { targetId: 'p2' },
+      wolfPack: { targets: ['p1'] },
+    });
+    expect(deathRes.nextState.players.find((p) => p.id === 'p1')?.isAlive).toBe(false);
+    expect(deathRes.nextState.plagueLastNightInfectedIds).toEqual([]);
+
+    // 4. Clears to [] when Pestilence awakens
+    const stateAwaken = createInitialGameState(makePlayers(6), [
+      'plaguebearer', // p1
+      'werewolf', // p2
+      'seer', // p3
+      'bodyguard', // p4
+      'witch', // p5
+      'villager', // p6
+    ]);
+    stateAwaken.players[1].isInfected = true;
+    stateAwaken.players[2].isInfected = true;
+    stateAwaken.players[3].isInfected = true;
+    stateAwaken.players[4].isInfected = true;
+    stateAwaken.plagueLastNightInfectedIds = ['p4'];
+    const awakenRes = resolveNight(stateAwaken, {
+      plaguebearer: { targetId: 'p6' },
+    });
+    expect(awakenRes.nextState.pestilenceAwakened).toBe(true);
+    expect(awakenRes.nextState.plagueLastNightInfectedIds).toEqual([]);
   });
 });

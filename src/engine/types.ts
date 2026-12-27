@@ -34,7 +34,8 @@ export type DeathCause =
   | 'PRIEST_BACKFIRE'
   | 'PESTILENCE_KILL'
   | 'ALCHEMIST_POISON'
-  | 'SUSTAINED_FATAL';
+  | 'SUSTAINED_FATAL'
+  | 'NIGHT_RIDER_CRUSH';
 
 export type MatchLogStage =
   | 'SETUP'
@@ -91,6 +92,10 @@ export type MatchActionType =
   | 'ALCHEMIST_POISON'
   | 'DELAYED_DEATH'
   | 'HOLY_WATER'
+  | 'NIGHT_RIDER_PATROL'
+  | 'NIGHT_RIDER_BOOST_BLOCK'
+  | 'NIGHT_RIDER_INTERCEPT'
+  | 'NIGHT_RIDER_STEER_KILL'
   | 'NIGHT_IDLE_SUMMARY'
   // TRANSFORMATIONS & DELAYED EFFECTS
   | 'DRUNK_AWAKEN'
@@ -300,6 +305,8 @@ export interface MadmanFakeState {
   piUsed?: boolean;
   troublemakerUsed?: boolean;
   vigilanteBulletsLeft?: number;
+  nightRiderBoostUsed?: boolean;
+  nightRiderSteerDirection?: 'LEFT' | 'RIGHT' | null;
 }
 
 export interface PlayerState {
@@ -332,6 +339,8 @@ export interface PlayerState {
   vigilanteGuiltPending?: boolean;
   delayedDeathDay?: number | null;
   delayedDeathCause?: 'ALCHEMIST_POISON' | 'SUSTAINED_FATAL' | null;
+  nightRiderBoostUsed?: boolean;
+  nightRiderSteerDirection?: 'LEFT' | 'RIGHT' | null;
 }
 
 export interface RoomSettings {
@@ -529,6 +538,7 @@ export interface NightActions {
   plaguebearer?: { targetId: PlayerId; isSkip?: boolean };
   alchemist?: { mode: 'CLEANSE' | 'SUSTAIN' | 'POISON'; targetId: PlayerId; isSkip?: boolean };
   vigilante?: { targetId: PlayerId | null; isSkip?: boolean };
+  night_rider?: { steerDirection: 'LEFT' | 'RIGHT'; patrolTargetId?: PlayerId | null; isSkip?: boolean };
   madmanFakeActions?: Record<
     PlayerId,
     {
@@ -603,7 +613,10 @@ export interface NightResolutionEvent {
     | 'ALCHEMIST_CLEANSE'
     | 'ALCHEMIST_SUSTAIN'
     | 'ALCHEMIST_POISON'
-    | 'DELAYED_DEATH';
+    | 'DELAYED_DEATH'
+    | 'NIGHT_RIDER_BOOST_BLOCK'
+    | 'NIGHT_RIDER_INTERCEPT'
+    | 'NIGHT_RIDER_STEER_KILL';
   sourceRole?: string;
   targetPlayerId: PlayerId;
   isPublic: boolean;
@@ -667,6 +680,7 @@ export interface GameState {
   alchemistPoisonUsed?: boolean;
   alchemistCleanseResult?: { targetId: PlayerId; hadDebuff: boolean } | null;
   pestilenceAwakened?: boolean;
+  plagueLastNightInfectedIds?: PlayerId[];
   priestUsed?: boolean;
   doubleVoteDay: boolean;
   villagePowerStripped: boolean;

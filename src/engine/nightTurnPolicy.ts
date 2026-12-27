@@ -79,6 +79,8 @@ const MANDATORY_NO_SKIP_TURN_KEYS = new Set([
   'night_minion',
   'bodyguard',
   'night_bodyguard',
+  'night_rider',
+  'night_night_rider',
 ]);
 
 /**
@@ -219,6 +221,8 @@ export const NIGHT_TURN_NARRATION_MAX_MS: Readonly<Record<string, number>> = {
   plaguebearer: 2000,
   night_alchemist: 2000,
   alchemist: 2000,
+  night_night_rider: 2000,
+  night_rider: 2000,
   night_medium: 1800,
   medium: 1800,
   night_arsonist: 1750,

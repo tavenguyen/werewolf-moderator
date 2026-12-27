@@ -89,6 +89,7 @@ const ROLE_VISUALS: Record<string, { symbol: string; auraColor: string }> = {
   transporter: { symbol: '🌀', auraColor: '#3b586e' },
   madman: { symbol: '🪞', auraColor: '#6c5ce7' },
   alchemist: { symbol: '⚗️', auraColor: '#3b7f78' },
+  night_rider: { symbol: '🏇', auraColor: '#437388' },
 };
 
 interface RoleTextData {
@@ -521,11 +522,12 @@ const HUMANIZED_ROLE_DATA: Record<string, RoleTextData> = {
     ],
   },
   plaguebearer: {
-    desc: 'Bạn chơi một mình ở phe thứ ba. Mỗi đêm chọn một người để lây bệnh âm thầm. Khi ai đó đang mang bệnh chạm mặt người khác trong đêm (soi, cắn, cứu, bảo vệ hay dùng phép), bệnh lại lan thêm một bước. Khi toàn bộ người còn sống đều nhiễm bệnh, bạn hóa thành Thần Chết: ban đêm không ai giết được, và mỗi đêm bạn lấy mạng một người bất chấp khiên bảo vệ hay bình cứu.',
-    ruleNote: 'Người bị bệnh không hề biết mình nhiễm. Khi chưa biến hình, Tiên tri soi bạn ra Dân làng. Khi đã hóa Thần Chết, Tiên tri sẽ thấy thẳng Thần Chết.',
+    desc: 'Bạn chơi một mình ở phe thứ ba. Mỗi đêm chọn một người để lây bệnh âm thầm. Khi ai đó đang mang bệnh tương tác thật với người khác trong đêm (soi, cắn, cứu, bảo vệ hay dùng phép), bệnh lại lan sang người đó. Bàn 6–9 người lan tối đa 1 bước mỗi đêm; bàn 10–16 người lan tối đa 2 bước ngay trong cùng một đêm. Khi toàn bộ người còn sống đều nhiễm bệnh, bạn hóa thành Thần Chết: ban đêm không ai giết được, và mỗi đêm bạn lấy mạng một người bất chấp khiên bảo vệ hay bình cứu.',
+    ruleNote: 'Người bị bệnh không biết mình nhiễm. Chưa hóa Thần Chết thì mỗi đêm tỉnh dậy bạn sẽ thấy riêng danh sách những người mới bị lây trong đêm trước. Tiên tri soi bạn lúc chưa biến hình sẽ ra Dân làng; khi đã hóa Thần Chết thì thấy thẳng Thần Chết.',
     winCond: 'Hóa thành Thần Chết và sống sót cuối cùng (hoặc còn lại tay đôi áp đảo phiếu)',
     edgeCases: [
-      'Khi bầy Sói cắn trúng người mang bệnh, mỗi đêm chỉ tối đa một con Sói bị lây.',
+      'Ở bàn 10–16 người, mầm bệnh đi được tối đa 2 bước trong cùng một đêm qua chuỗi tương tác thật (ví dụ A lây sang B, rồi B tương tác với C trong đêm đó nên C cũng nhiễm). Bàn 6–9 người giữ mức 1 bước.',
+      'Dù lan 1 hay 2 bước, khi bầy Sói cắn trúng người mang bệnh thì mỗi đêm vẫn chỉ tối đa một con Sói mới bị lây.',
       'Thằng điên bấm nút giả nên không làm bệnh lan thêm. Thầy đồng soi người chết cũng không lây.',
       'Đòn kết liễu của Thần Chết đi xuyên khiên Bảo vệ, bình cứu Phù thủy và giáp Già làng. Già làng chết kiểu này không làm phe Dân mất phép.',
       'Nếu bạn chết trước khi kịp hóa Thần Chết mà không có Nhân bản kế thừa, mầm bệnh trên bàn sẽ biến mất.',
@@ -590,6 +592,16 @@ const HUMANIZED_ROLE_DATA: Record<string, RoleTextData> = {
       'Dưỡng Hồn Đan chặn các dấu xấu mới trong đêm. Nếu người uống bị Sói cắn, trúng độc Phù thủy hay đạn Kẻ báo thù, họ vẫn sống để tranh luận cả buổi sáng rồi mới chết ngay trước giờ bỏ phiếu. Thuốc này không chặn được lửa Kẻ phóng hỏa hay Thần Chết.',
       'Hóa Công Tán báo bí mật cho nạn nhân lúc bình minh và phát tác ngay trước giờ bỏ phiếu cùng ngày. Không giết được Thần Chết.',
       'Kẻ đổi chỗ tráo được mục tiêu của bạn. Nếu mục tiêu lỡ chết ngay trong đêm thì viên đan vẫn tính đã dùng.',
+    ],
+  },
+  night_rider: {
+    desc: 'Mỗi đêm bạn phải bẻ lái sang người sống kề bên trái hoặc phải để tuần tra. Chừng nào chưa dùng Bứt Tốc, bạn giữ lớp giáp tự thoát chết tại nhà.',
+    ruleNote: 'Một lần duy nhất trong ván, bạn có thể kích hoạt Bứt Tốc để băng qua nhà một người sống khác. Dùng xong Bứt Tốc là mất luôn giáp tự thoát chết tại nhà.',
+    winCond: 'Tiêu diệt hết Ma sói',
+    edgeCases: [
+      'Hướng bẻ lái là bắt buộc mỗi đêm, tính theo hai người còn sống gần nhất bên trái và bên phải ghế của bạn.',
+      'Bứt Tốc là tùy chọn dùng một lần cả ván. Sau khi đã dùng, các đêm sau bạn chỉ cần chốt hướng bẻ lái.',
+      'Khi không dùng Bứt Tốc, bạn vẫn có thể đổi hướng trái hoặc phải tùy tình hình bàn chơi.',
     ],
   },
 };

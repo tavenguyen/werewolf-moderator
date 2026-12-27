@@ -86,6 +86,8 @@ function getCauseLabelVi(cause: DeathCause): string {
       return 'phát tác Độc Đan của Luyện đan sư';
     case 'SUSTAINED_FATAL':
       return 'hết hiệu lực Trì Mệnh';
+    case 'NIGHT_RIDER_CRUSH':
+      return 'bị Kỵ Sĩ Đêm bẻ lái lao trúng';
   }
 }
 
@@ -1098,6 +1100,89 @@ export function formatMatchEventSegments(
         txt(' thanh tẩy '),
         playerSeg(event, t0, options),
         txt(' bằng Nước Thánh.'),
+      ];
+    }
+
+    case 'NIGHT_RIDER_PATROL': {
+      if (!actor || !t0) return [txt('Kỵ Sĩ Đêm băng qua nhà một người chơi.')];
+      return [
+        txt('Kỵ Sĩ Đêm '),
+        playerSeg(event, actor, options, false),
+        txt(' dùng Bứt Tốc băng qua nhà '),
+        playerSeg(event, t0, options),
+        txt('.'),
+      ];
+    }
+
+    case 'NIGHT_RIDER_BOOST_BLOCK': {
+      if (!actor) return [txt('Kỵ Sĩ Đêm dùng Bứt Tốc thoát chết tại nhà.')];
+      return [
+        txt('Kỵ Sĩ Đêm '),
+        playerSeg(event, actor, options, false),
+        txt(' dùng Bứt Tốc thoát chết khi bị Sói cắn tại nhà.'),
+      ];
+    }
+
+    case 'NIGHT_RIDER_INTERCEPT': {
+      if (!actor || !t0) return [txt('Kỵ Sĩ Đêm đỡ đòn cắn thay.')];
+      return [
+        txt('Kỵ Sĩ Đêm '),
+        playerSeg(event, actor, options, false),
+        txt(' đỡ đòn Sói cắn thay cho '),
+        playerSeg(event, t0, options),
+        txt('.'),
+      ];
+    }
+
+    case 'NIGHT_RIDER_STEER_KILL': {
+      if (!actor || !t0) return [txt('Kỵ Sĩ Đêm bẻ lái kéo theo người ngồi cạnh.')];
+      const dirLabel =
+        event.metadata?.note === 'LEFT'
+          ? 'bên trái'
+          : event.metadata?.note === 'RIGHT'
+            ? 'bên phải'
+            : 'sát bên';
+      if (event.outcome === 'BLOCKED_BY_BODYGUARD') {
+        const protector = event.metadata?.protector;
+        return [
+          txt('Kỵ Sĩ Đêm '),
+          playerSeg(event, actor, options, false),
+          txt(` bẻ lái sang ${dirLabel} trúng `),
+          playerSeg(event, t0, options),
+          txt(', nhưng bị '),
+          ...(protector
+            ? [playerSeg(event, protector, options), txt(' che chắn.')]
+            : [emp('Bảo vệ', 'safe'), txt(' che chắn.')]),
+        ];
+      }
+      if (event.outcome === 'IMMUNE') {
+        return [
+          txt('Kỵ Sĩ Đêm '),
+          playerSeg(event, actor, options, false),
+          txt(` bẻ lái sang ${dirLabel} trúng `),
+          playerSeg(event, t0, options),
+          txt(' nhưng mục tiêu miễn nhiễm.'),
+        ];
+      }
+      if (event.outcome === 'NO_EFFECT') {
+        return [
+          txt('Kỵ Sĩ Đêm '),
+          playerSeg(event, actor, options, false),
+          txt(` bẻ lái sang ${dirLabel} trúng `),
+          playerSeg(event, t0, options),
+          txt(
+            event.metadata?.note
+              ? ` (${event.metadata.note}).`
+              : ' nhưng không có tác dụng.'
+          ),
+        ];
+      }
+      return [
+        txt('Kỵ Sĩ Đêm '),
+        playerSeg(event, actor, options, false),
+        txt(` bẻ lái sang ${dirLabel} kéo theo `),
+        playerSeg(event, t0, options),
+        txt('.'),
       ];
     }
 

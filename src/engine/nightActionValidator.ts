@@ -26,6 +26,8 @@ export interface NightActionPayloadInput {
   isSkip?: boolean;
   activate?: boolean;
   mode?: 'DOUSE' | 'IGNITE' | 'CLEANSE' | 'SUSTAIN' | 'POISON';
+  steerDirection?: 'LEFT' | 'RIGHT';
+  patrolTargetId?: PlayerId | null;
 }
 
 export interface NightInvestigationResults {
@@ -687,6 +689,29 @@ function applyAndValidateMadmanFakeAction(
         };
       }
       break;
+
+    case 'night_rider': {
+      const hasValidDir = action.steerDirection === 'LEFT' || action.steerDirection === 'RIGHT';
+      if (action.steerDirection !== undefined && !hasValidDir) {
+        throw new NightActionValidationError('Hướng bẻ lái phải là LEFT hoặc RIGHT.');
+      }
+      const patrolId = action.isSkip ? null : (action.patrolTargetId ?? null);
+      if (patrolId) {
+        if (madmanState.nightRiderBoostUsed) {
+          throw new NightActionValidationError('Bứt Tốc đã được sử dụng, không thể băng qua nhà người khác.');
+        }
+        assertAliveTarget(
+          gameState,
+          patrolId,
+          'Mục tiêu băng qua nhà không hợp lệ.',
+          playerId
+        );
+        fakeEntry.rolledResultSummary = 'no_effect';
+      } else {
+        fakeEntry.rolledResultSummary = 'steer_only';
+      }
+      break;
+    }
   }
 
   return {
@@ -1336,6 +1361,43 @@ export function applyAndValidateNightAction(
       );
       acc.plaguebearer = { targetId: action.targetId };
       break;
+
+    case 'night_rider':
+    case 'night_night_rider': {
+      if (
+        action.steerDirection !== undefined &&
+        action.steerDirection !== 'LEFT' &&
+        action.steerDirection !== 'RIGHT'
+      ) {
+        throw new NightActionValidationError('Hướng bẻ lái của Kỵ Sĩ Đêm phải là LEFT hoặc RIGHT.');
+      }
+      const steerDirection: 'LEFT' | 'RIGHT' =
+        action.steerDirection ?? actor?.nightRiderSteerDirection ?? 'LEFT';
+
+      if (action.isSkip && !action.patrolTargetId) {
+        acc.night_rider = { steerDirection, patrolTargetId: null, isSkip: true };
+        break;
+      }
+
+      const patrolTargetId = action.patrolTargetId ?? null;
+      if (patrolTargetId) {
+        if (actor?.nightRiderBoostUsed) {
+          throw new NightActionValidationError(
+            'Lượt Bứt Tốc đã được sử dụng, không thể băng qua nhà người khác.'
+          );
+        }
+        assertAliveTarget(
+          gameState,
+          patrolTargetId,
+          'Mục tiêu băng qua nhà của Kỵ Sĩ Đêm không hợp lệ.',
+          playerId
+        );
+        acc.night_rider = { steerDirection, patrolTargetId };
+      } else {
+        acc.night_rider = { steerDirection, patrolTargetId: null };
+      }
+      break;
+    }
   }
 
   return results;
