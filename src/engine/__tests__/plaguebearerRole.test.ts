@@ -19,7 +19,7 @@ function makePlayers(count: number): PlayerSetupInput[] {
 
 describe('Engine - Plaguebearer / Pestilence (47th Role)', () => {
   it('registers plaguebearer metadata (#47, THIRD_PARTY, isThirdPartyKiller, weights)', () => {
-    expect(ROLES.length).toBe(48);
+    expect(ROLES.length).toBe(49);
     const def = ROLES_BY_ID['plaguebearer'];
     expect(def).toBeDefined();
     expect(def.nameVi).toBe('Kẻ gieo dịch');
@@ -30,7 +30,7 @@ describe('Engine - Plaguebearer / Pestilence (47th Role)', () => {
     expect(def.balanceWeight).toBe(-9);
     expect(def.infoScore).toBe(-1);
     expect(def.wakeFrequency).toBe('EVERY_NIGHT');
-    expect(def.wakePriority).toBe(53);
+    expect(def.wakePriority).toBe(54);
     expect(def.audioKey).toBe('night_plaguebearer');
     expect(def.implementedInEngine).toBe(true);
     expect(def.playableInUI).toBe(true);

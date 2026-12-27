@@ -1117,7 +1117,7 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     balanceWeight: -9,
     infoScore: -1,
     wakeFrequency: 'EVERY_NIGHT',
-    wakePriority: 53,
+    wakePriority: 54,
     audioKey: 'night_plaguebearer',
     shortDesc:
       'Mỗi đêm lây bệnh cho một người. Bệnh lan qua các lần chạm mặt trong đêm; nhiễm hết người sống thì hóa Thần Chết, sống dai và giết xuyên khiên.',
