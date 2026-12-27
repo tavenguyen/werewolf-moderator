@@ -1120,10 +1120,13 @@ export const RAW_ROLES: RawRoleDefinition[] = [
     wakePriority: 54,
     audioKey: 'night_plaguebearer',
     shortDesc:
-      'Mỗi đêm lây bệnh cho một người. Bệnh lan qua các lần chạm mặt trong đêm; nhiễm hết người sống thì hóa Thần Chết, sống dai và giết xuyên khiên.',
+      'Mỗi đêm gieo dịch cho một người; bệnh lan 1-2 bước qua chạm mặt. Nhiễm hết người sống thì hóa Thần Chết, bất tử đêm và giết xuyên khiên.',
     edgeCases: [
       'Trước khi biến hình, Tiên tri soi bạn ra Dân làng. Khi đã hóa Thần Chết, Tiên tri sẽ thấy thẳng Thần Chết.',
       'Bệnh lan qua các lần tương tác thật trong đêm. Hành động giả của Thằng điên và Thầy đồng soi người chết không làm lây thêm.',
+      'Bàn 6–9 người lây 1 bước mỗi đêm; bàn 10–16 người lây tối đa 2 bước ngay trong cùng đêm (vẫn tối đa 1 con Sói mới nhiễm mỗi đêm).',
+      'Mỗi đêm khi thức dậy (trước khi hóa Thần Chết), bạn thấy riêng danh sách người mới nhiễm ở đêm liền trước.',
+      'Người đã chết và mục tiêu được Dưỡng Hồn Đan bảo vệ sẽ không lây hoặc bắc cầu sang bước 2.',
       'Mỗi đêm khi bầy Sói cắn trúng người mang bệnh, tối đa chỉ một con Sói bị lây.',
       'Nếu bạn chết trước khi hóa Thần Chết và không có Nhân bản kế thừa, toàn bộ mầm bệnh sẽ biến mất.',
       'Lên dạng Thần Chết, ban đêm không đòn nào giết được bạn. Mỗi đêm bạn hạ một người bất chấp Bảo vệ, bình cứu Phù thủy hay giáp Già làng (không làm phe Dân mất phép).',

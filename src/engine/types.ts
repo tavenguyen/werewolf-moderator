@@ -680,6 +680,7 @@ export interface GameState {
   alchemistPoisonUsed?: boolean;
   alchemistCleanseResult?: { targetId: PlayerId; hadDebuff: boolean } | null;
   pestilenceAwakened?: boolean;
+  plagueLastNightInfectedIds?: PlayerId[];
   priestUsed?: boolean;
   doubleVoteDay: boolean;
   villagePowerStripped: boolean;

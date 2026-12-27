@@ -511,10 +511,19 @@ export function createPlayerPrivateView(
   }
 
   if (!isMadman && effectiveRoleId === 'plaguebearer') {
+    const plagueState = gameState as typeof gameState & {
+      plagueLastNightInfectedIds?: PlayerId[];
+    };
     skills.infectedPlayerIds = gameState.players
       .filter((p) => p.isAlive && p.isInfected && p.id !== playerId)
       .map((p) => p.id);
     skills.pestilenceAwakened = Boolean(gameState.pestilenceAwakened);
+    (skills as typeof skills & { lastNightInfectedIds?: PlayerId[] }).lastNightInfectedIds = (
+      plagueState.plagueLastNightInfectedIds ?? []
+    ).filter(
+      (id) =>
+        id !== playerId && gameState.players.some((p) => p.id === id && p.isAlive && p.isInfected)
+    );
   }
 
   if (!isMadman && effectiveRoleId === 'alchemist') {

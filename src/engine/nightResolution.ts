@@ -3,6 +3,7 @@ import { appendMatchEvent, snapshotPlayer } from './matchLog';
 import {
   getApparentFaction,
   getArsonistMaxDousePerNight,
+  isWolfSpeciesPlayer,
   ROLES_BY_ID,
   type SeerResult,
 } from './roles';
@@ -422,6 +423,7 @@ export function resolveNight(
   const directInfectedIds = new Set<PlayerId>();
   const interactionPairs: Array<[PlayerId, PlayerId]> = [];
   nextState.alchemistCleanseResult = null;
+  nextState.plagueLastNightInfectedIds = [];
 
   // =========================================================================
   // 1. KIỂM TRA SÓI CHIÊM BAO THỨC TỈNH (Đầu mỗi đêm)
@@ -1516,6 +1518,7 @@ export function resolveNight(
           for (const p of nextState.players) {
             p.isInfected = false;
           }
+          nextState.plagueLastNightInfectedIds = [];
         }
         events.push({
           type: 'AWAKENED',
@@ -3449,9 +3452,12 @@ export function resolveNight(
   }
 
   // =========================================================================
-  // 7z. LÂY LAN DỊCH BỆNH (1 bước/đêm, tối đa 1 Sói/đêm, bỏ qua Madman & Medium)
+  // 7z. LÂY LAN DỊCH BỆNH (1 bước <10 người, tối đa 2 bước >=10 người, tối đa 1 Sói/đêm, bỏ qua Madman & Medium)
   // =========================================================================
-  if (!nextState.pestilenceAwakened && nextState.players.some((p) => p.isAlive && p.roleId === 'plaguebearer')) {
+  const alivePbBeforeSpread = nextState.players.find(
+    (p) => p.isAlive && p.roleId === 'plaguebearer'
+  );
+  if (!nextState.pestilenceAwakened && alivePbBeforeSpread) {
     if (witchPlayer) {
       for (const savedId of witchSavedIds) {
         interactionPairs.push([witchPlayer.id, savedId]);
@@ -3460,22 +3466,32 @@ export function resolveNight(
 
     const sourceInfected = new Set<PlayerId>([...startInfectedIds, ...directInfectedIds]);
     const spreadInfectedIds = new Set<PlayerId>();
+    const hop1NewIds = new Set<PlayerId>();
+    const hop2NewIds = new Set<PlayerId>();
+    let newlyInfectedWolfCount = 0;
 
-    const trySpreadTo = (id: PlayerId) => {
+    const trySpreadTo = (id: PlayerId, targetSet: Set<PlayerId>) => {
       if (id === sustainedTargetId) return;
       if (sourceInfected.has(id) || spreadInfectedIds.has(id)) return;
       const pl = nextState.players.find((p) => p.id === id && p.isAlive);
       if (!pl || pl.isInfected) return;
+      const isWolf = isWolfSpeciesPlayer(pl, round);
+      if (isWolf && newlyInfectedWolfCount >= 1) return;
       pl.isInfected = true;
       spreadInfectedIds.add(id);
+      targetSet.add(id);
+      if (isWolf) {
+        newlyInfectedWolfCount += 1;
+      }
     };
 
+    // Bước 1 (mọi cỡ bàn)
     for (const [aId, bId] of interactionPairs) {
       const pA = nextState.players.find((p) => p.id === aId && p.isAlive);
       const pB = nextState.players.find((p) => p.id === bId && p.isAlive);
       if (!pA || !pB) continue;
-      if (sourceInfected.has(aId)) trySpreadTo(bId);
-      if (sourceInfected.has(bId)) trySpreadTo(aId);
+      if (sourceInfected.has(aId)) trySpreadTo(bId, hop1NewIds);
+      if (sourceInfected.has(bId)) trySpreadTo(aId, hop1NewIds);
     }
 
     // Bầy Sói: tối đa 1 Sói chưa nhiễm bị lây mỗi đêm (ưu tiên seatIndex nhỏ nhất)
@@ -3495,17 +3511,33 @@ export function resolveNight(
           )
           .sort((a, b) => a.seatIndex - b.seatIndex)[0];
         if (uninfectedWolf) {
-          trySpreadTo(uninfectedWolf.id);
+          trySpreadTo(uninfectedWolf.id, hop1NewIds);
         }
       }
 
       const anyWolfInfected = livingWakingWolves.some((w) => sourceInfected.has(w.id));
       if (anyWolfInfected) {
         for (const tid of deduplicatedTargets) {
-          trySpreadTo(tid);
+          trySpreadTo(tid, hop1NewIds);
         }
       }
     }
+
+    // Bước 2 (CHỈ khi bàn >= 10 người; cố định hop2Sources để không bao giờ tràn sang bước 3)
+    if (nextState.players.length >= 10 && hop1NewIds.size > 0) {
+      const hop2Sources = new Set<PlayerId>(hop1NewIds);
+      for (const [aId, bId] of interactionPairs) {
+        const pA = nextState.players.find((p) => p.id === aId && p.isAlive);
+        const pB = nextState.players.find((p) => p.id === bId && p.isAlive);
+        if (!pA || !pB) continue;
+        if (hop2Sources.has(aId)) trySpreadTo(bId, hop2NewIds);
+        if (hop2Sources.has(bId)) trySpreadTo(aId, hop2NewIds);
+      }
+    }
+
+    nextState.plagueLastNightInfectedIds = Array.from(
+      new Set<PlayerId>([...directInfectedIds, ...spreadInfectedIds])
+    ).filter((id) => id !== alivePbBeforeSpread.id);
 
     if (spreadInfectedIds.size > 0) {
       const spreadTargets = nextState.players.filter((p) => spreadInfectedIds.has(p.id));
@@ -3781,6 +3813,7 @@ export function resolveNight(
       const otherAlive = nextState.players.filter((p) => p.isAlive && p.id !== alivePb.id);
       if (otherAlive.length > 0 && otherAlive.every((p) => p.isInfected === true)) {
         nextState.pestilenceAwakened = true;
+        nextState.plagueLastNightInfectedIds = [];
         const awakenMsg = 'Dịch bệnh đã bùng phát! Thần Chết đã giáng thế!';
         nextState.historyLogs.push(awakenMsg);
         events.push({
@@ -3801,6 +3834,8 @@ export function resolveNight(
           metadata: { note: awakenMsg },
         });
       }
+    } else {
+      nextState.plagueLastNightInfectedIds = [];
     }
   }
 

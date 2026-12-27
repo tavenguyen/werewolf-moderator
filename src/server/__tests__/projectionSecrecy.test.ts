@@ -946,4 +946,63 @@ describe('Realtime Backend - Projection Secrecy & Information Hiding', () => {
     expect(villagerPrivate?.canActCurrentTurn).toBe(false);
     expect(villagerPrivate?.turnDeadlineAt).toBeNull();
   });
+
+  it('Plaguebearer lastNightInfectedIds chỉ gửi riêng chủ sở hữu, lọc đúng người sống đang nhiễm và ẩn khỏi PublicRoomView/người khác', async () => {
+    const { roomCode } = await setupGame([
+      'plaguebearer',
+      'werewolf',
+      'seer',
+      'madman',
+      'villager',
+      'villager',
+    ]);
+    const room = roomService.getRoom(roomCode)!;
+    const gs = room.gameState! as typeof room.gameState & {
+      plagueLastNightInfectedIds?: string[];
+    };
+
+    const plaguebearer = gs.players.find((p) => p.roleId === 'plaguebearer')!;
+    const seer = gs.players.find((p) => p.roleId === 'seer')!;
+    const madman = gs.players.find((p) => p.roleId === 'madman')!;
+    const villagers = gs.players.filter((p) => p.roleId === 'villager');
+    const livingInfected = villagers[0];
+    const deadInfected = villagers[1];
+    const curedOrClean = seer;
+
+    livingInfected.isInfected = true;
+    livingInfected.isAlive = true;
+    deadInfected.isInfected = true;
+    deadInfected.isAlive = false;
+    curedOrClean.isInfected = false;
+    curedOrClean.isAlive = true;
+
+    gs.plagueLastNightInfectedIds = [
+      plaguebearer.id,
+      livingInfected.id,
+      deadInfected.id,
+      curedOrClean.id,
+    ];
+
+    const pbView = createPlayerPrivateView(room, plaguebearer.id)!;
+    const pbSkills = pbView.skills as typeof pbView.skills & {
+      lastNightInfectedIds?: string[];
+    };
+    expect(pbSkills.lastNightInfectedIds).toEqual([livingInfected.id]);
+
+    const seerView = createPlayerPrivateView(room, seer.id)!;
+    expect(
+      (seerView.skills as typeof seerView.skills & { lastNightInfectedIds?: string[] })
+        .lastNightInfectedIds
+    ).toBeUndefined();
+
+    const madmanView = createPlayerPrivateView(room, madman.id)!;
+    expect(
+      (madmanView.skills as typeof madmanView.skills & { lastNightInfectedIds?: string[] })
+        .lastNightInfectedIds
+    ).toBeUndefined();
+
+    const publicView = createPublicRoomView(room);
+    expect(JSON.stringify(publicView)).not.toContain('lastNightInfectedIds');
+    expect(JSON.stringify(publicView)).not.toContain('plagueLastNightInfectedIds');
+  });
 });

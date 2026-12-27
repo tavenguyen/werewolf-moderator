@@ -29,6 +29,16 @@ export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
         tag: 'fix',
         summary: 'Sửa lại mô tả ngắn của Kỵ Sĩ Đêm cho gọn trên màn hình xem vai và đồng bộ danh sách kiểm tra ảnh đủ 49 vai trò.',
       },
+      {
+        id: 'v3130-plaguebearer-2hop-large-tables',
+        tag: 'balance',
+        summary: 'Trên bàn đông từ 10 người trở lên, mầm bệnh của Kẻ Gieo Dịch giờ lan được tối đa 2 bước ngay trong cùng một đêm qua các tương tác thật. Mỗi đêm vẫn giữ giới hạn tối đa một con Sói mới bị lây, giữ nguyên mốc lây 100% để hóa Thần Chết và hoàn toàn âm thầm với cả bàn.',
+      },
+      {
+        id: 'v3130-plaguebearer-last-night-intel',
+        tag: 'ux',
+        summary: 'Khi tỉnh dậy mỗi đêm (trước lúc hóa Thần Chết), Kẻ Gieo Dịch được xem riêng danh sách những người mới bị lây từ đêm trước ngay trong khung trạng thái ban đêm.',
+      },
     ],
   },
   {

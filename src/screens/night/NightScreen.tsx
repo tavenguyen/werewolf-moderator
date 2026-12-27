@@ -179,9 +179,17 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
     getArsonistMaxDousePerNight(publicView?.players.length ?? 8);
   const arsonistTargetLabel = arsonistMaxDouse === 1 ? '1 người' : '1–2 người';
   const plaguebearerSkills = privateView?.skills as
-    | { infectedPlayerIds?: PlayerId[]; pestilenceAwakened?: boolean }
+    | {
+        infectedPlayerIds?: PlayerId[];
+        pestilenceAwakened?: boolean;
+        lastNightInfectedIds?: PlayerId[];
+      }
     | undefined;
   const infectedPlayerIds = plaguebearerSkills?.infectedPlayerIds ?? [];
+  const lastNightInfectedIds = plaguebearerSkills?.lastNightInfectedIds ?? [];
+  const lastNightInfectedPlayers = (publicView?.players ?? []).filter(
+    (p) => p.isAlive && lastNightInfectedIds.includes(p.id)
+  );
   const pestilenceAwakened = Boolean(plaguebearerSkills?.pestilenceAwakened);
   const livingOtherCount = (publicView?.players ?? []).filter(
     (p) => p.isAlive && p.id !== (privateView?.playerId ?? state.playerId)
@@ -3146,9 +3154,20 @@ export default function NightScreen({ onNavigate, onOpenRules }: NightScreenProp
                   {pestilenceAwakened ? (
                     <strong>☠️ THẦN CHẾT ĐÃ GIÁNG THẾ — Chọn 1 người để kết liễu (bất tử ban đêm)</strong>
                   ) : (
-                    <strong>
-                      🦠 Đã nhiễm: {livingInfectedCount}/{livingOtherCount}
-                    </strong>
+                    <>
+                      <strong>
+                        🦠 Đã nhiễm: {livingInfectedCount}/{livingOtherCount}
+                      </strong>
+                      {(publicView?.roundNumber ?? 1) >= 2 && (
+                        <div style={{ fontSize: '0.82rem', opacity: 0.9, marginTop: '4px' }}>
+                          {lastNightInfectedPlayers.length > 0
+                            ? `Đêm qua lây thêm: ${lastNightInfectedPlayers
+                                .map((p) => `${formatSeatBadge(p.seatIndex, publicView?.players)} ${p.name}`)
+                                .join(', ')}`
+                            : 'Đêm qua chưa lây thêm ai.'}
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
               )}
