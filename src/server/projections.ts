@@ -219,6 +219,13 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
   }
 
   const hideNightTurnTimer = gameState?.phase === 'NIGHT' && !isNightIntroActive;
+  const extendedPublicGameState = gameState as
+    | (NonNullable<typeof gameState> & {
+        alphaWolfHowlActiveToday?: boolean;
+        voodooSilencedPlayerId?: PlayerId | null;
+        mutedPlayerIds?: PlayerId[];
+      })
+    | null;
 
   return {
     roomCode: room.roomCode,
@@ -258,6 +265,9 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
       room.settings.spellcasterAnnounceMutedPublicly === false
         ? null
         : (gameState?.mutedPlayerId ?? null),
+    mutedPlayerIds: [...(extendedPublicGameState?.mutedPlayerIds ?? [])],
+    voodooSilencedPlayerId: extendedPublicGameState?.voodooSilencedPlayerId ?? null,
+    alphaWolfHowlActiveToday: Boolean(extendedPublicGameState?.alphaWolfHowlActiveToday),
     doubleVoteDay: Boolean(gameState?.doubleVoteDay),
     runoffCandidates:
       gameState?.phase === 'DAY_RUNOFF' ? (gameState.dayState?.runoffCandidates ?? []) : undefined,
@@ -440,6 +450,17 @@ export function createPlayerPrivateView(
     baseWitchPoisonUsed || usedPoisonThisNight || (disallowBothPotions && usedHealThisNight)
   );
 
+  const extendedGameState = gameState as typeof gameState & {
+    alphaWolfHowlUsed?: boolean;
+    alphaWolfHowlActiveToday?: boolean;
+    voodooSilencedPlayerId?: PlayerId | null;
+    lastVoodooTargetId?: PlayerId | null;
+    mutedPlayerIds?: PlayerId[];
+  };
+  const extendedPlayerState = pState as typeof pState & {
+    voodooChargesLeft?: number;
+  };
+
   const skills: PlayerPrivateView['skills'] = {
     witchHealUsed: effectiveWitchHealUsed,
     witchPoisonUsed: effectiveWitchPoisonUsed,
@@ -449,6 +470,10 @@ export function createPlayerPrivateView(
     elderHp: pState.elderHp ?? (isDrunkAwakened && effectiveRoleId === 'elder' ? 2 : undefined),
     accursedWolfUsed: gameState.accursedWolfUsed,
     isMuted: pState.id === gameState.mutedPlayerId || Boolean(pState.isMuted),
+    isVoteSilencedToday: Boolean(
+      extendedGameState.voodooSilencedPlayerId &&
+        extendedGameState.voodooSilencedPlayerId === playerId
+    ),
     foxLostPower: isMadman ? Boolean(madmanState?.foxLostPower) : Boolean(gameState.foxLostPower),
     piUsed: isMadman ? Boolean(madmanState?.piUsed) : Boolean(gameState.piUsed),
     troublemakerUsed: isMadman
@@ -465,6 +490,30 @@ export function createPlayerPrivateView(
     silverShieldActiveTonight: Boolean(gameState.lunarState?.silverShieldActiveTonight),
     mistyMoonActiveTonight: Boolean(gameState.lunarState?.mistyMoonActiveTonight),
   };
+
+  if (!isMadman && effectiveRoleId === 'alpha_wolf') {
+    const hasAnyWolfDied = gameState.players.some(
+      (p) => !p.isAlive && isWolfSpeciesPlayer(p, gameState.roundNumber)
+    );
+    const alphaWolfHowlUsed = Boolean(extendedGameState.alphaWolfHowlUsed);
+    skills.alphaWolfHowlUsed = alphaWolfHowlUsed;
+    skills.canUseAlphaWolfHowl = Boolean(
+      pState.isAlive &&
+        !alphaWolfHowlUsed &&
+        hasAnyWolfDied &&
+        (gameState.phase === 'DAY_DISCUSS' || gameState.phase === 'DAY_VOTE')
+    );
+    skills.alphaWolfHowlLockedReason =
+      !alphaWolfHowlUsed && !hasAnyWolfDied
+        ? 'Cần có ít nhất 1 đồng đội Sói ngã xuống để mở khóa.'
+        : null;
+  }
+
+  if (!isMadman && effectiveRoleId === 'voodoo_wolf') {
+    skills.voodooChargesLeft =
+      extendedPlayerState.voodooChargesLeft ?? (gameState.players.length >= 12 ? 3 : 2);
+    skills.lastVoodooTargetId = extendedGameState.lastVoodooTargetId ?? null;
+  }
 
   if (
     !isMadman &&
@@ -1081,6 +1130,16 @@ function calculateNightValidTargets(
           : gameState.lastMutedPlayerId;
       return livingPlayers
         .filter((p) => !lastMutedId || p.id !== lastMutedId)
+        .map((p) => p.id);
+    }
+
+    case 'voodoo_wolf':
+    case 'night_voodoo_wolf': {
+      const lastVoodooTargetId = (
+        gameState as typeof gameState & { lastVoodooTargetId?: PlayerId | null }
+      ).lastVoodooTargetId;
+      return livingPlayers
+        .filter((p) => !lastVoodooTargetId || p.id !== lastVoodooTargetId)
         .map((p) => p.id);
     }
 

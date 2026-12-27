@@ -9,6 +9,7 @@ import type {
   ResumeSessionResult,
 } from './types';
 import type {
+  ClientAlphaWolfHowlPayload,
   ClientCreateRoomPayload,
   ClientDayVotePayload,
   ClientEmergencyEliminatePayload,
@@ -1529,6 +1530,21 @@ export class SocketAdapter implements GameSessionAdapter {
       'day:priestAction',
       payload
     );
+  }
+
+  public async sendAlphaWolfHowl(
+    claimedActorId?: PlayerId
+  ): Promise<{ activated: boolean }> {
+    if (!this.token) throw new Error('Chưa xác thực');
+    const payload: ClientAlphaWolfHowlPayload = {
+      roomCode: this.state.roomCode,
+      ...(this.state.isHost && !this.state.playerId
+        ? { hostToken: this.token }
+        : { playerToken: this.token }),
+      ...(claimedActorId ? { claimedActorId } : {}),
+      requestId: generateRequestId(),
+    };
+    return this.emitWithAck<{ activated: boolean }>('day:alphaWolfHowl', payload);
   }
 
   public async sendHunterShot(targetPlayerId: PlayerId | null): Promise<void> {

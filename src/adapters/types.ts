@@ -115,6 +115,7 @@ export interface GameSessionAdapter {
     targetPlayerId: PlayerId,
     claimedActorId?: PlayerId
   ): Promise<{ hitWolf: boolean; killedPlayerId: PlayerId }>;
+  sendAlphaWolfHowl?(claimedActorId?: PlayerId): Promise<{ activated: boolean }>;
   sendHunterShot(targetPlayerId: PlayerId | null): Promise<void>;
   sendMayorTransfer(successorPlayerId: PlayerId | null): Promise<void>;
   sendMayorElect(candidateId: PlayerId | null): Promise<void>;

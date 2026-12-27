@@ -1,4 +1,5 @@
 import { appendMatchEvent, resolveFollowupEventStage, snapshotPlayer } from './matchLog';
+import { isWolfSpeciesPlayer } from './roles';
 import type {
   DayState,
   EventParticipantSnapshot,
@@ -414,7 +415,7 @@ export function castDayVote(
   if (!nextState.dayState) return nextState;
 
   const voter = nextState.players.find((p) => p.id === voterId && p.isAlive);
-  if (!voter || voter.voteWeight <= 0) return nextState;
+  if (!voter || getEffectiveVoterWeight(nextState, voter) <= 0) return nextState;
 
   if (targetId !== null) {
     const target = nextState.players.find((p) => p.id === targetId && p.isAlive);
@@ -436,7 +437,7 @@ export function canHostTallyEarly(
   if (!state.dayState) return false;
 
   const eligibleVoters = state.players.filter(
-    (p) => p.isAlive && p.voteWeight > 0 && !excludePlayerIds?.has(p.id)
+    (p) => p.isAlive && getEffectiveVoterWeight(state, p) > 0 && !excludePlayerIds?.has(p.id)
   );
   return eligibleVoters.every((v) =>
     Object.prototype.hasOwnProperty.call(state.dayState!.ballots, v.id)
@@ -444,16 +445,26 @@ export function canHostTallyEarly(
 }
 
 /**
- * Tính trọng lượng phiếu thực tế của người chơi trong ngày (bao gồm Cơn Thịnh Nộ Của Hàng Xóm).
+ * Tính trọng lượng phiếu thực tế của người chơi trong ngày (bao gồm Sói Trù Yểm, Cơn Thịnh Nộ Của Hàng Xóm, và Sói Đầu Đàn).
  */
 export function getEffectiveVoterWeight(state: GameState, player: PlayerState): number {
-  if (player.roleId === 'village_idiot' && player.voteWeight === 0) {
+  if (state.voodooSilencedPlayerId === player.id) {
     return 0;
   }
-  if (state.lunarState?.neighborsFuryPlayerIds?.includes(player.id)) {
-    return Math.max(player.voteWeight, 2);
+  let baseWeight = player.voteWeight;
+  if (player.roleId === 'village_idiot' && player.voteWeight === 0) {
+    baseWeight = 0;
+  } else if (state.lunarState?.neighborsFuryPlayerIds?.includes(player.id)) {
+    baseWeight = Math.max(player.voteWeight, 2);
   }
-  return player.voteWeight;
+  if (
+    state.alphaWolfHowlActiveToday &&
+    isWolfSpeciesPlayer(player, state.roundNumber) &&
+    baseWeight > 0
+  ) {
+    return Math.min(3, baseWeight * 2);
+  }
+  return baseWeight;
 }
 
 /**
@@ -474,9 +485,11 @@ export function tallyDayVotes(state: GameState): {
   const voteWeights = new Map<PlayerId, number>();
   const voterDetails: Record<PlayerId, PlayerId[]> = {};
   const isTotalMistrust = nextState.lunarState?.dayVoteVariant === 'TOTAL_MISTRUST';
-  const includeVoters = Boolean(
-    nextState.settings.revealVoterIdentities || nextState.lunarState?.openBallotActiveToday
-  );
+  const includeVoters = nextState.alphaWolfHowlActiveToday
+    ? false
+    : Boolean(
+        nextState.settings.revealVoterIdentities || nextState.lunarState?.openBallotActiveToday
+      );
 
   if (isTotalMistrust) {
     for (const p of nextState.players) {
@@ -682,7 +695,7 @@ export function castRunoffVote(
   if (!nextState.dayState || !nextState.dayState.runoffCandidates) return nextState;
 
   const voter = nextState.players.find((p) => p.id === voterId && p.isAlive);
-  if (!voter || voter.voteWeight <= 0) return nextState;
+  if (!voter || getEffectiveVoterWeight(nextState, voter) <= 0) return nextState;
 
   if (targetId !== null) {
     if (!nextState.dayState.runoffCandidates.includes(targetId)) return nextState;
@@ -714,9 +727,11 @@ export function tallyRunoffVotes(state: GameState): {
 
   const counts = new Map<PlayerId, number>();
   const voterDetails: Record<PlayerId, PlayerId[]> = {};
-  const includeVoters = Boolean(
-    nextState.settings.revealVoterIdentities || nextState.lunarState?.openBallotActiveToday
-  );
+  const includeVoters = nextState.alphaWolfHowlActiveToday
+    ? false
+    : Boolean(
+        nextState.settings.revealVoterIdentities || nextState.lunarState?.openBallotActiveToday
+      );
   const livingVoters = nextState.players.filter(
     (p) => p.isAlive && getEffectiveVoterWeight(nextState, p) > 0
   );

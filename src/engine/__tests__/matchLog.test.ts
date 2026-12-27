@@ -35,9 +35,9 @@ function makePlayers(count: number): PlayerSetupInput[] {
   }));
 }
 
-describe('Engine - Structured MatchEvent Log & Edge Cases (49 Roles)', () => {
-  it('bao phủ đủ 49 vai trò qua nhiều đêm/ngày, không rò ID thô và tích lũy liên tục theo eventSeq', () => {
-    expect(ROLES.length).toBe(49);
+describe('Engine - Structured MatchEvent Log & Edge Cases (51 Roles)', () => {
+  it('bao phủ đủ 51 vai trò qua nhiều đêm/ngày, không rò ID thô và tích lũy liên tục theo eventSeq', () => {
+    expect(ROLES.length).toBe(51);
 
     // Kịch bản A (16 người): tập trung Setup + Biến đổi + Sói mở rộng
     const rolesA = [
@@ -197,19 +197,22 @@ describe('Engine - Structured MatchEvent Log & Edge Cases (49 Roles)', () => {
       'plaguebearer', // p8
       'alchemist',    // p9
       'night_rider',  // p10
+      'alpha_wolf',   // p11
+      'voodoo_wolf',  // p12
     ];
 
     const coveredRoleIds = new Set([...rolesA, ...rolesB, ...rolesC, ...rolesD]);
     for (const r of ROLES) {
       expect(coveredRoleIds.has(r.id)).toBe(true);
     }
-    let stateD = createInitialGameState(makePlayers(10), rolesD);
+    let stateD = createInitialGameState(makePlayers(12), rolesD);
     const n1D = executeNightPhase(stateD, {
       transporter: { target1: 'p1', target2: 'p6' },
       arsonist: { mode: 'DOUSE', targetIds: ['p4'] },
       plaguebearer: { targetId: 'p4' },
       alchemist: { mode: 'CLEANSE', targetId: 'p4' },
       vigilante: { targetId: 'p2' },
+      voodoo_wolf: { targetId: 'p3' },
     });
     stateD = n1D.nextState;
     expect(stateD.eventLog.some((e) => e.actionType === 'SWAP')).toBe(true);

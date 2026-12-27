@@ -4,6 +4,7 @@ import {
   planPauseEffect,
   planResumeEffect,
 } from '../effects/pauseMachine';
+import * as gameEngine from '../engine/gameEngine';
 import {
   computeDayDiscussionSeconds,
   createInitialGameState,
@@ -821,6 +822,8 @@ export class LocalEngineAdapter implements GameSessionAdapter {
 
     const isNightRiderTurn =
       currentTurn.turnKey === 'night_rider' || currentTurn.turnKey === 'night_night_rider';
+    const isVoodooWolfTurn =
+      currentTurn.turnKey === 'voodoo_wolf' || currentTurn.turnKey === 'night_voodoo_wolf';
 
     const normalizedAction =
       currentTurn.turnKey === 'witch' &&
@@ -838,7 +841,16 @@ export class LocalEngineAdapter implements GameSessionAdapter {
               patrolTargetId:
                 typeof action.patrolTargetId === 'string' ? action.patrolTargetId : null,
             }
-          : action;
+          : isVoodooWolfTurn
+            ? {
+                targetId: action.isSkip
+                  ? null
+                  : typeof action.targetId === 'string'
+                    ? action.targetId
+                    : null,
+                isSkip: Boolean(action.isSkip),
+              }
+            : action;
 
     const results = applyAndValidateNightAction({
       gameState,
@@ -2588,6 +2600,44 @@ export class LocalEngineAdapter implements GameSessionAdapter {
 
     this.emitState(true);
     return { hitWolf, killedPlayerId };
+  }
+
+  public async sendAlphaWolfHowl(claimedActorId?: PlayerId): Promise<{ activated: boolean }> {
+    if (this.isGamePaused('sendAlphaWolfHowl')) {
+      throw new Error('Ván đấu đang tạm dừng.');
+    }
+    const gameState = this.roomState.gameState;
+    if (!gameState || (gameState.phase !== 'DAY_DISCUSS' && gameState.phase !== 'DAY_VOTE')) {
+      throw new Error('Chỉ có thể thực hiện thao tác này trong pha ban ngày.');
+    }
+
+    const actorId = claimedActorId ?? this.activeLocalPlayerId;
+    const actor = actorId ? gameState.players.find((p) => p.id === actorId) : undefined;
+    const effectiveActorRole =
+      actor && actor.roleId === 'drunk' && gameState.roundNumber >= 3 && actor.drunkRealRoleId
+        ? actor.drunkRealRoleId
+        : actor?.roleId;
+
+    if (!actor || !actor.isAlive || effectiveActorRole !== 'alpha_wolf') {
+      throw new Error('Thao tác không hợp lệ.');
+    }
+
+    const executeAlphaWolfHowlFn = (
+      gameEngine as typeof gameEngine & {
+        executeAlphaWolfHowl?: (
+          state: typeof gameState,
+          id: PlayerId
+        ) => { nextState: typeof gameState };
+      }
+    ).executeAlphaWolfHowl;
+    if (typeof executeAlphaWolfHowlFn !== 'function') {
+      throw new Error('Thao tác chưa khả dụng.');
+    }
+
+    const { nextState } = executeAlphaWolfHowlFn(gameState, actor.id);
+    this.roomState.gameState = nextState;
+    this.emitState(true);
+    return { activated: true };
   }
 
   public async hostRematch(): Promise<void> {

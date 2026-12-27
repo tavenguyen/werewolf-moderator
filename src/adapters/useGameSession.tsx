@@ -94,6 +94,7 @@ export interface GameSessionContextValue {
       targetPlayerId: PlayerId,
       claimedActorId?: PlayerId
     ) => Promise<{ hitWolf: boolean; killedPlayerId: PlayerId }>;
+    sendAlphaWolfHowl: (claimedActorId?: PlayerId) => Promise<{ activated: boolean }>;
     sendHunterShot: (targetPlayerId: PlayerId | null) => Promise<void>;
     sendMayorTransfer: (successorPlayerId: PlayerId | null) => Promise<void>;
     sendMayorElect: (candidateId: PlayerId | null) => Promise<void>;
@@ -1021,6 +1022,12 @@ export function GameSessionProvider({
           throw new Error('Chế độ hiện tại chưa hỗ trợ hành động Mục Sư.');
         }
         return activeAdapter.sendPriestAction(targetPlayerId, claimedActorId);
+      },
+      sendAlphaWolfHowl: async (claimedActorId?: PlayerId) => {
+        if (!activeAdapter.sendAlphaWolfHowl) {
+          throw new Error('Chế độ hiện tại chưa hỗ trợ kỹ năng Sói Đầu Đàn.');
+        }
+        return activeAdapter.sendAlphaWolfHowl(claimedActorId);
       },
       sendHunterShot: async (targetPlayerId: PlayerId | null) => {
         return activeAdapter.sendHunterShot(targetPlayerId);

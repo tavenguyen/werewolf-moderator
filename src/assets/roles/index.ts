@@ -3,11 +3,12 @@
  */
 
 /**
- * Danh sách đầy đủ 49 vai trò có ảnh minh họa riêng trong thư mục public/images/roles/*.webp
+ * Danh sách đầy đủ 51 vai trò có ảnh minh họa riêng trong thư mục public/images/roles/*.webp
  */
 export const DIRECT_ROLE_IMAGES = {
-  angel: '/images/roles/angel.webp',
   alchemist: '/images/roles/alchemist.webp',
+  alpha_wolf: '/images/roles/alpha_wolf.webp',
+  angel: '/images/roles/angel.webp',
   apprentice_seer: '/images/roles/apprentice_seer.webp',
   arsonist: '/images/roles/arsonist.webp',
   aura_seer: '/images/roles/aura_seer.webp',
@@ -49,6 +50,7 @@ export const DIRECT_ROLE_IMAGES = {
   vigilante: '/images/roles/vigilante.webp',
   village_idiot: '/images/roles/village_idiot.webp',
   villager: '/images/roles/villager.webp',
+  voodoo_wolf: '/images/roles/voodoo_wolf.webp',
   werewolf: '/images/roles/werewolf.webp',
   white_wolf: '/images/roles/white_wolf.webp',
   wild_child: '/images/roles/wild_child.webp',
@@ -86,6 +88,8 @@ export const ROLE_IMAGE_FALLBACKS: Readonly<Record<string, DirectRoleId>> = {
   night_plaguebearer: 'plaguebearer',
   night_alchemist: 'alchemist',
   night_night_rider: 'night_rider',
+  night_voodoo_wolf: 'voodoo_wolf',
+  day_alpha_wolf_howl: 'alpha_wolf',
   day_priest_hit: 'priest',
   day_priest_backfire: 'priest',
 

@@ -442,6 +442,24 @@ export const ROLE_SYNERGIES: Readonly<Record<string, RoleRelationSpec>> = {
       { targetRoleId: 'lycan', weight: 1.5, reasonVi: 'Người lai sói tạo áp lực phán đoán trước khi bẻ lái sang người sát bên' },
     ],
   },
+  alpha_wolf: {
+    minPackWolves: 2,
+    synergies: [
+      { targetRoleId: 'wolf_cub', weight: 2.5, reasonVi: 'Sói con chết mở khóa cả cắn đôi ban đêm lẫn tiếng hú nhân đôi phiếu ban ngày' },
+      { targetRoleId: 'dream_wolf', weight: 2.0, reasonVi: 'Khi 1 Sói ngã xuống, Sói chiêm bao tỉnh dậy cùng lúc Sói đầu đàn mở khóa tiếng hú' },
+      { targetRoleId: 'troublemaker', weight: 2.0, reasonVi: 'Kẻ phá rối tạo ngày treo cổ đôi đầy kịch tính trước tiếng hú nhân đôi phiếu' },
+      { targetRoleId: 'village_idiot', weight: 1.5, reasonVi: 'Thằng ngốc mất phiếu làm tăng sức nặng pha lật kèo phiếu bầu của bầy Sói' },
+    ],
+  },
+  voodoo_wolf: {
+    minPackWolves: 2,
+    synergies: [
+      { targetRoleId: 'spellcaster', weight: 2.5, reasonVi: 'Sói trù yểm và Người phù phép chạy song song tạo màn sương câm lặng khó đoán' },
+      { targetRoleId: 'alchemist', weight: 2.5, reasonVi: 'Luyện đan sư có thể dùng Tẩy Trần giải lời nguyền hoặc Trì Mệnh chặn khóa phiếu' },
+      { targetRoleId: 'seer', weight: 2.0, reasonVi: 'Sói trù yểm có thể khóa miệng và tước phiếu Tiên tri ở lượt bỏ phiếu then chốt' },
+      { targetRoleId: 'transporter', weight: 2.0, reasonVi: 'Kẻ đổi chỗ có thể bẻ hướng lời nguyền trù yểm sang người khác' },
+    ],
+  },
 };
 
 export function getRoleRelation(roleId: string): RoleRelationSpec {

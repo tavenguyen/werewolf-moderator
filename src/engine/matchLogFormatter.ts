@@ -871,6 +871,52 @@ export function formatMatchEventSegments(
       ];
     }
 
+    case 'VOODOO_SILENCE': {
+      if (event.visibility === 'PUBLIC' || event.stage === 'DAY_ANNOUNCEMENT') {
+        if (!t0) return [txt('Có người bị Sói trù yểm cấm nói và mất quyền bỏ phiếu hôm nay.')];
+        return [
+          playerSeg(event, t0, options, false),
+          txt(' bị Sói trù yểm '),
+          emp('cấm nói và mất quyền bỏ phiếu', 'danger'),
+          txt(' trong ngày hôm nay.'),
+        ];
+      }
+      if (!actor) return [txt('Sói trù yểm thực hiện lời nguyền.')];
+      if (event.outcome === 'SKIPPED' || !t0) {
+        return [
+          txt('Sói trù yểm '),
+          playerSeg(event, actor, options, false),
+          txt(' bỏ qua lượt nguyền đêm nay.'),
+        ];
+      }
+      if (event.outcome === 'NO_EFFECT') {
+        return [
+          txt('Sói trù yểm '),
+          playerSeg(event, actor, options, false),
+          txt(' định trù yểm '),
+          playerSeg(event, t0, options),
+          txt(
+            event.metadata?.note
+              ? ` (${event.metadata.note}).`
+              : ' nhưng không có tác dụng.'
+          ),
+        ];
+      }
+      return [
+        txt('Sói trù yểm '),
+        playerSeg(event, actor, options, false),
+        txt(' trù yểm cấm nói và tước quyền bỏ phiếu của '),
+        playerSeg(event, t0, options),
+        txt(' vào hôm sau.'),
+      ];
+    }
+
+    case 'ALPHA_WOLF_HOWL':
+      return [
+        emp('Sói Đầu Đàn đã cất tiếng hú!', 'wolf'),
+        txt(' Phiếu bầu của toàn bộ bầy Sói hôm nay được nhân đôi và ẩn danh người bầu.'),
+      ];
+
     case 'DOUBLE_VOTE_SABOTAGE': {
       if (!actor) return [txt('Kẻ phá rối kích hoạt treo cổ 2 người.')];
       return [
@@ -1891,7 +1937,9 @@ export function getOutcomeBadge(event: MatchEvent): OutcomeBadgeInfo | null {
     event.actionType === 'WIN' ||
     event.actionType === 'BEAR_GROWL' ||
     event.actionType === 'MUTE_ANNOUNCE' ||
-    event.actionType === 'TROUBLEMAKER_ANNOUNCE'
+    event.actionType === 'TROUBLEMAKER_ANNOUNCE' ||
+    event.actionType === 'ALPHA_WOLF_HOWL' ||
+    (event.actionType === 'VOODOO_SILENCE' && event.stage === 'DAY_ANNOUNCEMENT')
   ) {
     return null;
   }

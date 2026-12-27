@@ -12,9 +12,9 @@ import {
 const PUBLIC_ROLE_IMAGES_DIR = new URL('../../../../public/images/roles/', import.meta.url);
 
 describe('Role Images & Fallbacks', () => {
-  it('DIRECT_ROLE_IMAGES chứa đầy đủ 49 vai trò trỏ tới /images/roles/${role.id}.webp', () => {
-    expect(ROLES).toHaveLength(49);
-    expect(Object.keys(DIRECT_ROLE_IMAGES)).toHaveLength(49);
+  it('DIRECT_ROLE_IMAGES chứa đầy đủ 51 vai trò trỏ tới /images/roles/${role.id}.webp', () => {
+    expect(ROLES).toHaveLength(51);
+    expect(Object.keys(DIRECT_ROLE_IMAGES)).toHaveLength(51);
 
     for (const role of ROLES) {
       const expectedPath = `/images/roles/${role.id}.webp`;
@@ -25,7 +25,7 @@ describe('Role Images & Fallbacks', () => {
     }
   });
 
-  it('tệp ảnh vật lý tương ứng trong public/images/roles/${role.id}.webp tồn tại trên ổ đĩa cho cả 49 vai trò', () => {
+  it('tệp ảnh vật lý tương ứng trong public/images/roles/${role.id}.webp tồn tại trên ổ đĩa cho cả 51 vai trò', () => {
     for (const role of ROLES) {
       const imageFileUrl = new URL(`${role.id}.webp`, PUBLIC_ROLE_IMAGES_DIR);
       expect(existsSync(imageFileUrl)).toBe(true);
@@ -42,6 +42,8 @@ describe('Role Images & Fallbacks', () => {
     expect(getRoleImage('night_seer')).toBe('/images/roles/seer.webp');
     expect(getRoleImage('night_witch')).toBe('/images/roles/witch.webp');
     expect(getRoleImage('night_white_wolf')).toBe('/images/roles/white_wolf.webp');
+    expect(getRoleImage('night_voodoo_wolf')).toBe('/images/roles/voodoo_wolf.webp');
+    expect(getRoleImage('day_alpha_wolf_howl')).toBe('/images/roles/alpha_wolf.webp');
 
     expect(getRoleImage('wolf_pack')).toBe('/images/roles/werewolf.webp');
     expect(getRoleImage('lovers')).toBe('/images/roles/cupid.webp');

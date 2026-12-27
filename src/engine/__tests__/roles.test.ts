@@ -10,12 +10,23 @@ import {
   ROLES_BY_ID,
 } from '../roles';
 
-describe('Engine - Role Registry & Single-Source Helpers (49 Roles)', () => {
-  it('registers all 49 roles in ROLES and IMPLEMENTED_ROLE_IDS with playableInUI=true', () => {
-    expect(ROLES).toHaveLength(49);
-    expect(IMPLEMENTED_ROLE_IDS).toHaveLength(49);
+describe('Engine - Role Registry & Single-Source Helpers (51 Roles)', () => {
+  it('registers all 51 roles in ROLES and IMPLEMENTED_ROLE_IDS with playableInUI=true', () => {
+    expect(ROLES).toHaveLength(51);
+    expect(IMPLEMENTED_ROLE_IDS).toHaveLength(51);
 
-    const newRoleIds = ['arsonist', 'shadow_wolf', 'medium', 'vigilante', 'priest', 'transporter', 'plaguebearer', 'alchemist'];
+    const newRoleIds = [
+      'arsonist',
+      'shadow_wolf',
+      'medium',
+      'vigilante',
+      'priest',
+      'transporter',
+      'plaguebearer',
+      'alchemist',
+      'alpha_wolf',
+      'voodoo_wolf',
+    ];
     for (const id of newRoleIds) {
       const def = ROLES_BY_ID[id];
       expect(def).toBeDefined();
@@ -26,9 +37,9 @@ describe('Engine - Role Registry & Single-Source Helpers (49 Roles)', () => {
     }
   });
 
-  it('derives the exact 10 night-hunting wolf role IDs via getNightHuntingWolfRoleIds()', () => {
+  it('derives the exact 12 night-hunting wolf role IDs via getNightHuntingWolfRoleIds()', () => {
     const wolfIds = getNightHuntingWolfRoleIds();
-    expect(wolfIds).toHaveLength(10);
+    expect(wolfIds).toHaveLength(12);
     expect(wolfIds).toEqual(
       expect.arrayContaining([
         'werewolf',
@@ -41,6 +52,8 @@ describe('Engine - Role Registry & Single-Source Helpers (49 Roles)', () => {
         'sorcerer',
         'white_wolf',
         'shadow_wolf',
+        'alpha_wolf',
+        'voodoo_wolf',
       ])
     );
     expect(wolfIds).not.toContain('minion');

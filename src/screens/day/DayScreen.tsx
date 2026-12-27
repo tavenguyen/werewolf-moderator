@@ -89,6 +89,9 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
   const [priestTargetId, setPriestTargetId] = useState<PlayerId | null>(null);
   const [isSubmittingPriest, setIsSubmittingPriest] = useState(false);
   const [priestModalError, setPriestModalError] = useState('');
+  const [showAlphaHowlModal, setShowAlphaHowlModal] = useState(false);
+  const [isSubmittingAlphaHowl, setIsSubmittingAlphaHowl] = useState(false);
+  const [alphaHowlModalError, setAlphaHowlModalError] = useState('');
   const [isProceedingNextNight, setIsProceedingNextNight] = useState(false);
   const [dismissedRevealKeys, setDismissedRevealKeys] = useState<Record<string, boolean>>({});
   const headerMenuRef = useRef<HTMLDivElement>(null);
@@ -190,11 +193,60 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
 
   const lastVoteTally = publicView?.lastVoteTally;
 
+  type DayExtraSkills = {
+    canUseAlphaWolfHowl?: boolean;
+    alphaWolfHowlUsed?: boolean;
+    alphaWolfHowlLockedReason?: string | null;
+    isVoteSilencedToday?: boolean;
+  };
+  type DayExtraPublicView = {
+    alphaWolfHowlActiveToday?: boolean;
+    voodooSilencedPlayerId?: PlayerId | null;
+    mutedPlayerIds?: PlayerId[];
+  };
+  type DayExtraActions = {
+    sendAlphaWolfHowl?: () => Promise<unknown>;
+  };
+  const extraSkills = privateView?.skills as DayExtraSkills | undefined;
+  const extraPublicView = publicView as (typeof publicView & DayExtraPublicView) | null | undefined;
+  const extraActions = actions as typeof actions & DayExtraActions;
+
+  const canUseAlphaWolfHowl = Boolean(extraSkills?.canUseAlphaWolfHowl);
+  const alphaWolfHowlUsed = Boolean(extraSkills?.alphaWolfHowlUsed);
+  const alphaWolfHowlLockedReason = extraSkills?.alphaWolfHowlLockedReason ?? null;
+  const isVoteSilencedToday = Boolean(extraSkills?.isVoteSilencedToday);
+  const alphaWolfHowlActiveToday = Boolean(extraPublicView?.alphaWolfHowlActiveToday);
+  const voodooSilencedPlayerId = extraPublicView?.voodooSilencedPlayerId ?? null;
+  const mutedPlayerIds = extraPublicView?.mutedPlayerIds ?? [];
+
+  const isAlphaWolfHowlPhase =
+    !isSingleDevice &&
+    (phase === 'DAY_DISCUSS' || phase === 'DAY_VOTE') &&
+    !isPaused &&
+    !isVerdictPendingNextNight &&
+    !isSpecialInstantPhase;
+  const showAlphaWolfHowlAction = isAlphaWolfHowlPhase && canUseAlphaWolfHowl;
+  const showAlphaWolfHowlLocked =
+    isAlphaWolfHowlPhase &&
+    !canUseAlphaWolfHowl &&
+    !alphaWolfHowlUsed &&
+    Boolean(alphaWolfHowlLockedReason);
+  const hasAlphaWolfMenuEntry = showAlphaWolfHowlAction || showAlphaWolfHowlLocked;
+  const canShowPriestInMenu =
+    !isSingleDevice &&
+    phase === 'DAY_DISCUSS' &&
+    !isPaused &&
+    !isVerdictPendingNextNight &&
+    !isSpecialInstantPhase &&
+    Boolean(privateView?.skills?.canUsePriestHolyWater);
+
   const currentPlayerPublic = players.find((p) => p.id === state.playerId);
   const isCurrentPlayerAlive = privateView ? privateView.isAlive : (currentPlayerPublic?.isAlive ?? true);
   const currentVoteWeight = currentPlayerPublic?.voteWeight ?? 1;
   const cannotVoteReason = !isCurrentPlayerAlive
     ? 'Bạn đã chết nên không thể tham gia bỏ phiếu.'
+    : isVoteSilencedToday
+    ? 'Bạn đang bị Sói Trù Yểm khóa miệng và khóa quyền bỏ phiếu hôm nay.'
     : currentVoteWeight === 0
     ? 'Bạn đã mất quyền bỏ phiếu (Thằng Ngốc đã lật bài) nên chỉ có thể theo dõi.'
     : null;
@@ -214,6 +266,8 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
     setPriestClaimedActorId(null);
     setPriestTargetId(null);
     setPriestModalError('');
+    setShowAlphaHowlModal(false);
+    setAlphaHowlModalError('');
     setIsProceedingNextNight(false);
     setNotice('');
   }, [
@@ -740,27 +794,48 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                           ×
                         </button>
                       </div>
-                      {!isSingleDevice &&
-                        phase === 'DAY_DISCUSS' &&
-                        !isPaused &&
-                        !isVerdictPendingNextNight &&
-                        !isSpecialInstantPhase &&
-                        Boolean(privateView?.skills?.canUsePriestHolyWater) && (
-                          <button
-                            type="button"
-                            role="menuitem"
-                            className="day-more-dropdown-item"
-                            onClick={() => {
-                              setShowHeaderMenu(false);
-                              setPriestClaimedActorId(null);
-                              setPriestTargetId(null);
-                              setPriestModalError('');
-                              setShowPriestModal(true);
-                            }}
-                          >
-                            <GameIcon name="flask" size={14} /> Tạt Nước Thánh (Mục sư · 1 lần)
-                          </button>
-                        )}
+                      {canShowPriestInMenu && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="day-more-dropdown-item"
+                          onClick={() => {
+                            setShowHeaderMenu(false);
+                            setPriestClaimedActorId(null);
+                            setPriestTargetId(null);
+                            setPriestModalError('');
+                            setShowPriestModal(true);
+                          }}
+                        >
+                          <GameIcon name="flask" size={14} /> Tạt Nước Thánh (Mục sư · 1 lần)
+                        </button>
+                      )}
+                      {showAlphaWolfHowlAction && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="day-more-dropdown-item"
+                          onClick={() => {
+                            setShowHeaderMenu(false);
+                            setAlphaHowlModalError('');
+                            setShowAlphaHowlModal(true);
+                          }}
+                        >
+                          <GameIcon name="wolf" size={14} /> Hú gọi bầy (Sói Đầu Đàn · x2 phiếu Sói)
+                        </button>
+                      )}
+                      {showAlphaWolfHowlLocked && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled
+                          className="day-more-dropdown-item"
+                          style={{ opacity: 0.58, cursor: 'not-allowed' }}
+                          title={alphaWolfHowlLockedReason ?? undefined}
+                        >
+                          <GameIcon name="wolf" size={14} /> Hú gọi bầy ({alphaWolfHowlLockedReason})
+                        </button>
+                      )}
                       <button
                         type="button"
                         role="menuitem"
@@ -778,32 +853,28 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
               </div>
             </>
           )}
-          {isPlayerHost &&
-            phase === 'DAY_DISCUSS' &&
-            !isPaused &&
-            !isVerdictPendingNextNight &&
-            !isSpecialInstantPhase &&
-            Boolean(privateView?.skills?.canUsePriestHolyWater) && (
-              <div className="day-more-menu-wrap" ref={headerMenuRef}>
-                <button
-                  type="button"
-                  className="day-more-menu-btn is-stealth"
-                  aria-haspopup="menu"
-                  aria-expanded={showHeaderMenu}
-                  aria-label="Kỹ năng bí mật"
-                  onClick={() => setShowHeaderMenu((prev) => !prev)}
-                >
-                  ⋮
-                </button>
-                {showHeaderMenu && (
-                  <>
-                    <button
-                      type="button"
-                      className="day-more-backdrop"
-                      aria-label="Đóng tùy chọn"
-                      onClick={() => setShowHeaderMenu(false)}
-                    />
-                    <div className="day-more-dropdown" role="menu">
+          {isPlayerHost && (canShowPriestInMenu || hasAlphaWolfMenuEntry) && (
+            <div className="day-more-menu-wrap" ref={headerMenuRef}>
+              <button
+                type="button"
+                className="day-more-menu-btn is-stealth"
+                aria-haspopup="menu"
+                aria-expanded={showHeaderMenu}
+                aria-label="Kỹ năng bí mật"
+                onClick={() => setShowHeaderMenu((prev) => !prev)}
+              >
+                ⋮
+              </button>
+              {showHeaderMenu && (
+                <>
+                  <button
+                    type="button"
+                    className="day-more-backdrop"
+                    aria-label="Đóng tùy chọn"
+                    onClick={() => setShowHeaderMenu(false)}
+                  />
+                  <div className="day-more-dropdown" role="menu">
+                    {canShowPriestInMenu && (
                       <button
                         type="button"
                         role="menuitem"
@@ -818,11 +889,38 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                       >
                         <GameIcon name="flask" size={14} /> Tạt Nước Thánh (Mục sư · 1 lần)
                       </button>
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
+                    )}
+                    {showAlphaWolfHowlAction && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="day-more-dropdown-item"
+                        onClick={() => {
+                          setShowHeaderMenu(false);
+                          setAlphaHowlModalError('');
+                          setShowAlphaHowlModal(true);
+                        }}
+                      >
+                        <GameIcon name="wolf" size={14} /> Hú gọi bầy (Sói Đầu Đàn · x2 phiếu Sói)
+                      </button>
+                    )}
+                    {showAlphaWolfHowlLocked && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled
+                        className="day-more-dropdown-item"
+                        style={{ opacity: 0.58, cursor: 'not-allowed' }}
+                        title={alphaWolfHowlLockedReason ?? undefined}
+                      >
+                        <GameIcon name="wolf" size={14} /> Hú gọi bầy ({alphaWolfHowlLockedReason})
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
           {isSingleDevice && state.isHost && (
             <>
               <SpeakerAmplifierControl variant="header" allowTestSample={true} />
@@ -981,6 +1079,26 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
       >
         {(!isVerdictPendingNextNight && !isSpecialInstantPhase) && (
         <div className="day-col-status">
+        {/* Banner công khai Sói Đầu Đàn cất tiếng hú */}
+        {alphaWolfHowlActiveToday && (
+          <div
+            className="day-event-banner alpha-wolf-howl-banner"
+            role="status"
+            style={{
+              border: '1px solid rgba(220, 38, 38, 0.55)',
+              borderLeft: '4px solid #dc2626',
+              background: 'rgba(127, 29, 29, 0.34)',
+              color: '#fecaca',
+            }}
+          >
+            <div className="banner-text">
+              <strong>
+                🐺 Sói Đầu Đàn đã cất tiếng hú — Phiếu bầu của toàn bộ bầy Sói hôm nay được nhân đôi (ẩn tên người bầu).
+              </strong>
+            </div>
+          </div>
+        )}
+
         {/* Khối 1: Đồng hồ & 1 dòng thông báo sáng duy nhất */}
         {!isVerdictPendingNextNight && (
           <section className={`day-clock-card ${isUrgent ? 'is-urgent' : ''}`}>
@@ -1152,14 +1270,51 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
         })()}
 
         {/* Banner Người bị phù phép câm lặng (Spellcaster) */}
-        {publicView?.mutedPlayerId && (() => {
-          const mutedPlayer = players.find((p) => p.id === publicView.mutedPlayerId);
-          if (!mutedPlayer || !mutedPlayer.isAlive) return null;
+        {(() => {
+          const spellcasterMutedIds = Array.from(
+            new Set([
+              ...(publicView?.mutedPlayerId ? [publicView.mutedPlayerId] : []),
+              ...mutedPlayerIds,
+            ])
+          ).filter((id) => id !== voodooSilencedPlayerId);
+          return spellcasterMutedIds.map((mutedId) => {
+            const mutedPlayer = players.find((p) => p.id === mutedId);
+            if (!mutedPlayer || !mutedPlayer.isAlive) return null;
+            return (
+              <div
+                key={`spell-mute-${mutedId}`}
+                className="day-event-banner muted-player-banner"
+                role="status"
+                style={{ borderLeft: '4px solid #ef4444' }}
+              >
+                <div className="banner-text">
+                  <strong>Cấm nói hôm nay</strong>
+                  <span>#{mutedPlayer.seatIndex} {mutedPlayer.name} không được phát biểu.</span>
+                </div>
+              </div>
+            );
+          });
+        })()}
+
+        {/* Banner Người bị Sói Trù Yểm khóa miệng & khóa quyền bỏ phiếu */}
+        {voodooSilencedPlayerId && (() => {
+          const voodooPlayer = players.find((p) => p.id === voodooSilencedPlayerId);
+          if (!voodooPlayer || !voodooPlayer.isAlive) return null;
           return (
-            <div className="day-event-banner muted-player-banner" role="status" style={{ borderLeft: '4px solid #ef4444' }}>
+            <div
+              className="day-event-banner voodoo-silenced-banner"
+              role="status"
+              style={{
+                borderLeft: '4px solid #be185d',
+                background: 'rgba(107, 34, 72, 0.28)',
+                color: '#fbcfe8',
+              }}
+            >
               <div className="banner-text">
-                <strong>Cấm nói hôm nay</strong>
-                <span>#{mutedPlayer.seatIndex} {mutedPlayer.name} không được phát biểu.</span>
+                <strong>🪡 Bị Sói Trù Yểm hôm nay</strong>
+                <span>
+                  #{voodooPlayer.seatIndex} {voodooPlayer.name} bị khóa miệng và mất quyền bỏ phiếu hôm nay.
+                </span>
               </div>
             </div>
           );
@@ -1175,9 +1330,12 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
           </div>
         )}
 
-        {/* Cảnh báo riêng cho người bị câm (chỉ hiện ở Multi-device, có nút ẩn để tránh người ngồi cạnh nhìn thấy) */}
+        {/* Cảnh báo riêng cho người bị câm / bị trù yểm (chỉ hiện ở Multi-device, có nút ẩn để tránh người ngồi cạnh nhìn thấy) */}
         {!isSingleDevice &&
-          (privateView?.skills?.isMuted || state.playerId === publicView?.mutedPlayerId) &&
+          (privateView?.skills?.isMuted ||
+            isVoteSilencedToday ||
+            state.playerId === publicView?.mutedPlayerId ||
+            state.playerId === voodooSilencedPlayerId) &&
           dismissedMutedRound !== (publicView?.roundNumber ?? 1) && (
             <div
               className="personal-mute-warning"
@@ -1199,7 +1357,11 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                   gap: 8,
                 }}
               >
-                <strong>Bạn đang bị cấm nói</strong>
+                <strong>
+                  {isVoteSilencedToday || state.playerId === voodooSilencedPlayerId
+                    ? 'Bạn đang bị Sói Trù Yểm khóa miệng & khóa phiếu'
+                    : 'Bạn đang bị cấm nói'}
+                </strong>
                 <button
                   type="button"
                   onClick={() => setDismissedMutedRound(publicView?.roundNumber ?? 1)}
@@ -1219,7 +1381,9 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                 </button>
               </div>
               <p style={{ margin: '4px 0 0', fontSize: 13 }}>
-                Không được phát biểu, vẫn được bỏ phiếu.
+                {isVoteSilencedToday || state.playerId === voodooSilencedPlayerId
+                  ? 'Bạn đang bị Sói Trù Yểm khóa miệng và khóa quyền bỏ phiếu hôm nay.'
+                  : 'Không được phát biểu, vẫn được bỏ phiếu.'}
               </p>
             </div>
           )}
@@ -2487,7 +2651,9 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
         if (privateView.roleId === 'fox' && privateView.skills?.foxLostPower) {
           secretStatuses.push('Đã mất khứu giác');
         }
-        if (privateView.skills?.isMuted) {
+        if (isVoteSilencedToday) {
+          secretStatuses.push('Đang bị Sói Trù Yểm khóa miệng & khóa bỏ phiếu');
+        } else if (privateView.skills?.isMuted) {
           secretStatuses.push('Đang bị phù phép câm lặng');
         }
         if (privateView.skills?.isDoused) {
@@ -2728,6 +2894,81 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                 }}
               >
                 {isSubmittingPriest ? 'Đang thực hiện...' : 'Xác nhận tạt Nước Thánh'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {showAlphaHowlModal && (
+        <div
+          className="day-priest-modal-backdrop"
+          role="presentation"
+          onClick={() => {
+            if (!isSubmittingAlphaHowl) setShowAlphaHowlModal(false);
+          }}
+        >
+          <section
+            className="day-priest-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="day-alpha-howl-modal-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="day-priest-modal-head">
+              <h2 id="day-alpha-howl-modal-title">
+                <GameIcon name="wolf" size={16} /> Hú gọi bầy (Sói Đầu Đàn · 1 lần)
+              </h2>
+              <button
+                type="button"
+                disabled={isSubmittingAlphaHowl}
+                aria-label="Đóng"
+                onClick={() => setShowAlphaHowlModal(false)}
+              >
+                ×
+              </button>
+            </div>
+            <p className="day-priest-modal-desc">
+              Cất tiếng hú ngay lập tức để nhân đôi trọng số phiếu bầu của toàn bộ bầy Sói trong ngày hôm nay (ẩn tên người bầu khi kiểm phiếu). Danh tính Sói Đầu Đàn vẫn được giữ kín.
+            </p>
+
+            {alphaHowlModalError && (
+              <p className="day-priest-modal-error" role="alert">
+                {alphaHowlModalError}
+              </p>
+            )}
+
+            <div className="day-priest-modal-actions">
+              <button
+                type="button"
+                className="day-priest-cancel-btn"
+                disabled={isSubmittingAlphaHowl}
+                onClick={() => setShowAlphaHowlModal(false)}
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                className="day-priest-confirm-btn"
+                disabled={isSubmittingAlphaHowl}
+                onClick={async () => {
+                  if (isSubmittingAlphaHowl) return;
+                  setIsSubmittingAlphaHowl(true);
+                  setAlphaHowlModalError('');
+                  try {
+                    await extraActions.sendAlphaWolfHowl?.();
+                    setShowAlphaHowlModal(false);
+                    setNotice('🐺 Sói Đầu Đàn đã cất tiếng hú! Phiếu bầu của bầy Sói hôm nay được nhân đôi.');
+                  } catch (err) {
+                    const msg =
+                      err instanceof Error ? err.message : 'Không thể kích hoạt tiếng hú lúc này.';
+                    setAlphaHowlModalError(msg);
+                  } finally {
+                    setIsSubmittingAlphaHowl(false);
+                  }
+                }}
+              >
+                {isSubmittingAlphaHowl ? 'Đang hú...' : 'Xác nhận cất tiếng hú'}
               </button>
             </div>
           </section>
