@@ -12,7 +12,7 @@ export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
       {
         id: 'v3170-custom-sticker-and-gif-pack',
         tag: 'update',
-        summary: '125 sticker meme và GIF động phổ biến (90 PNG + 35 GIF), chia trang 32 ảnh/lượt, tải lười khi mở tab cho mượt trên 4G; gọn lại chỉ còn 2 tab Sticker và Meme.',
+        summary: 'Tách rõ 3 tab Sticker (90 PNG meme), GIF (35 ảnh động) và Meme âm thanh; cho phép lưu tối đa 24 mục yêu thích riêng ngay trên máy, tự nhớ mục dùng gần đây và chia trang 32 ảnh/lượt cho mượt trên 4G.',
       },
       {
         id: 'v3170-floating-emoji-effects',
@@ -32,7 +32,7 @@ export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
       {
         id: 'v3170-fix-reduced-motion-and-overlay',
         tag: 'fix',
-        summary: 'Sửa lỗi sticker không hiện bay ra trên điện thoại/máy tính bật chế độ Giảm chuyển động hoặc Tiết kiệm pin, đồng thời đưa lớp hiệu ứng lên trên cùng màn hình để không bị cắt khung và tự ẩn ảnh lỗi khi mạng yếu.',
+        summary: 'Sửa lỗi sticker không hiện bay ra trên máy bật Giảm chuyển động / Tiết kiệm pin, đưa lớp hiệu ứng và thông báo Sound Meme lên trên cùng màn hình để mọi máy thấy đồng bộ, tự ẩn ảnh lỗi khi mạng yếu; Sound Meme chỉ phát ở loa Chủ phòng khi ở sảnh chờ và phát trên mọi máy đang bật tiếng trong pha Ngày.',
       },
     ],
   },

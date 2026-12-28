@@ -266,7 +266,7 @@ const BurstItem = memo(function BurstItem({
     burst.event.kind === 'CUSTOM_EMOJI' && burst.event.imageUrl
       ? burst.event.imageUrl
       : null;
-  const glyph = burst.event.emoji ?? (burst.event.kind === 'MEME' ? '🔊' : '✨');
+  const glyph = burst.event.emoji ?? (burst.event.kind === 'MEME' ? '♪' : '•');
 
   if (customImageUrl && brokenUrl === customImageUrl) {
     return null;

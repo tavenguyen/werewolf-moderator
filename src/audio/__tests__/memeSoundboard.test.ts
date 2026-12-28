@@ -260,6 +260,25 @@ describe('AudioController.playMemeSound', () => {
       expect(startedSources).toHaveLength(0);
       controller.toggleMute();
 
+      // Multi-device non-host player: blocked in LOBBY (Host speaker only), allowed in DAY_DISCUSS
+      controller.setPlaybackContext({ phase: 'LOBBY', isPaused: false });
+      controller.applyMultiDevicePlayerDefaultMute(true);
+      controller.setVoiceMuted(false);
+      controller.playMemeSound('meme_bruh');
+      await new Promise((r) => setTimeout(r, 15));
+      expect(startedSources).toHaveLength(0);
+
+      controller.setPlaybackContext({ phase: 'DAY_DISCUSS', isPaused: false });
+      controller.setVoiceMuted(false);
+      controller.playMemeSound('meme_bruh');
+      await new Promise((r) => setTimeout(r, 20));
+      expect(startedSources).toHaveLength(1);
+      startedSources[0].onended?.();
+      startedSources.length = 0;
+
+      controller.applyMultiDevicePlayerDefaultMute(false);
+      controller.setVoiceMuted(false);
+
       // DAY_DISCUSS unmuted & unpaused -> plays cleanly, ducks BGM, unducks on end
       controller.playMemeSound('meme_bruh');
       await new Promise((r) => setTimeout(r, 20));
