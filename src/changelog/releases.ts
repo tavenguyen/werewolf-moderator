@@ -1,8 +1,21 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.18.0' as const;
+export const APP_VERSION = 'v3.18.1' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.18.1',
+    releaseType: 'patch',
+    date: '2026-12-28',
+    title: 'Phóng to Sticker, GIF và Meme khi spam',
+    items: [
+      {
+        id: 'v3181-giant-meme-spam-pop',
+        tag: 'ux',
+        summary: 'Tăng kích thước Sticker, GIF và biểu tượng Sound Meme bay lên màn hình cho rõ hơn gần gấp đôi; khi cả phòng thả liên tiếp hoặc trúng lượt bất ngờ, hình sẽ tự phình to nổi bật hơn (có giới hạn an toàn để không che màn hình điện thoại nhỏ).',
+      },
+    ],
+  },
   {
     version: 'v3.18.0',
     releaseType: 'minor',

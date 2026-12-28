@@ -747,22 +747,29 @@
 
 .rx-particle-glyph {
   display: block;
-  font-size: var(--rx-size, 34px);
+  font-size: min(var(--rx-size, 62px), 34vw);
   line-height: 1;
-  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.52));
 }
 
 .rx-particle-img {
-  width: var(--rx-size, 40px);
-  height: var(--rx-size, 40px);
+  width: var(--rx-size, 62px);
+  height: var(--rx-size, 62px);
+  max-width: 38vw;
+  max-height: 38vw;
   object-fit: contain;
   display: block;
-  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.52));
+}
+
+.rx-particle.is-mega .rx-particle-img,
+.rx-particle.is-mega .rx-particle-glyph {
+  filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.65));
 }
 
 .rx-particle.is-sub .rx-particle-glyph,
 .rx-particle.is-sub .rx-particle-img {
-  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.36));
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.38));
 }
 
 .rx-effect-float-sway {
@@ -1004,6 +1011,10 @@
     animation-timing-function: ease !important;
     top: 42% !important;
     transform: translate3d(-50%, -50%, 0) !important;
+  }
+
+  .rx-particle.is-main {
+    --rx-size: 76px !important;
   }
 
   .rx-particle.is-sub {
