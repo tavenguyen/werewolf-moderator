@@ -37,6 +37,7 @@ function parseArgs(argv) {
     includeGif: true,
     maxBytes: 61440,
     fromJson: null,
+    append: false,
   };
 
   for (const raw of argv) {
@@ -60,6 +61,8 @@ function parseArgs(argv) {
       if (Number.isInteger(n) && n >= 4096 && n <= 512000) opts.maxBytes = n;
     } else if (key === 'from-json' && val) {
       opts.fromJson = path.resolve(val);
+    } else if (key === 'append') {
+      opts.append = val !== 'false' && val !== '0';
     }
   }
   return opts;
@@ -254,18 +257,47 @@ async function main() {
   console.log(`Found ${candidates.length} valid unique candidates in category ${opts.category}`);
 
   const manifestEntries = [];
+  const existingSlugs = new Set();
+  const existingIds = new Set();
   let totalBytes = 0;
+
+  if (opts.append) {
+    try {
+      const existingContent = readFileSync(MANIFEST_PATH, 'utf8');
+      const entryRe = /\{\s*id:\s*"([^"]+)",\s*title:\s*"([^"]*)",\s*slug:\s*"([^"]+)",\s*url:\s*"([^"]+)",\s*isAnimated:\s*(true|false)\s*\}/g;
+      let match;
+      while ((match = entryRe.exec(existingContent)) !== null) {
+        manifestEntries.push({
+          id: match[1],
+          title: match[2],
+          slug: match[3],
+          url: match[4],
+          isAnimated: match[5] === 'true',
+        });
+        existingIds.add(match[1]);
+        existingSlugs.add(match[3]);
+      }
+      console.log(`Loaded ${manifestEntries.length} existing stickers from manifest (append mode)`);
+    } catch {
+      console.log('No existing manifest found; starting fresh.');
+    }
+  }
+
+  let addedCount = 0;
 
   if (opts.mode === 'local') {
     mkdirSync(PUBLIC_STICKERS_DIR, { recursive: true });
-    for (const existing of readdirSync(PUBLIC_STICKERS_DIR)) {
-      if (/\.(png|webp|gif)$/i.test(existing)) {
-        unlinkSync(path.join(PUBLIC_STICKERS_DIR, existing));
+    if (!opts.append) {
+      for (const existing of readdirSync(PUBLIC_STICKERS_DIR)) {
+        if (/\.(png|webp|gif)$/i.test(existing)) {
+          unlinkSync(path.join(PUBLIC_STICKERS_DIR, existing));
+        }
       }
     }
 
     for (const candidate of candidates) {
-      if (manifestEntries.length >= opts.limit) break;
+      if (addedCount >= opts.limit) break;
+      if (existingSlugs.has(candidate.slug) || existingIds.has(candidate.id)) continue;
 
       const downloaded = await downloadImageSafe(candidate.sourceUrl, opts.maxBytes);
       if (!downloaded) continue;
@@ -281,15 +313,20 @@ async function main() {
         url: `/images/custom-emojis/${fileName}`,
         isAnimated: downloaded.isAnimated,
       });
+      existingSlugs.add(candidate.slug);
+      existingIds.add(candidate.id);
+      addedCount += 1;
 
-      if (manifestEntries.length % 15 === 0) {
-        console.log(`Downloaded ${manifestEntries.length}/${opts.limit} stickers (${(totalBytes / 1024).toFixed(1)} KB)...`);
+      if (addedCount % 10 === 0) {
+        console.log(`Downloaded ${addedCount}/${opts.limit} new stickers (${(totalBytes / 1024).toFixed(1)} KB)...`);
       }
 
       await sleep(80);
     }
   } else {
-    for (const candidate of candidates.slice(0, opts.limit)) {
+    for (const candidate of candidates) {
+      if (addedCount >= opts.limit) break;
+      if (existingSlugs.has(candidate.slug) || existingIds.has(candidate.id)) continue;
       manifestEntries.push({
         id: candidate.id,
         title: candidate.title,
@@ -297,6 +334,7 @@ async function main() {
         url: candidate.sourceUrl,
         isAnimated: candidate.isAnimated,
       });
+      addedCount += 1;
     }
   }
 
@@ -304,7 +342,7 @@ async function main() {
   writeFileSync(MANIFEST_PATH, buildManifestSource(manifestEntries, opts.category), 'utf8');
 
   console.log(
-    `Done! Saved ${manifestEntries.length} stickers (${(totalBytes / 1024).toFixed(1)} KB total) -> ${path.relative(ROOT_DIR, MANIFEST_PATH)}`
+    `Done! Added ${addedCount} stickers (${(totalBytes / 1024).toFixed(1)} KB new). Total in manifest: ${manifestEntries.length} -> ${path.relative(ROOT_DIR, MANIFEST_PATH)}`
   );
 }
 

@@ -8,7 +8,7 @@ export interface CustomEmojiItem {
   readonly isAnimated: boolean;
 }
 
-export const CUSTOM_EMOJI_CATEGORY = 3;
+export const CUSTOM_EMOJI_CATEGORY = 8;
 
 export const CUSTOM_EMOJI_MANIFEST: readonly CustomEmojiItem[] = [
   { id: "373_thinkingblackguy", title: "thinkingblackguy", slug: "thinkingblackguy", url: "/images/custom-emojis/thinkingblackguy.png", isAnimated: false },
@@ -101,6 +101,41 @@ export const CUSTOM_EMOJI_MANIFEST: readonly CustomEmojiItem[] = [
   { id: "2234_concernedpoliwhirl", title: "ConcernedPoliwhirl", slug: "concernedpoliwhirl", url: "/images/custom-emojis/concernedpoliwhirl.png", isAnimated: false },
   { id: "922_goodjob", title: "GoodJob", slug: "goodjob", url: "/images/custom-emojis/goodjob.png", isAnimated: false },
   { id: "781_sadgery", title: "sadgery", slug: "sadgery", url: "/images/custom-emojis/sadgery.png", isAnimated: false },
+  { id: "1529_angeryping", title: "angeryping", slug: "angeryping", url: "/images/custom-emojis/angeryping.gif", isAnimated: true },
+  { id: "2734_catdance", title: "CatDance", slug: "catdance", url: "/images/custom-emojis/catdance.gif", isAnimated: true },
+  { id: "961_pepodance", title: "PepoDance", slug: "pepodance", url: "/images/custom-emojis/pepodance.gif", isAnimated: true },
+  { id: "896_funkyparrot", title: "funkyparrot", slug: "funkyparrot", url: "/images/custom-emojis/funkyparrot.gif", isAnimated: true },
+  { id: "2253_hyperneko", title: "HyperNeko", slug: "hyperneko", url: "/images/custom-emojis/hyperneko.gif", isAnimated: true },
+  { id: "714_spinthink", title: "spinthink", slug: "spinthink", url: "/images/custom-emojis/spinthink.gif", isAnimated: true },
+  { id: "1569_partyglasses", title: "PartyGlasses", slug: "partyglasses", url: "/images/custom-emojis/partyglasses.gif", isAnimated: true },
+  { id: "1478_mmmdasnice", title: "mmmDasNice", slug: "mmmdasnice", url: "/images/custom-emojis/mmmdasnice.gif", isAnimated: true },
+  { id: "1126_eggplanthand_animated", title: "EggplantHand_Animated", slug: "eggplanthand_animated", url: "/images/custom-emojis/eggplanthand_animated.gif", isAnimated: true },
+  { id: "1562_slam", title: "slam", slug: "slam", url: "/images/custom-emojis/slam.gif", isAnimated: true },
+  { id: "4703_blobblewobble", title: "BlobbleWobble", slug: "blobblewobble", url: "/images/custom-emojis/blobblewobble.gif", isAnimated: true },
+  { id: "1100_monkashoot", title: "monkaShoot", slug: "monkashoot", url: "/images/custom-emojis/monkashoot.gif", isAnimated: true },
+  { id: "1427_saltshake", title: "SaltShake", slug: "saltshake", url: "/images/custom-emojis/saltshake.gif", isAnimated: true },
+  { id: "972_inlove", title: "InLove", slug: "inlove", url: "/images/custom-emojis/inlove.gif", isAnimated: true },
+  { id: "2802_kittycat", title: "kittycat", slug: "kittycat", url: "/images/custom-emojis/kittycat.gif", isAnimated: true },
+  { id: "1452_anibanned", title: "anibanned", slug: "anibanned", url: "/images/custom-emojis/anibanned.gif", isAnimated: true },
+  { id: "1008_aniknuckles", title: "AniKnuckles", slug: "aniknuckles", url: "/images/custom-emojis/aniknuckles.gif", isAnimated: true },
+  { id: "775_reee", title: "REEE", slug: "reee", url: "/images/custom-emojis/reee.gif", isAnimated: true },
+  { id: "4869_bongocat", title: "bongocat", slug: "bongocat", url: "/images/custom-emojis/bongocat.gif", isAnimated: true },
+  { id: "3422_dogdance", title: "dogdance", slug: "dogdance", url: "/images/custom-emojis/dogdance.gif", isAnimated: true },
+  { id: "1004_whatheck", title: "whatheck", slug: "whatheck", url: "/images/custom-emojis/whatheck.gif", isAnimated: true },
+  { id: "841_discordhype", title: "DiscordHype", slug: "discordhype", url: "/images/custom-emojis/discordhype.gif", isAnimated: true },
+  { id: "2732_trolldance", title: "TrollDance", slug: "trolldance", url: "/images/custom-emojis/trolldance.gif", isAnimated: true },
+  { id: "859_cuddlemabel", title: "cuddleMabel", slug: "cuddlemabel", url: "/images/custom-emojis/cuddlemabel.gif", isAnimated: true },
+  { id: "3154_dittohype", title: "dittohype", slug: "dittohype", url: "/images/custom-emojis/dittohype.gif", isAnimated: true },
+  { id: "1564_nomparty", title: "nomparty", slug: "nomparty", url: "/images/custom-emojis/nomparty.gif", isAnimated: true },
+  { id: "1435_anirainbowblob", title: "anirainbowblob", slug: "anirainbowblob", url: "/images/custom-emojis/anirainbowblob.gif", isAnimated: true },
+  { id: "3327_joyrow", title: "JoyRow", slug: "joyrow", url: "/images/custom-emojis/joyrow.gif", isAnimated: true },
+  { id: "3077_blobhang", title: "blobhang", slug: "blobhang", url: "/images/custom-emojis/blobhang.gif", isAnimated: true },
+  { id: "1520_kdankshep", title: "kDankshep", slug: "kdankshep", url: "/images/custom-emojis/kdankshep.gif", isAnimated: true },
+  { id: "2174_pusheencompute", title: "PusheenCompute", slug: "pusheencompute", url: "/images/custom-emojis/pusheencompute.gif", isAnimated: true },
+  { id: "1052_nopemonkey", title: "NopeMonkey", slug: "nopemonkey", url: "/images/custom-emojis/nopemonkey.gif", isAnimated: true },
+  { id: "865_ditto", title: "ditto", slug: "ditto", url: "/images/custom-emojis/ditto.gif", isAnimated: true },
+  { id: "3046_fire", title: "Fire", slug: "fire", url: "/images/custom-emojis/fire.gif", isAnimated: true },
+  { id: "2365_confetti", title: "confetti", slug: "confetti", url: "/images/custom-emojis/confetti.gif", isAnimated: true },
 ];
 
 const CUSTOM_EMOJI_BY_ID: ReadonlyMap<string, CustomEmojiItem> = new Map(

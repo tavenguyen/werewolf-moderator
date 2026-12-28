@@ -1,4 +1,5 @@
-import { memo, useMemo, type CSSProperties } from 'react';
+import { memo, useMemo, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import type { FloatingReactionBurst } from '../adapters/types';
 import type { ReactionEffectStyle } from '../audio/memeSoundboard';
 import type { PublicPlayerView } from '../server/types';
@@ -259,12 +260,17 @@ const BurstItem = memo(function BurstItem({
 }: {
   burst: FloatingReactionBurst;
 }) {
+  const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
   const particles = useMemo(() => buildParticlesForBurst(burst), [burst]);
   const customImageUrl =
     burst.event.kind === 'CUSTOM_EMOJI' && burst.event.imageUrl
       ? burst.event.imageUrl
       : null;
   const glyph = burst.event.emoji ?? (burst.event.kind === 'MEME' ? '🔊' : '✨');
+
+  if (customImageUrl && brokenUrl === customImageUrl) {
+    return null;
+  }
 
   return (
     <>
@@ -283,6 +289,7 @@ const BurstItem = memo(function BurstItem({
               alt=""
               draggable={false}
               decoding="async"
+              onError={() => setBrokenUrl(customImageUrl)}
             />
           ) : (
             <span className="rx-particle-glyph">{glyph}</span>
@@ -296,15 +303,16 @@ const BurstItem = memo(function BurstItem({
 export default function ReactionFloatingOverlay({
   bursts,
 }: ReactionFloatingOverlayProps) {
-  if (bursts.length === 0) {
+  if (bursts.length === 0 || typeof document === 'undefined') {
     return null;
   }
 
-  return (
+  return createPortal(
     <div className="reaction-floating-overlay" aria-hidden="true">
       {bursts.map((burst) => (
         <BurstItem key={burst.id} burst={burst} />
       ))}
-    </div>
+    </div>,
+    document.body,
   );
 }
