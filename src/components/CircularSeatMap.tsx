@@ -18,12 +18,20 @@ export type CircularSeatMapVariant =
   | 'day-vote'
   | 'mayor';
 
+export type SeatReactionBubble = {
+  id: string;
+  emoji?: string;
+  label?: string;
+  kind?: 'EMOJI' | 'MEME';
+};
+
 export type CircularSeatMapProps = {
   targets?: PlayerId[];
   players: CircularSeatPlayer[];
   selectedIds?: PlayerId[];
   myPlayerId?: PlayerId | null;
   dousedPlayerIds?: PlayerId[];
+  seatReactions?: Record<PlayerId, SeatReactionBubble>;
   isSingleDevice?: boolean;
   selectable?: boolean;
   allowGridToggle?: boolean;
@@ -48,6 +56,7 @@ export default function CircularSeatMap({
   selectedIds = [],
   myPlayerId = null,
   dousedPlayerIds = [],
+  seatReactions,
   isSingleDevice = false,
   selectable = true,
   allowGridToggle,
@@ -154,6 +163,7 @@ export default function CircularSeatMap({
         >
           {items.map((item) => {
             const { player, isDead, isAvailable, isSelf, isDoused, orderIdx, isSelected } = item;
+            const seatReaction = seatReactions?.[player.id];
             const variantClass =
               isSelected && variant !== 'default' ? `${variant}-selected` : '';
             const orderLabel = showOrderBadge && isSelected ? `, đã chọn #${orderIdx + 1}` : '';
@@ -162,6 +172,27 @@ export default function CircularSeatMap({
 
             const cardContent = (
               <>
+                {seatReaction && (
+                  <span
+                    key={seatReaction.id}
+                    className={`seat-reaction-bubble ${seatReaction.kind === 'MEME' ? 'is-meme' : 'is-emoji'}`}
+                    aria-hidden="true"
+                  >
+                    {seatReaction.kind === 'MEME' ? (
+                      <>
+                        <span className="seat-reaction-bubble-sound">🔊</span>
+                        <span className="seat-reaction-bubble-text">
+                          {seatReaction.emoji ? `${seatReaction.emoji} ` : ''}
+                          {seatReaction.label ?? 'Meme'}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="seat-reaction-bubble-emoji">
+                        {seatReaction.emoji ?? seatReaction.label ?? '✨'}
+                      </span>
+                    )}
+                  </span>
+                )}
                 <div className="circular-seat-grid-meta">
                   <div className="circular-seat-grid-header">
                     <span className="circular-seat-grid-num">
@@ -286,6 +317,7 @@ export default function CircularSeatMap({
               orderIdx,
               isSelected,
             } = item;
+            const seatReaction = seatReactions?.[player.id];
             const variantClass =
               isSelected && variant !== 'default' ? `${variant}-selected` : '';
             const orderLabel = showOrderBadge && isSelected ? `, đã chọn #${orderIdx + 1}` : '';
@@ -311,6 +343,27 @@ export default function CircularSeatMap({
 
             const nodeContent = (
               <>
+                {seatReaction && (
+                  <span
+                    key={seatReaction.id}
+                    className={`seat-reaction-bubble ${seatReaction.kind === 'MEME' ? 'is-meme' : 'is-emoji'}`}
+                    aria-hidden="true"
+                  >
+                    {seatReaction.kind === 'MEME' ? (
+                      <>
+                        <span className="seat-reaction-bubble-sound">🔊</span>
+                        <span className="seat-reaction-bubble-text">
+                          {seatReaction.emoji ? `${seatReaction.emoji} ` : ''}
+                          {seatReaction.label ?? 'Meme'}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="seat-reaction-bubble-emoji">
+                        {seatReaction.emoji ?? seatReaction.label ?? '✨'}
+                      </span>
+                    )}
+                  </span>
+                )}
                 {isSelf && (
                   <span className="circular-seat-self-badge" aria-hidden="true">
                     (Bạn)

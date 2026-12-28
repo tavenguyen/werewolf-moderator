@@ -43,6 +43,7 @@ import {
   submitRetributionGuarantee,
 } from '../engine/lunarEvents';
 import { isWolfSpeciesPlayer, ROLES_BY_ID } from '../engine/roles';
+import { getMemeSoundById, isSingleValidEmoji } from '../audio/memeSoundboard';
 import { getRawWolfTargets } from '../engine/nightResolution';
 import {
   createHostBoardView,
@@ -83,6 +84,8 @@ import type {
   PublicRoomView,
   RoomKickedPayload,
   RoomPlayer,
+  RoomReactionEventPayload,
+  RoomReactionKind,
   RoomReclaimResolvedPayload,
   RoomState,
   ServerErrorCode,
@@ -105,8 +108,13 @@ export class SocketGateway {
   private presenceThrottleTimer: NodeJS.Timeout | null = null;
   private maintenanceTimer: NodeJS.Timeout | null = null;
   private rateLimitBuckets = new Map<string, number[]>();
+  private reactionPlayerCooldowns = new Map<string, number>();
+  private reactionRoomMemeCooldowns = new Map<string, number>();
 
   private static readonly PRESENCE_THROTTLE_MS = 2000;
+  private static readonly REACTION_EMOJI_COOLDOWN_MS = 3_000;
+  private static readonly REACTION_MEME_COOLDOWN_MS = 8_000;
+  private static readonly REACTION_ROOM_MEME_COOLDOWN_MS = 4_000;
   private static readonly RATE_LIMIT_WINDOW_MS = 60_000;
   private static readonly RATE_LIMIT_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
   private static readonly RATE_LIMIT_CREATE_MAX = 5;
@@ -126,6 +134,13 @@ export class SocketGateway {
     this.roomService.registerCleanupHook((roomCode) => {
       this.timerManager.clearVoteUnlockTimer(roomCode);
       this.timerManager.clearHostFailoverTimer(roomCode);
+      this.reactionRoomMemeCooldowns.delete(roomCode);
+      const prefix = `${roomCode}:`;
+      for (const key of this.reactionPlayerCooldowns.keys()) {
+        if (key.startsWith(prefix)) {
+          this.reactionPlayerCooldowns.delete(key);
+        }
+      }
     });
     this.roomService.registerExpiredRoomHook((_roomCode, room) => {
       this.closeRoomInternal(
@@ -162,6 +177,16 @@ export class SocketGateway {
         this.rateLimitBuckets.set(key, recent);
       }
     }
+    for (const [key, until] of this.reactionPlayerCooldowns.entries()) {
+      if (until <= now) {
+        this.reactionPlayerCooldowns.delete(key);
+      }
+    }
+    for (const [roomCode, until] of this.reactionRoomMemeCooldowns.entries()) {
+      if (until <= now) {
+        this.reactionRoomMemeCooldowns.delete(roomCode);
+      }
+    }
     return deletedCount;
   }
 
@@ -174,6 +199,8 @@ export class SocketGateway {
       clearTimeout(this.presenceThrottleTimer);
       this.presenceThrottleTimer = null;
     }
+    this.reactionPlayerCooldowns.clear();
+    this.reactionRoomMemeCooldowns.clear();
   }
 
   private getOnlineCountInternal(): number {
@@ -1040,6 +1067,239 @@ export class SocketGateway {
         return { isLobbyLocked: locked };
       });
     });
+
+    // 4c. Bật / tắt phản ứng vui & soundboard (Host)
+    socket.on(
+      'host:setReactionsEnabled',
+      (payload: unknown, cb?: (res: ServerResponse<{ reactionsDisabled: boolean }>) => void) => {
+        if (
+          !isPlainObject(payload) ||
+          typeof payload.roomCode !== 'string' ||
+          !payload.roomCode.trim() ||
+          typeof payload.token !== 'string' ||
+          typeof payload.enabled !== 'boolean'
+        ) {
+          this.sendError(cb, 'INVALID_PAYLOAD', 'Dữ liệu bật/tắt phản ứng vui không hợp lệ.');
+          return;
+        }
+
+        const cleanRoomCode = payload.roomCode.trim();
+        const token = payload.token;
+        const enabled = payload.enabled;
+
+        this.runInQueue(cleanRoomCode, cb, async (room) => {
+          if (room.host.hostToken !== token) {
+            throw {
+              code: 'NOT_HOST',
+              message: 'Chỉ Host mới có quyền bật hoặc tắt phản ứng vui.',
+            };
+          }
+          const reactionsDisabled = this.roomService.setReactionsEnabled(
+            room.roomCode,
+            token,
+            enabled
+          );
+          this.broadcastRoom(room);
+          return { reactionsDisabled };
+        });
+      }
+    );
+
+    // 4d. Thả Emoji Reaction / Meme Soundboard tạm thời (không lưu eventLog / historyLogs)
+    socket.on(
+      'room:reaction',
+      (payload: unknown, cb?: (res: ServerResponse<{ cooldownUntil: number }>) => void) => {
+        if (
+          !isPlainObject(payload) ||
+          typeof payload.roomCode !== 'string' ||
+          !payload.roomCode.trim() ||
+          (payload.kind !== 'EMOJI' && payload.kind !== 'MEME')
+        ) {
+          this.sendError(cb, 'INVALID_PAYLOAD', 'Dữ liệu phản ứng không hợp lệ.');
+          return;
+        }
+
+        const cleanRoomCode = payload.roomCode.trim();
+        const kind: RoomReactionKind = payload.kind;
+        const rawEmoji = typeof payload.emoji === 'string' ? payload.emoji.trim() : '';
+        const rawMemeId = typeof payload.memeId === 'string' ? payload.memeId.trim() : '';
+        const rawPlayerToken =
+          typeof payload.playerToken === 'string'
+            ? payload.playerToken
+            : typeof payload.token === 'string'
+              ? payload.token
+              : undefined;
+        const rawHostToken =
+          typeof payload.hostToken === 'string'
+            ? payload.hostToken
+            : typeof payload.token === 'string'
+              ? payload.token
+              : undefined;
+
+        this.runInQueue(cleanRoomCode, cb, async (room) => {
+          let senderId: PlayerId | null = null;
+          let senderName = '';
+          let seatIndex: number | null = null;
+          let isSeatedPlayer = false;
+
+          if (rawPlayerToken) {
+            const matchedPlayer = this.findPlayerByToken(room, rawPlayerToken);
+            if (matchedPlayer) {
+              senderId = matchedPlayer.id;
+              senderName = matchedPlayer.name;
+              seatIndex = matchedPlayer.seatIndex;
+              isSeatedPlayer = true;
+            }
+          }
+
+          if (!senderId && rawHostToken && room.host.hostToken === rawHostToken) {
+            if (room.host.isPlayer && room.host.playerId) {
+              const hostPlayer = room.players.get(room.host.playerId);
+              if (hostPlayer) {
+                senderId = hostPlayer.id;
+                senderName = hostPlayer.name;
+                seatIndex = hostPlayer.seatIndex;
+                isSeatedPlayer = true;
+              }
+            } else {
+              senderId = 'host';
+              senderName = 'Quản trò';
+              seatIndex = null;
+              isSeatedPlayer = false;
+            }
+          }
+
+          if (!senderId) {
+            throw { code: 'INVALID_TOKEN', message: 'Người chơi không hợp lệ.' };
+          }
+
+          if (room.reactionsDisabled === true) {
+            throw {
+              code: 'NOT_AUTHORIZED',
+              message: 'Quản trò đã tạm tắt phản ứng vui trong phòng.',
+            };
+          }
+
+          if (room.gameState?.dayState?.isPaused || room.timers?.isPaused) {
+            throw {
+              code: 'GAME_PAUSED',
+              message: 'Ván đấu đang tạm dừng, không thể thả phản ứng.',
+            };
+          }
+
+          const phase = room.gameState?.phase ?? 'LOBBY';
+          if (phase === 'FIRST_NIGHT_SETUP' || phase === 'NIGHT') {
+            throw {
+              code: 'INVALID_PHASE',
+              message: 'Không thể thả phản ứng vào ban đêm.',
+            };
+          }
+
+          if (room.gameState && phase !== 'LOBBY' && phase !== 'GAME_OVER' && isSeatedPlayer) {
+            const gamePlayer = room.gameState.players.find((p) => p.id === senderId);
+            if (!gamePlayer || !gamePlayer.isAlive) {
+              throw {
+                code: 'PLAYER_DEAD',
+                message: 'Người đã chết không thể thả phản ứng khi ván đang diễn ra.',
+              };
+            }
+
+            const extendedGameState = room.gameState as typeof room.gameState & {
+              mutedPlayerIds?: PlayerId[];
+              voodooSilencedPlayerId?: PlayerId | null;
+            };
+            const isMuted =
+              room.gameState.mutedPlayerId === senderId ||
+              Boolean(extendedGameState.mutedPlayerIds?.includes(senderId)) ||
+              extendedGameState.voodooSilencedPlayerId === senderId;
+            if (isMuted) {
+              throw {
+                code: 'NOT_AUTHORIZED',
+                message: 'Bạn đang bị cấm nói hôm nay nên không thể thả phản ứng.',
+              };
+            }
+          }
+
+          let reactionEmoji: string | undefined;
+          let reactionMemeId: string | undefined;
+          let reactionLabel: string | undefined;
+          let reactionAudioKey: string | undefined;
+
+          if (kind === 'EMOJI') {
+            if (!rawEmoji || !isSingleValidEmoji(rawEmoji)) {
+              throw {
+                code: 'INVALID_PAYLOAD',
+                message: 'Chỉ chấp nhận một biểu tượng cảm xúc hợp lệ.',
+              };
+            }
+            reactionEmoji = rawEmoji;
+          } else {
+            const meme = rawMemeId ? getMemeSoundById(rawMemeId) : undefined;
+            if (!meme) {
+              throw {
+                code: 'INVALID_PAYLOAD',
+                message: 'Âm thanh meme không hợp lệ hoặc không tồn tại.',
+              };
+            }
+            reactionMemeId = meme.id;
+            reactionEmoji = meme.emoji;
+            reactionLabel = meme.label;
+            reactionAudioKey = meme.audioKey;
+          }
+
+          const now = Date.now();
+          const playerCooldownKey = `${room.roomCode}:${senderId}`;
+          const playerCooldownUntil = this.reactionPlayerCooldowns.get(playerCooldownKey) ?? 0;
+          if (now < playerCooldownUntil) {
+            const remainingSec = Math.max(1, Math.ceil((playerCooldownUntil - now) / 1000));
+            throw {
+              code: 'RATE_LIMITED',
+              message: `Vui lòng chờ ${remainingSec} giây trước khi thả phản ứng tiếp.`,
+            };
+          }
+
+          if (kind === 'MEME') {
+            const roomMemeCooldownUntil = this.reactionRoomMemeCooldowns.get(room.roomCode) ?? 0;
+            if (now < roomMemeCooldownUntil) {
+              const remainingSec = Math.max(1, Math.ceil((roomMemeCooldownUntil - now) / 1000));
+              throw {
+                code: 'RATE_LIMITED',
+                message: `Âm thanh phòng đang hồi chiêu, vui lòng chờ ${remainingSec} giây.`,
+              };
+            }
+          }
+
+          const cooldownMs =
+            kind === 'MEME'
+              ? SocketGateway.REACTION_MEME_COOLDOWN_MS
+              : SocketGateway.REACTION_EMOJI_COOLDOWN_MS;
+          const cooldownUntil = now + cooldownMs;
+          this.reactionPlayerCooldowns.set(playerCooldownKey, cooldownUntil);
+          if (kind === 'MEME') {
+            this.reactionRoomMemeCooldowns.set(
+              room.roomCode,
+              now + SocketGateway.REACTION_ROOM_MEME_COOLDOWN_MS
+            );
+          }
+
+          const reactionEvent: RoomReactionEventPayload = {
+            id: crypto.randomUUID(),
+            senderId,
+            senderName,
+            seatIndex,
+            kind,
+            ...(reactionEmoji !== undefined ? { emoji: reactionEmoji } : {}),
+            ...(reactionMemeId !== undefined ? { memeId: reactionMemeId } : {}),
+            ...(reactionLabel !== undefined ? { label: reactionLabel } : {}),
+            ...(reactionAudioKey !== undefined ? { audioKey: reactionAudioKey } : {}),
+            createdAt: now,
+          };
+
+          this.io.to(room.roomCode).emit('room:reactionEvent', reactionEvent);
+          return { cooldownUntil };
+        });
+      }
+    );
 
     // 5. Bắt đầu ván (Host) -> vào pha nhận vai FIRST_NIGHT_SETUP
     socket.on(

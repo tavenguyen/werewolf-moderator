@@ -4,6 +4,8 @@ import type {
   PostGameView,
   PublicRoomSummary,
   PublicRoomView,
+  RoomReactionEventPayload,
+  RoomReactionKind,
   TimerSnapshotPayload,
 } from '../server/types';
 import type { GamePhase, PlayerId, RoomSettings, SeanceQuestionId } from '../engine/types';
@@ -149,6 +151,13 @@ export interface GameSessionAdapter {
   endGameToSummary(): Promise<void>;
   hostCloseRoom(): Promise<void>;
   hostSetLobbyLocked?(locked: boolean): Promise<void>;
+  sendReaction?(payload: {
+    kind: RoomReactionKind;
+    emoji?: string;
+    memeId?: string;
+  }): Promise<{ cooldownUntil: number }>;
+  hostSetReactionsEnabled?(enabled: boolean): Promise<{ reactionsDisabled: boolean }>;
+  setReactionHandler?(handler: ((evt: RoomReactionEventPayload) => void) | null): void;
   clearRoomClosedNotice?(): void;
   clearHostTransferredNotice?(): void;
 

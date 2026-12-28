@@ -10,7 +10,12 @@ import type {
 import { SocketAdapter } from './socketAdapter';
 import { LocalEngineAdapter } from './localEngineAdapter';
 import type { GamePhase, PlayerId, RoomSettings, SeanceQuestionId, WinOutcome } from '../engine/types';
-import type { PublicRoomSummary, VoteRevealCard } from '../server/types';
+import type {
+  PublicRoomSummary,
+  RoomReactionEventPayload,
+  RoomReactionKind,
+  VoteRevealCard,
+} from '../server/types';
 import { requestWakeLock, releaseWakeLock } from '../utils/wakeLock';
 import { audioController, NARRATION_PROMPTS } from '../audio/audioController';
 
@@ -60,6 +65,8 @@ export interface GameSessionContextValue {
   pendingResumePrompt: PendingResumePrompt | null;
   wakeLockBlocked: boolean;
   presence: { onlineCount: number | null; isConnected: boolean; isConnecting: boolean };
+  seatReactions: Record<PlayerId, RoomReactionEventPayload>;
+  latestReactionToast: RoomReactionEventPayload | null;
   actions: {
     connectPresence: () => void;
     createRoom: (options: CreateRoomOptions) => Promise<{ roomCode: string }>;
@@ -127,6 +134,12 @@ export interface GameSessionContextValue {
     endGameToSummary: () => Promise<void>;
     hostCloseRoom: () => Promise<void>;
     hostSetLobbyLocked: (locked: boolean) => Promise<void>;
+    sendReaction: (payload: {
+      kind: RoomReactionKind;
+      emoji?: string;
+      memeId?: string;
+    }) => Promise<{ cooldownUntil: number }>;
+    hostSetReactionsEnabled: (enabled: boolean) => Promise<{ reactionsDisabled: boolean }>;
     clearRoomClosedNotice: () => void;
     clearHostTransferredNotice: () => void;
     proceedToNextNight: () => Promise<void>;
@@ -194,6 +207,27 @@ export function GameSessionProvider({
   }, [deviceMode, localEngineAdapter, socketAdapter]);
 
   const [state, setState] = useState<GameSessionState>(() => activeAdapter.getState());
+  const [seatReactions, setSeatReactions] = useState<Record<PlayerId, RoomReactionEventPayload>>({});
+  const [latestReactionToast, setLatestReactionToast] = useState<RoomReactionEventPayload | null>(
+    null
+  );
+  const seatReactionTimersRef = useRef<Map<PlayerId, ReturnType<typeof setTimeout>>>(new Map());
+  const reactionToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const currentPhaseRef = useRef<GamePhase | undefined>(state.publicView?.phase);
+  currentPhaseRef.current = state.publicView?.phase;
+
+  const clearAllReactions = useCallback(() => {
+    for (const timer of seatReactionTimersRef.current.values()) {
+      clearTimeout(timer);
+    }
+    seatReactionTimersRef.current.clear();
+    if (reactionToastTimerRef.current !== null) {
+      clearTimeout(reactionToastTimerRef.current);
+      reactionToastTimerRef.current = null;
+    }
+    setSeatReactions({});
+    setLatestReactionToast(null);
+  }, []);
   const [presence, setPresence] = useState<{
     onlineCount: number | null;
     isConnected: boolean;
@@ -259,6 +293,65 @@ export function GameSessionProvider({
       socketAdapter.setHostTransferredHandler(null);
     };
   }, [socketAdapter]);
+
+  useEffect(() => {
+    const REACTION_TTL_MS = 3200;
+    const handleReactionEvent = (evt: RoomReactionEventPayload) => {
+      const phase = currentPhaseRef.current;
+      if (phase === 'NIGHT' || phase === 'FIRST_NIGHT_SETUP') {
+        return;
+      }
+
+      const prevSeatTimer = seatReactionTimersRef.current.get(evt.senderId);
+      if (prevSeatTimer !== undefined) {
+        clearTimeout(prevSeatTimer);
+      }
+      setSeatReactions((prev) => ({
+        ...prev,
+        [evt.senderId]: evt,
+      }));
+      const seatTimer = setTimeout(() => {
+        seatReactionTimersRef.current.delete(evt.senderId);
+        setSeatReactions((prev) => {
+          if (prev[evt.senderId]?.id !== evt.id) return prev;
+          const next = { ...prev };
+          delete next[evt.senderId];
+          return next;
+        });
+      }, REACTION_TTL_MS);
+      seatReactionTimersRef.current.set(evt.senderId, seatTimer);
+
+      if (reactionToastTimerRef.current !== null) {
+        clearTimeout(reactionToastTimerRef.current);
+      }
+      setLatestReactionToast(evt);
+      reactionToastTimerRef.current = setTimeout(() => {
+        reactionToastTimerRef.current = null;
+        setLatestReactionToast((prev) => (prev?.id === evt.id ? null : prev));
+      }, REACTION_TTL_MS);
+
+      if (evt.kind === 'MEME' && evt.audioKey) {
+        (
+          audioController as typeof audioController & {
+            playMemeSound?: (audioKey: string) => void;
+          }
+        ).playMemeSound?.(evt.audioKey);
+      }
+    };
+
+    activeAdapter.setReactionHandler?.(handleReactionEvent);
+    return () => {
+      activeAdapter.setReactionHandler?.(null);
+      clearAllReactions();
+    };
+  }, [activeAdapter, clearAllReactions]);
+
+  useEffect(() => {
+    const phase = state.publicView?.phase;
+    if (!state.roomCode || phase === 'NIGHT' || phase === 'FIRST_NIGHT_SETUP') {
+      clearAllReactions();
+    }
+  }, [state.roomCode, state.publicView?.phase, clearAllReactions]);
 
   useEffect(() => {
     const unsubscribe = socketAdapter.subscribe((next) => {
@@ -1141,6 +1234,22 @@ export function GameSessionProvider({
           return activeAdapter.hostSetLobbyLocked(locked);
         }
       },
+      sendReaction: async (payload: {
+        kind: RoomReactionKind;
+        emoji?: string;
+        memeId?: string;
+      }) => {
+        if (!activeAdapter.sendReaction) {
+          throw new Error('Chế độ hiện tại chưa hỗ trợ phản ứng vui.');
+        }
+        return activeAdapter.sendReaction(payload);
+      },
+      hostSetReactionsEnabled: async (enabled: boolean) => {
+        if (!activeAdapter.hostSetReactionsEnabled) {
+          throw new Error('Chế độ hiện tại chưa hỗ trợ bật/tắt phản ứng vui.');
+        }
+        return activeAdapter.hostSetReactionsEnabled(enabled);
+      },
       clearRoomClosedNotice: () => {
         activeAdapter.clearRoomClosedNotice?.();
       },
@@ -1184,6 +1293,8 @@ export function GameSessionProvider({
     pendingResumePrompt,
     wakeLockBlocked,
     presence,
+    seatReactions,
+    latestReactionToast,
     actions,
   };
 

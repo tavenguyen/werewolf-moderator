@@ -14,6 +14,7 @@ import { getSpecialPhaseSkipTarget } from '../../utils/specialPhaseSkip';
 import { useServerCountdown } from '../../utils/useServerCountdown';
 import CompactHostControlBar from '../../components/CompactHostControlBar';
 import CircularSeatMap, { type CircularSeatPlayer } from '../../components/CircularSeatMap';
+import ReactionFloatingButton from '../../components/ReactionFloatingButton';
 import { GameIcon } from '../../components/GameIcons';
 import { formatSeatBadge, getDisplaySeatNumber } from '../../utils/formatSeat';
 import GamePausedOverlay from '../../components/GamePausedOverlay';
@@ -39,7 +40,7 @@ type DayScreenProps = {
 };
 
 export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
-  const { state, adapter, actions, deviceMode } = useGameSession();
+  const { state, adapter, actions, deviceMode, seatReactions } = useGameSession();
 
   const publicView = state.publicView;
   const privateView = state.privateView;
@@ -1661,6 +1662,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                     players={circularPlayers}
                     selectedIds={selectedPlayerId ? [selectedPlayerId] : []}
                     myPlayerId={myPlayerId}
+                    seatReactions={seatReactions}
                     isSingleDevice={isSingleDevice}
                     allowGridToggle
                     centerIcon={<GameIcon name="target" size={20} />}
@@ -1736,6 +1738,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                     players={circularPlayers}
                     selectedIds={selectedPlayerId ? [selectedPlayerId] : []}
                     myPlayerId={myPlayerId}
+                    seatReactions={seatReactions}
                     isSingleDevice={isSingleDevice}
                     allowGridToggle
                     centerIcon={<GameIcon name="crown" size={20} />}
@@ -1947,6 +1950,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                     players={circularPlayers}
                     selectedIds={[]}
                     myPlayerId={myPlayerId}
+                    seatReactions={seatReactions}
                     isSingleDevice={isSingleDevice}
                     allowGridToggle
                     centerIcon={<GameIcon name="moon" size={20} />}
@@ -2019,6 +2023,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                       players={circularPlayers}
                       selectedIds={[]}
                       myPlayerId={myPlayerId}
+                      seatReactions={seatReactions}
                       isSingleDevice={isSingleDevice}
                       allowGridToggle
                       centerIcon={<GameIcon name="moon" size={20} />}
@@ -2058,6 +2063,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                       players={circularPlayers}
                       selectedIds={ret.guarantorIds}
                       myPlayerId={myPlayerId}
+                      seatReactions={seatReactions}
                       isSingleDevice={isSingleDevice}
                       allowGridToggle
                       centerIcon={<GameIcon name="shield" size={20} />}
@@ -2140,6 +2146,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                     players={circularPlayers}
                     selectedIds={[]}
                     myPlayerId={myPlayerId}
+                    seatReactions={seatReactions}
                     isSingleDevice={isSingleDevice}
                     allowGridToggle
                     centerIcon={<GameIcon name="moon" size={20} />}
@@ -2348,6 +2355,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                       targets={livingVoteTargetIds}
                       players={circularPlayers}
                       selectedIds={selectedSingleTargets}
+                      seatReactions={seatReactions}
                       isSingleDevice
                       allowGridToggle
                       showOrderBadge={maxSingleTargets > 1}
@@ -2403,6 +2411,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
                     players={circularPlayers}
                     selectedIds={activeVoteSelection ? [activeVoteSelection] : []}
                     myPlayerId={myPlayerId}
+                    seatReactions={seatReactions}
                     isSingleDevice={false}
                     allowGridToggle
                     centerIcon={<GameIcon name={isMayorElectionPhase ? 'crown' : 'scale'} size={20} />}
@@ -2465,6 +2474,7 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
             <CircularSeatMap
               players={circularPlayers}
               myPlayerId={myPlayerId}
+              seatReactions={seatReactions}
               isSingleDevice={isSingleDevice}
               selectable={false}
               allowGridToggle
@@ -3018,6 +3028,8 @@ export default function DayScreen({ onNavigate, onOpenRules }: DayScreenProps) {
         onResume={actions.hostResume}
         phaseLabel="Ban ngày"
       />
+
+      <ReactionFloatingButton />
     </main>
   );
 }

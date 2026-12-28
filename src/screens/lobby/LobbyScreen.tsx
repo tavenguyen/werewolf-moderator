@@ -10,6 +10,7 @@ import { GameIcon } from '../../components/GameIcons';
 import { formatSeatBadge } from '../../utils/formatSeat';
 import ReclaimTicketModal from '../../components/ReclaimTicketModal';
 import SpeakerAmplifierControl from '../../components/SpeakerAmplifierControl';
+import ReactionFloatingButton from '../../components/ReactionFloatingButton';
 import type { ScreenName } from '../../navigation';
 import {
   computeDeckMetrics,
@@ -1611,6 +1612,8 @@ export default function LobbyScreen({
         reclaimUrl={reclaimModalData?.reclaimUrl ?? ''}
         onClose={() => setReclaimModalData(null)}
       />
+
+      <ReactionFloatingButton />
     </div>
   );
 }

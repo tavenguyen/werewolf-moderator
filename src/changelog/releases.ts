@@ -1,8 +1,31 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.15.0' as const;
+export const APP_VERSION = 'v3.16.0' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.16.0',
+    releaseType: 'minor',
+    date: '2026-12-28',
+    title: 'Thả Emoji kiểu Discord & khung Sound Meme vui',
+    items: [
+      {
+        id: 'v3160-discord-emoji-picker',
+        tag: 'update',
+        summary: 'Thêm nút tròn nổi góc dưới-phải ở Sảnh chờ, Pha Ngày và Màn Tổng kết để thả gần 100 Emoji hài kiểu Discord theo 5 danh mục, có mục Gần đây, tìm nhanh bằng từ khóa Việt/Anh và nhập 1 emoji bất kỳ từ bàn phím.',
+      },
+      {
+        id: 'v3160-seat-reaction-bubbles-and-soundboard',
+        tag: 'update',
+        summary: 'Emoji và Sound Meme sẽ hiện bong bóng bay ngay trên ghế của người bấm trong Vòng tròn ghế kèm thông báo gọn tên người thả. Sẵn sàng bộ khung Sound Meme để gắn thêm file âm thanh .mp3 phát qua loa Host mà không chồng tiếng.',
+      },
+      {
+        id: 'v3160-reaction-rules-and-host-mute',
+        tag: 'ux',
+        summary: 'Khóa hoàn toàn phản ứng vào Ban Đêm, với người đã chết và người đang bị cấm nói trong ván. Có thời gian chờ chống spam (3 giây cho Emoji, 8 giây cá nhân và 4 giây toàn phòng cho Sound Meme) cùng nút Tắt/Bật phản ứng vui ngay trong menu của Quản trò.',
+      },
+    ],
+  },
   {
     version: 'v3.15.0',
     releaseType: 'minor',

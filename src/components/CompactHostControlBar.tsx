@@ -198,6 +198,23 @@ export default function CompactHostControlBar({ onNavigate }: CompactHostControl
     }
   };
 
+  const reactionsDisabled = Boolean(state.publicView?.reactionsDisabled);
+
+  const handleToggleReactionsEnabled = async () => {
+    if (isLifecycleBusy) return;
+    setLifecycleError(null);
+    setIsLifecycleBusy(true);
+    try {
+      await actions.hostSetReactionsEnabled?.(reactionsDisabled);
+    } catch (err: unknown) {
+      setLifecycleError(
+        toErrorMessage(err, 'Không thể thay đổi trạng thái phản ứng vui lúc này.')
+      );
+    } finally {
+      setIsLifecycleBusy(false);
+    }
+  };
+
   const handleEmergencyEliminate = async (targetId: PlayerId) => {
     if (confirmEliminateId !== targetId) {
       setConfirmEliminateId(targetId);
@@ -627,6 +644,19 @@ export default function CompactHostControlBar({ onNavigate }: CompactHostControl
                           }}
                         >
                           <GameIcon name="link" size={14} /> Cấp link vào lại ghế...
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className={`compact-more-item ${reactionsDisabled ? 'is-warning' : ''}`}
+                          disabled={isLifecycleBusy}
+                          onClick={() => {
+                            setMoreMenuOpen(false);
+                            void handleToggleReactionsEnabled();
+                          }}
+                        >
+                          <span aria-hidden="true">{reactionsDisabled ? '😀' : '🔇'}</span>
+                          <span>{reactionsDisabled ? 'Bật phản ứng vui' : 'Tắt phản ứng vui'}</span>
                         </button>
                       </>
                     )}

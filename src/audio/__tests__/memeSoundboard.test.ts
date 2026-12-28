@@ -1,0 +1,220 @@
+import { describe, expect, it } from 'bun:test';
+import {
+  DISCORD_EMOJI_CATEGORIES,
+  MEME_SOUNDBOARD_ITEMS,
+  extractSingleEmoji,
+  getMemeSoundById,
+  isSingleValidEmoji,
+  searchDiscordEmojis,
+} from '../memeSoundboard';
+import { AudioController } from '../audioController';
+
+describe('memeSoundboard manifest & Discord emoji catalog', () => {
+  it('khởi tạo MEME_SOUNDBOARD_ITEMS rỗng và getMemeSoundById trả undefined khi chưa có mục', () => {
+    expect(MEME_SOUNDBOARD_ITEMS).toEqual([]);
+    expect(getMemeSoundById('any_meme')).toBeUndefined();
+  });
+
+  it('có đủ 5 nhóm Discord emoji với >= 95 emoji duy nhất và tất cả đều hợp lệ', () => {
+    expect(DISCORD_EMOJI_CATEGORIES.map((c) => c.id)).toEqual([
+      'werewolf',
+      'faces',
+      'gestures',
+      'effects',
+      'animals',
+    ]);
+
+    const allItems = DISCORD_EMOJI_CATEGORIES.flatMap((c) => c.items);
+    const uniqueEmojis = new Set(allItems.map((item) => item.emoji));
+
+    expect(uniqueEmojis.size).toBe(allItems.length);
+    expect(uniqueEmojis.size).toBeGreaterThanOrEqual(95);
+
+    for (const item of allItems) {
+      expect(isSingleValidEmoji(item.emoji)).toBe(true);
+      expect(item.label.trim().length).toBeGreaterThan(0);
+      expect(item.keywords.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('isSingleValidEmoji chấp nhận emoji đơn (kể cả ZWJ/variation) và từ chối văn bản, XSS, multi-emoji', () => {
+    expect(isSingleValidEmoji('🤡')).toBe(true);
+    expect(isSingleValidEmoji('😵‍💫')).toBe(true);
+    expect(isSingleValidEmoji('🛡️')).toBe(true);
+    expect(isSingleValidEmoji('🕵️')).toBe(true);
+    expect(isSingleValidEmoji('  🐺  ')).toBe(true);
+
+    expect(isSingleValidEmoji('hello')).toBe(false);
+    expect(isSingleValidEmoji('123')).toBe(false);
+    expect(isSingleValidEmoji('<script>')).toBe(false);
+    expect(isSingleValidEmoji('<b>🤡</b>')).toBe(false);
+    expect(isSingleValidEmoji('🤡😂')).toBe(false);
+    expect(isSingleValidEmoji('')).toBe(false);
+    expect(isSingleValidEmoji('   ')).toBe(false);
+    expect(isSingleValidEmoji('🤡'.repeat(10))).toBe(false);
+  });
+
+  it('extractSingleEmoji trích xuất đúng emoji hợp lệ đầu tiên hoặc trả về chuỗi rỗng', () => {
+    expect(extractSingleEmoji('🤡')).toBe('🤡');
+    expect(extractSingleEmoji('  🛡️  ')).toBe('🛡️');
+    expect(extractSingleEmoji('🤡😂')).toBe('🤡');
+    expect(extractSingleEmoji('hello 😵‍💫 world')).toBe('😵‍💫');
+    expect(extractSingleEmoji('hello')).toBe('');
+    expect(extractSingleEmoji('<script>')).toBe('');
+    expect(extractSingleEmoji('')).toBe('');
+  });
+
+  it('searchDiscordEmojis tìm kiếm không phân biệt dấu tiếng Việt và tiếng Anh', () => {
+    expect(searchDiscordEmojis('soi').some((i) => i.emoji === '🐺')).toBe(true);
+    expect(searchDiscordEmojis('Sói').some((i) => i.emoji === '🐺')).toBe(true);
+    expect(searchDiscordEmojis('khien').some((i) => i.emoji === '🛡️')).toBe(true);
+    expect(searchDiscordEmojis('cuoi').some((i) => i.emoji === '😂')).toBe(true);
+
+    expect(searchDiscordEmojis('clown').some((i) => i.emoji === '🤡')).toBe(true);
+    expect(searchDiscordEmojis('skull').some((i) => i.emoji === '💀')).toBe(true);
+    expect(searchDiscordEmojis('popcorn').some((i) => i.emoji === '🍿')).toBe(true);
+
+    expect(searchDiscordEmojis('🐺').some((i) => i.emoji === '🐺')).toBe(true);
+
+    const all = DISCORD_EMOJI_CATEGORIES.flatMap((c) => c.items);
+    expect(searchDiscordEmojis('')).toHaveLength(all.length);
+  });
+});
+
+describe('AudioController.playMemeSound', () => {
+  it('tự động chặn trong Night/First Night, khi mute hoặc pause, và phát Web Audio an toàn trong pha Ngày', async () => {
+    const originalWindow = (globalThis as Record<string, unknown>).window;
+    const startedSources: Array<{ onended: (() => void) | null; started: boolean; stopped: boolean }> = [];
+    const duckHistory: boolean[] = [];
+
+    class MockGainNode {
+      public gain = {
+        value: 1,
+        setValueAtTime: (val: number) => {
+          this.gain.value = val;
+        },
+        linearRampToValueAtTime: (val: number) => {
+          this.gain.value = val;
+        },
+        exponentialRampToValueAtTime: () => {},
+        cancelScheduledValues: () => {},
+      };
+      public connect() {}
+      public disconnect() {}
+    }
+
+    class MockAudioContext {
+      public state: AudioContextState = 'running';
+      public currentTime = 0;
+      public destination = {};
+      public onstatechange: (() => void) | null = null;
+      public resume() {
+        return Promise.resolve();
+      }
+      public createGain() {
+        return new MockGainNode();
+      }
+      public createBufferSource() {
+        const entry = { onended: null as (() => void) | null, started: false, stopped: false };
+        return {
+          buffer: null as AudioBuffer | null,
+          get onended() {
+            return entry.onended;
+          },
+          set onended(fn: (() => void) | null) {
+            entry.onended = fn;
+          },
+          connect: () => {},
+          disconnect: () => {},
+          start: () => {
+            entry.started = true;
+            startedSources.push(entry);
+          },
+          stop: () => {
+            entry.stopped = true;
+          },
+        };
+      }
+    }
+
+    // Headless (no window): no-op without throwing
+    const headlessController = new AudioController();
+    expect(() => headlessController.playMemeSound('meme_bruh')).not.toThrow();
+
+    (globalThis as Record<string, unknown>).window = {
+      AudioContext: MockAudioContext,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+
+    try {
+      const controller = new AudioController();
+      const mockBuffer = {
+        length: 1000,
+        sampleRate: 1000,
+        numberOfChannels: 1,
+        duration: 1.0,
+        getChannelData: () => new Float32Array(1000).fill(0.1),
+      } as unknown as AudioBuffer;
+
+      (controller as unknown as { bufferCache: Map<string, AudioBuffer> }).bufferCache.set(
+        'meme_bruh',
+        mockBuffer
+      );
+
+      const originalDuck = controller.duckBGM.bind(controller);
+      controller.duckBGM = (duck: boolean) => {
+        duckHistory.push(duck);
+        originalDuck(duck);
+      };
+
+      // Strict Night silence: NIGHT & FIRST_NIGHT_SETUP must bail immediately
+      controller.setPlaybackContext({ phase: 'NIGHT', isPaused: false });
+      controller.playMemeSound('meme_bruh');
+      await new Promise((r) => setTimeout(r, 15));
+      expect(startedSources).toHaveLength(0);
+
+      controller.setPlaybackContext({ phase: 'FIRST_NIGHT_SETUP', isPaused: false });
+      controller.playMemeSound('meme_bruh');
+      await new Promise((r) => setTimeout(r, 15));
+      expect(startedSources).toHaveLength(0);
+
+      // Paused must bail
+      controller.setPlaybackContext({ phase: 'DAY_DISCUSS', isPaused: true });
+      controller.playMemeSound('meme_bruh');
+      await new Promise((r) => setTimeout(r, 15));
+      expect(startedSources).toHaveLength(0);
+
+      // Muted / voice muted must bail
+      controller.setPlaybackContext({ phase: 'DAY_DISCUSS', isPaused: false });
+      controller.setVoiceMuted(true);
+      controller.playMemeSound('meme_bruh');
+      await new Promise((r) => setTimeout(r, 15));
+      expect(startedSources).toHaveLength(0);
+      controller.setVoiceMuted(false);
+
+      controller.toggleMute();
+      controller.playMemeSound('meme_bruh');
+      await new Promise((r) => setTimeout(r, 15));
+      expect(startedSources).toHaveLength(0);
+      controller.toggleMute();
+
+      // DAY_DISCUSS unmuted & unpaused -> plays cleanly, ducks BGM, unducks on end
+      controller.playMemeSound('meme_bruh');
+      await new Promise((r) => setTimeout(r, 20));
+      expect(startedSources).toHaveLength(1);
+      expect(duckHistory).toContain(true);
+
+      startedSources[0].onended?.();
+      expect(duckHistory[duckHistory.length - 1]).toBe(false);
+
+      controller.stopAll();
+    } finally {
+      if (originalWindow === undefined) {
+        delete (globalThis as Record<string, unknown>).window;
+      } else {
+        (globalThis as Record<string, unknown>).window = originalWindow;
+      }
+    }
+  });
+});

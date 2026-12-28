@@ -115,6 +115,7 @@ export interface RoomState {
   wolfPackFinalConfirmIds?: Set<PlayerId>;
   hostTransferPending?: boolean;
   isLobbyLocked?: boolean;
+  reactionsDisabled?: boolean;
   roomPasswordSalt?: string | null;
   roomPasswordHash?: string | null;
   hostRoomPassword?: string | null;
@@ -255,6 +256,7 @@ export interface PublicRoomView {
   phase: GamePhase;
   roundNumber: number;
   isLobbyLocked?: boolean;
+  reactionsDisabled?: boolean;
   hasPassword?: boolean;
   isHostPlayer?: boolean;
   hostPlayerId?: PlayerId | null;
@@ -657,4 +659,35 @@ export interface RoomReclaimResolvedPayload {
   seatIndex?: number;
   name?: string;
   message?: string;
+}
+
+export type RoomReactionKind = 'EMOJI' | 'MEME';
+
+export interface RoomReactionEventPayload {
+  id: string;
+  senderId: PlayerId;
+  senderName: string;
+  seatIndex: number | null;
+  kind: RoomReactionKind;
+  emoji?: string;
+  memeId?: string;
+  label?: string;
+  audioKey?: string;
+  createdAt: number;
+}
+
+export interface ClientReactionPayload {
+  roomCode: string;
+  token?: string;
+  playerToken?: string;
+  hostToken?: string;
+  kind: RoomReactionKind;
+  emoji?: string;
+  memeId?: string;
+}
+
+export interface ClientSetReactionsEnabledPayload {
+  roomCode: string;
+  token: string;
+  enabled: boolean;
 }
