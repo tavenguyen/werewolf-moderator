@@ -157,6 +157,7 @@ export interface GameSessionContextValue {
       kind: RoomReactionKind;
       emoji?: string;
       memeId?: string;
+      customEmojiId?: string;
       effect?: ReactionEffectStyle;
     }) => Promise<{ cooldownUntil: number }>;
     hostSetReactionsEnabled: (enabled: boolean) => Promise<{ reactionsDisabled: boolean }>;
@@ -1301,6 +1302,7 @@ export function GameSessionProvider({
         kind: RoomReactionKind;
         emoji?: string;
         memeId?: string;
+        customEmojiId?: string;
         effect?: ReactionEffectStyle;
       }) => {
         if (!activeAdapter.sendReaction) {

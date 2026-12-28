@@ -588,4 +588,40 @@ describe('Discord-style Emoji Reactions & Meme Soundboard - Server Guards & Cool
     expect(received[2].effect).toBeUndefined();
     expect('effect' in received[2]).toBe(false);
   });
+
+  it('từ chối CUSTOM_EMOJI có ID không hợp lệ và bỏ qua imageUrl do client gửi lên', async () => {
+    const { roomCode, players } = await setupLobbyRoom(2);
+    const received: RoomReactionEventPayload[] = [];
+    players[0].client.on('room:reactionEvent', (evt: RoomReactionEventPayload) => {
+      received.push(evt);
+    });
+
+    const missingIdRes = await emitAck(players[0].client, 'room:reaction', {
+      roomCode,
+      token: players[0].token,
+      kind: 'CUSTOM_EMOJI',
+      customEmojiId: '   ',
+      imageUrl: 'https://evil.example/xss.png',
+    });
+    expect(missingIdRes.ok).toBe(false);
+    if (!missingIdRes.ok) {
+      expect(missingIdRes.error.code).toBe('INVALID_PAYLOAD');
+    }
+
+    const unknownIdRes = await emitAck(players[0].client, 'room:reaction', {
+      roomCode,
+      token: players[0].token,
+      kind: 'CUSTOM_EMOJI',
+      customEmojiId: 'non_existent_sticker_999',
+      imageUrl: 'https://evil.example/arbitrary.png',
+    });
+    expect(unknownIdRes.ok).toBe(false);
+    if (!unknownIdRes.ok) {
+      expect(unknownIdRes.error.code).toBe('INVALID_PAYLOAD');
+      expect(unknownIdRes.error.message).toBe('Sticker không hợp lệ hoặc không có trong danh sách.');
+    }
+
+    await new Promise((r) => setImmediate(r));
+    expect(received).toHaveLength(0);
+  });
 });

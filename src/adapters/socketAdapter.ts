@@ -1835,6 +1835,7 @@ export class SocketAdapter implements GameSessionAdapter {
     kind: RoomReactionKind;
     emoji?: string;
     memeId?: string;
+    customEmojiId?: string;
     effect?: ReactionEffectStyle;
   }): Promise<{ cooldownUntil: number }> {
     if (!this.token) throw new Error('Chưa xác thực');
@@ -1844,6 +1845,7 @@ export class SocketAdapter implements GameSessionAdapter {
       kind: payload.kind,
       ...(payload.emoji !== undefined ? { emoji: payload.emoji } : {}),
       ...(payload.memeId !== undefined ? { memeId: payload.memeId } : {}),
+      ...(payload.customEmojiId !== undefined ? { customEmojiId: payload.customEmojiId } : {}),
       ...(isValidReactionEffect(payload.effect) ? { effect: payload.effect } : {}),
     };
     return this.emitWithAck<{ cooldownUntil: number }>('room:reaction', clientPayload);

@@ -662,7 +662,7 @@ export interface RoomReclaimResolvedPayload {
   message?: string;
 }
 
-export type RoomReactionKind = 'EMOJI' | 'MEME';
+export type RoomReactionKind = 'EMOJI' | 'MEME' | 'CUSTOM_EMOJI';
 
 export interface RoomReactionEventPayload {
   id: string;
@@ -672,6 +672,8 @@ export interface RoomReactionEventPayload {
   kind: RoomReactionKind;
   emoji?: string;
   memeId?: string;
+  customEmojiId?: string;
+  imageUrl?: string;
   label?: string;
   audioKey?: string;
   effect?: ReactionEffectStyle;
@@ -686,6 +688,7 @@ export interface ClientReactionPayload {
   kind: RoomReactionKind;
   emoji?: string;
   memeId?: string;
+  customEmojiId?: string;
   effect?: ReactionEffectStyle;
 }
 

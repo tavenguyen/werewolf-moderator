@@ -48,6 +48,7 @@ import {
   isSingleValidEmoji,
   isValidReactionEffect,
 } from '../audio/memeSoundboard';
+import { getCustomEmojiById } from '../audio/customEmojiManifest';
 import { getRawWolfTargets } from '../engine/nightResolution';
 import {
   createHostBoardView,
@@ -1109,7 +1110,7 @@ export class SocketGateway {
       }
     );
 
-    // 4d. Thả Emoji Reaction / Meme Soundboard tạm thời (không lưu eventLog / historyLogs)
+    // 4d. Thả Emoji Reaction / Meme Soundboard / Custom Sticker tạm thời (không lưu eventLog / historyLogs)
     socket.on(
       'room:reaction',
       (payload: unknown, cb?: (res: ServerResponse<{ cooldownUntil: number }>) => void) => {
@@ -1117,7 +1118,7 @@ export class SocketGateway {
           !isPlainObject(payload) ||
           typeof payload.roomCode !== 'string' ||
           !payload.roomCode.trim() ||
-          (payload.kind !== 'EMOJI' && payload.kind !== 'MEME')
+          (payload.kind !== 'EMOJI' && payload.kind !== 'MEME' && payload.kind !== 'CUSTOM_EMOJI')
         ) {
           this.sendError(cb, 'INVALID_PAYLOAD', 'Dữ liệu phản ứng không hợp lệ.');
           return;
@@ -1127,6 +1128,8 @@ export class SocketGateway {
         const kind: RoomReactionKind = payload.kind;
         const rawEmoji = typeof payload.emoji === 'string' ? payload.emoji.trim() : '';
         const rawMemeId = typeof payload.memeId === 'string' ? payload.memeId.trim() : '';
+        const rawCustomEmojiId =
+          typeof payload.customEmojiId === 'string' ? payload.customEmojiId.trim() : '';
         const reactionEffect = isValidReactionEffect(payload.effect) ? payload.effect : undefined;
         const rawPlayerToken =
           typeof payload.playerToken === 'string'
@@ -1227,6 +1230,8 @@ export class SocketGateway {
 
           let reactionEmoji: string | undefined;
           let reactionMemeId: string | undefined;
+          let reactionCustomEmojiId: string | undefined;
+          let reactionImageUrl: string | undefined;
           let reactionLabel: string | undefined;
           let reactionAudioKey: string | undefined;
 
@@ -1238,6 +1243,23 @@ export class SocketGateway {
               };
             }
             reactionEmoji = rawEmoji;
+          } else if (kind === 'CUSTOM_EMOJI') {
+            if (!rawCustomEmojiId) {
+              throw {
+                code: 'INVALID_PAYLOAD',
+                message: 'Sticker không hợp lệ hoặc không có trong danh sách.',
+              };
+            }
+            const customEmoji = getCustomEmojiById(rawCustomEmojiId);
+            if (!customEmoji) {
+              throw {
+                code: 'INVALID_PAYLOAD',
+                message: 'Sticker không hợp lệ hoặc không có trong danh sách.',
+              };
+            }
+            reactionCustomEmojiId = customEmoji.id;
+            reactionLabel = customEmoji.title;
+            reactionImageUrl = customEmoji.url;
           } else {
             const meme = rawMemeId ? getMemeSoundById(rawMemeId) : undefined;
             if (!meme) {
@@ -1295,6 +1317,10 @@ export class SocketGateway {
             kind,
             ...(reactionEmoji !== undefined ? { emoji: reactionEmoji } : {}),
             ...(reactionMemeId !== undefined ? { memeId: reactionMemeId } : {}),
+            ...(reactionCustomEmojiId !== undefined
+              ? { customEmojiId: reactionCustomEmojiId }
+              : {}),
+            ...(reactionImageUrl !== undefined ? { imageUrl: reactionImageUrl } : {}),
             ...(reactionLabel !== undefined ? { label: reactionLabel } : {}),
             ...(reactionAudioKey !== undefined ? { audioKey: reactionAudioKey } : {}),
             ...(reactionEffect !== undefined ? { effect: reactionEffect } : {}),

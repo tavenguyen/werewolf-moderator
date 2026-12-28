@@ -260,6 +260,10 @@ const BurstItem = memo(function BurstItem({
   burst: FloatingReactionBurst;
 }) {
   const particles = useMemo(() => buildParticlesForBurst(burst), [burst]);
+  const customImageUrl =
+    burst.event.kind === 'CUSTOM_EMOJI' && burst.event.imageUrl
+      ? burst.event.imageUrl
+      : null;
   const glyph = burst.event.emoji ?? (burst.event.kind === 'MEME' ? '🔊' : '✨');
 
   return (
@@ -272,7 +276,17 @@ const BurstItem = memo(function BurstItem({
           }`}
           style={particle.style}
         >
-          <span className="rx-particle-glyph">{glyph}</span>
+          {customImageUrl ? (
+            <img
+              className="rx-particle-img"
+              src={customImageUrl}
+              alt=""
+              draggable={false}
+              decoding="async"
+            />
+          ) : (
+            <span className="rx-particle-glyph">{glyph}</span>
+          )}
         </div>
       ))}
     </>
