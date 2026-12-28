@@ -8,10 +8,19 @@ import {
   searchDiscordEmojis,
 } from '../memeSoundboard';
 import { AudioController } from '../audioController';
+import { AUDIO_MANIFEST } from '../audioManifest';
 
 describe('memeSoundboard manifest & Discord emoji catalog', () => {
-  it('khởi tạo MEME_SOUNDBOARD_ITEMS rỗng và getMemeSoundById trả undefined khi chưa có mục', () => {
-    expect(MEME_SOUNDBOARD_ITEMS).toEqual([]);
+  it('chứa sound meme hợp lệ khớp với AUDIO_MANIFEST và trả undefined cho id không tồn tại', () => {
+    expect(MEME_SOUNDBOARD_ITEMS.length).toBeGreaterThanOrEqual(1);
+    const taoLaBo = getMemeSoundById('tao_la_bo');
+    expect(taoLaBo).toBeDefined();
+    expect(taoLaBo?.label).toBe('Tao là bố của chúng mày');
+    expect(taoLaBo?.audioKey).toBe('hunter_death_taunt');
+
+    for (const item of MEME_SOUNDBOARD_ITEMS) {
+      expect(AUDIO_MANIFEST[item.audioKey]).toBeDefined();
+    }
     expect(getMemeSoundById('any_meme')).toBeUndefined();
   });
 

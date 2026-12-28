@@ -8,7 +8,14 @@ export interface MemeSoundItem {
 // Cách thêm âm thanh meme (Cách A - đóng gói cùng repo):
 // 1. Thả file .mp3 vào thư mục nguồn audio và chạy `bun run pack:audio` để tạo key trong audioManifest.
 // 2. Thêm phần tử { id, label, emoji, audioKey } vào mảng MEME_SOUNDBOARD_ITEMS bên dưới.
-export const MEME_SOUNDBOARD_ITEMS: readonly MemeSoundItem[] = [];
+export const MEME_SOUNDBOARD_ITEMS: readonly MemeSoundItem[] = [
+  {
+    id: 'tao_la_bo',
+    label: 'Tao là bố của chúng mày',
+    emoji: '😎',
+    audioKey: 'hunter_death_taunt',
+  },
+];
 
 const MEME_SOUND_BY_ID: ReadonlyMap<string, MemeSoundItem> = new Map(
   MEME_SOUNDBOARD_ITEMS.map((item) => [item.id, item])

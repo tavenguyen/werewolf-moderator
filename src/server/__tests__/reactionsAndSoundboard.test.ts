@@ -471,4 +471,76 @@ describe('Discord-style Emoji Reactions & Meme Soundboard - Server Guards & Cool
       expect(pausedRes.error.code).toBe('GAME_PAUSED');
     }
   });
+
+  it('phát Sound Meme hợp lệ (tao_la_bo) và áp dụng cooldown toàn phòng 4s + cá nhân 8s', async () => {
+    const { roomCode, players } = await setupLobbyRoom(2);
+    const received: RoomReactionEventPayload[] = [];
+    players[0].client.on('room:reactionEvent', (evt: RoomReactionEventPayload) => {
+      received.push(evt);
+    });
+
+    let fakeNow = 1_700_000_000_000;
+    const nowSpy = spyOn(Date, 'now').mockImplementation(() => fakeNow);
+
+    try {
+      const firstRes = await emitAck<{ cooldownUntil: number }>(
+        players[0].client,
+        'room:reaction',
+        {
+          roomCode,
+          token: players[0].token,
+          kind: 'MEME',
+          memeId: 'tao_la_bo',
+        }
+      );
+      expect(firstRes.ok).toBe(true);
+      if (firstRes.ok) {
+        expect(firstRes.data.cooldownUntil).toBe(fakeNow + 8_000);
+      }
+
+      await new Promise((r) => setImmediate(r));
+      expect(received).toHaveLength(1);
+      expect(received[0].kind).toBe('MEME');
+      expect(received[0].memeId).toBe('tao_la_bo');
+      expect(received[0].label).toBe('Tao là bố của chúng mày');
+      expect(received[0].emoji).toBe('😎');
+      expect(received[0].audioKey).toBe('hunter_death_taunt');
+
+      // 2 giây sau -> người chơi khác bị chặn bởi cooldown toàn phòng 4s
+      fakeNow += 2_000;
+      const roomBlocked = await emitAck(players[1].client, 'room:reaction', {
+        roomCode,
+        token: players[1].token,
+        kind: 'MEME',
+        memeId: 'tao_la_bo',
+      });
+      expect(roomBlocked.ok).toBe(false);
+      if (!roomBlocked.ok) {
+        expect(roomBlocked.error.code).toBe('RATE_LIMITED');
+      }
+
+      // Đủ 4 giây -> người chơi khác gửi được, nhưng người chơi 1 vẫn dính cooldown cá nhân 8s
+      fakeNow += 2_000;
+      const personalBlocked = await emitAck(players[0].client, 'room:reaction', {
+        roomCode,
+        token: players[0].token,
+        kind: 'MEME',
+        memeId: 'tao_la_bo',
+      });
+      expect(personalBlocked.ok).toBe(false);
+      if (!personalBlocked.ok) {
+        expect(personalBlocked.error.code).toBe('RATE_LIMITED');
+      }
+
+      const secondPlayerOk = await emitAck(players[1].client, 'room:reaction', {
+        roomCode,
+        token: players[1].token,
+        kind: 'MEME',
+        memeId: 'tao_la_bo',
+      });
+      expect(secondPlayerOk.ok).toBe(true);
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
 });
