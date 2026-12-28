@@ -45,6 +45,7 @@ import type {
 } from '../server/types';
 import type { GamePhase, PlayerId, RoomSettings, SeanceQuestionId } from '../engine/types';
 import type { AudioCuePayload } from '../audio/audioController';
+import { isValidReactionEffect, type ReactionEffectStyle } from '../audio/memeSoundboard';
 import type { RecoverableSessionSummary } from './localEngineAdapter';
 
 const STORAGE_KEY = 'werewolf_socket_session';
@@ -1834,6 +1835,7 @@ export class SocketAdapter implements GameSessionAdapter {
     kind: RoomReactionKind;
     emoji?: string;
     memeId?: string;
+    effect?: ReactionEffectStyle;
   }): Promise<{ cooldownUntil: number }> {
     if (!this.token) throw new Error('Chưa xác thực');
     const clientPayload: ClientReactionPayload = {
@@ -1842,6 +1844,7 @@ export class SocketAdapter implements GameSessionAdapter {
       kind: payload.kind,
       ...(payload.emoji !== undefined ? { emoji: payload.emoji } : {}),
       ...(payload.memeId !== undefined ? { memeId: payload.memeId } : {}),
+      ...(isValidReactionEffect(payload.effect) ? { effect: payload.effect } : {}),
     };
     return this.emitWithAck<{ cooldownUntil: number }>('room:reaction', clientPayload);
   }

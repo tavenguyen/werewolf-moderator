@@ -18,6 +18,7 @@ import type {
 } from '../engine/types';
 import type { Faction, SeerResult } from '../engine/roles';
 import type { NightTurnPlanItem } from '../engine/turnPlan';
+import type { ReactionEffectStyle } from '../audio/memeSoundboard';
 
 // -------------------------------------------------------------
 // Response Envelope & Error Codes
@@ -673,6 +674,7 @@ export interface RoomReactionEventPayload {
   memeId?: string;
   label?: string;
   audioKey?: string;
+  effect?: ReactionEffectStyle;
   createdAt: number;
 }
 
@@ -684,6 +686,7 @@ export interface ClientReactionPayload {
   kind: RoomReactionKind;
   emoji?: string;
   memeId?: string;
+  effect?: ReactionEffectStyle;
 }
 
 export interface ClientSetReactionsEnabledPayload {

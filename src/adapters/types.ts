@@ -9,6 +9,14 @@ import type {
   TimerSnapshotPayload,
 } from '../server/types';
 import type { GamePhase, PlayerId, RoomSettings, SeanceQuestionId } from '../engine/types';
+import type { ReactionEffectStyle } from '../audio/memeSoundboard';
+
+export interface FloatingReactionBurst {
+  id: string;
+  event: RoomReactionEventPayload;
+  effect: ReactionEffectStyle;
+  seed: number;
+}
 
 export type DeviceMode = 'SINGLE_DEVICE' | 'MULTI_DEVICE';
 export type HostMode = 'CENTER_BOARD' | 'PLAYER_HOST';
@@ -155,6 +163,7 @@ export interface GameSessionAdapter {
     kind: RoomReactionKind;
     emoji?: string;
     memeId?: string;
+    effect?: ReactionEffectStyle;
   }): Promise<{ cooldownUntil: number }>;
   hostSetReactionsEnabled?(enabled: boolean): Promise<{ reactionsDisabled: boolean }>;
   setReactionHandler?(handler: ((evt: RoomReactionEventPayload) => void) | null): void;

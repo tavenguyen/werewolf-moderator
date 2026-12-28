@@ -172,25 +172,17 @@ export default function CircularSeatMap({
 
             const cardContent = (
               <>
-                {seatReaction && (
+                {seatReaction && seatReaction.kind === 'MEME' && (
                   <span
                     key={seatReaction.id}
-                    className={`seat-reaction-bubble ${seatReaction.kind === 'MEME' ? 'is-meme' : 'is-emoji'}`}
+                    className="seat-reaction-bubble is-meme"
                     aria-hidden="true"
                   >
-                    {seatReaction.kind === 'MEME' ? (
-                      <>
-                        <span className="seat-reaction-bubble-sound">🔊</span>
-                        <span className="seat-reaction-bubble-text">
-                          {seatReaction.emoji ? `${seatReaction.emoji} ` : ''}
-                          {seatReaction.label ?? 'Meme'}
-                        </span>
-                      </>
-                    ) : (
-                      <span className="seat-reaction-bubble-emoji">
-                        {seatReaction.emoji ?? seatReaction.label ?? '✨'}
-                      </span>
-                    )}
+                    <span className="seat-reaction-bubble-sound">🔊</span>
+                    <span className="seat-reaction-bubble-text">
+                      {seatReaction.emoji ? `${seatReaction.emoji} ` : ''}
+                      {seatReaction.label ?? 'Meme'}
+                    </span>
                   </span>
                 )}
                 <div className="circular-seat-grid-meta">
@@ -257,6 +249,7 @@ export default function CircularSeatMap({
               selectable && !isAvailable ? 'is-unavailable' : '',
               !selectable ? 'is-readonly' : '',
               isSelf ? 'is-self' : '',
+              seatReaction ? 'has-reaction' : '',
             ]
               .filter(Boolean)
               .join(' ');
@@ -332,6 +325,7 @@ export default function CircularSeatMap({
               selectable && !isAvailable ? 'is-unavailable' : '',
               !selectable ? 'is-readonly' : '',
               isSelf ? 'is-self' : '',
+              seatReaction ? 'has-reaction' : '',
             ]
               .filter(Boolean)
               .join(' ');
@@ -343,25 +337,17 @@ export default function CircularSeatMap({
 
             const nodeContent = (
               <>
-                {seatReaction && (
+                {seatReaction && seatReaction.kind === 'MEME' && (
                   <span
                     key={seatReaction.id}
-                    className={`seat-reaction-bubble ${seatReaction.kind === 'MEME' ? 'is-meme' : 'is-emoji'}`}
+                    className="seat-reaction-bubble is-meme"
                     aria-hidden="true"
                   >
-                    {seatReaction.kind === 'MEME' ? (
-                      <>
-                        <span className="seat-reaction-bubble-sound">🔊</span>
-                        <span className="seat-reaction-bubble-text">
-                          {seatReaction.emoji ? `${seatReaction.emoji} ` : ''}
-                          {seatReaction.label ?? 'Meme'}
-                        </span>
-                      </>
-                    ) : (
-                      <span className="seat-reaction-bubble-emoji">
-                        {seatReaction.emoji ?? seatReaction.label ?? '✨'}
-                      </span>
-                    )}
+                    <span className="seat-reaction-bubble-sound">🔊</span>
+                    <span className="seat-reaction-bubble-text">
+                      {seatReaction.emoji ? `${seatReaction.emoji} ` : ''}
+                      {seatReaction.label ?? 'Meme'}
+                    </span>
                   </span>
                 )}
                 {isSelf && (

@@ -43,7 +43,11 @@ import {
   submitRetributionGuarantee,
 } from '../engine/lunarEvents';
 import { isWolfSpeciesPlayer, ROLES_BY_ID } from '../engine/roles';
-import { getMemeSoundById, isSingleValidEmoji } from '../audio/memeSoundboard';
+import {
+  getMemeSoundById,
+  isSingleValidEmoji,
+  isValidReactionEffect,
+} from '../audio/memeSoundboard';
 import { getRawWolfTargets } from '../engine/nightResolution';
 import {
   createHostBoardView,
@@ -1123,6 +1127,7 @@ export class SocketGateway {
         const kind: RoomReactionKind = payload.kind;
         const rawEmoji = typeof payload.emoji === 'string' ? payload.emoji.trim() : '';
         const rawMemeId = typeof payload.memeId === 'string' ? payload.memeId.trim() : '';
+        const reactionEffect = isValidReactionEffect(payload.effect) ? payload.effect : undefined;
         const rawPlayerToken =
           typeof payload.playerToken === 'string'
             ? payload.playerToken
@@ -1292,6 +1297,7 @@ export class SocketGateway {
             ...(reactionMemeId !== undefined ? { memeId: reactionMemeId } : {}),
             ...(reactionLabel !== undefined ? { label: reactionLabel } : {}),
             ...(reactionAudioKey !== undefined ? { audioKey: reactionAudioKey } : {}),
+            ...(reactionEffect !== undefined ? { effect: reactionEffect } : {}),
             createdAt: now,
           };
 

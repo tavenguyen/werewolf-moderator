@@ -3,18 +3,44 @@ import { useGameSession } from '../adapters/useGameSession';
 import {
   DISCORD_EMOJI_CATEGORIES,
   MEME_SOUNDBOARD_ITEMS,
+  REACTION_EFFECT_OPTIONS,
   extractSingleEmoji,
   isSingleValidEmoji,
+  isValidReactionEffect,
+  resolveReactionEffect,
   searchDiscordEmojis,
+  type ReactionEffectPreference,
 } from '../audio/memeSoundboard';
 import { formatSeatBadge } from '../utils/formatSeat';
+import ReactionFloatingOverlay from './ReactionFloatingOverlay';
 import './reactionPicker.css';
 
 const RECENT_EMOJIS_STORAGE_KEY = 'werewolf_recent_emojis_v1';
+const EFFECT_PREF_STORAGE_KEY = 'werewolf_reaction_effect_v1';
 const MAX_RECENT_EMOJIS = 10;
 const EMOJI_COOLDOWN_FALLBACK_MS = 3000;
 const MEME_COOLDOWN_FALLBACK_MS = 8000;
 const RECENT_CATEGORY_ID = 'recent';
+
+function loadEffectPreference(): ReactionEffectPreference {
+  if (typeof window === 'undefined') return 'random';
+  try {
+    const raw = window.localStorage.getItem(EFFECT_PREF_STORAGE_KEY);
+    if (!raw || raw === 'random') return 'random';
+    return isValidReactionEffect(raw) ? raw : 'random';
+  } catch {
+    return 'random';
+  }
+}
+
+function persistEffectPreference(pref: ReactionEffectPreference): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(EFFECT_PREF_STORAGE_KEY, pref);
+  } catch {
+    // Ignore storage quota / private mode failures
+  }
+}
 
 function loadRecentEmojis(): string[] {
   if (typeof window === 'undefined') return [];
@@ -49,12 +75,15 @@ function persistRecentEmojis(emojis: string[]): void {
 }
 
 export default function ReactionFloatingButton() {
-  const { state, actions, deviceMode, latestReactionToast } = useGameSession();
+  const { state, actions, deviceMode, latestReactionToast, floatingReactions } = useGameSession();
 
   const [isOpen, setIsOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'emoji' | 'meme'>('emoji');
   const [activeCategoryId, setActiveCategoryId] = useState<string>(
     DISCORD_EMOJI_CATEGORIES[0]?.id ?? 'werewolf'
+  );
+  const [effectPref, setEffectPref] = useState<ReactionEffectPreference>(() =>
+    loadEffectPreference()
   );
   const [searchQuery, setSearchQuery] = useState('');
   const [recentEmojis, setRecentEmojis] = useState<string[]>(() => loadRecentEmojis());
@@ -94,7 +123,14 @@ export default function ReactionFloatingButton() {
     !isHiddenPhase &&
     !(isActiveDayPhase && (!isCurrentPlayerAlive || isCurrentPlayerMuted));
 
-  const canShowToast = !isSingleDevice && !isHiddenPhase && latestReactionToast !== null;
+  const canShowToast =
+    !isSingleDevice &&
+    !isHiddenPhase &&
+    latestReactionToast !== null &&
+    latestReactionToast.kind === 'MEME';
+
+  const canShowFloatingOverlay =
+    !isSingleDevice && !isHiddenPhase && floatingReactions.length > 0;
 
   useEffect(() => {
     if (!canShowPicker && isOpen) {
@@ -159,12 +195,22 @@ export default function ReactionFloatingButton() {
     });
   };
 
+  const handleSelectEffect = (nextPref: ReactionEffectPreference) => {
+    setEffectPref(nextPref);
+    persistEffectPreference(nextPref);
+  };
+
   const handleSendEmoji = async (emoji: string) => {
     if (isSending || isCoolingDown) return;
     setIsSending(true);
     setErrorNotice(null);
     try {
-      const result = await actions.sendReaction({ kind: 'EMOJI', emoji });
+      const resolvedEffect = resolveReactionEffect(effectPref);
+      const result = await actions.sendReaction({
+        kind: 'EMOJI',
+        emoji,
+        effect: resolvedEffect,
+      });
       pushRecentEmoji(emoji);
       const nextUntil =
         result?.cooldownUntil && result.cooldownUntil > Date.now()
@@ -205,7 +251,7 @@ export default function ReactionFloatingButton() {
     }
   };
 
-  if (!canShowPicker && !canShowToast) {
+  if (!canShowPicker && !canShowToast && !canShowFloatingOverlay) {
     return null;
   }
 
@@ -216,6 +262,10 @@ export default function ReactionFloatingButton() {
 
   return (
     <>
+      {canShowFloatingOverlay && (
+        <ReactionFloatingOverlay bursts={floatingReactions} players={players} />
+      )}
+
       {canShowToast && latestReactionToast && (
         <div className="reaction-toast-layer" aria-live="polite" aria-atomic="true">
           <div key={latestReactionToast.id} className="reaction-toast-pill">
@@ -226,19 +276,13 @@ export default function ReactionFloatingButton() {
             <span className="reaction-toast-sep" aria-hidden="true">
               ·
             </span>
-            {latestReactionToast.kind === 'MEME' ? (
-              <span className="reaction-toast-payload is-meme">
-                <span aria-hidden="true">🔊</span>
-                <span>
-                  {latestReactionToast.emoji ? `${latestReactionToast.emoji} ` : ''}
-                  {latestReactionToast.label ?? 'Sound Meme'}
-                </span>
+            <span className="reaction-toast-payload is-meme">
+              <span aria-hidden="true">🔊</span>
+              <span>
+                {latestReactionToast.emoji ? `${latestReactionToast.emoji} ` : ''}
+                {latestReactionToast.label ?? 'Sound Meme'}
               </span>
-            ) : (
-              <span className="reaction-toast-payload is-emoji">
-                {latestReactionToast.emoji ?? '✨'}
-              </span>
-            )}
+            </span>
           </div>
         </div>
       )}
@@ -335,6 +379,29 @@ export default function ReactionFloatingButton() {
                           Thả {directSingleEmoji}
                         </button>
                       )}
+                    </div>
+
+                    <div
+                      className="reaction-effect-strip"
+                      role="radiogroup"
+                      aria-label="Kiểu hiệu ứng emoji"
+                    >
+                      {REACTION_EFFECT_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={effectPref === opt.id}
+                          title={`Hiệu ứng: ${opt.label}`}
+                          className={`reaction-effect-chip ${
+                            effectPref === opt.id ? 'is-active' : ''
+                          }`}
+                          onClick={() => handleSelectEffect(opt.id)}
+                        >
+                          <span aria-hidden="true">{opt.icon}</span>
+                          <span>{opt.label}</span>
+                        </button>
+                      ))}
                     </div>
 
                     <div className="reaction-cat-strip" role="tablist" aria-label="Nhóm emoji">
