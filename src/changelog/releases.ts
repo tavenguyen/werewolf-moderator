@@ -1,8 +1,26 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.19.0' as const;
+export const APP_VERSION = 'v3.19.1' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.19.1',
+    releaseType: 'patch',
+    date: '2026-12-28',
+    title: 'Đồng bộ icon Sound Meme & lọc tiếng bàn phím',
+    items: [
+      {
+        id: 'v3191-unslop-meme-sound-icons',
+        tag: 'ux',
+        summary: 'Thay các icon emoji rời trên 28 nút Sound Meme bằng biểu tượng loa nét mảnh đồng bộ tông tối và ánh đèn lồng của game, giúp danh sách gọn và dễ đọc hơn.',
+      },
+      {
+        id: 'v3191-trim-meme-keyboard-noise',
+        tag: 'fix',
+        summary: 'Cắt sạch tiếng gõ bàn phím chuyển cảnh còn dính ở đầu/đuôi 18 câu Sound Meme để âm thanh bật lên gọn và dứt khoát ngay từ chữ đầu tiên.',
+      },
+    ],
+  },
   {
     version: 'v3.19.0',
     releaseType: 'minor',
