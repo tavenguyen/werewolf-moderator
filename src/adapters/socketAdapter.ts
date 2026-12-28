@@ -34,6 +34,7 @@ import type {
   PlayerPrivateView,
   PostGameView,
   PresenceUpdatePayload,
+  PublicRoomSummary,
   PublicRoomView,
   ServerResponse,
   TimerSnapshotPayload,
@@ -980,6 +981,7 @@ export class SocketAdapter implements GameSessionAdapter {
       isPlayer: options.isPlayer,
       username: options.username,
       clientRequestId: generateRequestId(),
+      ...(options.password ? { password: options.password } : {}),
     };
 
     interface CreateResponse {
@@ -1049,7 +1051,8 @@ export class SocketAdapter implements GameSessionAdapter {
 
   public async joinRoom(
     roomCode: string,
-    username: string
+    username: string,
+    options?: { password?: string; inviteToken?: string }
   ): Promise<{ playerId: PlayerId; seatIndex: number }> {
     const cleanRoomCode = roomCode.trim();
     const epoch = ++this.sessionEpoch;
@@ -1058,6 +1061,8 @@ export class SocketAdapter implements GameSessionAdapter {
       roomCode: cleanRoomCode,
       username,
       clientRequestId: generateRequestId(),
+      ...(options?.password ? { password: options.password } : {}),
+      ...(options?.inviteToken ? { inviteToken: options.inviteToken } : {}),
     };
 
     interface JoinResponse {
@@ -1121,6 +1126,61 @@ export class SocketAdapter implements GameSessionAdapter {
     });
 
     return { playerId: data.playerId, seatIndex: data.seatIndex };
+  }
+
+  public async fetchRoomList(): Promise<PublicRoomSummary[]> {
+    const socket = this.socket;
+    if (socket?.connected) {
+      try {
+        const rooms = await new Promise<PublicRoomSummary[]>((resolve, reject) => {
+          let settled = false;
+          const timer = setTimeout(() => {
+            if (!settled) {
+              settled = true;
+              reject(new Error('ROOM_LIST_TIMEOUT'));
+            }
+          }, 4000);
+
+          socket.emit('room:list', (res: ServerResponse<{ rooms: PublicRoomSummary[] }>) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            if (res?.ok && res.data) {
+              resolve(Array.isArray(res.data.rooms) ? res.data.rooms : []);
+            } else {
+              reject(new Error(res && !res.ok ? res.error.message : 'ROOM_LIST_FAILED'));
+            }
+          });
+        });
+        return rooms;
+      } catch {
+        // Fallback sang REST endpoint khi socket call lỗi hoặc timeout
+      }
+    }
+
+    const baseUrl = this.serverUrl.replace(/\/+$/, '');
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const fetchTimer =
+      controller !== null
+        ? setTimeout(() => {
+            controller.abort();
+          }, 4000)
+        : null;
+    try {
+      const response = await fetch(`${baseUrl}/api/rooms`, {
+        cache: 'no-store',
+        signal: controller?.signal,
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const data = (await response.json()) as { ok?: boolean; rooms?: unknown };
+      return Array.isArray(data?.rooms) ? (data.rooms as PublicRoomSummary[]) : [];
+    } finally {
+      if (fetchTimer !== null) {
+        clearTimeout(fetchTimer);
+      }
+    }
   }
 
   public async resumeSession(): Promise<boolean> {

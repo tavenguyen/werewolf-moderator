@@ -2436,3 +2436,842 @@
   cursor: pointer;
   touch-action: manipulation;
 }
+
+/* ==========================================================================
+   V3.15: CREATE ROOM 4-DIGIT PIN TOGGLE & JOIN ROOM BROWSER BOTTOM SHEET
+   ========================================================================== */
+
+@keyframes pinShake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-7px); }
+  40%, 80% { transform: translateX(7px); }
+}
+
+@keyframes iconSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes skeletonPulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.8; }
+}
+
+.is-spinning {
+  animation: iconSpin 0.8s linear infinite;
+}
+
+/* Create Room: Password Toggle */
+.create-password-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #0f1218;
+}
+
+.create-password-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.create-password-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font: 700 12px var(--font-title);
+  letter-spacing: 0.04em;
+  color: var(--parchment);
+}
+
+.create-password-switch {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  padding: 2px;
+  cursor: pointer;
+  flex: none;
+  transition: background-color 0.18s ease, border-color 0.18s ease;
+  touch-action: manipulation;
+}
+
+.create-password-switch.is-on {
+  background: rgba(201, 134, 56, 0.36);
+  border-color: var(--lantern);
+}
+
+.create-password-switch-thumb {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--parchment-muted);
+  transition: transform 0.18s ease, background-color 0.18s ease;
+}
+
+.create-password-switch.is-on .create-password-switch-thumb {
+  transform: translateX(20px);
+  background: #f5d7a3;
+}
+
+.create-password-pin-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.create-password-pin-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.create-password-pin-value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: 0.28em;
+  color: #f5d7a3;
+  background: #141822;
+  border: 1px solid rgba(201, 134, 56, 0.42);
+  border-radius: 8px;
+  padding: 6px 14px 6px 18px;
+  user-select: all;
+  line-height: 1.2;
+}
+
+.create-password-regen-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(201, 134, 56, 0.42);
+  background: rgba(201, 134, 56, 0.1);
+  color: var(--lantern);
+  font: 700 12px var(--font-title);
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.create-password-regen-btn:hover {
+  background: rgba(201, 134, 56, 0.2);
+  border-color: var(--lantern);
+  color: var(--parchment);
+}
+
+.create-password-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--parchment-muted);
+  font-style: italic;
+}
+
+/* Join Modal: Bottom Sheet Container */
+.home-modal-card.join-sheet-card {
+  width: min(100%, 480px);
+  max-height: min(85dvh, 680px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 18px 20px 20px;
+}
+
+.sheet-drag-handle {
+  display: none;
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(237, 231, 220, 0.24);
+  margin: 0 auto 10px;
+  flex: none;
+}
+
+.join-sheet-head {
+  flex: none;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+}
+
+.join-sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.join-sheet-tabs {
+  flex: none;
+  margin-bottom: 0;
+}
+
+/* Compact Name Chip / Editor */
+.join-name-compact-area {
+  flex: none;
+}
+
+.join-name-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 36px;
+  padding: 5px 10px 5px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(201, 134, 56, 0.28);
+  background: rgba(201, 134, 56, 0.08);
+}
+
+.join-name-chip-text {
+  font-size: 12.5px;
+  color: var(--parchment-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.join-name-chip-text strong {
+  color: var(--parchment);
+  font-weight: 700;
+}
+
+.join-name-chip-edit {
+  flex: none;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(201, 134, 56, 0.4);
+  background: rgba(20, 23, 33, 0.8);
+  color: var(--lantern);
+  font: 700 11.5px var(--font-title);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.join-name-chip-edit:hover {
+  border-color: var(--lantern);
+  color: var(--parchment);
+}
+
+.join-name-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.join-name-editor-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.join-name-editor-row .home-text-input {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  min-height: 42px;
+}
+
+.join-name-done-btn {
+  flex: none;
+  min-height: 42px;
+  padding: 0 14px;
+  border-radius: 6px;
+  border: 1px solid rgba(201, 134, 56, 0.45);
+  background: rgba(201, 134, 56, 0.14);
+  color: #f5d7a3;
+  font: 700 12px var(--font-title);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+/* Tab 1: Room Browser */
+.room-browser-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.room-browser-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.room-search-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.room-search-icon {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--parchment-muted);
+  display: inline-flex;
+  pointer-events: none;
+}
+
+.room-search-input {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px 0 32px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #0f1218;
+  color: var(--parchment);
+  font-size: 14px;
+  font-family: var(--font-body);
+  box-sizing: border-box;
+}
+
+.room-search-input:focus {
+  outline: none;
+  border-color: var(--lantern);
+}
+
+.room-refresh-btn {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #0f1218;
+  color: var(--parchment-muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.room-refresh-btn:hover:not(:disabled) {
+  color: var(--lantern);
+  border-color: rgba(201, 134, 56, 0.5);
+  background: rgba(201, 134, 56, 0.1);
+}
+
+.room-filter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: none;
+}
+
+.room-filter-chip {
+  min-height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: #0f1218;
+  color: var(--parchment-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.room-filter-chip.is-active {
+  border-color: var(--lantern);
+  background: rgba(201, 134, 56, 0.18);
+  color: #f5d7a3;
+}
+
+.room-count-hint {
+  font-size: 11px;
+  color: var(--parchment-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.room-browser-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.14);
+  color: #fca5a5;
+  font-size: 12px;
+  flex: none;
+}
+
+.room-retry-btn {
+  flex: none;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(252, 165, 165, 0.5);
+  background: rgba(239, 68, 68, 0.22);
+  color: #fee2e2;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.room-browser-alert {
+  margin-top: 0;
+  flex: none;
+}
+
+.room-browser-list {
+  flex: 1;
+  min-height: 120px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 2px;
+}
+
+.room-card {
+  width: 100%;
+  min-height: 58px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #0f131b;
+  color: var(--parchment);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.12s ease;
+}
+
+.room-card:hover:not(:disabled) {
+  border-color: rgba(201, 134, 56, 0.55);
+  background: #171d29;
+}
+
+.room-card:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+.room-card.is-playing {
+  border-color: rgba(212, 175, 55, 0.3);
+}
+
+.room-card.is-disabled,
+.room-card:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.room-card-line1 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.room-card-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--parchment);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.room-card-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--lantern);
+  flex: none;
+}
+
+.room-card-lock-icon {
+  color: #f5d7a3;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.room-card-age {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--parchment-muted);
+  white-space: nowrap;
+  flex: none;
+}
+
+.room-card-line2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.room-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.room-status-badge.is-lobby {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(16, 185, 129, 0.45);
+  color: #6ee7b7;
+}
+
+.room-status-badge.is-playing {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #fcd34d;
+}
+
+.room-status-badge.is-locked,
+.room-status-badge.is-full {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.4);
+  color: #fca5a5;
+}
+
+.room-status-badge.is-gameover {
+  background: rgba(148, 163, 184, 0.14);
+  border-color: rgba(148, 163, 184, 0.35);
+  color: #cbd5e1;
+}
+
+.room-card-players {
+  font-size: 11.5px;
+  color: var(--parchment-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.room-card-cue {
+  margin-left: auto;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--lantern);
+  white-space: nowrap;
+}
+
+.room-skeleton-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.room-skeleton-card {
+  height: 58px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.04));
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  animation: skeletonPulse 1.3s ease-in-out infinite;
+}
+
+.room-empty-state {
+  padding: 26px 14px;
+  border-radius: 10px;
+  border: 1px dashed rgba(201, 134, 56, 0.28);
+  background: rgba(15, 18, 24, 0.65);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.room-empty-title {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--parchment-muted);
+}
+
+.room-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.room-empty-btn {
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--parchment);
+  font: 700 12px var(--font-title);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.room-empty-btn.is-primary {
+  border-color: var(--lantern);
+  background: rgba(201, 134, 56, 0.2);
+  color: #f5d7a3;
+}
+
+/* Tab 2: Invite Badge & Scroll Safety */
+.join-code-panel {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+  min-height: 0;
+}
+
+.join-invite-badge {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(52, 211, 153, 0.48);
+  background: rgba(16, 185, 129, 0.14);
+  color: #a7f3d0;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+/* Dedicated 4-Digit PIN Password View */
+.join-pin-view {
+  gap: 12px;
+  padding-top: 2px;
+}
+
+.join-pin-back-btn {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 10px 0 6px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--parchment-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.join-pin-back-btn:hover:not(:disabled) {
+  color: var(--parchment);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.join-pin-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.join-pin-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.join-pin-lock-badge {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid rgba(201, 134, 56, 0.45);
+  background: rgba(201, 134, 56, 0.14);
+  color: var(--lantern);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.join-pin-title {
+  margin: 0;
+  font: 700 15px var(--font-title);
+  color: var(--parchment);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.join-pin-subtitle {
+  margin: 0;
+  font-size: 12px;
+  color: var(--parchment-muted);
+  line-height: 1.4;
+}
+
+.join-pin-boxes-wrapper {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  margin: 4px 0 0;
+}
+
+.join-pin-boxes-wrapper.is-shaking {
+  animation: pinShake 0.34s ease-in-out;
+}
+
+.join-pin-native-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 2;
+  font-size: 22px; /* Prevents iOS auto-zoom on focus */
+}
+
+.join-pin-display {
+  display: grid;
+  grid-template-columns: repeat(4, 48px);
+  gap: 12px;
+  justify-content: center;
+}
+
+.pin-box {
+  width: 48px;
+  height: 54px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-strong);
+  background: #0e1118;
+  display: grid;
+  place-items: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--parchment);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+.pin-box.filled {
+  border-color: rgba(201, 134, 56, 0.55);
+  background: #171c27;
+}
+
+.pin-box.active {
+  border-color: var(--lantern);
+  box-shadow: 0 0 12px rgba(201, 134, 56, 0.32);
+}
+
+.join-pin-boxes-wrapper.is-invalid .pin-box {
+  border-color: #ef4444;
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.25);
+}
+
+.join-pin-actions-row {
+  display: flex;
+  justify-content: center;
+}
+
+.join-pin-clear-btn {
+  min-height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--parchment-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.join-pin-clear-btn:hover:not(:disabled) {
+  color: var(--parchment);
+  border-color: rgba(201, 134, 56, 0.45);
+}
+
+.join-pin-clear-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Mobile Bottom Sheet overrides */
+@media (pointer: coarse), (max-width: 768px) {
+  .home-modal-backdrop.is-join-sheet-backdrop {
+    align-items: flex-end;
+    justify-content: center;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .home-modal-card.join-sheet-card {
+    width: 100%;
+    max-width: 100%;
+    height: 85dvh;
+    max-height: 85dvh;
+    margin: 0;
+    border-radius: 18px 18px 0 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    padding: 10px 14px max(16px, env(safe-area-inset-bottom));
+    overflow: hidden;
+  }
+
+  .sheet-drag-handle {
+    display: block;
+  }
+
+  .room-search-input {
+    font-size: 16px; /* Prevents iOS auto-zoom */
+  }
+}
+
+@media (max-width: 380px) {
+  .home-modal-card.join-sheet-card {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .room-card {
+    padding: 8px 10px;
+  }
+
+  .room-card-name {
+    font-size: 13px;
+  }
+
+  .create-password-pin-value {
+    font-size: 22px;
+    letter-spacing: 0.2em;
+    padding: 6px 10px 6px 14px;
+  }
+}

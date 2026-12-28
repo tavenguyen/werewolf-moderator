@@ -54,6 +54,8 @@ export type ServerErrorCode =
   | 'INVALID_PAYLOAD'
   | 'WOLF_PACK_NOT_ALL_PICKED'
   | 'ROOM_LOCKED'
+  | 'PASSWORD_REQUIRED'
+  | 'INVALID_PASSWORD'
   | 'RATE_LIMITED'
   | 'INTERNAL_ERROR';
 
@@ -113,6 +115,11 @@ export interface RoomState {
   wolfPackFinalConfirmIds?: Set<PlayerId>;
   hostTransferPending?: boolean;
   isLobbyLocked?: boolean;
+  roomPasswordSalt?: string | null;
+  roomPasswordHash?: string | null;
+  hostRoomPassword?: string | null;
+  invitePassToken?: string | null;
+  allDisconnectedSince?: number | null;
   audioCueSeq?: number;
   currentNightSeed?: number;
   roleRevealAcks: Set<PlayerId>;
@@ -229,12 +236,26 @@ export interface VoteRevealCard {
   roundNumber: number;
 }
 
+export interface PublicRoomSummary {
+  roomCode: string;
+  roomName: string;
+  hostName: string;
+  status: 'LOBBY' | 'PLAYING' | 'GAME_OVER';
+  playerCount: number;
+  connectedCount: number;
+  maxPlayers: number;
+  hasPassword: boolean;
+  isLobbyLocked: boolean;
+  createdAt: number;
+}
+
 export interface PublicRoomView {
   roomCode: string;
   gameGeneration: number;
   phase: GamePhase;
   roundNumber: number;
   isLobbyLocked?: boolean;
+  hasPassword?: boolean;
   isHostPlayer?: boolean;
   hostPlayerId?: PlayerId | null;
   players: PublicPlayerView[];
@@ -299,6 +320,8 @@ export interface HostBoardView {
   publicRoom: PublicRoomView;
   isHostPlayer: boolean;
   hostPlayerId?: PlayerId | null;
+  roomPassword?: string | null;
+  invitePassToken?: string | null;
   canStart: boolean;
   canPause: boolean;
   canResume: boolean;
@@ -394,6 +417,8 @@ export interface PlayerPrivateView {
   nightRiderSteerDirection?: 'LEFT' | 'RIGHT' | null;
   aliveLeftNeighbor?: { id: string; seatIndex: number; username: string } | null;
   aliveRightNeighbor?: { id: string; seatIndex: number; username: string } | null;
+  roomPassword?: string | null;
+  invitePassToken?: string | null;
 }
 
 export interface PostGameView {
@@ -423,12 +448,15 @@ export interface ClientCreateRoomPayload {
   isPlayer: boolean;
   username?: string;
   clientRequestId?: string;
+  password?: string;
 }
 
 export interface ClientJoinRoomPayload {
   roomCode: string;
   username: string;
   clientRequestId?: string;
+  password?: string;
+  inviteToken?: string;
 }
 
 export interface ClientIssueReclaimTicketPayload {

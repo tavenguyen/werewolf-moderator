@@ -1,8 +1,36 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.14.0' as const;
+export const APP_VERSION = 'v3.15.0' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.15.0',
+    releaseType: 'minor',
+    date: '2026-12-28',
+    title: 'Danh sách phòng trực tiếp & mật khẩu 4 số random',
+    items: [
+      {
+        id: 'v3150-room-browser-bottom-sheet',
+        tag: 'update',
+        summary: 'Mở rộng nút Vào bàn thành Bottom Sheet gọn trên điện thoại với 2 tab: Danh sách phòng và Nhập mã 4 số. Bạn có thể xem các phòng Đang chờ, Đang chơi, Đang tổng kết ngay trên máy chủ, lọc nhanh phòng đang chờ, tìm theo tên hoặc mã bàn, rồi chạm cả thẻ để vào (phòng Đang chơi mở sẵn nút Xin Quản trò cho vào lại ghế).',
+      },
+      {
+        id: 'v3150-random-4digit-pin-password',
+        tag: 'update',
+        summary: 'Khi lập bàn nhiều máy, bạn có thể bật mật khẩu phòng 4 chữ số ngẫu nhiên (kèm nút đổi mã). Trên điện thoại, màn hình nhập mật khẩu dùng 1 ô phủ trên 4 khung số lớn để tự bật bàn phím số to, dán nhanh và báo rung khi gõ sai.',
+      },
+      {
+        id: 'v3150-qr-invite-bypass-and-lobby-copy',
+        tag: 'ux',
+        summary: 'Quét mã QR hoặc mở link mời trong Phòng chờ sẽ vào thẳng mà không cần nhập mật khẩu (trừ khi Host bấm Khóa phòng). Trong Phòng chờ của Host có thêm mục xem/ẩn mật khẩu và nút Copy mã + MK để gửi nhanh qua Zalo hay Messenger.',
+      },
+      {
+        id: 'v3150-mobile-ergonomics-and-safety',
+        tag: 'ux',
+        summary: 'Tự thu gọn tên đã lưu thành một dòng nhỏ để không che danh sách phòng, giữ phòng hiện trên danh sách 90 giây nếu Host tạm thoát sang app khác gửi mã, và tự ẩn phòng trống quá thời gian đó.',
+      },
+    ],
+  },
   {
     version: 'v3.14.0',
     releaseType: 'minor',

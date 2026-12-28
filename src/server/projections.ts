@@ -233,6 +233,7 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
     phase: gameState?.phase ?? 'LOBBY',
     roundNumber: gameState?.roundNumber ?? 0,
     isLobbyLocked: Boolean(room.isLobbyLocked),
+    hasPassword: Boolean(room.roomPasswordHash),
     isHostPlayer: room.host.isPlayer,
     hostPlayerId: room.host.isPlayer ? (room.host.playerId ?? null) : null,
     players: publicPlayers,
@@ -337,6 +338,8 @@ export function createHostBoardView(
     publicRoom,
     isHostPlayer: room.host.isPlayer,
     hostPlayerId: room.host.playerId ?? null,
+    roomPassword: room.hostRoomPassword ?? null,
+    invitePassToken: room.invitePassToken ?? null,
     canStart,
     canPause,
     canResume,
@@ -358,6 +361,14 @@ export function createPlayerPrivateView(
   const roomPlayer = room.players.get(playerId);
   if (!roomPlayer) return null;
 
+  const isCurrentHost = Boolean(room.host.isPlayer && room.host.playerId === playerId);
+  const hostSecretFields = isCurrentHost
+    ? {
+        roomPassword: room.hostRoomPassword ?? null,
+        invitePassToken: room.invitePassToken ?? null,
+      }
+    : {};
+
   const gameState = room.gameState;
   if (!gameState) {
     // Trạng thái LOBBY trước khi bắt đầu ván
@@ -376,6 +387,7 @@ export function createPlayerPrivateView(
       teammates: [],
       investigationResult: null,
       lunarActions: null,
+      ...hostSecretFields,
     };
   }
 
@@ -996,6 +1008,7 @@ export function createPlayerPrivateView(
           aliveRightNeighbor,
         }
       : {}),
+    ...hostSecretFields,
   };
 }
 

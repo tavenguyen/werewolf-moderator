@@ -12,18 +12,98 @@ import {
 import DayNightAtmosphereCanvas from './DayNightAtmosphereCanvas';
 import forestBg from '../../assets/dark-forest.jpg';
 import { useGameSession } from '../../adapters/useGameSession';
+import type { PublicRoomSummary } from '../../server/types';
 import { audioController, type SpeakerTestFeedback } from '../../audio/audioController';
 import { GameIcon } from '../../components/GameIcons';
 import { PROJECT_CREDIT } from '../../config/projectMeta';
 import {
   buildAndroidChromeIntentUrl,
   detectAndroidInAppBrowser,
+  extractDigitsPin,
+  extractInviteTokenFromInput,
   extractRoomCodeFromInput,
+  generateRandomRoomPin,
   isLocalStorageAvailable,
   MAX_NICKNAME_LENGTH,
   sanitizeNickname,
 } from '../../utils/mobileEnv';
 import './home.css';
+
+function formatRoomAge(createdAt: number, now = Date.now()): string {
+  if (!Number.isFinite(createdAt) || createdAt <= 0) return 'Vừa tạo';
+  const diffSec = Math.max(0, Math.floor((now - createdAt) / 1000));
+  if (diffSec < 60) return 'Vừa tạo';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}p`;
+  const diffHour = Math.floor(diffMin / 60);
+  if (diffHour < 24) return `${diffHour}g`;
+  const diffDay = Math.floor(diffHour / 24);
+  return `${diffDay}n`;
+}
+
+function getErrorCode(err: unknown): string | undefined {
+  if (typeof err !== 'object' || err === null) return undefined;
+  const code = (err as { code?: unknown }).code;
+  return typeof code === 'string' ? code : undefined;
+}
+
+function RefreshGlyph({ spinning }: { spinning?: boolean }) {
+  return (
+    <svg
+      width={15}
+      height={15}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={spinning ? 'is-spinning' : undefined}
+    >
+      <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8" />
+      <path d="M21 3v5h-5" />
+    </svg>
+  );
+}
+
+function SearchGlyph() {
+  return (
+    <svg
+      width={14}
+      height={14}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="11" cy="11" r="7" />
+      <path d="M21 21l-4.35-4.35" />
+    </svg>
+  );
+}
+
+function ArrowLeftGlyph() {
+  return (
+    <svg
+      width={15}
+      height={15}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M19 12H5" />
+      <path d="M12 19l-7-7 7-7" />
+    </svg>
+  );
+}
 
 type Props = {
   onNavigate?: (screen: ScreenName) => void;
@@ -113,17 +193,38 @@ export default function HomeScreen({ onNavigate: _onNavigate, onPlayerJoined, on
   const modalCloseBtn = useRef<HTMLButtonElement>(null);
   const roomCodeInputRef = useRef<HTMLInputElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
+  const pinInputRef = useRef<HTMLInputElement>(null);
   const releaseTriggerRef = useRef<HTMLButtonElement>(null);
   const feedbackTriggerRef = useRef<HTMLButtonElement>(null);
   const submittingRef = useRef(false);
   const attemptIdRef = useRef(0);
+  const roomListReqIdRef = useRef(0);
   const [roomCode, setRoomCode] = useState('');
+  const [inviteToken, setInviteToken] = useState('');
+  const [inviteRoomCode, setInviteRoomCode] = useState('');
   const [notice, setNotice] = useState('');
   const [canRequestReclaim, setCanRequestReclaim] = useState(false);
   const [reclaimRequestMessage, setReclaimRequestMessage] = useState<string | null>(null);
   const [isRequestingReclaim, setIsRequestingReclaim] = useState(false);
   const [deviceSelection, setDeviceSelection] = useState<'multi' | 'shared'>('multi');
   const [hostRoleSelection, setHostRoleSelection] = useState<'player' | 'board'>('player');
+  const [useRoomPassword, setUseRoomPassword] = useState(false);
+  const [roomPin, setRoomPin] = useState<string>(() => generateRandomRoomPin());
+  const [joinTab, setJoinTab] = useState<'rooms' | 'code'>('rooms');
+  const [isEditingName, setIsEditingName] = useState(false);
+  const [rooms, setRooms] = useState<PublicRoomSummary[]>([]);
+  const [roomsLoading, setRoomsLoading] = useState(false);
+  const [roomsError, setRoomsError] = useState<string | null>(null);
+  const [roomSearch, setRoomSearch] = useState('');
+  const [onlyWaitingRooms, setOnlyWaitingRooms] = useState(false);
+  const [pinTargetRoom, setPinTargetRoom] = useState<{
+    roomCode: string;
+    roomName: string;
+    returnTab: 'rooms' | 'code';
+  } | null>(null);
+  const [joinPin, setJoinPin] = useState('');
+  const [pinError, setPinError] = useState(false);
+  const [pinShakeKey, setPinShakeKey] = useState(0);
   const [hasRecoverable, setHasRecoverable] = useState<boolean>(() =>
     actions.hasRecoverableSession()
   );
@@ -166,13 +267,38 @@ export default function HomeScreen({ onNavigate: _onNavigate, onPlayerJoined, on
     actions.connectPresence();
   }, [actions.connectPresence]);
 
-  // Auto-fill mã phòng từ URL Query (?room=xxxx hoặc ?room=xxxx&reclaim=ticket) & Dọn sạch URL
+  const loadRoomList = useCallback(async () => {
+    if (!actions.fetchRoomList) {
+      setRooms([]);
+      setRoomsError(null);
+      return;
+    }
+    const reqId = ++roomListReqIdRef.current;
+    setRoomsLoading(true);
+    setRoomsError(null);
+    try {
+      const list = await actions.fetchRoomList();
+      if (roomListReqIdRef.current !== reqId) return;
+      setRooms(Array.isArray(list) ? list : []);
+    } catch (err) {
+      if (roomListReqIdRef.current !== reqId) return;
+      const msg = err instanceof Error ? err.message : 'Không tải được danh sách phòng.';
+      setRoomsError(msg);
+    } finally {
+      if (roomListReqIdRef.current === reqId) {
+        setRoomsLoading(false);
+      }
+    }
+  }, [actions]);
+
+  // Auto-fill mã phòng từ URL Query (?room=xxxx, ?room=xxxx&invite=yyy hoặc ?room=xxxx&reclaim=ticket) & Dọn sạch URL
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
       const params = new URLSearchParams(window.location.search);
       const queryRoom = params.get('room');
       const queryReclaim = params.get('reclaim')?.trim() ?? '';
+      const queryInvite = params.get('invite')?.trim() ?? '';
       const cleanCode = queryRoom ? extractRoomCodeFromInput(queryRoom) : '';
       if (cleanCode.length === 4 && queryReclaim.length > 0) {
         setPendingReclaim({ roomCode: cleanCode, ticket: queryReclaim });
@@ -181,6 +307,15 @@ export default function HomeScreen({ onNavigate: _onNavigate, onPlayerJoined, on
       }
       if (cleanCode.length === 4) {
         setRoomCode(cleanCode);
+        if (queryInvite.length > 0) {
+          setInviteToken(queryInvite);
+          setInviteRoomCode(cleanCode);
+        } else {
+          setInviteToken('');
+          setInviteRoomCode('');
+        }
+        setJoinTab('code');
+        setPinTargetRoom(null);
         setActiveModal('join');
         // Dọn sạch query param khỏi thanh URL để tránh F5/rời phòng bị bật lại modal
         window.history.replaceState({}, document.title, window.location.pathname);
@@ -190,18 +325,45 @@ export default function HomeScreen({ onNavigate: _onNavigate, onPlayerJoined, on
     }
   }, []);
 
-  // Quản lý focus khi mở modal Vào bàn (tránh xung đột autoFocus trên mobile)
+  // Auto-refresh room list every 15s only while join modal is open & tab is visible
+  useEffect(() => {
+    if (activeModal !== 'join') return;
+    void loadRoomList();
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void loadRoomList();
+      }
+    }, 15_000);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void loadRoomList();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [activeModal, loadRoomList]);
+
+  // Quản lý focus khi mở modal Vào bàn / chuyển sang PIN view (tránh tự bật bàn phím khi đã có tên)
   useEffect(() => {
     if (activeModal !== 'join') return;
     const timer = window.setTimeout(() => {
-      if (roomCode.length === 4) {
-        nameInputRef.current?.focus();
-      } else {
-        roomCodeInputRef.current?.focus();
+      if (pinTargetRoom) {
+        pinInputRef.current?.focus();
+        return;
+      }
+      if (joinTab === 'code' && !isEditingName) {
+        if (roomCode.length < 4) {
+          roomCodeInputRef.current?.focus();
+        } else if (sanitizeNickname(nickname).length === 0) {
+          nameInputRef.current?.focus();
+        }
       }
     }, 120);
     return () => window.clearTimeout(timer);
-  }, [activeModal]);
+  }, [activeModal, joinTab, pinTargetRoom, isEditingName, roomCode.length, nickname]);
 
   useEffect(() => () => {
     if ('speechSynthesis' in window) {
@@ -429,17 +591,23 @@ export default function HomeScreen({ onNavigate: _onNavigate, onPlayerJoined, on
   };
 
   // Enter lobby (App.tsx tự điều hướng theo publicView.phase)
-  const enterLobby = async (action: 'join' | 'create') => {
+  const enterLobby = async (
+    action: 'join' | 'create',
+    overrides?: { roomCode?: string; password?: string; fromPinView?: boolean }
+  ) => {
     if (submittingRef.current) return;
     triggerHaptic();
-    const cleanCode = extractRoomCodeFromInput(roomCode);
+    const targetCode = overrides?.roomCode ?? roomCode;
+    const cleanCode = extractRoomCodeFromInput(targetCode);
     if (action === 'join' && cleanCode.length !== 4) {
       setNotice('Vui lòng nhập đủ 4 chữ số mã bàn.');
       return;
     }
     const cleanName = sanitizeNickname(nickname);
     if (cleanName.length === 0 && (action === 'join' || hostRoleSelection === 'player')) {
+      setIsEditingName(true);
       setNotice('Vui lòng nhập tên của bạn.');
+      window.setTimeout(() => nameInputRef.current?.focus(), 40);
       return;
     }
 
@@ -453,12 +621,23 @@ export default function HomeScreen({ onNavigate: _onNavigate, onPlayerJoined, on
     const myAttemptId = ++attemptIdRef.current;
     setIsLoading(true);
     setNotice('');
+    setPinError(false);
     setCanRequestReclaim(false);
     setReclaimRequestMessage(null);
 
     try {
       if (action === 'join') {
-        await actions.joinRoom(cleanCode, cleanName);
+        const activeInvite =
+          inviteToken && inviteRoomCode === cleanCode ? inviteToken : undefined;
+        const passwordToSend = overrides?.password;
+        if (passwordToSend || activeInvite) {
+          await actions.joinRoom(cleanCode, cleanName, {
+            ...(passwordToSend ? { password: passwordToSend } : {}),
+            ...(activeInvite ? { inviteToken: activeInvite } : {}),
+          });
+        } else {
+          await actions.joinRoom(cleanCode, cleanName);
+        }
       } else {
         const isSingle = deviceSelection === 'shared';
         const isPlayer = hostRoleSelection === 'player';
@@ -469,19 +648,65 @@ export default function HomeScreen({ onNavigate: _onNavigate, onPlayerJoined, on
           username: isPlayer ? cleanName : undefined,
           deviceMode: chosenMode,
           hostMode: isPlayer ? 'PLAYER_HOST' : 'CENTER_BOARD',
+          ...(deviceSelection === 'multi' && useRoomPassword ? { password: roomPin } : {}),
         });
       }
 
       if (attemptIdRef.current !== myAttemptId) return;
       onPlayerJoined?.(cleanName);
       setActiveModal(null);
+      setPinTargetRoom(null);
+      setJoinPin('');
+      setPinError(false);
+      setIsEditingName(false);
       setIsDollyIn(true);
     } catch (err) {
       if (attemptIdRef.current !== myAttemptId) return;
+      const errCode = getErrorCode(err);
       const msg = err instanceof Error ? err.message : 'Không thể thực hiện thao tác';
+      const lowerMsg = msg.toLowerCase();
+
+      if (action === 'join' && errCode === 'PASSWORD_REQUIRED') {
+        const matched = rooms.find((r) => r.roomCode === cleanCode);
+        setRoomCode(cleanCode);
+        setPinTargetRoom({
+          roomCode: cleanCode,
+          roomName: matched?.roomName || `Phòng #${cleanCode}`,
+          returnTab: joinTab,
+        });
+        setJoinPin('');
+        setPinError(false);
+        setNotice('');
+        window.setTimeout(() => pinInputRef.current?.focus(), 80);
+        return;
+      }
+
+      if (action === 'join' && errCode === 'INVALID_PASSWORD') {
+        setPinError(true);
+        setPinShakeKey((prev) => prev + 1);
+        setJoinPin('');
+        setNotice(msg || 'Mật khẩu 4 số chưa đúng. Vui lòng thử lại.');
+        window.setTimeout(() => pinInputRef.current?.focus(), 60);
+        return;
+      }
+
       setNotice(msg);
-      if (action === 'join' && msg.toLowerCase().includes('đã bắt đầu')) {
+      if (action === 'join' && lowerMsg.includes('đã bắt đầu')) {
         setCanRequestReclaim(true);
+        if (overrides?.fromPinView) {
+          setPinTargetRoom(null);
+          setJoinTab('code');
+        }
+      }
+      if (
+        action === 'join' &&
+        (lowerMsg.includes('đã bắt đầu') ||
+          lowerMsg.includes('đã khóa') ||
+          lowerMsg.includes('không tồn tại') ||
+          lowerMsg.includes('đã đóng') ||
+          lowerMsg.includes('đã đầy'))
+      ) {
+        void loadRoomList();
       }
     } finally {
       if (attemptIdRef.current === myAttemptId) {
@@ -490,6 +715,92 @@ export default function HomeScreen({ onNavigate: _onNavigate, onPlayerJoined, on
       }
     }
   };
+
+  const handleRoomCodeChange = (raw: string) => {
+    setNotice('');
+    setCanRequestReclaim(false);
+    setReclaimRequestMessage(null);
+    const extracted = extractRoomCodeFromInput(raw);
+    const pastedInvite = extractInviteTokenFromInput(raw);
+    setRoomCode(extracted);
+    if (pastedInvite && extracted.length === 4) {
+      setInviteToken(pastedInvite);
+      setInviteRoomCode(extracted);
+    } else if (inviteRoomCode && extracted !== inviteRoomCode) {
+      setInviteToken('');
+      setInviteRoomCode('');
+    }
+  };
+
+  const handleRoomCardClick = (room: PublicRoomSummary) => {
+    const isFull = room.playerCount >= (room.maxPlayers || 16);
+    const isDisabled =
+      room.status === 'GAME_OVER' ||
+      room.isLobbyLocked ||
+      (room.status === 'LOBBY' && isFull);
+    if (isDisabled || isLoading) return;
+
+    triggerHaptic();
+    setNotice('');
+    setCanRequestReclaim(false);
+    setReclaimRequestMessage(null);
+
+    if (room.status === 'PLAYING') {
+      setRoomCode(room.roomCode);
+      setInviteToken('');
+      setInviteRoomCode('');
+      setPinTargetRoom(null);
+      setJoinTab('code');
+      setCanRequestReclaim(true);
+      setNotice(`Phòng #${room.roomCode} đang diễn ra. Bấm nút bên dưới để xin Quản trò vào lại ghế.`);
+      return;
+    }
+
+    const cleanName = sanitizeNickname(nickname);
+    if (cleanName.length === 0) {
+      setIsEditingName(true);
+      setRoomCode(room.roomCode);
+      setNotice('Vui lòng nhập tên hiển thị của bạn trước khi vào phòng.');
+      window.setTimeout(() => nameInputRef.current?.focus(), 40);
+      return;
+    }
+
+    if (room.hasPassword) {
+      setRoomCode(room.roomCode);
+      setPinTargetRoom({
+        roomCode: room.roomCode,
+        roomName: room.roomName || `Phòng #${room.roomCode}`,
+        returnTab: 'rooms',
+      });
+      setJoinPin('');
+      setPinError(false);
+      setNotice('');
+      window.setTimeout(() => pinInputRef.current?.focus(), 80);
+      return;
+    }
+
+    setRoomCode(room.roomCode);
+    void enterLobby('join', { roomCode: room.roomCode });
+  };
+
+  const filteredRooms = useMemo(() => {
+    const q = roomSearch.trim().toLowerCase();
+    return rooms.filter((room) => {
+      if (onlyWaitingRooms && (room.status !== 'LOBBY' || room.isLobbyLocked)) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        room.roomCode.toLowerCase().includes(q) ||
+        room.roomName.toLowerCase().includes(q) ||
+        room.hostName.toLowerCase().includes(q)
+      );
+    });
+  }, [rooms, roomSearch, onlyWaitingRooms]);
+
+  const cleanNickname = sanitizeNickname(nickname);
+  const hasInviteForCurrentCode =
+    Boolean(inviteToken) && roomCode.length === 4 && inviteRoomCode === roomCode;
 
   const handleRequestSeatReclaim = async () => {
     if (isRequestingReclaim || !actionsWithReclaim.requestSeatReclaim) return;
@@ -747,6 +1058,11 @@ export default function HomeScreen({ onNavigate: _onNavigate, onPlayerJoined, on
                 onClick={() => {
                   triggerHaptic();
                   actions.clearRoomClosedNotice();
+                  setJoinTab('rooms');
+                  setPinTargetRoom(null);
+                  setJoinPin('');
+                  setPinError(false);
+                  setIsEditingName(false);
                   setActiveModal('join');
                   setNotice('');
                   setCanRequestReclaim(false);
@@ -763,6 +1079,9 @@ export default function HomeScreen({ onNavigate: _onNavigate, onPlayerJoined, on
                 onClick={() => {
                   triggerHaptic();
                   actions.clearRoomClosedNotice();
+                  if (!useRoomPassword) {
+                    setRoomPin(generateRandomRoomPin());
+                  }
                   setActiveModal('create');
                   setNotice('');
                   setCanRequestReclaim(false);
@@ -861,188 +1180,583 @@ export default function HomeScreen({ onNavigate: _onNavigate, onPlayerJoined, on
         </div>
       </footer>
 
-      {/* MODAL 1: Vào bàn (Join Room) */}
+      {/* MODAL 1: Vào bàn (Mobile-First Bottom Sheet: Room Browser + Code Input + PIN View) */}
       {activeModal === 'join' && (
         <div
-          className="home-modal-backdrop"
+          className="home-modal-backdrop is-join-sheet-backdrop"
           role="presentation"
           onClick={() => {
-            if (!isLoading) setActiveModal(null);
+            if (!isLoading) {
+              setActiveModal(null);
+              setPinTargetRoom(null);
+            }
           }}
         >
           <div
-            className="home-modal-card"
+            className="home-modal-card join-sheet-card"
             role="dialog"
             aria-modal="true"
             aria-labelledby="modal-join-title"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="modal-head">
+            <div className="sheet-drag-handle" aria-hidden="true" />
+
+            <div className="modal-head join-sheet-head">
               <h2 id="modal-join-title">Vào bàn</h2>
               <button
                 ref={modalCloseBtn}
                 type="button"
                 className="modal-close-btn"
                 disabled={isLoading}
-                onClick={() => setActiveModal(null)}
+                onClick={() => {
+                  setActiveModal(null);
+                  setPinTargetRoom(null);
+                }}
                 aria-label="Đóng cửa sổ"
               >
                 ×
               </button>
             </div>
 
-            <form
-              className="home-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void enterLobby('join');
-              }}
-            >
-              {/* Khu vực Mã bàn */}
-              <div className="join-code-section">
-                <div className="home-field-heading">
-                  <label htmlFor="modal-room-code">Mã bàn (4 số)</label>
+            {pinTargetRoom ? (
+              <form
+                className="home-form join-pin-view"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (joinPin.length === 4) {
+                    void enterLobby('join', {
+                      roomCode: pinTargetRoom.roomCode,
+                      password: joinPin,
+                      fromPinView: true,
+                    });
+                  }
+                }}
+              >
+                <button
+                  type="button"
+                  className="join-pin-back-btn"
+                  disabled={isLoading}
+                  onClick={() => {
+                    const backTab = pinTargetRoom.returnTab;
+                    setPinTargetRoom(null);
+                    setJoinPin('');
+                    setPinError(false);
+                    setNotice('');
+                    setJoinTab(backTab);
+                  }}
+                >
+                  <ArrowLeftGlyph />
+                  <span>Quay lại danh sách</span>
+                </button>
+
+                <div className="join-pin-heading">
+                  <div className="join-pin-title-row">
+                    <span className="join-pin-lock-badge" aria-hidden="true">
+                      <GameIcon name="lock" size={14} />
+                    </span>
+                    <h3 className="join-pin-title">
+                      #{pinTargetRoom.roomCode} · {pinTargetRoom.roomName}
+                    </h3>
+                  </div>
+                  <p className="join-pin-subtitle">
+                    Nhập mật khẩu 4 số từ Quản trò (quét QR để vào thẳng).
+                  </p>
                 </div>
 
-                <div className="join-code-boxes-wrapper">
+                <div
+                  key={pinShakeKey}
+                  className={`join-pin-boxes-wrapper ${pinError ? 'is-invalid is-shaking' : ''}`}
+                >
                   <input
-                    ref={roomCodeInputRef}
-                    id="modal-room-code"
-                    className="home-code-input"
+                    ref={pinInputRef}
+                    id="modal-room-pin"
+                    className="join-pin-native-input"
+                    type="text"
                     inputMode="numeric"
                     pattern="[0-9]*"
-                    value={roomCode}
+                    autoComplete="one-time-code"
+                    enterKeyHint="go"
+                    maxLength={4}
+                    aria-label="Mật khẩu phòng 4 chữ số"
+                    value={joinPin}
                     onPaste={(event) => {
                       event.preventDefault();
                       const pasted = event.clipboardData.getData('text');
+                      setPinError(false);
                       setNotice('');
-                      setCanRequestReclaim(false);
-                      setReclaimRequestMessage(null);
-                      setRoomCode(extractRoomCodeFromInput(pasted));
+                      setJoinPin(extractDigitsPin(pasted));
                     }}
                     onChange={(event) => {
+                      setPinError(false);
                       setNotice('');
-                      setCanRequestReclaim(false);
-                      setReclaimRequestMessage(null);
-                      setRoomCode(extractRoomCodeFromInput(event.target.value));
+                      setJoinPin(extractDigitsPin(event.target.value));
                     }}
                   />
-                  <div className="home-code-display join-code-grid" aria-hidden="true">
+                  <div className="join-pin-display" aria-hidden="true">
                     {[0, 1, 2, 3].map((idx) => {
-                      const digit = roomCode[idx] ?? '';
-                      const isCurrent = idx === roomCode.length;
+                      const digit = joinPin[idx] ?? '';
+                      const isCurrent = idx === joinPin.length;
                       return (
-                        <div key={idx} className={`code-box ${digit ? 'filled' : ''} ${isCurrent ? 'active' : ''}`}>
+                        <div
+                          key={idx}
+                          className={`pin-box ${digit ? 'filled' : ''} ${isCurrent ? 'active' : ''}`}
+                        >
                           {digit || '·'}
                         </div>
                       );
                     })}
                   </div>
                 </div>
-              </div>
 
-              {/* Khu vực Tên hiển thị */}
-              <div className="join-name-section">
-                <label className="home-label" htmlFor="modal-nickname">Tên hiển thị</label>
-                <input
-                  ref={nameInputRef}
-                  id="modal-nickname"
-                  className="home-text-input"
-                  value={nickname}
-                  maxLength={MAX_NICKNAME_LENGTH}
-                  enterKeyHint="go"
-                  onChange={(event) => {
-                    setNotice('');
-                    setCanRequestReclaim(false);
-                    setReclaimRequestMessage(null);
-                    setNickname(event.target.value);
-                  }}
-                  placeholder="Tên của bạn"
-                />
-              </div>
-
-              <button
-                type="submit"
-                className={`home-button home-button-primary join-submit-btn ${
-                  roomCode.length === 4 && sanitizeNickname(nickname).length > 0 && !isLoading
-                    ? 'is-ready'
-                    : 'is-disabled'
-                }`}
-                disabled={roomCode.length !== 4 || sanitizeNickname(nickname).length === 0 || isLoading}
-              >
-                <span>{isLoading ? 'Đang kết nối...' : 'Vào chơi'}</span>
-              </button>
-
-              {isLoading && (
-                <button
-                  type="button"
-                  className="home-modal-cancel-btn"
-                  onClick={handleCancelSubmit}
-                >
-                  Hủy
-                </button>
-              )}
-
-              {hasRecoverable && (
-                <button
-                  type="button"
-                  className="join-reconnect-inline"
-                  disabled={isLoading}
-                  onClick={handleReconnect}
-                >
-                  <span>
-                    {recoveryRoomCode
-                      ? `Khôi phục ván chơi dở (Phòng #${recoveryRoomCode})`
-                      : 'Khôi phục ván chơi dở gần nhất'}
-                  </span>
-                </button>
-              )}
-
-              {canRequestReclaim && actionsWithReclaim.requestSeatReclaim && !reclaimRequestMessage && (
-                <button
-                  type="button"
-                  className="home-button"
-                  style={{
-                    width: '100%',
-                    border: '1px solid rgba(212, 175, 55, 0.55)',
-                    background: 'rgba(212, 175, 55, 0.14)',
-                    color: '#f5d77f',
-                    fontWeight: 600,
-                  }}
-                  disabled={isRequestingReclaim || isLoading}
-                  onClick={() => void handleRequestSeatReclaim()}
-                >
-                  <span>
-                    {isRequestingReclaim
-                      ? 'Đang gửi yêu cầu...'
-                      : 'Xin Quản trò cho vào lại ghế'}
-                  </span>
-                </button>
-              )}
-
-              {reclaimRequestMessage && (
-                <div
-                  className="home-modal-alert"
-                  role="status"
-                  aria-live="polite"
-                  style={{
-                    borderColor: 'rgba(121, 215, 153, 0.5)',
-                    background: 'rgba(34, 197, 94, 0.14)',
-                    color: '#bbf7d0',
-                  }}
-                >
-                  <span className="home-alert-icon"><GameIcon name="check" size={14} /></span>
-                  <span>{reclaimRequestMessage}</span>
+                <div className="join-pin-actions-row">
+                  <button
+                    type="button"
+                    className="join-pin-clear-btn"
+                    disabled={joinPin.length === 0 || isLoading}
+                    onClick={() => {
+                      setJoinPin('');
+                      setPinError(false);
+                      setNotice('');
+                      pinInputRef.current?.focus();
+                    }}
+                  >
+                    Xóa
+                  </button>
                 </div>
-              )}
 
-              {notice && (
-                <div className="home-modal-alert" role="alert">
-                  <span className="home-alert-icon"><GameIcon name="alert" size={14} /></span>
-                  <span>{notice}</span>
+                {notice && (
+                  <div className="home-modal-alert" role="alert">
+                    <span className="home-alert-icon"><GameIcon name="alert" size={14} /></span>
+                    <span>{notice}</span>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  className={`home-button home-button-primary join-submit-btn ${
+                    joinPin.length === 4 && !isLoading ? 'is-ready' : 'is-disabled'
+                  }`}
+                  disabled={joinPin.length !== 4 || isLoading}
+                >
+                  <span>{isLoading ? 'Đang kiểm tra...' : 'Vào chơi'}</span>
+                </button>
+              </form>
+            ) : (
+              <div className="join-sheet-body">
+                {/* Compact Name Chip / Editor */}
+                <div className="join-name-compact-area">
+                  {cleanNickname.length > 0 && !isEditingName ? (
+                    <div className="join-name-chip">
+                      <span className="join-name-chip-text">
+                        Tên: <strong>{cleanNickname}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        className="join-name-chip-edit"
+                        disabled={isLoading}
+                        onClick={() => {
+                          setIsEditingName(true);
+                          window.setTimeout(() => nameInputRef.current?.focus(), 40);
+                        }}
+                      >
+                        Sửa
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="join-name-editor">
+                      <label className="home-label" htmlFor="modal-nickname">Tên hiển thị</label>
+                      <div className="join-name-editor-row">
+                        <input
+                          ref={nameInputRef}
+                          id="modal-nickname"
+                          className="home-text-input"
+                          value={nickname}
+                          maxLength={MAX_NICKNAME_LENGTH}
+                          enterKeyHint={joinTab === 'code' ? 'go' : 'done'}
+                          onChange={(event) => {
+                            setNotice('');
+                            setCanRequestReclaim(false);
+                            setReclaimRequestMessage(null);
+                            setNickname(event.target.value);
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' && joinTab === 'rooms' && sanitizeNickname(nickname).length > 0) {
+                              event.preventDefault();
+                              setIsEditingName(false);
+                            }
+                          }}
+                          placeholder="Tên của bạn"
+                        />
+                        {cleanNickname.length > 0 && (
+                          <button
+                            type="button"
+                            className="join-name-done-btn"
+                            onClick={() => setIsEditingName(false)}
+                          >
+                            Xong
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
-              )}
-            </form>
+
+                {/* 2 Tabs */}
+                <div className="home-tabs join-sheet-tabs" role="tablist" aria-label="Cách vào bàn">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={joinTab === 'rooms'}
+                    className={joinTab === 'rooms' ? 'selected' : undefined}
+                    onClick={() => {
+                      setJoinTab('rooms');
+                      setNotice('');
+                      setCanRequestReclaim(false);
+                      setReclaimRequestMessage(null);
+                    }}
+                  >
+                    Danh sách phòng
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={joinTab === 'code'}
+                    className={joinTab === 'code' ? 'selected' : undefined}
+                    onClick={() => {
+                      setJoinTab('code');
+                      setNotice('');
+                    }}
+                  >
+                    Nhập mã 4 số
+                  </button>
+                </div>
+
+                {/* TAB 1: Danh sách phòng */}
+                {joinTab === 'rooms' && (
+                  <div className="room-browser-panel" role="tabpanel">
+                    <div className="room-browser-toolbar">
+                      <div className="room-search-wrap">
+                        <span className="room-search-icon" aria-hidden="true">
+                          <SearchGlyph />
+                        </span>
+                        <input
+                          type="search"
+                          className="room-search-input"
+                          aria-label="Tìm theo mã hoặc tên phòng"
+                          placeholder="Tìm mã hoặc tên phòng..."
+                          value={roomSearch}
+                          onChange={(e) => setRoomSearch(e.target.value)}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        className="room-refresh-btn"
+                        disabled={roomsLoading}
+                        onClick={() => void loadRoomList()}
+                        aria-label="Làm mới danh sách phòng"
+                        title="Làm mới danh sách phòng"
+                      >
+                        <RefreshGlyph spinning={roomsLoading} />
+                      </button>
+                    </div>
+
+                    <div className="room-filter-row">
+                      <button
+                        type="button"
+                        className={`room-filter-chip ${onlyWaitingRooms ? 'is-active' : ''}`}
+                        aria-pressed={onlyWaitingRooms}
+                        onClick={() => setOnlyWaitingRooms((prev) => !prev)}
+                      >
+                        Chỉ phòng đang chờ
+                      </button>
+                      <span className="room-count-hint">
+                        {filteredRooms.length} phòng
+                      </span>
+                    </div>
+
+                    {roomsError && (
+                      <div className="room-browser-error" role="alert">
+                        <span>{roomsError}</span>
+                        <button
+                          type="button"
+                          className="room-retry-btn"
+                          onClick={() => void loadRoomList()}
+                        >
+                          Thử lại
+                        </button>
+                      </div>
+                    )}
+
+                    {notice && (
+                      <div className="home-modal-alert room-browser-alert" role="alert">
+                        <span className="home-alert-icon"><GameIcon name="alert" size={14} /></span>
+                        <span>{notice}</span>
+                      </div>
+                    )}
+
+                    <div className="room-browser-list" aria-busy={roomsLoading}>
+                      {roomsLoading && rooms.length === 0 ? (
+                        <div className="room-skeleton-list" aria-label="Đang tải danh sách phòng">
+                          {[0, 1, 2].map((i) => (
+                            <div key={i} className="room-skeleton-card" />
+                          ))}
+                        </div>
+                      ) : filteredRooms.length === 0 ? (
+                        <div className="room-empty-state">
+                          <p className="room-empty-title">
+                            {rooms.length === 0
+                              ? 'Chưa có phòng nào đang mở'
+                              : 'Không tìm thấy phòng phù hợp'}
+                          </p>
+                          <div className="room-empty-actions">
+                            {rooms.length > 0 && (roomSearch.trim() || onlyWaitingRooms) && (
+                              <button
+                                type="button"
+                                className="room-empty-btn"
+                                onClick={() => {
+                                  setRoomSearch('');
+                                  setOnlyWaitingRooms(false);
+                                }}
+                              >
+                                Xóa bộ lọc
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="room-empty-btn is-primary"
+                              onClick={() => {
+                                if (!useRoomPassword) {
+                                  setRoomPin(generateRandomRoomPin());
+                                }
+                                setActiveModal('create');
+                                setNotice('');
+                              }}
+                            >
+                              Lập bàn mới
+                            </button>
+                            <button
+                              type="button"
+                              className="room-empty-btn"
+                              onClick={() => setJoinTab('code')}
+                            >
+                              Nhập mã 4 số
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        filteredRooms.map((room) => {
+                          const maxP = room.maxPlayers || 16;
+                          const isFull = room.playerCount >= maxP;
+                          const isGameOver = room.status === 'GAME_OVER';
+                          const isLocked = room.isLobbyLocked;
+                          const isPlaying = room.status === 'PLAYING';
+                          const isDisabled =
+                            isGameOver || isLocked || (room.status === 'LOBBY' && isFull) || isLoading;
+
+                          const statusLabel = isLocked
+                            ? 'Đã khóa'
+                            : isPlaying
+                            ? 'Đang chơi'
+                            : isGameOver
+                            ? 'Đang tổng kết'
+                            : isFull
+                            ? 'Đã đầy'
+                            : 'Đang chờ';
+
+                          const statusClass = isLocked
+                            ? 'is-locked'
+                            : isPlaying
+                            ? 'is-playing'
+                            : isGameOver
+                            ? 'is-gameover'
+                            : isFull
+                            ? 'is-full'
+                            : 'is-lobby';
+
+                          const actionCue = isPlaying
+                            ? 'Vào lại →'
+                            : isDisabled
+                            ? ''
+                            : 'Vào →';
+
+                          return (
+                            <button
+                              key={room.roomCode}
+                              type="button"
+                              className={`room-card ${isDisabled ? 'is-disabled' : ''} ${statusClass}`}
+                              disabled={isDisabled}
+                              onClick={() => handleRoomCardClick(room)}
+                            >
+                              <div className="room-card-line1">
+                                <span className="room-card-name">
+                                  {room.roomName || `Bàn của ${room.hostName || 'Quản trò'}`}
+                                </span>
+                                <span className="room-card-code">#{room.roomCode}</span>
+                                {room.hasPassword && (
+                                  <span className="room-card-lock-icon" title="Phòng có mật khẩu">
+                                    <GameIcon name="lock" size={12} />
+                                  </span>
+                                )}
+                                <span className="room-card-age">{formatRoomAge(room.createdAt)}</span>
+                              </div>
+                              <div className="room-card-line2">
+                                <span className={`room-status-badge ${statusClass}`}>
+                                  {statusLabel}
+                                </span>
+                                <span className="room-card-players">
+                                  {room.playerCount}/{maxP}
+                                </span>
+                                {actionCue && (
+                                  <span className="room-card-cue">{actionCue}</span>
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* TAB 2: Nhập mã 4 số */}
+                {joinTab === 'code' && (
+                  <form
+                    className="home-form join-code-panel"
+                    role="tabpanel"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void enterLobby('join');
+                    }}
+                  >
+                    {hasInviteForCurrentCode && (
+                      <div className="join-invite-badge" role="status">
+                        <GameIcon name="check" size={14} />
+                        <span>Đã nhận lời mời QR — vào thẳng không cần mật khẩu</span>
+                      </div>
+                    )}
+
+                    {/* Khu vực Mã bàn */}
+                    <div className="join-code-section">
+                      <div className="home-field-heading">
+                        <label htmlFor="modal-room-code">Mã bàn (4 số)</label>
+                      </div>
+
+                      <div className="join-code-boxes-wrapper">
+                        <input
+                          ref={roomCodeInputRef}
+                          id="modal-room-code"
+                          className="home-code-input"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          value={roomCode}
+                          onPaste={(event) => {
+                            event.preventDefault();
+                            const pasted = event.clipboardData.getData('text');
+                            handleRoomCodeChange(pasted);
+                          }}
+                          onChange={(event) => {
+                            handleRoomCodeChange(event.target.value);
+                          }}
+                        />
+                        <div className="home-code-display join-code-grid" aria-hidden="true">
+                          {[0, 1, 2, 3].map((idx) => {
+                            const digit = roomCode[idx] ?? '';
+                            const isCurrent = idx === roomCode.length;
+                            return (
+                              <div key={idx} className={`code-box ${digit ? 'filled' : ''} ${isCurrent ? 'active' : ''}`}>
+                                {digit || '·'}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="submit"
+                      className={`home-button home-button-primary join-submit-btn ${
+                        roomCode.length === 4 && cleanNickname.length > 0 && !isLoading
+                          ? 'is-ready'
+                          : 'is-disabled'
+                      }`}
+                      disabled={roomCode.length !== 4 || cleanNickname.length === 0 || isLoading}
+                    >
+                      <span>{isLoading ? 'Đang kết nối...' : 'Vào chơi'}</span>
+                    </button>
+
+                    {isLoading && (
+                      <button
+                        type="button"
+                        className="home-modal-cancel-btn"
+                        onClick={handleCancelSubmit}
+                      >
+                        Hủy
+                      </button>
+                    )}
+
+                    {hasRecoverable && (
+                      <button
+                        type="button"
+                        className="join-reconnect-inline"
+                        disabled={isLoading}
+                        onClick={handleReconnect}
+                      >
+                        <span>
+                          {recoveryRoomCode
+                            ? `Khôi phục ván chơi dở (Phòng #${recoveryRoomCode})`
+                            : 'Khôi phục ván chơi dở gần nhất'}
+                        </span>
+                      </button>
+                    )}
+
+                    {canRequestReclaim && actionsWithReclaim.requestSeatReclaim && !reclaimRequestMessage && (
+                      <button
+                        type="button"
+                        className="home-button"
+                        style={{
+                          width: '100%',
+                          border: '1px solid rgba(212, 175, 55, 0.55)',
+                          background: 'rgba(212, 175, 55, 0.14)',
+                          color: '#f5d77f',
+                          fontWeight: 600,
+                        }}
+                        disabled={isRequestingReclaim || isLoading}
+                        onClick={() => void handleRequestSeatReclaim()}
+                      >
+                        <span>
+                          {isRequestingReclaim
+                            ? 'Đang gửi yêu cầu...'
+                            : 'Xin Quản trò cho vào lại ghế'}
+                        </span>
+                      </button>
+                    )}
+
+                    {reclaimRequestMessage && (
+                      <div
+                        className="home-modal-alert"
+                        role="status"
+                        aria-live="polite"
+                        style={{
+                          borderColor: 'rgba(121, 215, 153, 0.5)',
+                          background: 'rgba(34, 197, 94, 0.14)',
+                          color: '#bbf7d0',
+                        }}
+                      >
+                        <span className="home-alert-icon"><GameIcon name="check" size={14} /></span>
+                        <span>{reclaimRequestMessage}</span>
+                      </div>
+                    )}
+
+                    {notice && (
+                      <div className="home-modal-alert" role="alert">
+                        <span className="home-alert-icon"><GameIcon name="alert" size={14} /></span>
+                        <span>{notice}</span>
+                      </div>
+                    )}
+                  </form>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1177,6 +1891,61 @@ export default function HomeScreen({ onNavigate: _onNavigate, onPlayerJoined, on
                   </div>
                 )}
               </div>
+
+              {/* Mật khẩu phòng 4 số (chỉ cho chế độ Mỗi người 1 máy) */}
+              {deviceSelection === 'multi' && (
+                <div className="create-password-section">
+                  <div className="create-password-toggle-row">
+                    <span className="create-password-label">
+                      <GameIcon name="lock" size={13} />
+                      <span>Đặt mật khẩu phòng</span>
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={useRoomPassword}
+                      aria-label="Đặt mật khẩu phòng"
+                      className={`create-password-switch ${useRoomPassword ? 'is-on' : ''}`}
+                      onClick={() => {
+                        triggerHaptic();
+                        setUseRoomPassword((prev) => {
+                          const next = !prev;
+                          if (next && roomPin.length !== 4) {
+                            setRoomPin(generateRandomRoomPin());
+                          }
+                          return next;
+                        });
+                      }}
+                    >
+                      <span className="create-password-switch-thumb" />
+                    </button>
+                  </div>
+
+                  {useRoomPassword && (
+                    <div className="create-password-pin-box">
+                      <div className="create-password-pin-row">
+                        <span className="create-password-pin-value" aria-label={`Mật khẩu phòng ${roomPin}`}>
+                          {roomPin}
+                        </span>
+                        <button
+                          type="button"
+                          className="create-password-regen-btn"
+                          onClick={() => {
+                            triggerHaptic();
+                            setRoomPin(generateRandomRoomPin());
+                          }}
+                        >
+                          <RefreshGlyph />
+                          <span>Đổi mã</span>
+                        </button>
+                      </div>
+                      <p className="create-password-note">
+                        Quét QR hoặc bấm link mời sẽ vào thẳng không cần mật khẩu.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Khu vực Tên hiển thị (cần khi Host kiêm người chơi) */}
               {hostRoleSelection === 'player' && (

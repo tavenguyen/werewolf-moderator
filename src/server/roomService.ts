@@ -9,6 +9,7 @@ import type { PlayerId, RoomSettings } from '../engine/types';
 import type {
   HostReclaimRequestedPayload,
   HostTransferredPayload,
+  PublicRoomSummary,
   RoomPlayer,
   RoomState,
 } from './types';
@@ -18,6 +19,42 @@ export const RECLAIM_TICKET_TTL_MS = 10 * 60 * 1000; // 10 phút
 export const RECLAIM_REQUEST_TTL_MS = 60 * 1000; // 60 giây
 export const RECENT_REQUEST_TTL_MS = 60 * 1000; // 60 giây
 export const MAX_ACTIVE_ROOMS = 500;
+export const ROOM_EMPTY_GRACE_MS = 90_000; // 90 giây
+export const MAX_PUBLIC_ROOMS = 50;
+export const MAX_ROOM_PLAYERS = 16;
+
+export class RoomAccessError extends Error {
+  public readonly code: 'PASSWORD_REQUIRED' | 'INVALID_PASSWORD';
+
+  constructor(code: 'PASSWORD_REQUIRED' | 'INVALID_PASSWORD', message: string) {
+    super(message);
+    this.name = 'RoomAccessError';
+    this.code = code;
+  }
+}
+
+export function normalizeRoomPin(raw?: string): string {
+  if (typeof raw !== 'string') return '';
+  return raw.trim().replace(/\D/g, '');
+}
+
+function timingSafeEqualString(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function hashRoomPassword(pin: string, salt: string): string {
+  return crypto.scryptSync(pin, salt, 32).toString('hex');
+}
+
+function verifyRoomPasswordHash(pin: string, salt: string, expectedHashHex: string): boolean {
+  const derived = crypto.scryptSync(pin, salt, 32);
+  const expected = Buffer.from(expectedHashHex, 'hex');
+  if (derived.length !== expected.length) return false;
+  return crypto.timingSafeEqual(derived, expected);
+}
 
 export interface CreateRoomResult {
   roomCode: string;
@@ -111,6 +148,93 @@ export class RoomService {
     }
   }
 
+  private getConnectedCount(room: RoomState): number {
+    const hostPlayer =
+      room.host.isPlayer && room.host.playerId ? room.players.get(room.host.playerId) : undefined;
+    const hostConnected =
+      room.host.socketId !== null ||
+      Boolean(hostPlayer && hostPlayer.isConnected && !hostPlayer.leftRoom);
+    let count = hostConnected ? 1 : 0;
+    for (const player of room.players.values()) {
+      if (room.host.isPlayer && room.host.playerId === player.id) continue;
+      if (player.isConnected && !player.leftRoom) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  public syncRoomConnectionActivity(roomCode: string, now = Date.now()): void {
+    const room = this.rooms.get(roomCode);
+    if (!room) return;
+    if (this.getConnectedCount(room) === 0) {
+      room.allDisconnectedSince ??= now;
+    } else {
+      room.allDisconnectedSince = null;
+    }
+  }
+
+  public listPublicRooms(now = Date.now()): PublicRoomSummary[] {
+    const entries: Array<{ sortGroup: number; summary: PublicRoomSummary }> = [];
+
+    for (const room of this.rooms.values()) {
+      const connectedCount = this.getConnectedCount(room);
+      if (
+        connectedCount === 0 &&
+        room.allDisconnectedSince != null &&
+        now - room.allDisconnectedSince > ROOM_EMPTY_GRACE_MS
+      ) {
+        continue;
+      }
+
+      const hostPlayer =
+        room.host.isPlayer && room.host.playerId ? room.players.get(room.host.playerId) : undefined;
+      const hostName = hostPlayer?.name || 'Quản trò';
+      const roomName = hostPlayer?.name ? `Bàn của ${hostPlayer.name}` : `Bàn #${room.roomCode}`;
+      const status: PublicRoomSummary['status'] =
+        !room.gameState || room.gameState.phase === 'LOBBY'
+          ? 'LOBBY'
+          : room.gameState.phase === 'GAME_OVER'
+            ? 'GAME_OVER'
+            : 'PLAYING';
+      const playerCount = room.players.size;
+      const isLobbyLocked = Boolean(room.isLobbyLocked);
+      const sortGroup =
+        status === 'LOBBY'
+          ? !isLobbyLocked && playerCount < MAX_ROOM_PLAYERS
+            ? 0
+            : 1
+          : status === 'PLAYING'
+            ? 2
+            : 3;
+
+      entries.push({
+        sortGroup,
+        summary: {
+          roomCode: room.roomCode,
+          roomName,
+          hostName,
+          status,
+          playerCount,
+          connectedCount,
+          maxPlayers: MAX_ROOM_PLAYERS,
+          hasPassword: Boolean(room.roomPasswordHash),
+          isLobbyLocked,
+          createdAt: room.createdAt,
+        },
+      });
+    }
+
+    entries.sort((a, b) => {
+      if (a.sortGroup !== b.sortGroup) {
+        return a.sortGroup - b.sortGroup;
+      }
+      return b.summary.createdAt - a.summary.createdAt;
+    });
+
+    return entries.slice(0, MAX_PUBLIC_ROOMS).map((e) => e.summary);
+  }
+
   /**
    * Sinh mã phòng 4 chữ số ngẫu nhiên không trùng lặp ('1000' -> '9999').
    */
@@ -144,6 +268,7 @@ export class RoomService {
     username?: string;
     settings?: Partial<RoomSettings>;
     clientRequestId?: string;
+    password?: string;
   }): CreateRoomResult {
     const now = Date.now();
     const requestId =
@@ -167,6 +292,27 @@ export class RoomService {
       throw new Error(
         `Máy chủ hiện đã đạt giới hạn tối đa ${MAX_ACTIVE_ROOMS} phòng đang hoạt động, vui lòng thử lại sau ít phút.`
       );
+    }
+
+    let roomPasswordSalt: string | null = null;
+    let roomPasswordHash: string | null = null;
+    let hostRoomPassword: string | null = null;
+    let invitePassToken: string | null = null;
+
+    if (options.password !== undefined) {
+      if (typeof options.password !== 'string') {
+        throw new Error('Mật khẩu phòng phải gồm đúng 4 chữ số.');
+      }
+      const trimmedPin = options.password.trim();
+      if (trimmedPin.length > 0) {
+        if (!/^\d{4}$/.test(trimmedPin)) {
+          throw new Error('Mật khẩu phòng phải gồm đúng 4 chữ số.');
+        }
+        roomPasswordSalt = crypto.randomBytes(16).toString('hex');
+        roomPasswordHash = hashRoomPassword(trimmedPin, roomPasswordSalt);
+        hostRoomPassword = trimmedPin;
+        invitePassToken = crypto.randomBytes(12).toString('base64url');
+      }
     }
 
     const roomCode = this.generateUniqueRoomCode();
@@ -226,6 +372,11 @@ export class RoomService {
       wolfPackFinalConfirmIds: new Set<PlayerId>(),
       hostTransferPending: false,
       isLobbyLocked: false,
+      roomPasswordSalt,
+      roomPasswordHash,
+      hostRoomPassword,
+      invitePassToken,
+      allDisconnectedSince: null,
       audioCueSeq: 0,
       roleRevealAcks: new Set<PlayerId>(),
       nightIntroUntil: null,
@@ -266,7 +417,12 @@ export class RoomService {
    * Tham gia phòng (Người chơi):
    * Kiểm tra phòng, trạng thái chưa start, trùng tên NFC + trim().toLowerCase().
    */
-  public joinRoom(roomCode: string, username: string, clientRequestId?: string): JoinRoomResult {
+  public joinRoom(
+    roomCode: string,
+    username: string,
+    clientRequestId?: string,
+    access?: { password?: string; inviteToken?: string }
+  ): JoinRoomResult {
     const cleanRoomCode = roomCode.trim();
     const room = this.rooms.get(cleanRoomCode);
     if (!room) {
@@ -292,7 +448,7 @@ export class RoomService {
       }
     }
 
-    if (room.gameState !== null) {
+    if (room.gameState && room.gameState.phase !== 'LOBBY') {
       throw new Error('Ván chơi đã bắt đầu, không thể tham gia lúc này.');
     }
 
@@ -300,8 +456,32 @@ export class RoomService {
       throw new Error('Phòng hiện đang khóa, không nhận thêm người chơi mới.');
     }
 
-    if (room.players.size >= 16) {
+    if (room.players.size >= MAX_ROOM_PLAYERS) {
       throw new Error('Phòng đã đủ số lượng tối đa 16 người chơi.');
+    }
+
+    if (room.roomPasswordHash) {
+      const providedInvite =
+        typeof access?.inviteToken === 'string' ? access.inviteToken.trim() : '';
+      const hasValidInvite =
+        Boolean(providedInvite) &&
+        Boolean(room.invitePassToken) &&
+        timingSafeEqualString(providedInvite, room.invitePassToken!);
+
+      if (!hasValidInvite) {
+        const rawPassword = typeof access?.password === 'string' ? access.password.trim() : '';
+        const normalizedPin = normalizeRoomPin(rawPassword);
+        if (!rawPassword || !normalizedPin) {
+          throw new RoomAccessError('PASSWORD_REQUIRED', 'Phòng này yêu cầu mật khẩu 4 số.');
+        }
+        if (
+          !/^\d{4}$/.test(rawPassword) ||
+          !room.roomPasswordSalt ||
+          !verifyRoomPasswordHash(rawPassword, room.roomPasswordSalt, room.roomPasswordHash)
+        ) {
+          throw new RoomAccessError('INVALID_PASSWORD', 'Mật khẩu phòng chưa đúng.');
+        }
+      }
     }
 
     const cleanName = sanitizeNickname(username);
@@ -334,6 +514,7 @@ export class RoomService {
     };
 
     room.players.set(playerId, newPlayer);
+    this.syncRoomConnectionActivity(cleanRoomCode, now);
     this.touchRoom(cleanRoomCode);
 
     const result: JoinRoomResult = {
@@ -393,6 +574,7 @@ export class RoomService {
         }
       }
       this.touchRoom(cleanRoomCode);
+      this.syncRoomConnectionActivity(cleanRoomCode);
       return true;
     }
 
@@ -416,6 +598,7 @@ export class RoomService {
           player.disconnectedAt = Date.now();
         }
         this.touchRoom(cleanRoomCode);
+        this.syncRoomConnectionActivity(cleanRoomCode);
         return true;
       }
     }
@@ -466,6 +649,7 @@ export class RoomService {
       }
     }
     this.touchRoom(roomCode);
+    this.syncRoomConnectionActivity(roomCode);
     return { ok: true, previousSocketId };
   }
 
@@ -503,6 +687,7 @@ export class RoomService {
         this.bindSocketToRoom(socketId, roomCode);
         room.reclaimTickets?.delete(player.id);
         this.touchRoom(roomCode);
+        this.syncRoomConnectionActivity(roomCode);
         return { player, previousSocketId };
       }
     }
@@ -617,6 +802,7 @@ export class RoomService {
       room.hostTransferPending = false;
     }
     this.bindSocketToRoom(socketId, cleanRoomCode);
+    this.syncRoomConnectionActivity(cleanRoomCode);
     this.touchRoom(cleanRoomCode);
 
     return {
@@ -781,6 +967,7 @@ export class RoomService {
       room.hostTransferPending = false;
     }
 
+    this.syncRoomConnectionActivity(cleanRoomCode);
     this.touchRoom(cleanRoomCode);
     return {
       approved: true,
@@ -897,6 +1084,7 @@ export class RoomService {
           hostPlayer.disconnectedAt = Date.now();
         }
       }
+      this.syncRoomConnectionActivity(room.roomCode);
       return { roomCode: room.roomCode, isHost: true };
     }
 
@@ -905,6 +1093,7 @@ export class RoomService {
         player.socketId = null;
         player.isConnected = false;
         player.disconnectedAt = Date.now();
+        this.syncRoomConnectionActivity(room.roomCode);
         return {
           roomCode: room.roomCode,
           isHost: false,

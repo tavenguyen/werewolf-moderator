@@ -52,7 +52,7 @@ import {
   getRawWolfPackVictim,
   getWolfPackVictimCandidates,
 } from './projections';
-import { RoomService } from './roomService';
+import { RoomAccessError, RoomService } from './roomService';
 import {
   TimerManager,
   DEFAULT_DAY_DISCUSS_SEC,
@@ -111,6 +111,9 @@ export class SocketGateway {
   private static readonly RATE_LIMIT_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
   private static readonly RATE_LIMIT_CREATE_MAX = 5;
   private static readonly RATE_LIMIT_JOIN_MAX = 60;
+  private static readonly RATE_LIMIT_JOIN_PW_FAIL_MAX = 10;
+  private static readonly RATE_LIMIT_LIST_SOCKET_MAX = 30;
+  private static readonly RATE_LIMIT_LIST_IP_MAX = 240;
   private static readonly RATE_LIMIT_RESUME_TOKEN_MAX = 30;
   private static readonly RATE_LIMIT_RESUME_IP_MAX = 120;
   private static readonly RATE_LIMIT_RECLAIM_MAX = 60;
@@ -205,6 +208,30 @@ export class SocketGateway {
     recent.push(now);
     this.rateLimitBuckets.set(key, recent);
     return true;
+  }
+
+  private isRateLimited(key: string, maxRequests: number, windowMs: number): boolean {
+    const now = Date.now();
+    const cutoff = now - windowMs;
+    const existing = this.rateLimitBuckets.get(key) ?? [];
+    const recent = existing.filter((ts) => ts > cutoff);
+    if (recent.length !== existing.length) {
+      if (recent.length === 0) {
+        this.rateLimitBuckets.delete(key);
+      } else {
+        this.rateLimitBuckets.set(key, recent);
+      }
+    }
+    return recent.length >= maxRequests;
+  }
+
+  private recordRateLimitFailure(key: string, windowMs: number): void {
+    const now = Date.now();
+    const cutoff = now - windowMs;
+    const existing = this.rateLimitBuckets.get(key) ?? [];
+    const recent = existing.filter((ts) => ts > cutoff);
+    recent.push(now);
+    this.rateLimitBuckets.set(key, recent);
   }
 
   private evictSocketFromRoom(
@@ -311,6 +338,38 @@ export class SocketGateway {
       }
     );
 
+    socket.on(
+      'room:list',
+      (cbOrPayload?: unknown, maybeCb?: (res: ServerResponse) => void) => {
+        const cb =
+          typeof cbOrPayload === 'function'
+            ? (cbOrPayload as (res: ServerResponse) => void)
+            : maybeCb;
+
+        if (
+          !this.checkRateLimit(
+            `room:list:sock:${socket.id}`,
+            SocketGateway.RATE_LIMIT_LIST_SOCKET_MAX,
+            SocketGateway.RATE_LIMIT_WINDOW_MS
+          ) ||
+          !this.checkRateLimit(
+            this.getClientRateLimitKey(socket, 'room:list:ip'),
+            SocketGateway.RATE_LIMIT_LIST_IP_MAX,
+            SocketGateway.RATE_LIMIT_WINDOW_MS
+          )
+        ) {
+          this.sendError(
+            cb,
+            'RATE_LIMITED',
+            'Bạn đang làm mới danh sách phòng quá nhanh, vui lòng thử lại sau.'
+          );
+          return;
+        }
+
+        this.sendOk(cb, { rooms: this.roomService.listPublicRooms() });
+      }
+    );
+
     // 1. Tạo phòng
     socket.on(
       'room:create',
@@ -342,6 +401,7 @@ export class SocketGateway {
           username: typeof payload.username === 'string' ? payload.username : undefined,
           clientRequestId:
             typeof payload.clientRequestId === 'string' ? payload.clientRequestId : undefined,
+          password: typeof payload.password === 'string' ? payload.password : undefined,
           settings: isPlainObject(payload.settings) ? payload.settings : undefined,
         };
 
@@ -361,6 +421,7 @@ export class SocketGateway {
             }
           }
           this.roomService.bindSocketToRoom(socket.id, result.roomCode);
+          this.roomService.syncRoomConnectionActivity(result.roomCode);
 
           this.leaveOtherRooms(socket, result.roomCode);
           socket.join(result.roomCode);
@@ -369,7 +430,10 @@ export class SocketGateway {
           this.broadcastRoom(room);
         } catch (err: unknown) {
           const message = err instanceof Error ? err.message : 'Lỗi khi tạo phòng.';
-          this.sendError(cb, 'INTERNAL_ERROR', message);
+          const code: ServerErrorCode = message.includes('Mật khẩu phòng')
+            ? 'INVALID_SETTINGS'
+            : 'INTERNAL_ERROR';
+          this.sendError(cb, code, message);
         }
       }
     );
@@ -407,15 +471,38 @@ export class SocketGateway {
         const username = payload.username;
         const clientRequestId =
           typeof payload.clientRequestId === 'string' ? payload.clientRequestId : undefined;
+        const password = typeof payload.password === 'string' ? payload.password : undefined;
+        const inviteToken =
+          typeof payload.inviteToken === 'string' ? payload.inviteToken : undefined;
+        const pwFailKey = this.getClientRateLimitKey(socket, `room:join:pwfail:${cleanRoomCode}`);
+
+        if (
+          this.isRateLimited(
+            pwFailKey,
+            SocketGateway.RATE_LIMIT_JOIN_PW_FAIL_MAX,
+            SocketGateway.RATE_LIMIT_WINDOW_MS
+          )
+        ) {
+          this.sendError(
+            cb,
+            'RATE_LIMITED',
+            'Bạn đã nhập sai mật khẩu quá nhiều lần, vui lòng thử lại sau ít phút.'
+          );
+          return;
+        }
 
         this.runInQueue(cleanRoomCode, cb, async (room) => {
           try {
-            const result = this.roomService.joinRoom(cleanRoomCode, username, clientRequestId);
+            const result = this.roomService.joinRoom(cleanRoomCode, username, clientRequestId, {
+              password,
+              inviteToken,
+            });
             const player = room.players.get(result.playerId);
             if (player) {
               player.socketId = socket.id;
             }
             this.roomService.bindSocketToRoom(socket.id, cleanRoomCode);
+            this.roomService.syncRoomConnectionActivity(cleanRoomCode);
 
             this.leaveOtherRooms(socket, cleanRoomCode);
             socket.join(cleanRoomCode);
@@ -430,6 +517,12 @@ export class SocketGateway {
             this.broadcastRoom(room);
             return result;
           } catch (err: unknown) {
+            if (err instanceof RoomAccessError) {
+              if (err.code === 'INVALID_PASSWORD') {
+                this.recordRateLimitFailure(pwFailKey, SocketGateway.RATE_LIMIT_WINDOW_MS);
+              }
+              throw { code: err.code, message: err.message };
+            }
             const message = err instanceof Error ? err.message : 'Lỗi khi tham gia phòng.';
             const code: ServerErrorCode =
               message.includes('chưa tồn tại') || message.includes('không tồn tại')
@@ -522,6 +615,7 @@ export class SocketGateway {
             );
           }
           this.timerManager.clearHostFailoverTimer(cleanRoomCode);
+          this.roomService.syncRoomConnectionActivity(cleanRoomCode);
           this.leaveOtherRooms(socket, cleanRoomCode);
           socket.join(cleanRoomCode);
           this.broadcastRoomReconnect(room, room.host.playerId, socket.id);
@@ -549,6 +643,7 @@ export class SocketGateway {
           }
           this.leaveOtherRooms(socket, cleanRoomCode);
           socket.join(cleanRoomCode);
+          this.roomService.syncRoomConnectionActivity(cleanRoomCode);
           this.timerManager.clearNightDisconnectGraceTimer(cleanRoomCode);
 
           if (room.hostTransferPending && room.host.socketId === null) {
@@ -650,6 +745,7 @@ export class SocketGateway {
           }
           this.leaveOtherRooms(socket, cleanRoomCode);
           socket.join(cleanRoomCode);
+          this.roomService.syncRoomConnectionActivity(cleanRoomCode);
           this.timerManager.clearNightDisconnectGraceTimer(cleanRoomCode);
           this.broadcastRoomReconnect(room, result.playerId, socket.id);
           const { previousSocketId: _ignored, ...publicResult } = result;
@@ -777,6 +873,7 @@ export class SocketGateway {
             }
 
             this.timerManager.clearNightDisconnectGraceTimer(cleanRoomCode);
+            this.roomService.syncRoomConnectionActivity(cleanRoomCode);
 
             const approvePayload: RoomReclaimResolvedPayload = {
               approved: true,
@@ -2438,6 +2535,7 @@ export class SocketGateway {
     socket.on('disconnect', (reason: string) => {
       const info = this.roomService.handleSocketDisconnect(socket.id);
       if (info) {
+        this.roomService.syncRoomConnectionActivity(info.roomCode);
         const room = this.roomService.getRoom(info.roomCode);
         if (room) {
           const phase = room.gameState?.phase ?? 'LOBBY';

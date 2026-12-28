@@ -282,6 +282,31 @@ export function createServerApp(options: ServerAppOptions = {}): ServerAppInstan
       return;
     }
 
+    if (pathname === '/api/rooms') {
+      const corsHeaders = getCorsHeaders(corsOrigin, 'GET, OPTIONS');
+      if (method === 'OPTIONS') {
+        res.writeHead(204, {
+          ...corsHeaders,
+          'Cache-Control': 'no-store',
+        });
+        res.end();
+        return;
+      }
+
+      if (method !== 'GET') {
+        sendJson(
+          res,
+          405,
+          { ok: false, error: 'MethodNotAllowed', message: 'Method Not Allowed' },
+          corsHeaders
+        );
+        return;
+      }
+
+      sendJson(res, 200, { ok: true, rooms: roomService.listPublicRooms() }, corsHeaders);
+      return;
+    }
+
     if (pathname === '/api/feedback') {
       const corsHeaders = getCorsHeaders(corsOrigin, 'POST, OPTIONS');
       if (method === 'OPTIONS') {
