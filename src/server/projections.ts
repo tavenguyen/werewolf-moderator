@@ -233,6 +233,7 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
     phase: gameState?.phase ?? 'LOBBY',
     roundNumber: gameState?.roundNumber ?? 0,
     isLobbyLocked: Boolean(room.isLobbyLocked),
+    reactionsDisabled: Boolean(room.reactionsDisabled),
     hasPassword: Boolean(room.roomPasswordHash),
     isHostPlayer: room.host.isPlayer,
     hostPlayerId: room.host.isPlayer ? (room.host.playerId ?? null) : null,

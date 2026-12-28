@@ -372,6 +372,7 @@ export class RoomService {
       wolfPackFinalConfirmIds: new Set<PlayerId>(),
       hostTransferPending: false,
       isLobbyLocked: false,
+      reactionsDisabled: false,
       roomPasswordSalt,
       roomPasswordHash,
       hostRoomPassword,
@@ -544,6 +545,18 @@ export class RoomService {
     room.isLobbyLocked = Boolean(locked);
     this.touchRoom(cleanRoomCode);
     return room.isLobbyLocked;
+  }
+
+  public setReactionsEnabled(roomCode: string, hostToken: string, enabled: boolean): boolean {
+    const cleanRoomCode = roomCode.trim();
+    const room = this.rooms.get(cleanRoomCode);
+    if (!room) throw new Error('Bàn chưa tồn tại hoặc đã kết thúc.');
+    if (room.host.hostToken !== hostToken) {
+      throw new Error('Chỉ Host mới có quyền bật hoặc tắt phản ứng vui.');
+    }
+    room.reactionsDisabled = !enabled;
+    this.touchRoom(cleanRoomCode);
+    return room.reactionsDisabled;
   }
 
   /**

@@ -22,11 +22,13 @@ import type {
   ClientMayorTransferPayload,
   ClientNightActionPayload,
   ClientPriestActionPayload,
+  ClientReactionPayload,
   ClientReclaimSeatPayload,
   ClientResumePayload,
   ClientRevealConfirmPayload,
   ClientSeanceAnswerPayload,
   ClientSeancePickQuestionPayload,
+  ClientSetReactionsEnabledPayload,
   ClientSkipSpecialPhasePayload,
   ClientStartGamePayload,
   ClientUpdateSettingsPayload,
@@ -36,6 +38,8 @@ import type {
   PresenceUpdatePayload,
   PublicRoomSummary,
   PublicRoomView,
+  RoomReactionEventPayload,
+  RoomReactionKind,
   ServerResponse,
   TimerSnapshotPayload,
 } from '../server/types';
@@ -103,6 +107,7 @@ export class SocketAdapter implements GameSessionAdapter {
   private audioCueCallback: ((cue: AudioCuePayload, serverClockOffsetMs: number) => void) | null =
     null;
   private hostTransferredCallback: ((isNowHost: boolean) => void) | null = null;
+  private reactionCallback: ((evt: RoomReactionEventPayload) => void) | null = null;
   private activeResumePromise: Promise<ResumeSessionResult> | null = null;
   private lastAutoResumeAt = 0;
   private autoResumeRetryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -194,6 +199,10 @@ export class SocketAdapter implements GameSessionAdapter {
 
   public setHostTransferredHandler(handler: ((isNowHost: boolean) => void) | null): void {
     this.hostTransferredCallback = handler;
+  }
+
+  public setReactionHandler(handler: ((evt: RoomReactionEventPayload) => void) | null): void {
+    this.reactionCallback = handler;
   }
 
   public getState(): GameSessionState {
@@ -611,6 +620,11 @@ export class SocketAdapter implements GameSessionAdapter {
     this.socket.on('audio:cue', (cue: AudioCuePayload) => {
       if (!cue || this.shouldIgnoreRoomEvent()) return;
       this.audioCueCallback?.(cue, this.state.serverClockOffsetMs ?? 0);
+    });
+
+    this.socket.on('room:reactionEvent', (evt: RoomReactionEventPayload) => {
+      if (!evt || this.shouldIgnoreRoomEvent()) return;
+      this.reactionCallback?.(evt);
     });
 
     this.socket.on('game:postGame', (postGameView: PostGameView) => {
@@ -1814,6 +1828,32 @@ export class SocketAdapter implements GameSessionAdapter {
       token: this.token,
       locked,
     });
+  }
+
+  public async sendReaction(payload: {
+    kind: RoomReactionKind;
+    emoji?: string;
+    memeId?: string;
+  }): Promise<{ cooldownUntil: number }> {
+    if (!this.token) throw new Error('Chưa xác thực');
+    const clientPayload: ClientReactionPayload = {
+      roomCode: this.state.roomCode,
+      token: this.token,
+      kind: payload.kind,
+      ...(payload.emoji !== undefined ? { emoji: payload.emoji } : {}),
+      ...(payload.memeId !== undefined ? { memeId: payload.memeId } : {}),
+    };
+    return this.emitWithAck<{ cooldownUntil: number }>('room:reaction', clientPayload);
+  }
+
+  public async hostSetReactionsEnabled(enabled: boolean): Promise<{ reactionsDisabled: boolean }> {
+    if (!this.token) throw new Error('Chưa xác thực');
+    const payload: ClientSetReactionsEnabledPayload = {
+      roomCode: this.state.roomCode,
+      token: this.token,
+      enabled,
+    };
+    return this.emitWithAck<{ reactionsDisabled: boolean }>('host:setReactionsEnabled', payload);
   }
 
   public async hostCloseRoom(): Promise<void> {

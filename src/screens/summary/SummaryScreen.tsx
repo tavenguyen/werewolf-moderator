@@ -8,6 +8,7 @@ import { PROJECT_CREDIT } from '../../config/projectMeta';
 import { GameIcon, type GameIconName } from '../../components/GameIcons';
 import { formatSeatBadge } from '../../utils/formatSeat';
 import LeaveOrCloseRoomModal from '../../components/LeaveOrCloseRoomModal';
+import ReactionFloatingButton from '../../components/ReactionFloatingButton';
 import { getRoleSymbol } from '../home/rolesData';
 import type { WinOutcome } from '../../engine/types';
 import MatchTimeline from './components/MatchTimeline';
@@ -633,6 +634,8 @@ export default function SummaryScreen({ onNavigate, onOpenRules }: SummaryScreen
         }}
         onConfirm={handleHostCloseRoom}
       />
+
+      <ReactionFloatingButton />
     </main>
   );
 }

@@ -337,6 +337,7 @@
 }
 
 .circular-seat-grid-card {
+  position: relative;
   min-height: 50px;
   display: flex;
   align-items: center;
@@ -482,4 +483,96 @@
 
 .circular-seat-grid-card.selected .circular-seat-grid-marker {
   color: #fca5a5;
+}
+
+/* Floating reaction bubble anchored above each seat card */
+.seat-reaction-bubble {
+  position: absolute;
+  bottom: calc(100% + 7px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 35;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  max-width: 118px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(212, 175, 55, 0.72);
+  background: linear-gradient(180deg, rgba(28, 24, 20, 0.96), rgba(15, 17, 23, 0.96));
+  color: #f6e3ba;
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.62),
+    0 0 0 1px rgba(212, 175, 55, 0.16);
+  white-space: nowrap;
+  animation: seatReactionPopIn 0.28s cubic-bezier(0.22, 1.35, 0.36, 1) both;
+}
+
+.seat-reaction-bubble::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  background: #11131a;
+  border-right: 1px solid rgba(212, 175, 55, 0.65);
+  border-bottom: 1px solid rgba(212, 175, 55, 0.65);
+  transform: translate(-50%, -4px) rotate(45deg);
+}
+
+.circular-seat-node.is-self .seat-reaction-bubble {
+  bottom: calc(100% + 13px);
+}
+
+.seat-reaction-bubble.is-emoji {
+  padding: 2px 7px;
+}
+
+.seat-reaction-bubble-emoji {
+  font-size: 16px;
+  line-height: 1.15;
+}
+
+.seat-reaction-bubble.is-meme {
+  padding: 3px 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fde68a;
+}
+
+.seat-reaction-bubble-sound {
+  font-size: 11px;
+  line-height: 1;
+  flex: none;
+}
+
+.seat-reaction-bubble-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 84px;
+}
+
+@keyframes seatReactionPopIn {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) translateY(6px) scale(0.72);
+  }
+  70% {
+    opacity: 1;
+    transform: translateX(-50%) translateY(-2px) scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seat-reaction-bubble {
+    animation: none;
+  }
 }

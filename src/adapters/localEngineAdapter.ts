@@ -63,8 +63,16 @@ import type {
   SeanceQuestionId,
   WinOutcome,
 } from '../engine/types';
-import type { PublicRoomSummary, RoomPlayer, RoomState, VoteRevealCard } from '../server/types';
+import type {
+  PublicRoomSummary,
+  RoomPlayer,
+  RoomReactionEventPayload,
+  RoomReactionKind,
+  RoomState,
+  VoteRevealCard,
+} from '../server/types';
 import { audioController } from '../audio/audioController';
+import { getMemeSoundById, isSingleValidEmoji } from '../audio/memeSoundboard';
 
 const LOCAL_STORAGE_KEY = 'werewolf_local_game_session';
 
@@ -90,6 +98,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
   private roomState: RoomState;
   private state: GameSessionState;
   private listeners: Set<(state: GameSessionState) => void> = new Set();
+  private reactionCallback: ((evt: RoomReactionEventPayload) => void) | null = null;
   private activeLocalPlayerId?: PlayerId;
   private nextPlayerIdSeq: number = 1;
   private dayTimerInterval: number | null = null;
@@ -180,6 +189,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       nightIntroRemainingMs: null,
       currentNightTurnStartedAt: null,
       forcedEndReason: null,
+      reactionsDisabled: false,
       timers: {
         timerId: null,
         deadlineAt: null,
@@ -2693,6 +2703,77 @@ export class LocalEngineAdapter implements GameSessionAdapter {
 
   public async hostCloseRoom(): Promise<void> {
     await this.leaveRoom();
+  }
+
+  public setReactionHandler(handler: ((evt: RoomReactionEventPayload) => void) | null): void {
+    this.reactionCallback = handler;
+  }
+
+  public async hostSetReactionsEnabled(enabled: boolean): Promise<{ reactionsDisabled: boolean }> {
+    this.roomState.reactionsDisabled = !enabled;
+    this.emitState(true);
+    return { reactionsDisabled: this.roomState.reactionsDisabled };
+  }
+
+  public async sendReaction(payload: {
+    kind: RoomReactionKind;
+    emoji?: string;
+    memeId?: string;
+  }): Promise<{ cooldownUntil: number }> {
+    if (this.roomState.reactionsDisabled) {
+      throw new Error('Quản trò đã tạm tắt phản ứng vui trong phòng.');
+    }
+    if (this.roomState.timers.isPaused || this.roomState.gameState?.dayState?.isPaused) {
+      throw new Error('Ván đấu đang tạm dừng, không thể thả phản ứng.');
+    }
+    const phase = this.roomState.gameState?.phase ?? 'LOBBY';
+    if (phase === 'FIRST_NIGHT_SETUP' || phase === 'NIGHT') {
+      throw new Error('Không thể thả phản ứng vào ban đêm.');
+    }
+
+    const activePlayer = this.activeLocalPlayerId
+      ? this.roomState.players.get(this.activeLocalPlayerId)
+      : undefined;
+    const senderId: PlayerId = activePlayer?.id ?? 'host';
+    const senderName = activePlayer?.name ?? 'Quản trò';
+    const seatIndex = activePlayer ? activePlayer.seatIndex : null;
+
+    const now = Date.now();
+    if (payload.kind === 'EMOJI') {
+      const emoji = typeof payload.emoji === 'string' ? payload.emoji.trim() : '';
+      if (!emoji || !isSingleValidEmoji(emoji)) {
+        throw new Error('Chỉ chấp nhận một biểu tượng cảm xúc hợp lệ.');
+      }
+      this.reactionCallback?.({
+        id: `local_${now}_${Math.random().toString(36).slice(2, 8)}`,
+        senderId,
+        senderName,
+        seatIndex,
+        kind: 'EMOJI',
+        emoji,
+        createdAt: now,
+      });
+      return { cooldownUntil: now + 3_000 };
+    }
+
+    const memeId = typeof payload.memeId === 'string' ? payload.memeId.trim() : '';
+    const meme = memeId ? getMemeSoundById(memeId) : undefined;
+    if (!meme) {
+      throw new Error('Âm thanh meme không hợp lệ hoặc không tồn tại.');
+    }
+    this.reactionCallback?.({
+      id: `local_${now}_${Math.random().toString(36).slice(2, 8)}`,
+      senderId,
+      senderName,
+      seatIndex,
+      kind: 'MEME',
+      memeId: meme.id,
+      emoji: meme.emoji,
+      label: meme.label,
+      audioKey: meme.audioKey,
+      createdAt: now,
+    });
+    return { cooldownUntil: now + 8_000 };
   }
 
   public clearRoomClosedNotice(): void {

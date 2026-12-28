@@ -831,6 +831,8 @@ export class AudioController {
   private activeHtmlAudioUrl: string | null = null;
   private activeVoiceIgnorePolicy: boolean = false;
   private decodedBytesCache: Map<string, ArrayBuffer> = new Map();
+  private activeMemeCleanups: Set<() => void> = new Set();
+  private memeStopEpoch: number = 0;
 
   constructor() {
     this.loadVoicePrefs();
@@ -2020,6 +2022,10 @@ export class AudioController {
       if (!this.isMultiDeviceNonHost) {
         this.persistVoicePrefs();
       }
+    }
+
+    if (isEnteringNight || nextPaused) {
+      this.stopActiveMemeSounds();
     }
 
     if (prevPaused !== nextPaused) {
@@ -3691,6 +3697,257 @@ export class AudioController {
     this.playPromptAudio({ audioKey, subtitle: '', durationMs }, undefined, seq, onComplete, undefined, true);
   }
 
+  private isMemeSoundBlocked(): boolean {
+    return (
+      typeof window === 'undefined' ||
+      this.isMuted ||
+      this.isVoiceMuted ||
+      this.playbackContext.isPaused ||
+      this.playbackContext.phase === 'FIRST_NIGHT_SETUP' ||
+      this.playbackContext.phase === 'NIGHT'
+    );
+  }
+
+  private stopActiveMemeSounds(): void {
+    this.memeStopEpoch += 1;
+    if (this.activeMemeCleanups.size === 0) return;
+    const cleanups = Array.from(this.activeMemeCleanups);
+    this.activeMemeCleanups.clear();
+    for (const cleanup of cleanups) {
+      try {
+        cleanup();
+      } catch {
+        // ignore meme audio cleanup errors
+      }
+    }
+    if (!this.activeVoicePlayback && !this.loadingVoicePlayback) {
+      this.duckBGM(false);
+    }
+  }
+
+  /**
+   * Phát hiệu ứng âm thanh meme từ soundboard mà không làm gián đoạn lời dẫn đang chạy.
+   * Luôn im lặng tuyệt đối trong pha Đêm (FIRST_NIGHT_SETUP / NIGHT), khi tắt tiếng hoặc tạm dừng.
+   */
+  public playMemeSound(audioKey: string): void {
+    const trimmedKey = audioKey.trim();
+    if (!trimmedKey || this.isMemeSoundBlocked()) {
+      return;
+    }
+
+    const stopEpoch = this.memeStopEpoch;
+    const unlockPromise = this.unlockAudio();
+
+    void (async () => {
+      try {
+        const unlocked = await unlockPromise;
+        if (this.isMemeSoundBlocked() || stopEpoch !== this.memeStopEpoch) {
+          return;
+        }
+
+        // Layer 1: Web Audio API (independent one-shot source, never disrupts ongoing narration)
+        if (unlocked && this.ctx && this.ctx.state === 'running') {
+          const ctx = this.ctx;
+          const buffer = await this.loadAudioBuffer(trimmedKey, ctx);
+          if (this.isMemeSoundBlocked() || stopEpoch !== this.memeStopEpoch) {
+            return;
+          }
+          if (buffer && typeof ctx.createBufferSource === 'function') {
+            const source = ctx.createBufferSource();
+            source.buffer = buffer;
+
+            const outputNode = this.voiceGain ?? this.masterGain ?? ctx.destination;
+            let clipGain: GainNode | null = null;
+            const clipNormGain = this.getClipNormalizationGain(trimmedKey, buffer);
+            if (clipNormGain !== 1 && typeof ctx.createGain === 'function') {
+              try {
+                clipGain = ctx.createGain();
+                this.setAudioParam(clipGain.gain, clipNormGain, ctx.currentTime);
+                source.connect(clipGain);
+                clipGain.connect(outputNode);
+              } catch {
+                clipGain = null;
+                source.connect(outputNode);
+              }
+            } else {
+              source.connect(outputNode);
+            }
+
+            let finished = false;
+            let safetyTimer: ReturnType<typeof setTimeout> | null = null;
+
+            const cleanup = () => {
+              if (finished) return;
+              finished = true;
+              this.activeMemeCleanups.delete(cleanup);
+              if (safetyTimer) {
+                clearTimeout(safetyTimer);
+                safetyTimer = null;
+              }
+              source.onended = null;
+              try {
+                source.stop();
+              } catch {
+                // ignore if already ended
+              }
+              try {
+                source.disconnect();
+              } catch {
+                // ignore
+              }
+              if (clipGain) {
+                try {
+                  clipGain.disconnect();
+                } catch {
+                  // ignore
+                }
+              }
+              if (
+                this.activeMemeCleanups.size === 0 &&
+                !this.activeVoicePlayback &&
+                !this.loadingVoicePlayback
+              ) {
+                this.duckBGM(false);
+              }
+            };
+
+            source.onended = cleanup;
+            this.activeMemeCleanups.add(cleanup);
+            this.duckBGM(true);
+
+            try {
+              source.start(0);
+              const safetyMs = Math.max(4000, Math.ceil((buffer.duration || 0) * 1000) + 1500);
+              safetyTimer = setTimeout(cleanup, safetyMs);
+              return;
+            } catch {
+              cleanup();
+            }
+          }
+        }
+
+        // Layer 2: HTML5 <audio> MP3 Blob Fallback
+        const cachedBytes = this.decodedBytesCache.get(trimmedKey) ?? null;
+        const bytesResult = cachedBytes
+          ? { ok: true as const, bytes: cachedBytes }
+          : await this.fetchDecodedAudioBytes(trimmedKey);
+        if (!bytesResult.ok || this.isMemeSoundBlocked() || stopEpoch !== this.memeStopEpoch) {
+          return;
+        }
+
+        const isNarrationActive = Boolean(
+          this.activeVoicePlayback || this.loadingVoicePlayback || this.activeHtmlAudio
+        );
+        if (!isNarrationActive) {
+          const seqAtStart = this.narrationSeq;
+          this.duckBGM(true);
+          const started = await this.playHtmlAudioFallback(
+            trimmedKey,
+            bytesResult.bytes,
+            seqAtStart,
+            10000,
+            () => {
+              if (
+                this.activeMemeCleanups.size === 0 &&
+                !this.activeVoicePlayback &&
+                !this.loadingVoicePlayback
+              ) {
+                this.duckBGM(false);
+              }
+            }
+          );
+          if (
+            !started &&
+            this.activeMemeCleanups.size === 0 &&
+            !this.activeVoicePlayback &&
+            !this.loadingVoicePlayback
+          ) {
+            this.duckBGM(false);
+          }
+          return;
+        }
+
+        // Standalone HTML5 <audio> when narration is active so activeHtmlAudio/voiceSafetyTimer stay untouched
+        if (
+          typeof Audio !== 'function' ||
+          typeof Blob !== 'function' ||
+          typeof URL === 'undefined' ||
+          typeof URL.createObjectURL !== 'function'
+        ) {
+          return;
+        }
+
+        let objectUrl: string | null = null;
+        try {
+          const blob = new Blob([bytesResult.bytes], { type: 'audio/mpeg' });
+          objectUrl = URL.createObjectURL(blob);
+          const audioEl = new Audio(objectUrl);
+          (audioEl as HTMLAudioElement & { playsInline?: boolean }).playsInline = true;
+          audioEl.setAttribute?.('playsinline', '');
+          audioEl.setAttribute?.('webkit-playsinline', '');
+          audioEl.volume = Math.min(1, Math.max(0.1, this.voiceVolume || 1));
+
+          let finished = false;
+          let safetyTimer: ReturnType<typeof setTimeout> | null = null;
+          const cleanup = () => {
+            if (finished) return;
+            finished = true;
+            this.activeMemeCleanups.delete(cleanup);
+            if (safetyTimer) {
+              clearTimeout(safetyTimer);
+              safetyTimer = null;
+            }
+            audioEl.onended = null;
+            audioEl.onerror = null;
+            try {
+              audioEl.pause();
+              audioEl.removeAttribute?.('src');
+              audioEl.load?.();
+            } catch {
+              // ignore
+            }
+            if (objectUrl && typeof URL.revokeObjectURL === 'function') {
+              try {
+                URL.revokeObjectURL(objectUrl);
+              } catch {
+                // ignore
+              }
+              objectUrl = null;
+            }
+            if (
+              this.activeMemeCleanups.size === 0 &&
+              !this.activeVoicePlayback &&
+              !this.loadingVoicePlayback
+            ) {
+              this.duckBGM(false);
+            }
+          };
+
+          audioEl.onended = cleanup;
+          audioEl.onerror = cleanup;
+          this.activeMemeCleanups.add(cleanup);
+          this.duckBGM(true);
+          await audioEl.play();
+          if (this.isMemeSoundBlocked() || stopEpoch !== this.memeStopEpoch) {
+            cleanup();
+            return;
+          }
+          safetyTimer = setTimeout(cleanup, 10000);
+        } catch {
+          if (objectUrl && typeof URL.revokeObjectURL === 'function') {
+            try {
+              URL.revokeObjectURL(objectUrl);
+            } catch {
+              // ignore
+            }
+          }
+        }
+      } catch {
+        // Meme sound playback is best-effort and must never throw
+      }
+    })();
+  }
+
   /**
    * Thử loa Quản trò với tự phục hồi mute/0%, mở khóa đồng bộ trong user gesture và fallback 3 lớp:
    * Web Audio -> HTML5 <audio> MP3 Blob -> Synth Test Chime -> lỗi có ngữ cảnh tiếng Việt.
@@ -4129,6 +4386,7 @@ export class AudioController {
     this.stopSingleDeviceNightKeepAlive();
     this.activeBgmPlayback = null;
     this.pausedBgmSnapshot = null;
+    this.stopActiveMemeSounds();
     this.resetVoicePlayback();
     this.duckBGM(false);
     this.stopBGM(0);
