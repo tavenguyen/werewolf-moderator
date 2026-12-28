@@ -1,20 +1,51 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useGameSession } from '../adapters/useGameSession';
 import {
+  CUSTOM_EMOJI_MANIFEST,
+  searchCustomEmojis,
+} from '../audio/customEmojiManifest';
+import {
   DISCORD_EMOJI_CATEGORIES,
   MEME_SOUNDBOARD_ITEMS,
+  REACTION_EFFECT_OPTIONS,
   extractSingleEmoji,
   isSingleValidEmoji,
+  isValidReactionEffect,
+  resolveReactionEffect,
   searchDiscordEmojis,
+  type ReactionEffectPreference,
 } from '../audio/memeSoundboard';
 import { formatSeatBadge } from '../utils/formatSeat';
+import ReactionFloatingOverlay from './ReactionFloatingOverlay';
 import './reactionPicker.css';
 
 const RECENT_EMOJIS_STORAGE_KEY = 'werewolf_recent_emojis_v1';
+const EFFECT_PREF_STORAGE_KEY = 'werewolf_reaction_effect_v1';
 const MAX_RECENT_EMOJIS = 10;
+const STICKER_PAGE_SIZE = 32;
 const EMOJI_COOLDOWN_FALLBACK_MS = 3000;
 const MEME_COOLDOWN_FALLBACK_MS = 8000;
 const RECENT_CATEGORY_ID = 'recent';
+
+function loadEffectPreference(): ReactionEffectPreference {
+  if (typeof window === 'undefined') return 'random';
+  try {
+    const raw = window.localStorage.getItem(EFFECT_PREF_STORAGE_KEY);
+    if (!raw || raw === 'random') return 'random';
+    return isValidReactionEffect(raw) ? raw : 'random';
+  } catch {
+    return 'random';
+  }
+}
+
+function persistEffectPreference(pref: ReactionEffectPreference): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(EFFECT_PREF_STORAGE_KEY, pref);
+  } catch {
+    // Ignore storage quota / private mode failures
+  }
+}
 
 function loadRecentEmojis(): string[] {
   if (typeof window === 'undefined') return [];
@@ -49,14 +80,21 @@ function persistRecentEmojis(emojis: string[]): void {
 }
 
 export default function ReactionFloatingButton() {
-  const { state, actions, deviceMode, latestReactionToast } = useGameSession();
+  const { state, actions, deviceMode, latestReactionToast, floatingReactions } = useGameSession();
 
   const [isOpen, setIsOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<'emoji' | 'meme'>('emoji');
+  const [activeTab, setActiveTab] = useState<'sticker' | 'emoji' | 'meme'>(() =>
+    CUSTOM_EMOJI_MANIFEST.length > 0 ? 'sticker' : 'emoji'
+  );
   const [activeCategoryId, setActiveCategoryId] = useState<string>(
     DISCORD_EMOJI_CATEGORIES[0]?.id ?? 'werewolf'
   );
+  const [effectPref, setEffectPref] = useState<ReactionEffectPreference>(() =>
+    loadEffectPreference()
+  );
   const [searchQuery, setSearchQuery] = useState('');
+  const [stickerQuery, setStickerQuery] = useState('');
+  const [stickerVisibleCount, setStickerVisibleCount] = useState(STICKER_PAGE_SIZE);
   const [recentEmojis, setRecentEmojis] = useState<string[]>(() => loadRecentEmojis());
   const [cooldownUntil, setCooldownUntil] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -94,7 +132,14 @@ export default function ReactionFloatingButton() {
     !isHiddenPhase &&
     !(isActiveDayPhase && (!isCurrentPlayerAlive || isCurrentPlayerMuted));
 
-  const canShowToast = !isSingleDevice && !isHiddenPhase && latestReactionToast !== null;
+  const canShowToast =
+    !isSingleDevice &&
+    !isHiddenPhase &&
+    latestReactionToast !== null &&
+    latestReactionToast.kind === 'MEME';
+
+  const canShowFloatingOverlay =
+    !isSingleDevice && !isHiddenPhase && floatingReactions.length > 0;
 
   useEffect(() => {
     if (!canShowPicker && isOpen) {
@@ -144,6 +189,19 @@ export default function ReactionFloatingButton() {
     return searchDiscordEmojis(trimmedSearch);
   }, [trimmedSearch]);
 
+  const trimmedStickerQuery = stickerQuery.trim();
+  const filteredStickers = useMemo(() => {
+    if (CUSTOM_EMOJI_MANIFEST.length === 0) return [];
+    if (!trimmedStickerQuery) return CUSTOM_EMOJI_MANIFEST;
+    return searchCustomEmojis(trimmedStickerQuery);
+  }, [trimmedStickerQuery]);
+
+  const visibleStickers = useMemo(
+    () => filteredStickers.slice(0, stickerVisibleCount),
+    [filteredStickers, stickerVisibleCount]
+  );
+  const hasMoreStickers = filteredStickers.length > stickerVisibleCount;
+
   const activeCategory = useMemo(
     () =>
       DISCORD_EMOJI_CATEGORIES.find((cat) => cat.id === activeCategoryId) ??
@@ -159,12 +217,22 @@ export default function ReactionFloatingButton() {
     });
   };
 
+  const handleSelectEffect = (nextPref: ReactionEffectPreference) => {
+    setEffectPref(nextPref);
+    persistEffectPreference(nextPref);
+  };
+
   const handleSendEmoji = async (emoji: string) => {
     if (isSending || isCoolingDown) return;
     setIsSending(true);
     setErrorNotice(null);
     try {
-      const result = await actions.sendReaction({ kind: 'EMOJI', emoji });
+      const resolvedEffect = resolveReactionEffect(effectPref);
+      const result = await actions.sendReaction({
+        kind: 'EMOJI',
+        emoji,
+        effect: resolvedEffect,
+      });
       pushRecentEmoji(emoji);
       const nextUntil =
         result?.cooldownUntil && result.cooldownUntil > Date.now()
@@ -177,6 +245,33 @@ export default function ReactionFloatingButton() {
     } catch (err: unknown) {
       setErrorNotice(
         err instanceof Error && err.message ? err.message : 'Không thể gửi phản ứng lúc này.'
+      );
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  const handleSendCustomEmoji = async (customEmojiId: string) => {
+    if (isSending || isCoolingDown) return;
+    setIsSending(true);
+    setErrorNotice(null);
+    try {
+      const resolvedEffect = resolveReactionEffect(effectPref);
+      const result = await actions.sendReaction({
+        kind: 'CUSTOM_EMOJI',
+        customEmojiId,
+        effect: resolvedEffect,
+      });
+      const nextUntil =
+        result?.cooldownUntil && result.cooldownUntil > Date.now()
+          ? result.cooldownUntil
+          : Date.now() + EMOJI_COOLDOWN_FALLBACK_MS;
+      setNowMs(Date.now());
+      setCooldownUntil(nextUntil);
+      setIsOpen(false);
+    } catch (err: unknown) {
+      setErrorNotice(
+        err instanceof Error && err.message ? err.message : 'Không thể gửi sticker lúc này.'
       );
     } finally {
       setIsSending(false);
@@ -205,7 +300,7 @@ export default function ReactionFloatingButton() {
     }
   };
 
-  if (!canShowPicker && !canShowToast) {
+  if (!canShowPicker && !canShowToast && !canShowFloatingOverlay) {
     return null;
   }
 
@@ -216,6 +311,10 @@ export default function ReactionFloatingButton() {
 
   return (
     <>
+      {canShowFloatingOverlay && (
+        <ReactionFloatingOverlay bursts={floatingReactions} players={players} />
+      )}
+
       {canShowToast && latestReactionToast && (
         <div className="reaction-toast-layer" aria-live="polite" aria-atomic="true">
           <div key={latestReactionToast.id} className="reaction-toast-pill">
@@ -226,19 +325,13 @@ export default function ReactionFloatingButton() {
             <span className="reaction-toast-sep" aria-hidden="true">
               ·
             </span>
-            {latestReactionToast.kind === 'MEME' ? (
-              <span className="reaction-toast-payload is-meme">
-                <span aria-hidden="true">🔊</span>
-                <span>
-                  {latestReactionToast.emoji ? `${latestReactionToast.emoji} ` : ''}
-                  {latestReactionToast.label ?? 'Sound Meme'}
-                </span>
+            <span className="reaction-toast-payload is-meme">
+              <span aria-hidden="true">🔊</span>
+              <span>
+                {latestReactionToast.emoji ? `${latestReactionToast.emoji} ` : ''}
+                {latestReactionToast.label ?? 'Sound Meme'}
               </span>
-            ) : (
-              <span className="reaction-toast-payload is-emoji">
-                {latestReactionToast.emoji ?? '✨'}
-              </span>
-            )}
+            </span>
           </div>
         </div>
       )}
@@ -266,6 +359,18 @@ export default function ReactionFloatingButton() {
                     <button
                       type="button"
                       role="tab"
+                      aria-selected={activeTab === 'sticker'}
+                      className={`reaction-tab-btn ${activeTab === 'sticker' ? 'is-active' : ''}`}
+                      onClick={() => {
+                        setActiveTab('sticker');
+                        setErrorNotice(null);
+                      }}
+                    >
+                      Sticker
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
                       aria-selected={activeTab === 'emoji'}
                       className={`reaction-tab-btn ${activeTab === 'emoji' ? 'is-active' : ''}`}
                       onClick={() => {
@@ -285,7 +390,7 @@ export default function ReactionFloatingButton() {
                         setErrorNotice(null);
                       }}
                     >
-                      Sound Meme
+                      Meme
                     </button>
                   </div>
 
@@ -312,7 +417,111 @@ export default function ReactionFloatingButton() {
                   </div>
                 )}
 
-                {activeTab === 'emoji' ? (
+                {activeTab === 'sticker' ? (
+                  <>
+                    {CUSTOM_EMOJI_MANIFEST.length > 0 && (
+                      <>
+                        <div className="reaction-search-row">
+                          <input
+                            type="text"
+                            className="reaction-search-input"
+                            value={stickerQuery}
+                            onChange={(e) => {
+                              setStickerQuery(e.target.value);
+                              setStickerVisibleCount(STICKER_PAGE_SIZE);
+                            }}
+                            placeholder="Tìm sticker (VD: pepe, cat, sus...)"
+                            aria-label="Tìm sticker"
+                            autoComplete="off"
+                            spellCheck={false}
+                          />
+                        </div>
+
+                        <div
+                          className="reaction-effect-strip"
+                          role="radiogroup"
+                          aria-label="Kiểu hiệu ứng sticker"
+                        >
+                          {REACTION_EFFECT_OPTIONS.map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              role="radio"
+                              aria-checked={effectPref === opt.id}
+                              title={`Hiệu ứng: ${opt.label}`}
+                              className={`reaction-effect-chip ${
+                                effectPref === opt.id ? 'is-active' : ''
+                              }`}
+                              onClick={() => handleSelectEffect(opt.id)}
+                            >
+                              <span aria-hidden="true">{opt.icon}</span>
+                              <span>{opt.label}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
+
+                    <div className="reaction-popover-body">
+                      {CUSTOM_EMOJI_MANIFEST.length === 0 ? (
+                        <div className="reaction-sticker-empty">
+                          <p className="reaction-sticker-empty-title">Chưa có Sticker nào</p>
+                          <p className="reaction-sticker-empty-desc">
+                            Chạy lệnh sau để tải bộ sticker vào ứng dụng:
+                          </p>
+                          <code className="reaction-sticker-empty-cmd">
+                            bun scripts/fetch-emojigg.mjs --from-json=./raw-emojis.json --category=3 --limit=90 --mode=local
+                          </code>
+                        </div>
+                      ) : visibleStickers.length > 0 ? (
+                        <>
+                          <p className="reaction-section-label">
+                            {trimmedStickerQuery
+                              ? `Kết quả (${filteredStickers.length})`
+                              : `Sticker (${CUSTOM_EMOJI_MANIFEST.length})`}
+                          </p>
+                          <div className="reaction-sticker-grid">
+                            {visibleStickers.map((item) => (
+                              <button
+                                key={item.id}
+                                type="button"
+                                className="reaction-sticker-btn"
+                                disabled={isSending || isCoolingDown}
+                                title={item.title}
+                                aria-label={`Thả sticker ${item.title}`}
+                                onClick={() => void handleSendCustomEmoji(item.id)}
+                              >
+                                <img
+                                  className="reaction-sticker-img"
+                                  src={item.url}
+                                  alt={item.title}
+                                  loading="lazy"
+                                  decoding="async"
+                                  draggable={false}
+                                />
+                              </button>
+                            ))}
+                          </div>
+                          {hasMoreStickers && (
+                            <button
+                              type="button"
+                              className="reaction-sticker-loadmore"
+                              onClick={() =>
+                                setStickerVisibleCount((prev) => prev + STICKER_PAGE_SIZE)
+                              }
+                            >
+                              Xem thêm ({filteredStickers.length - visibleStickers.length})
+                            </button>
+                          )}
+                        </>
+                      ) : (
+                        <div className="reaction-empty-state">
+                          Không tìm thấy sticker phù hợp. Thử từ khóa khác nhé!
+                        </div>
+                      )}
+                    </div>
+                  </>
+                ) : activeTab === 'emoji' ? (
                   <>
                     <div className="reaction-search-row">
                       <input
@@ -335,6 +544,29 @@ export default function ReactionFloatingButton() {
                           Thả {directSingleEmoji}
                         </button>
                       )}
+                    </div>
+
+                    <div
+                      className="reaction-effect-strip"
+                      role="radiogroup"
+                      aria-label="Kiểu hiệu ứng emoji"
+                    >
+                      {REACTION_EFFECT_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={effectPref === opt.id}
+                          title={`Hiệu ứng: ${opt.label}`}
+                          className={`reaction-effect-chip ${
+                            effectPref === opt.id ? 'is-active' : ''
+                          }`}
+                          onClick={() => handleSelectEffect(opt.id)}
+                        >
+                          <span aria-hidden="true">{opt.icon}</span>
+                          <span>{opt.label}</span>
+                        </button>
+                      ))}
                     </div>
 
                     <div className="reaction-cat-strip" role="tablist" aria-label="Nhóm emoji">
@@ -498,7 +730,7 @@ export default function ReactionFloatingButton() {
               title={
                 isCoolingDown
                   ? `Phản ứng vui (chờ ${remainingCooldownSec}s)`
-                  : 'Thả emoji & Sound Meme'
+                  : 'Thả sticker, emoji & Sound Meme'
               }
               onClick={() => {
                 setErrorNotice(null);

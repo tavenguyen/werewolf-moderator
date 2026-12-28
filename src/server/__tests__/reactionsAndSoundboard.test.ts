@@ -543,4 +543,85 @@ describe('Discord-style Emoji Reactions & Meme Soundboard - Server Guards & Cool
       nowSpy.mockRestore();
     }
   });
+
+  it('chuyển tiếp effect hợp lệ và bỏ qua effect không hợp lệ/XSS mà không từ chối reaction', async () => {
+    const { roomCode, players } = await setupLobbyRoom(3);
+    const received: RoomReactionEventPayload[] = [];
+    players[0].client.on('room:reactionEvent', (evt: RoomReactionEventPayload) => {
+      received.push(evt);
+    });
+
+    // Valid effect: fountain-burst
+    const validBurst = await emitAck(players[0].client, 'room:reaction', {
+      roomCode,
+      token: players[0].token,
+      kind: 'EMOJI',
+      emoji: '🎆',
+      effect: 'fountain-burst',
+    });
+    expect(validBurst.ok).toBe(true);
+
+    // Valid effect: rain-drop
+    const validRain = await emitAck(players[1].client, 'room:reaction', {
+      roomCode,
+      token: players[1].token,
+      kind: 'EMOJI',
+      emoji: '😂',
+      effect: 'rain-drop',
+    });
+    expect(validRain.ok).toBe(true);
+
+    // Invalid / XSS effect: omitted without rejecting the reaction
+    const invalidEffect = await emitAck(players[2].client, 'room:reaction', {
+      roomCode,
+      token: players[2].token,
+      kind: 'EMOJI',
+      emoji: '🔥',
+      effect: '<script>alert(1)</script>',
+    });
+    expect(invalidEffect.ok).toBe(true);
+
+    await new Promise((r) => setImmediate(r));
+    expect(received).toHaveLength(3);
+    expect(received[0].effect).toBe('fountain-burst');
+    expect(received[1].effect).toBe('rain-drop');
+    expect(received[2].effect).toBeUndefined();
+    expect('effect' in received[2]).toBe(false);
+  });
+
+  it('từ chối CUSTOM_EMOJI có ID không hợp lệ và bỏ qua imageUrl do client gửi lên', async () => {
+    const { roomCode, players } = await setupLobbyRoom(2);
+    const received: RoomReactionEventPayload[] = [];
+    players[0].client.on('room:reactionEvent', (evt: RoomReactionEventPayload) => {
+      received.push(evt);
+    });
+
+    const missingIdRes = await emitAck(players[0].client, 'room:reaction', {
+      roomCode,
+      token: players[0].token,
+      kind: 'CUSTOM_EMOJI',
+      customEmojiId: '   ',
+      imageUrl: 'https://evil.example/xss.png',
+    });
+    expect(missingIdRes.ok).toBe(false);
+    if (!missingIdRes.ok) {
+      expect(missingIdRes.error.code).toBe('INVALID_PAYLOAD');
+    }
+
+    const unknownIdRes = await emitAck(players[0].client, 'room:reaction', {
+      roomCode,
+      token: players[0].token,
+      kind: 'CUSTOM_EMOJI',
+      customEmojiId: 'non_existent_sticker_999',
+      imageUrl: 'https://evil.example/arbitrary.png',
+    });
+    expect(unknownIdRes.ok).toBe(false);
+    if (!unknownIdRes.ok) {
+      expect(unknownIdRes.error.code).toBe('INVALID_PAYLOAD');
+      expect(unknownIdRes.error.message).toBe('Sticker không hợp lệ hoặc không có trong danh sách.');
+    }
+
+    await new Promise((r) => setImmediate(r));
+    expect(received).toHaveLength(0);
+  });
 });

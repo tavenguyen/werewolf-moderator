@@ -72,7 +72,13 @@ import type {
   VoteRevealCard,
 } from '../server/types';
 import { audioController } from '../audio/audioController';
-import { getMemeSoundById, isSingleValidEmoji } from '../audio/memeSoundboard';
+import {
+  getMemeSoundById,
+  isSingleValidEmoji,
+  isValidReactionEffect,
+  type ReactionEffectStyle,
+} from '../audio/memeSoundboard';
+import { getCustomEmojiById } from '../audio/customEmojiManifest';
 
 const LOCAL_STORAGE_KEY = 'werewolf_local_game_session';
 
@@ -2719,6 +2725,8 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     kind: RoomReactionKind;
     emoji?: string;
     memeId?: string;
+    customEmojiId?: string;
+    effect?: ReactionEffectStyle;
   }): Promise<{ cooldownUntil: number }> {
     if (this.roomState.reactionsDisabled) {
       throw new Error('Quản trò đã tạm tắt phản ứng vui trong phòng.');
@@ -2737,6 +2745,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     const senderId: PlayerId = activePlayer?.id ?? 'host';
     const senderName = activePlayer?.name ?? 'Quản trò';
     const seatIndex = activePlayer ? activePlayer.seatIndex : null;
+    const reactionEffect = isValidReactionEffect(payload.effect) ? payload.effect : undefined;
 
     const now = Date.now();
     if (payload.kind === 'EMOJI') {
@@ -2751,6 +2760,29 @@ export class LocalEngineAdapter implements GameSessionAdapter {
         seatIndex,
         kind: 'EMOJI',
         emoji,
+        ...(reactionEffect !== undefined ? { effect: reactionEffect } : {}),
+        createdAt: now,
+      });
+      return { cooldownUntil: now + 3_000 };
+    }
+
+    if (payload.kind === 'CUSTOM_EMOJI') {
+      const customEmojiId =
+        typeof payload.customEmojiId === 'string' ? payload.customEmojiId.trim() : '';
+      const customEmoji = customEmojiId ? getCustomEmojiById(customEmojiId) : undefined;
+      if (!customEmoji) {
+        throw new Error('Sticker không hợp lệ hoặc không có trong danh sách.');
+      }
+      this.reactionCallback?.({
+        id: `local_${now}_${Math.random().toString(36).slice(2, 8)}`,
+        senderId,
+        senderName,
+        seatIndex,
+        kind: 'CUSTOM_EMOJI',
+        customEmojiId: customEmoji.id,
+        label: customEmoji.title,
+        imageUrl: customEmoji.url,
+        ...(reactionEffect !== undefined ? { effect: reactionEffect } : {}),
         createdAt: now,
       });
       return { cooldownUntil: now + 3_000 };
@@ -2771,6 +2803,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
       emoji: meme.emoji,
       label: meme.label,
       audioKey: meme.audioKey,
+      ...(reactionEffect !== undefined ? { effect: reactionEffect } : {}),
       createdAt: now,
     });
     return { cooldownUntil: now + 8_000 };

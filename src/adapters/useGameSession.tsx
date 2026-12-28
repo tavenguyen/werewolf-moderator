@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import type {
   CreateRoomOptions,
   DeviceMode,
+  FloatingReactionBurst,
   GameSessionAdapter,
   GameSessionState,
   NightActionInput,
@@ -18,6 +19,23 @@ import type {
 } from '../server/types';
 import { requestWakeLock, releaseWakeLock } from '../utils/wakeLock';
 import { audioController, NARRATION_PROMPTS } from '../audio/audioController';
+import {
+  isValidReactionEffect,
+  resolveReactionEffect,
+  type ReactionEffectStyle,
+} from '../audio/memeSoundboard';
+
+const FLOATING_REACTION_TTL_MS = 3800;
+const MAX_FLOATING_BURSTS = 8;
+
+function hashStringToSeed(id: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < id.length; i += 1) {
+    hash ^= id.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
 
 const VOTE_REVEAL_AUDIO_KEYS: Record<VoteRevealCard['roleId'], string> = {
   prince: 'day_prince_reveal',
@@ -67,6 +85,7 @@ export interface GameSessionContextValue {
   presence: { onlineCount: number | null; isConnected: boolean; isConnecting: boolean };
   seatReactions: Record<PlayerId, RoomReactionEventPayload>;
   latestReactionToast: RoomReactionEventPayload | null;
+  floatingReactions: FloatingReactionBurst[];
   actions: {
     connectPresence: () => void;
     createRoom: (options: CreateRoomOptions) => Promise<{ roomCode: string }>;
@@ -138,6 +157,8 @@ export interface GameSessionContextValue {
       kind: RoomReactionKind;
       emoji?: string;
       memeId?: string;
+      customEmojiId?: string;
+      effect?: ReactionEffectStyle;
     }) => Promise<{ cooldownUntil: number }>;
     hostSetReactionsEnabled: (enabled: boolean) => Promise<{ reactionsDisabled: boolean }>;
     clearRoomClosedNotice: () => void;
@@ -211,8 +232,10 @@ export function GameSessionProvider({
   const [latestReactionToast, setLatestReactionToast] = useState<RoomReactionEventPayload | null>(
     null
   );
+  const [floatingReactions, setFloatingReactions] = useState<FloatingReactionBurst[]>([]);
   const seatReactionTimersRef = useRef<Map<PlayerId, ReturnType<typeof setTimeout>>>(new Map());
   const reactionToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const floatingTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const currentPhaseRef = useRef<GamePhase | undefined>(state.publicView?.phase);
   currentPhaseRef.current = state.publicView?.phase;
 
@@ -225,8 +248,13 @@ export function GameSessionProvider({
       clearTimeout(reactionToastTimerRef.current);
       reactionToastTimerRef.current = null;
     }
+    for (const timer of floatingTimersRef.current.values()) {
+      clearTimeout(timer);
+    }
+    floatingTimersRef.current.clear();
     setSeatReactions({});
     setLatestReactionToast(null);
+    setFloatingReactions([]);
   }, []);
   const [presence, setPresence] = useState<{
     onlineCount: number | null;
@@ -329,6 +357,42 @@ export function GameSessionProvider({
         reactionToastTimerRef.current = null;
         setLatestReactionToast((prev) => (prev?.id === evt.id ? null : prev));
       }, REACTION_TTL_MS);
+
+      const seed = hashStringToSeed(evt.id);
+      const effect: ReactionEffectStyle =
+        evt.kind === 'MEME'
+          ? isValidReactionEffect(evt.effect)
+            ? evt.effect
+            : 'fountain-burst'
+          : isValidReactionEffect(evt.effect)
+            ? evt.effect
+            : resolveReactionEffect('random', seed);
+      const burst: FloatingReactionBurst = { id: evt.id, event: evt, effect, seed };
+
+      const prevBurstTimer = floatingTimersRef.current.get(evt.id);
+      if (prevBurstTimer !== undefined) {
+        clearTimeout(prevBurstTimer);
+      }
+      setFloatingReactions((prev) => {
+        const next = [...prev.filter((item) => item.id !== evt.id), burst];
+        if (next.length > MAX_FLOATING_BURSTS) {
+          const overflow = next.slice(0, next.length - MAX_FLOATING_BURSTS);
+          for (const dropped of overflow) {
+            const t = floatingTimersRef.current.get(dropped.id);
+            if (t !== undefined) {
+              clearTimeout(t);
+              floatingTimersRef.current.delete(dropped.id);
+            }
+          }
+          return next.slice(next.length - MAX_FLOATING_BURSTS);
+        }
+        return next;
+      });
+      const burstTimer = setTimeout(() => {
+        floatingTimersRef.current.delete(evt.id);
+        setFloatingReactions((prev) => prev.filter((item) => item.id !== evt.id));
+      }, FLOATING_REACTION_TTL_MS);
+      floatingTimersRef.current.set(evt.id, burstTimer);
 
       if (evt.kind === 'MEME' && evt.audioKey) {
         (
@@ -1238,6 +1302,8 @@ export function GameSessionProvider({
         kind: RoomReactionKind;
         emoji?: string;
         memeId?: string;
+        customEmojiId?: string;
+        effect?: ReactionEffectStyle;
       }) => {
         if (!activeAdapter.sendReaction) {
           throw new Error('Chế độ hiện tại chưa hỗ trợ phản ứng vui.');
@@ -1295,6 +1361,7 @@ export function GameSessionProvider({
     presence,
     seatReactions,
     latestReactionToast,
+    floatingReactions,
     actions,
   };
 

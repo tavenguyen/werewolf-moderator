@@ -272,3 +272,56 @@ export function extractSingleEmoji(raw: string): string {
   }
   return '';
 }
+
+export type ReactionEffectStyle =
+  | 'float-sway'
+  | 'fountain-burst'
+  | 'rain-drop'
+  | 'diagonal-zip'
+  | 'pop-bounce'
+  | 'orbit-spin';
+
+export type ReactionEffectPreference = 'random' | ReactionEffectStyle;
+
+export interface ReactionEffectOption {
+  readonly id: ReactionEffectPreference;
+  readonly label: string;
+  readonly icon: string;
+}
+
+export const REACTION_EFFECT_STYLES: readonly ReactionEffectStyle[] = [
+  'float-sway',
+  'fountain-burst',
+  'rain-drop',
+  'diagonal-zip',
+  'pop-bounce',
+  'orbit-spin',
+];
+
+export const REACTION_EFFECT_OPTIONS: readonly ReactionEffectOption[] = [
+  { id: 'random', label: 'Ngẫu nhiên', icon: '🎲' },
+  { id: 'float-sway', label: 'Bay', icon: '🎈' },
+  { id: 'fountain-burst', label: 'Pháo', icon: '🎆' },
+  { id: 'rain-drop', label: 'Mưa', icon: '🌧️' },
+  { id: 'diagonal-zip', label: 'Chéo', icon: '⚡' },
+  { id: 'pop-bounce', label: 'Nổ', icon: '💥' },
+  { id: 'orbit-spin', label: 'Xoay', icon: '🌀' },
+];
+
+export function isValidReactionEffect(value: unknown): value is ReactionEffectStyle {
+  return typeof value === 'string' && (REACTION_EFFECT_STYLES as readonly string[]).includes(value);
+}
+
+export function resolveReactionEffect(
+  pref: ReactionEffectPreference | undefined,
+  seed?: number
+): ReactionEffectStyle {
+  if (pref && pref !== 'random' && isValidReactionEffect(pref)) {
+    return pref;
+  }
+  const idx =
+    typeof seed === 'number' && Number.isFinite(seed)
+      ? Math.abs(Math.floor(seed)) % REACTION_EFFECT_STYLES.length
+      : Math.floor(Math.random() * REACTION_EFFECT_STYLES.length);
+  return REACTION_EFFECT_STYLES[idx];
+}

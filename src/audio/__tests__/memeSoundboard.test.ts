@@ -2,9 +2,13 @@ import { describe, expect, it } from 'bun:test';
 import {
   DISCORD_EMOJI_CATEGORIES,
   MEME_SOUNDBOARD_ITEMS,
+  REACTION_EFFECT_OPTIONS,
+  REACTION_EFFECT_STYLES,
   extractSingleEmoji,
   getMemeSoundById,
   isSingleValidEmoji,
+  isValidReactionEffect,
+  resolveReactionEffect,
   searchDiscordEmojis,
 } from '../memeSoundboard';
 import { AudioController } from '../audioController';
@@ -87,6 +91,54 @@ describe('memeSoundboard manifest & Discord emoji catalog', () => {
 
     const all = DISCORD_EMOJI_CATEGORIES.flatMap((c) => c.items);
     expect(searchDiscordEmojis('')).toHaveLength(all.length);
+  });
+
+  it('REACTION_EFFECT_STYLES, REACTION_EFFECT_OPTIONS, isValidReactionEffect và resolveReactionEffect hoạt động đúng', () => {
+    expect(REACTION_EFFECT_STYLES).toEqual([
+      'float-sway',
+      'fountain-burst',
+      'rain-drop',
+      'diagonal-zip',
+      'pop-bounce',
+      'orbit-spin',
+    ]);
+
+    expect(REACTION_EFFECT_OPTIONS).toHaveLength(REACTION_EFFECT_STYLES.length + 1);
+    expect(REACTION_EFFECT_OPTIONS[0]).toEqual({
+      id: 'random',
+      label: 'Ngẫu nhiên',
+      icon: '🎲',
+    });
+    for (const style of REACTION_EFFECT_STYLES) {
+      expect(isValidReactionEffect(style)).toBe(true);
+      expect(REACTION_EFFECT_OPTIONS.some((opt) => opt.id === style)).toBe(true);
+    }
+
+    expect(isValidReactionEffect('random')).toBe(false);
+    expect(isValidReactionEffect('invalid')).toBe(false);
+    expect(isValidReactionEffect('<script>alert(1)</script>')).toBe(false);
+    expect(isValidReactionEffect(null)).toBe(false);
+    expect(isValidReactionEffect(undefined)).toBe(false);
+    expect(isValidReactionEffect(123)).toBe(false);
+
+    // Explicit valid preference always returns itself
+    for (const style of REACTION_EFFECT_STYLES) {
+      expect(resolveReactionEffect(style, 0)).toBe(style);
+      expect(resolveReactionEffect(style, 999)).toBe(style);
+    }
+
+    // Random or undefined preference with seed is deterministic
+    expect(resolveReactionEffect('random', 0)).toBe(REACTION_EFFECT_STYLES[0]);
+    expect(resolveReactionEffect('random', 1)).toBe(REACTION_EFFECT_STYLES[1]);
+    expect(resolveReactionEffect('random', 6)).toBe(REACTION_EFFECT_STYLES[0]);
+    expect(resolveReactionEffect('random', -2)).toBe(REACTION_EFFECT_STYLES[2]);
+    expect(resolveReactionEffect(undefined, 3.9)).toBe(REACTION_EFFECT_STYLES[3]);
+
+    // Without seed always returns a valid style
+    for (let i = 0; i < 20; i += 1) {
+      expect(isValidReactionEffect(resolveReactionEffect('random'))).toBe(true);
+      expect(isValidReactionEffect(resolveReactionEffect(undefined))).toBe(true);
+    }
   });
 });
 
