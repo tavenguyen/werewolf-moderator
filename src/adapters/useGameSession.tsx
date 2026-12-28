@@ -238,6 +238,8 @@ export function GameSessionProvider({
   const floatingTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const currentPhaseRef = useRef<GamePhase | undefined>(state.publicView?.phase);
   currentPhaseRef.current = state.publicView?.phase;
+  const isHostRef = useRef<boolean>(state.isHost);
+  isHostRef.current = state.isHost;
 
   const clearAllReactions = useCallback(() => {
     for (const timer of seatReactionTimersRef.current.values()) {
@@ -394,7 +396,16 @@ export function GameSessionProvider({
       }, FLOATING_REACTION_TTL_MS);
       floatingTimersRef.current.set(evt.id, burstTimer);
 
-      if (evt.kind === 'MEME' && evt.audioKey) {
+      const isDayPhase =
+        phase === 'DAY_DISCUSS' ||
+        phase === 'DAY_VOTE' ||
+        phase === 'DAY_RUNOFF' ||
+        phase === 'DAY_MAYOR_ELECTION';
+      if (
+        evt.kind === 'MEME' &&
+        evt.audioKey &&
+        (deviceMode === 'SINGLE_DEVICE' || isHostRef.current || isDayPhase)
+      ) {
         (
           audioController as typeof audioController & {
             playMemeSound?: (audioKey: string) => void;

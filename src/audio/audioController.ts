@@ -3698,13 +3698,18 @@ export class AudioController {
   }
 
   private isMemeSoundBlocked(): boolean {
+    const phase = this.playbackContext.phase;
+    const isDayPhase = phase !== null && DAY_PHASES.has(phase);
     return (
       typeof window === 'undefined' ||
       this.isMuted ||
       this.isVoiceMuted ||
       this.playbackContext.isPaused ||
-      this.playbackContext.phase === 'FIRST_NIGHT_SETUP' ||
-      this.playbackContext.phase === 'NIGHT'
+      phase === 'FIRST_NIGHT_SETUP' ||
+      phase === 'NIGHT' ||
+      // Ở sảnh chờ / tổng kết chỉ máy Host phát loa chung để tránh dội tiếng.
+      // Trong pha Ngày thì mọi máy (đang bật tiếng) đều nghe được.
+      (this.isMultiDeviceNonHost && !isDayPhase)
     );
   }
 
