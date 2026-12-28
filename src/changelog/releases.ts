@@ -1,8 +1,26 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.18.1' as const;
+export const APP_VERSION = 'v3.19.0' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.19.0',
+    releaseType: 'minor',
+    date: '2026-12-28',
+    title: 'Đủ voice 3 vai mới & bộ 28 Sound Meme tiếng Việt',
+    items: [
+      {
+        id: 'v3190-missing-role-voices',
+        tag: 'audio',
+        summary: 'Bổ sung đủ 3 giọng gọi vai còn thiếu cho Kỵ Sĩ Đêm, Sói Trù Yểm và tiếng hú ban ngày của Sói Đầu Đàn.',
+      },
+      {
+        id: 'v3190-vietnamese-meme-soundboard-28',
+        tag: 'update',
+        summary: 'Thêm 27 câu Sound Meme tiếng Việt quen thuộc (nâng tổng số lên 28 nút trong tab Meme) như Ảo thật đấy, Đéo tin, Còn đúng cái nịt, Đừng có bốc phét, Cực kỳ thuyết phục, Sự lươn lẹo, Hơn 70 tuổi chưa gặp... Đã nén gọn nhẹ chỉ ~773 KB cho cả bộ.',
+      },
+    ],
+  },
   {
     version: 'v3.18.1',
     releaseType: 'patch',
