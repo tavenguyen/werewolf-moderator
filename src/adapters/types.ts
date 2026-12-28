@@ -2,6 +2,7 @@ import type {
   HostBoardView,
   PlayerPrivateView,
   PostGameView,
+  PublicRoomSummary,
   PublicRoomView,
   TimerSnapshotPayload,
 } from '../server/types';
@@ -58,6 +59,7 @@ export interface CreateRoomOptions {
   deviceMode?: DeviceMode;
   hostMode?: HostMode;
   initialPlayerCount?: number;
+  password?: string;
 }
 
 export interface NightActionInput {
@@ -81,7 +83,12 @@ export interface GameSessionAdapter {
   subscribe(listener: (state: GameSessionState) => void): () => void;
 
   createRoom(options: CreateRoomOptions): Promise<{ roomCode: string }>;
-  joinRoom(roomCode: string, username: string): Promise<{ playerId: PlayerId; seatIndex: number }>;
+  joinRoom(
+    roomCode: string,
+    username: string,
+    options?: { password?: string; inviteToken?: string }
+  ): Promise<{ playerId: PlayerId; seatIndex: number }>;
+  fetchRoomList?(): Promise<PublicRoomSummary[]>;
   resumeSession(): Promise<boolean>;
   resumeSessionWithResult?(): Promise<ResumeSessionResult>;
   hasRecoverableSession?(): boolean;

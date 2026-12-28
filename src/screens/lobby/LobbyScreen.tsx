@@ -62,6 +62,18 @@ export default function LobbyScreen({
   const myPlayerId = state.playerId || state.privateView?.playerId || null;
   const authoritativeHostPlayerId =
     publicViewWithHost?.hostPlayerId ?? state.hostView?.hostPlayerId ?? null;
+  const hostViewWithPassword = state.hostView as
+    | (typeof state.hostView & { roomPassword?: string | null; invitePassToken?: string | null })
+    | null;
+  const privateViewWithPassword = state.privateView as
+    | (typeof state.privateView & { roomPassword?: string | null; invitePassToken?: string | null })
+    | null;
+  const roomPassword = state.isHost
+    ? (hostViewWithPassword?.roomPassword ?? privateViewWithPassword?.roomPassword ?? null)
+    : null;
+  const invitePassToken = state.isHost
+    ? (hostViewWithPassword?.invitePassToken ?? privateViewWithPassword?.invitePassToken ?? null)
+    : null;
 
   // Tabs on Mobile
   const [activeMobileTab, setActiveMobileTab] = useState<'players' | 'deck'>('players');
@@ -84,6 +96,8 @@ export default function LobbyScreen({
   const [notice, setNotice] = useState('');
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedPassword, setCopiedPassword] = useState(false);
+  const [showRoomPassword, setShowRoomPassword] = useState(false);
   const [newPlayerName, setNewPlayerName] = useState('');
   const [editingPlayerId, setEditingPlayerId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
@@ -211,10 +225,11 @@ export default function LobbyScreen({
     return isAdv ? acc + (count || 0) : acc;
   }, 0);
 
+  const inviteQuery = invitePassToken ? `&invite=${encodeURIComponent(invitePassToken)}` : '';
   const joinDeepLink =
     typeof window !== 'undefined'
-      ? `${window.location.origin}/?room=${roomCode}`
-      : `http://localhost:5173/?room=${roomCode}`;
+      ? `${window.location.origin}/?room=${roomCode}${inviteQuery}`
+      : `http://localhost:5173/?room=${roomCode}${inviteQuery}`;
 
   const handleCopyDeepLink = async () => {
     try {
@@ -223,6 +238,18 @@ export default function LobbyScreen({
       setTimeout(() => setCopiedLink(false), 2000);
     } catch {
       setNotice(`Link vào bàn: ${joinDeepLink}`);
+    }
+  };
+
+  const handleCopyRoomAndPassword = async () => {
+    if (!roomPassword) return;
+    const text = `Phòng #${roomCode} · Mật khẩu: ${roomPassword}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedPassword(true);
+      setTimeout(() => setCopiedPassword(false), 2000);
+    } catch {
+      setNotice(text);
     }
   };
 
@@ -556,8 +583,70 @@ export default function LobbyScreen({
             {/* Multi-Device: Compact Share Bar */}
             {!isSingleDevice && (
               <div className="compact-share-bar">
-                <div className="share-room-meta">
+                <div className="share-room-meta" style={{ flexWrap: 'wrap' }}>
                   <span className="share-room-code">Bàn #{roomCode}</span>
+                  {state.isHost && roomPassword && (
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        padding: '2px 8px',
+                        borderRadius: 999,
+                        border: '1px solid rgba(201, 134, 56, 0.42)',
+                        background: 'rgba(201, 134, 56, 0.12)',
+                        color: '#f5d7a3',
+                        fontSize: 11,
+                        fontWeight: 700,
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      <GameIcon name="lock" size={11} />
+                      <span>
+                        Mật khẩu:{' '}
+                        <span style={{ fontFamily: 'monospace', letterSpacing: '0.08em' }}>
+                          {showRoomPassword ? roomPassword : '••••'}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowRoomPassword((prev) => !prev)}
+                        aria-label={showRoomPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                        title={showRoomPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          padding: 2,
+                          marginLeft: 1,
+                          border: 0,
+                          background: 'transparent',
+                          color: 'inherit',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {showRoomPassword ? (
+                          <svg
+                            width={13}
+                            height={13}
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth={2}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                            <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                            <path d="M1 1l22 22" />
+                          </svg>
+                        ) : (
+                          <GameIcon name="eye" size={13} />
+                        )}
+                      </button>
+                    </span>
+                  )}
                   {state.publicView?.isLobbyLocked && (
                     <span className="share-room-lock-badge">Đã khóa</span>
                   )}
@@ -570,6 +659,19 @@ export default function LobbyScreen({
                   >
                     {copiedLink ? <><GameIcon name="check" size={14} /> Đã chép</> : 'Sao chép link'}
                   </button>
+                  {state.isHost && roomPassword && (
+                    <button
+                      type="button"
+                      className="share-btn copy-btn"
+                      onClick={() => void handleCopyRoomAndPassword()}
+                    >
+                      {copiedPassword ? (
+                        <><GameIcon name="check" size={14} /> Đã chép</>
+                      ) : (
+                        'Copy mã + MK'
+                      )}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="share-btn qr-btn"

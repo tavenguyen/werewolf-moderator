@@ -63,7 +63,7 @@ import type {
   SeanceQuestionId,
   WinOutcome,
 } from '../engine/types';
-import type { RoomPlayer, RoomState, VoteRevealCard } from '../server/types';
+import type { PublicRoomSummary, RoomPlayer, RoomState, VoteRevealCard } from '../server/types';
 import { audioController } from '../audio/audioController';
 
 const LOCAL_STORAGE_KEY = 'werewolf_local_game_session';
@@ -512,7 +512,8 @@ export class LocalEngineAdapter implements GameSessionAdapter {
 
   public async joinRoom(
     _roomCode: string,
-    username: string
+    username: string,
+    _options?: { password?: string; inviteToken?: string }
   ): Promise<{ playerId: PlayerId; seatIndex: number }> {
     const seq = this.nextPlayerIdSeq++;
     const seatIndex = this.roomState.players.size + 1;
@@ -531,6 +532,10 @@ export class LocalEngineAdapter implements GameSessionAdapter {
     this.activeLocalPlayerId = id;
     this.emitState();
     return { playerId: id, seatIndex };
+  }
+
+  public async fetchRoomList(): Promise<PublicRoomSummary[]> {
+    return [];
   }
 
   public async leaveRoom(): Promise<void> {

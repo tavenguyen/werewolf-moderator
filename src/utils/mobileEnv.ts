@@ -72,6 +72,66 @@ export function extractRoomCodeFromInput(raw: string): string {
 }
 
 /**
+ * Sinh mã PIN ngẫu nhiên 4 chữ số cho phòng online, tránh 4 chữ số trùng nhau
+ * (ví dụ: 0000, 1111, ..., 9999). Ưu tiên `crypto.getRandomValues` khi khả dụng.
+ */
+export function generateRandomRoomPin(): string {
+  const randomDigit = (): number => {
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      const buf = new Uint32Array(1);
+      crypto.getRandomValues(buf);
+      return buf[0] % 10;
+    }
+    return Math.floor(Math.random() * 10);
+  };
+
+  for (let attempt = 0; attempt < 16; attempt += 1) {
+    const pin = `${randomDigit()}${randomDigit()}${randomDigit()}${randomDigit()}`;
+    if (!/^(\d)\1{3}$/.test(pin)) {
+      return pin;
+    }
+  }
+  return '4829';
+}
+
+/**
+ * Chỉ giữ lại tối đa 4 chữ số từ chuỗi người dùng nhập hoặc dán
+ * (ví dụ: "Mật khẩu: 7392" -> "7392").
+ */
+export function extractDigitsPin(raw: string): string {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/\D/g, '').slice(0, 4);
+}
+
+/**
+ * Trích xuất query param `invite` nếu người dùng dán URL hoặc chuỗi query.
+ * Trả về chuỗi rỗng nếu không tìm thấy.
+ */
+export function extractInviteTokenFromInput(raw: string): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+
+  try {
+    const url = new URL(trimmed);
+    const invite = url.searchParams.get('invite')?.trim() ?? '';
+    if (invite) return invite;
+  } catch {
+    // Không phải full URL, thử parse như query string
+  }
+
+  const queryStart = trimmed.indexOf('?');
+  const candidate = queryStart >= 0 ? trimmed.slice(queryStart + 1) : trimmed;
+  if (candidate.includes('invite=')) {
+    const params = new URLSearchParams(candidate);
+    const invite = params.get('invite')?.trim() ?? '';
+    if (invite) return invite;
+  }
+
+  return '';
+}
+
+/**
  * Chuẩn hóa tên người chơi:
  * - Chuẩn hóa Unicode NFC (tránh lệch NFD/NFC khi kiểm tra trùng tên)
  * - Loại bỏ ký tự điều khiển & ký tự zero-width

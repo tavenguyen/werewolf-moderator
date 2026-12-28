@@ -10,7 +10,7 @@ import type {
 import { SocketAdapter } from './socketAdapter';
 import { LocalEngineAdapter } from './localEngineAdapter';
 import type { GamePhase, PlayerId, RoomSettings, SeanceQuestionId, WinOutcome } from '../engine/types';
-import type { VoteRevealCard } from '../server/types';
+import type { PublicRoomSummary, VoteRevealCard } from '../server/types';
 import { requestWakeLock, releaseWakeLock } from '../utils/wakeLock';
 import { audioController, NARRATION_PROMPTS } from '../audio/audioController';
 
@@ -63,7 +63,12 @@ export interface GameSessionContextValue {
   actions: {
     connectPresence: () => void;
     createRoom: (options: CreateRoomOptions) => Promise<{ roomCode: string }>;
-    joinRoom: (roomCode: string, username: string) => Promise<{ playerId: PlayerId; seatIndex: number }>;
+    joinRoom: (
+      roomCode: string,
+      username: string,
+      options?: { password?: string; inviteToken?: string }
+    ) => Promise<{ playerId: PlayerId; seatIndex: number }>;
+    fetchRoomList: () => Promise<PublicRoomSummary[]>;
     resumeSession: () => Promise<boolean>;
     resumeSessionWithResult: () => Promise<ResumeSessionResult>;
     acceptPendingResume: () => Promise<ResumeSessionResult>;
@@ -881,7 +886,11 @@ export function GameSessionProvider({
         }
         return result;
       },
-      joinRoom: async (roomCode: string, username: string) => {
+      joinRoom: async (
+        roomCode: string,
+        username: string,
+        options?: { password?: string; inviteToken?: string }
+      ) => {
         userActionStartedRef.current += 1;
         setIsAutoResumed(false);
         setPendingResumePrompt(null);
@@ -893,7 +902,10 @@ export function GameSessionProvider({
           }
         }
         setDeviceMode('MULTI_DEVICE');
-        return socketAdapter.joinRoom(roomCode, username);
+        return socketAdapter.joinRoom(roomCode, username, options);
+      },
+      fetchRoomList: async () => {
+        return socketAdapter.fetchRoomList();
       },
       resumeSessionWithResult,
       resumeSession: async () => {
