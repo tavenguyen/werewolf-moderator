@@ -1,8 +1,36 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.17.0' as const;
+export const APP_VERSION = 'v3.18.0' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.18.0',
+    releaseType: 'minor',
+    date: '2026-12-28',
+    title: 'Tách tab Sticker/GIF/Meme, Lưu tủ riêng & đồng bộ loa pha Ngày',
+    items: [
+      {
+        id: 'v3180-split-sticker-gif-meme-tabs',
+        tag: 'update',
+        summary: 'Tách bảng phản ứng thành 3 tab rõ ràng: Sticker (90 ảnh tĩnh meme), GIF (35 ảnh động) và Meme (âm thanh vui). Mỗi tab nhớ riêng bộ tìm kiếm và chỉ tải ảnh khi bạn mở tab đó nên cuộn rất nhẹ trên điện thoại 4G.',
+      },
+      {
+        id: 'v3180-personal-saved-stickers',
+        tag: 'update',
+        summary: 'Thêm nút Lưu tủ ngay cạnh ô tìm kiếm để mỗi người tự ghim tối đa 24 sticker hoặc GIF yêu thích lên đầu bảng (lưu sẵn trên máy, sang phòng khác vẫn còn). Bảng cũng tự nhớ 8 mục bạn vừa dùng gần đây để bấm lại nhanh, không bị trùng với mục Đã lưu.',
+      },
+      {
+        id: 'v3180-day-meme-audio-and-sync-toast',
+        tag: 'audio',
+        summary: 'Sửa lại cách phát tiếng Sound Meme cho hợp khi chơi thật: ở sảnh chờ và màn tổng kết chỉ loa máy Chủ phòng phát để tránh dội tiếng lệch nhịp; sang pha Ngày mọi máy đang bật tiếng đều nghe được. Thanh thông báo tên câu meme cũng được đưa lên lớp trên cùng để mọi người trong phòng thấy đồng bộ.',
+      },
+      {
+        id: 'v3180-ui-polish-folk-horror',
+        tag: 'ux',
+        summary: 'Làm gọn giao diện bảng phản ứng theo đúng tông tối của game: thay các icon emoji rời trên nút mở bảng và thông báo bằng nét vẽ đồng bộ, bỏ bớt ký hiệu trang trí thừa để dễ nhìn trong phòng tối.',
+      },
+    ],
+  },
   {
     version: 'v3.17.0',
     releaseType: 'minor',
@@ -12,12 +40,12 @@ export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
       {
         id: 'v3170-custom-sticker-and-gif-pack',
         tag: 'update',
-        summary: 'Tách rõ 3 tab Sticker (90 PNG meme), GIF (35 ảnh động) và Meme âm thanh; cho phép lưu tối đa 24 mục yêu thích riêng ngay trên máy, tự nhớ mục dùng gần đây và chia trang 32 ảnh/lượt cho mượt trên 4G.',
+        summary: 'Bổ sung 125 sticker meme và GIF động phổ biến (90 ảnh PNG và 35 GIF), chia trang 32 ảnh mỗi lượt và tự tải lười khi mở bảng để giữ máy nhẹ khi chơi qua 4G.',
       },
       {
         id: 'v3170-floating-emoji-effects',
         tag: 'update',
-        summary: 'Sticker bay trôi tự do khắp màn hình với 6 kiểu chuyển động hoàn toàn ngẫu nhiên (bỏ thanh chọn kiểu thủ công cho gọn), không kèm tên trên hạt.',
+        summary: 'Sticker và GIF bay trôi tự do khắp màn hình với 6 kiểu chuyển động ngẫu nhiên (bay lắc lư, pháo chùm, mưa rơi, lướt chéo, nổ tung, xoay lốc) và không hiện tên đè lên hình bay cho thoáng mắt.',
       },
       {
         id: 'v3170-glowing-seat-highlight',
@@ -32,7 +60,7 @@ export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
       {
         id: 'v3170-fix-reduced-motion-and-overlay',
         tag: 'fix',
-        summary: 'Sửa lỗi sticker không hiện bay ra trên máy bật Giảm chuyển động / Tiết kiệm pin, đưa lớp hiệu ứng và thông báo Sound Meme lên trên cùng màn hình để mọi máy thấy đồng bộ, tự ẩn ảnh lỗi khi mạng yếu; Sound Meme chỉ phát ở loa Chủ phòng khi ở sảnh chờ và phát trên mọi máy đang bật tiếng trong pha Ngày.',
+        summary: 'Sửa lỗi sticker không hiện bay ra trên điện thoại hoặc máy tính đang bật Giảm chuyển động / Tiết kiệm pin; đưa lớp hiệu ứng lên trên cùng để không bị cắt khung và tự ẩn ảnh lỗi khi mạng yếu.',
       },
     ],
   },
