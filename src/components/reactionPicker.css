@@ -466,6 +466,11 @@
   cursor: not-allowed;
 }
 
+.reaction-sticker-btn.is-broken {
+  opacity: 0.25;
+  pointer-events: none;
+}
+
 .reaction-sticker-img {
   max-width: 32px;
   max-height: 32px;
@@ -622,61 +627,11 @@
   }
 }
 
-/* Reaction effect style selector strip */
-.reaction-effect-strip {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 10px 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  flex: none;
-}
-
-.reaction-effect-strip::-webkit-scrollbar {
-  display: none;
-}
-
-.reaction-effect-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 26px;
-  padding: 0 8px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--muted, #a39b8e);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  flex: none;
-  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
-}
-
-.reaction-effect-chip:hover {
-  background: rgba(255, 255, 255, 0.09);
-  color: var(--parchment, #ede7dc);
-}
-
-.reaction-effect-chip.is-active {
-  background: rgba(201, 134, 56, 0.24);
-  border-color: rgba(212, 175, 55, 0.62);
-  color: #fde68a;
-}
-
-.reaction-effect-chip:focus-visible {
-  outline: 2px solid var(--lantern, #c98638);
-  outline-offset: 1px;
-}
-
 /* Fullscreen floating emoji overlay (non-blocking, GPU-only) */
 .reaction-floating-overlay {
   position: fixed;
   inset: 0;
-  z-index: 405;
+  z-index: 950;
   pointer-events: none;
   overflow: hidden;
 }
@@ -726,23 +681,6 @@
 .rx-particle.is-sub .rx-particle-glyph,
 .rx-particle.is-sub .rx-particle-img {
   filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.36));
-}
-
-.rx-particle-label {
-  max-width: 118px;
-  padding: 2px 7px;
-  border-radius: 999px;
-  border: 1px solid rgba(201, 134, 56, 0.42);
-  background: rgba(14, 16, 22, 0.78);
-  color: #f3d59c;
-  font-size: 10.5px;
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.42);
 }
 
 .rx-effect-float-sway {
@@ -963,8 +901,7 @@
   .reaction-emoji-btn,
   .reaction-sticker-btn,
   .reaction-sticker-loadmore,
-  .reaction-meme-btn,
-  .reaction-effect-chip {
+  .reaction-meme-btn {
     animation: none;
     transition: none;
   }
@@ -977,14 +914,14 @@
   .rx-effect-pop-bounce.is-main,
   .rx-effect-pop-bounce.is-sub,
   .rx-effect-orbit-spin {
-    animation-name: rxReducedFade;
-    animation-duration: 2200ms;
-    animation-timing-function: ease;
-    transform: translate3d(-50%, -50%, 0);
-  }
-
-  .rx-particle.rx-effect-rain-drop {
-    top: 32%;
+    animation-name: rxReducedFade !important;
+    animation-duration: 2200ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    animation-fill-mode: both !important;
+    animation-timing-function: ease !important;
+    top: 42% !important;
+    transform: translate3d(-50%, -50%, 0) !important;
   }
 
   .rx-particle.is-sub {

@@ -1,8 +1,41 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.16.0' as const;
+export const APP_VERSION = 'v3.17.0' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.17.0',
+    releaseType: 'minor',
+    date: '2026-12-28',
+    title: 'Sticker Meme & GIF động bay trôi tự do',
+    items: [
+      {
+        id: 'v3170-custom-sticker-and-gif-pack',
+        tag: 'update',
+        summary: '125 sticker meme và GIF động phổ biến (90 PNG + 35 GIF), chia trang 32 ảnh/lượt, tải lười khi mở tab cho mượt trên 4G; gọn lại chỉ còn 2 tab Sticker và Meme.',
+      },
+      {
+        id: 'v3170-floating-emoji-effects',
+        tag: 'update',
+        summary: 'Sticker bay trôi tự do khắp màn hình với 6 kiểu chuyển động hoàn toàn ngẫu nhiên (bỏ thanh chọn kiểu thủ công cho gọn), không kèm tên trên hạt.',
+      },
+      {
+        id: 'v3170-glowing-seat-highlight',
+        tag: 'ux',
+        summary: 'Khi ai đó thả phản ứng, viền và tên ghế của người đó trên Vòng tròn ghế sáng vàng lên để cả bàn nhận ra ngay.',
+      },
+      {
+        id: 'v3170-soundboard-tao-la-bo',
+        tag: 'audio',
+        summary: 'Thêm Sound Meme "Tao là bố của chúng mày" vào tab Meme.',
+      },
+      {
+        id: 'v3170-fix-reduced-motion-and-overlay',
+        tag: 'fix',
+        summary: 'Sửa lỗi sticker không hiện bay ra trên điện thoại/máy tính bật chế độ Giảm chuyển động hoặc Tiết kiệm pin, đồng thời đưa lớp hiệu ứng lên trên cùng màn hình để không bị cắt khung và tự ẩn ảnh lỗi khi mạng yếu.',
+      },
+    ],
+  },
   {
     version: 'v3.16.0',
     releaseType: 'minor',
