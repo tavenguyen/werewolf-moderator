@@ -9,12 +9,34 @@ export interface MemeSoundItem {
 // 1. Thả file .mp3 vào thư mục nguồn audio và chạy `bun run pack:audio` để tạo key trong audioManifest.
 // 2. Thêm phần tử { id, label, emoji, audioKey } vào mảng MEME_SOUNDBOARD_ITEMS bên dưới.
 export const MEME_SOUNDBOARD_ITEMS: readonly MemeSoundItem[] = [
-  {
-    id: 'tao_la_bo',
-    label: 'Tao là bố của chúng mày',
-    emoji: '😎',
-    audioKey: 'hunter_death_taunt',
-  },
+  { id: 'tao_la_bo', label: 'Tao là bố của chúng mày', emoji: '😎', audioKey: 'hunter_death_taunt' },
+  { id: 'ao_that_day', label: 'Ảo thật đấy', emoji: '🤨', audioKey: 'meme_ao_that_day' },
+  { id: 'oi_gioi_oi', label: 'Ối giời ôi', emoji: '😱', audioKey: 'meme_oi_gioi_oi' },
+  { id: 'chet_cha_bay_gio', label: 'Chết cha bây giờ', emoji: '💀', audioKey: 'meme_chet_cha_bay_gio' },
+  { id: 'ghe', label: 'Ghê chưa', emoji: '🥶', audioKey: 'meme_ghe' },
+  { id: 'cuoi_lan_lon', label: 'Cười mất xác', emoji: '🤣', audioKey: 'meme_cuoi_lan_lon' },
+  { id: 'hao_han', label: 'Thế mới là hảo hán', emoji: '👏', audioKey: 'meme_hao_han' },
+  { id: 'so_qua', label: 'Sợ quá sợ quá', emoji: '🫣', audioKey: 'meme_so_qua' },
+  { id: 'deo_tin', label: 'Đéo tin', emoji: '🧢', audioKey: 'meme_deo_tin' },
+  { id: 'may_lua_bo', label: 'Mày lừa bố mày', emoji: '😡', audioKey: 'meme_may_lua_bo' },
+  { id: 'tham_lam', label: 'Tham lam', emoji: '😈', audioKey: 'meme_tham_lam' },
+  { id: 'ngu_dot', label: 'Ngu dốt', emoji: '🤦', audioKey: 'meme_ngu_dot' },
+  { id: 'nhieu_thang_thay', label: 'Nhiều thằng thấy rồi', emoji: '👀', audioKey: 'meme_nhieu_thang_thay' },
+  { id: 'con_cai_nit', label: 'Còn đúng cái nịt', emoji: '💀', audioKey: 'meme_con_cai_nit' },
+  { id: 'xach_balo_di', label: 'Xách ba lô đi', emoji: '💨', audioKey: 'meme_xach_balo_di' },
+  { id: 'dung_boc_phet', label: 'Đừng có bốc phét', emoji: '🤥', audioKey: 'meme_dung_boc_phet' },
+  { id: 'gioi_nhat_boc_phet', label: 'Giỏi nhất bốc phét', emoji: '🤡', audioKey: 'meme_gioi_nhat_boc_phet' },
+  { id: 'thuyet_phuc', label: 'Cực kỳ thuyết phục', emoji: '💯', audioKey: 'meme_thuyet_phuc' },
+  { id: 'chon_cai_chet', label: 'Thì ra chọn cái chết', emoji: '🗡️', audioKey: 'meme_chon_cai_chet' },
+  { id: 'luon_leo', label: 'Sự lươn lẹo', emoji: '🐍', audioKey: 'meme_luon_leo' },
+  { id: 'toang_roi', label: 'Toang rồi bu em ạ', emoji: '💥', audioKey: 'meme_toang_roi' },
+  { id: 'hup_tiep_di', label: 'Còn ống nước chưa sửa', emoji: '🤡', audioKey: 'meme_hup_tiep_di' },
+  { id: 'hi_chao_cau', label: 'Hí chào cậu', emoji: '👋', audioKey: 'meme_hi_chao_cau' },
+  { id: 'sao_ngu_the', label: 'Sao mày ngu thế', emoji: '🤯', audioKey: 'meme_sao_ngu_the' },
+  { id: '70_tuoi', label: 'Hơn 70 tuổi chưa gặp', emoji: '👴', audioKey: 'meme_70_tuoi' },
+  { id: 'vo_tay', label: 'Vỗ tay vỗ tay', emoji: '👏', audioKey: 'meme_vo_tay' },
+  { id: 'khong_thoat_duoc', label: 'Không thoát được đâu', emoji: '🎯', audioKey: 'meme_khong_thoat_duoc' },
+  { id: 'ghe_chua', label: 'Ghê ghê ghê chưa', emoji: '🔥', audioKey: 'meme_ghe_chua' },
 ];
 
 const MEME_SOUND_BY_ID: ReadonlyMap<string, MemeSoundItem> = new Map(

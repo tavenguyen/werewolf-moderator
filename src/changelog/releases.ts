@@ -1,8 +1,31 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.18.1' as const;
+export const APP_VERSION = 'v3.19.0' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.19.0',
+    releaseType: 'minor',
+    date: '2026-12-28',
+    title: 'Đủ voice 3 vai mới & bộ 28 Sound Meme tiếng Việt',
+    items: [
+      {
+        id: 'v3190-missing-role-voices',
+        tag: 'audio',
+        summary: 'Hoàn thiện 100% giọng đọc dẫn truyện cho toàn bộ vai trò trong game bằng cách bổ sung 3 câu còn thiếu: gọi dậy Kỵ Sĩ Đêm, gọi dậy Sói Trù Yểm và thông báo tiếng hú ban ngày của Sói Đầu Đàn.',
+      },
+      {
+        id: 'v3190-vietnamese-meme-soundboard-28',
+        tag: 'update',
+        summary: 'Bổ sung 27 câu Sound Meme tiếng Việt vào tab Meme (tổng cộng 28 nút bấm cùng câu "Tao là bố của chúng mày"), gồm nhóm phản ứng nhanh (Ảo thật đấy, Ối giời ôi, Chết cha bây giờ, Ghê chưa, Ghê ghê ghê chưa, Cười mất xác, Sợ quá sợ quá, Đéo tin, Hí chào cậu, Vỗ tay vỗ tay), nhóm bắt bài/cà khịa (Mày lừa bố mày, Tham lam, Ngu dốt, Nhiều thằng thấy rồi, Còn đúng cái nịt, Đừng có bốc phét, Giỏi nhất bốc phét, Cực kỳ thuyết phục, Sự lươn lẹo, Sao mày ngu thế, Hơn 70 tuổi chưa gặp, Còn ống nước chưa sửa) và nhóm chốt hạ (Thế mới là hảo hán, Xách ba lô đi, Thì ra chọn cái chết, Toang rồi bu em ạ, Không thoát được đâu).',
+      },
+      {
+        id: 'v3190-audio-lightweight-note',
+        tag: 'ux',
+        summary: 'Cắt gọn đầu/đuôi sạch tiếng chuyển cảnh và nén nhẹ toàn bộ 27 âm thanh meme xuống dưới 1 MB để phát nhanh, không tốn mạng khi chơi qua 4G. Trong phòng chờ và màn tổng kết chỉ loa Chủ phòng phát; sang pha Ngày mọi máy đang bật tiếng đều nghe được.',
+      },
+    ],
+  },
   {
     version: 'v3.18.1',
     releaseType: 'patch',
