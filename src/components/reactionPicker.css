@@ -662,10 +662,23 @@
   cursor: not-allowed;
 }
 
-.reaction-meme-emoji {
-  font-size: 18px;
-  line-height: 1;
+.reaction-meme-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: rgba(201, 134, 56, 0.14);
+  border: 1px solid rgba(201, 134, 56, 0.32);
+  color: #f3d59c;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: none;
+}
+
+.reaction-meme-btn:hover:not(:disabled) .reaction-meme-icon {
+  background: rgba(201, 134, 56, 0.24);
+  border-color: rgba(212, 175, 55, 0.58);
+  color: #fef08a;
 }
 
 .reaction-meme-label {
