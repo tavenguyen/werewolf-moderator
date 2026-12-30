@@ -1862,7 +1862,7 @@ export function resolveNight(
         actor: actorSnap,
         coActors,
         targets: [snapshotPlayer(victim)],
-        outcome: 'BLOCKED',
+        outcome: 'IMMUNE',
         metadata: {
           wolfPack: baseWolfMeta,
           note: 'Thoát chết nhờ sự kiện Phép Màu',
@@ -3186,7 +3186,9 @@ export function resolveNight(
     (p) => p.isAlive && p.roleId === 'pied_piper'
   );
   if (alivePiedPiper) {
-    const requestedIds = Array.from(new Set((actions.piedPiper?.targetIds ?? []).map(swap)));
+    const requestedIds = Array.from(
+      new Set((actions.piedPiper?.targetIds ?? []).map(swap))
+    ).slice(0, 2);
     const newlyEnchanted: EventParticipantSnapshot[] = [];
     for (const tId of requestedIds) {
       const target = nextState.players.find(

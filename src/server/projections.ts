@@ -30,6 +30,33 @@ const PUBLIC_WITNESSED_DEATH_CAUSES = new Set<DeathCause>([
  * Dữ liệu công khai dành cho bảng trung tâm, màn hình chiếu hoặc thông tin chung.
  * TUYỆT ĐỐI không bao gồm role, faction hay thông tin nhạy cảm của người chơi còn sống.
  */
+const PUBLIC_TIMELINE_CACHE_MAX = 128;
+const publicTimelineCache = new Map<string, ReturnType<typeof buildPublicTimeline>>();
+
+function getCachedPublicTimeline(
+  roomCode: string,
+  gameGeneration: number,
+  timelineState: NonNullable<RoomState['gameState']>
+): ReturnType<typeof buildPublicTimeline> {
+  const eventLog = timelineState.eventLog;
+  const lastSeq = eventLog.length > 0 ? eventLog[eventLog.length - 1].seq : -1;
+  const revealKey = timelineState.settings.revealOnDeath ? 1 : 0;
+  const cacheKey = `${roomCode}|${gameGeneration}|${eventLog.length}|${lastSeq}|${revealKey}`;
+  const cached = publicTimelineCache.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
+  const built = buildPublicTimeline(timelineState);
+  if (publicTimelineCache.size >= PUBLIC_TIMELINE_CACHE_MAX) {
+    const oldestKey = publicTimelineCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      publicTimelineCache.delete(oldestKey);
+    }
+  }
+  publicTimelineCache.set(cacheKey, built);
+  return built;
+}
+
 export function createPublicRoomView(room: RoomState): PublicRoomView {
   const gameState = room.gameState;
 
@@ -150,7 +177,9 @@ export function createPublicRoomView(room: RoomState): PublicRoomView {
           },
         }
       : gameState;
-  const publicTimeline = timelineState ? buildPublicTimeline(timelineState) : [];
+  const publicTimeline = timelineState
+    ? getCachedPublicTimeline(room.roomCode, room.gameGeneration, timelineState)
+    : [];
   const morningAnnouncements = gameState
     ? getMorningAnnouncements(publicTimeline, gameState.roundNumber)
     : [];

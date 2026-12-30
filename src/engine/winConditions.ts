@@ -225,6 +225,9 @@ export function checkWinCondition(state: GameState): WinOutcome | null {
         (other.roleId === 'witch' &&
           !state.villagePowerStripped &&
           !state.witchPoisonUsed) ||
+        (other.roleId === 'alchemist' &&
+          !state.villagePowerStripped &&
+          !state.alchemistPoisonUsed) ||
         (other.roleId === 'drunk' &&
           state.roundNumber < 3 &&
           Boolean(other.drunkRealRoleId));
@@ -263,6 +266,9 @@ export function checkWinCondition(state: GameState): WinOutcome | null {
         (other.roleId === 'witch' &&
           !state.villagePowerStripped &&
           !state.witchPoisonUsed) ||
+        (other.roleId === 'alchemist' &&
+          !state.villagePowerStripped &&
+          !state.alchemistPoisonUsed) ||
         (other.roleId === 'drunk' &&
           state.roundNumber < 3 &&
           Boolean(other.drunkRealRoleId));
@@ -301,10 +307,18 @@ export function checkWinCondition(state: GameState): WinOutcome | null {
         alivePlayers.some((p) => p.roleId === 'witch') &&
         !state.witchPoisonUsed &&
         !state.villagePowerStripped;
+      const hasAlchemistPoison =
+        alivePlayers.some((p) => p.roleId === 'alchemist') &&
+        !state.alchemistPoisonUsed &&
+        !state.villagePowerStripped;
+      const hasVigilanteBullet =
+        !state.villagePowerStripped &&
+        alivePlayers.some((p) => p.roleId === 'vigilante' && (p.vigilanteBulletsLeft ?? 2) > 0);
       const hasPendingDelayedDeath = alivePlayers.some(
         (p) =>
           Boolean(p.infectedWithTetanus) ||
-          (p.roleId === 'tough_guy' && typeof p.toughGuyBittenNight === 'number')
+          (p.roleId === 'tough_guy' && typeof p.toughGuyBittenNight === 'number') ||
+          typeof p.delayedDeathDay === 'number'
       );
       const hasRound1Angel =
         state.roundNumber === 1 && alivePlayers.some((p) => p.roleId === 'angel');
@@ -324,6 +338,8 @@ export function checkWinCondition(state: GameState): WinOutcome | null {
 
       if (
         !hasWitchPoison &&
+        !hasAlchemistPoison &&
+        !hasVigilanteBullet &&
         !hasPendingDelayedDeath &&
         !hasRound1Angel &&
         !hasWakingDrunkBeforeNight3

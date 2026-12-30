@@ -121,6 +121,7 @@ export class SocketGateway {
   private static readonly REACTION_MEME_COOLDOWN_MS = 8_000;
   private static readonly REACTION_ROOM_MEME_COOLDOWN_MS = 4_000;
   private static readonly RATE_LIMIT_WINDOW_MS = 60_000;
+  private static readonly RATE_LIMIT_MAX_BUCKETS = 10_000;
   private static readonly RATE_LIMIT_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
   private static readonly RATE_LIMIT_CREATE_MAX = 5;
   private static readonly RATE_LIMIT_JOIN_MAX = 60;
@@ -131,6 +132,11 @@ export class SocketGateway {
   private static readonly RATE_LIMIT_RESUME_IP_MAX = 120;
   private static readonly RATE_LIMIT_RECLAIM_MAX = 60;
   private static readonly RATE_LIMIT_REQUEST_RECLAIM_MAX = 20;
+  private static readonly RATE_LIMIT_WOLF_DRAFT_MAX = 20;
+  private static readonly RATE_LIMIT_WOLF_DRAFT_WINDOW_MS = 5_000;
+  private static readonly RATE_LIMIT_REACTION_SOCKET_MAX = 20;
+  private static readonly RATE_LIMIT_REACTION_WINDOW_MS = 10_000;
+  private static readonly MAX_TOKEN_LENGTH = 128;
 
   constructor(io: Server, roomService: RoomService, timerManager: TimerManager) {
     this.io = io;
@@ -138,6 +144,7 @@ export class SocketGateway {
     this.timerManager = timerManager;
     this.roomService.registerCleanupHook((roomCode) => {
       this.timerManager.clearVoteUnlockTimer(roomCode);
+      this.timerManager.clearNightDisconnectGraceTimer(roomCode);
       this.timerManager.clearHostFailoverTimer(roomCode);
       this.reactionRoomMemeCooldowns.delete(roomCode);
       const prefix = `${roomCode}:`;
@@ -206,6 +213,8 @@ export class SocketGateway {
     }
     this.reactionPlayerCooldowns.clear();
     this.reactionRoomMemeCooldowns.clear();
+    this.rateLimitBuckets.clear();
+    this.connectedSocketIds.clear();
   }
 
   private getOnlineCountInternal(): number {
@@ -217,19 +226,30 @@ export class SocketGateway {
   }
 
   private getClientRateLimitKey(socket: Socket, bucket: string): string {
-    const xff = socket.handshake?.headers?.['x-forwarded-for'];
-    const forwarded =
-      typeof xff === 'string'
-        ? xff.split(',')[0]?.trim()
-        : Array.isArray(xff)
-          ? xff[0]?.split(',')[0]?.trim()
-          : undefined;
-    const ip = forwarded || socket.handshake?.address || socket.id;
-    return `${bucket}:${ip}`;
+    let ip: string | undefined;
+    if (process.env.TRUST_PROXY === 'true') {
+      const xff = socket.handshake?.headers?.['x-forwarded-for'];
+      const forwarded =
+        typeof xff === 'string'
+          ? xff.split(',')[0]?.trim()
+          : Array.isArray(xff)
+            ? xff[0]?.split(',')[0]?.trim()
+            : undefined;
+      if (forwarded) {
+        ip = forwarded;
+      }
+    }
+    return `${bucket}:${ip || socket.handshake?.address || socket.id}`;
   }
 
   private checkRateLimit(key: string, maxRequests: number, windowMs: number): boolean {
     const now = Date.now();
+    if (
+      !this.rateLimitBuckets.has(key) &&
+      this.rateLimitBuckets.size >= SocketGateway.RATE_LIMIT_MAX_BUCKETS
+    ) {
+      this.sweepRateLimitBuckets(now);
+    }
     const cutoff = now - windowMs;
     const existing = this.rateLimitBuckets.get(key) ?? [];
     const recent = existing.filter((ts) => ts > cutoff);
@@ -259,6 +279,12 @@ export class SocketGateway {
 
   private recordRateLimitFailure(key: string, windowMs: number): void {
     const now = Date.now();
+    if (
+      !this.rateLimitBuckets.has(key) &&
+      this.rateLimitBuckets.size >= SocketGateway.RATE_LIMIT_MAX_BUCKETS
+    ) {
+      this.sweepRateLimitBuckets(now);
+    }
     const cutoff = now - windowMs;
     const existing = this.rateLimitBuckets.get(key) ?? [];
     const recent = existing.filter((ts) => ts > cutoff);
@@ -405,7 +431,7 @@ export class SocketGateway {
     // 1. Tạo phòng
     socket.on(
       'room:create',
-      (payload: unknown, cb?: (res: ServerResponse) => void) => {
+      async (payload: unknown, cb?: (res: ServerResponse) => void) => {
         if (!isPlainObject(payload) || typeof payload.isPlayer !== 'boolean') {
           this.sendError(cb, 'INVALID_PAYLOAD', 'Dữ liệu tạo phòng không hợp lệ.');
           return;
@@ -438,7 +464,7 @@ export class SocketGateway {
         };
 
         try {
-          const result = this.roomService.createRoom(createOptions);
+          const result = await this.roomService.createRoomAsync(createOptions);
           const room = this.roomService.getRoom(result.roomCode);
           if (!room) {
             this.sendError(cb, 'ROOM_NOT_FOUND', 'Không thể khởi tạo phòng.');
@@ -525,7 +551,7 @@ export class SocketGateway {
 
         this.runInQueue(cleanRoomCode, cb, async (room) => {
           try {
-            const result = this.roomService.joinRoom(cleanRoomCode, username, clientRequestId, {
+            const result = await this.roomService.joinRoomAsync(cleanRoomCode, username, clientRequestId, {
               password,
               inviteToken,
             });
@@ -582,11 +608,12 @@ export class SocketGateway {
         !isPlainObject(payload) ||
         typeof payload.roomCode !== 'string' ||
         !payload.roomCode.trim() ||
-        typeof payload.token !== 'string'
+        typeof payload.token !== 'string' ||
+        payload.token.length > SocketGateway.MAX_TOKEN_LENGTH
       ) {
         const logRoom =
           isPlainObject(payload) && typeof payload.roomCode === 'string' && payload.roomCode.trim()
-            ? payload.roomCode.trim()
+            ? payload.roomCode.trim().slice(0, 16)
             : 'unknown';
         // eslint-disable-next-line no-console
         console.info(`[ResumeFailed] room=${logRoom} code=INVALID_PAYLOAD`);
@@ -941,7 +968,8 @@ export class SocketGateway {
         !isPlainObject(payload) ||
         typeof payload.roomCode !== 'string' ||
         !payload.roomCode.trim() ||
-        typeof payload.token !== 'string'
+        typeof payload.token !== 'string' ||
+        payload.token.length > SocketGateway.MAX_TOKEN_LENGTH
       ) {
         this.sendError(cb, 'INVALID_TOKEN', 'Dữ liệu rời phòng không hợp lệ.');
         return;
@@ -1143,6 +1171,25 @@ export class SocketGateway {
             : typeof payload.token === 'string'
               ? payload.token
               : undefined;
+
+        if (
+          (rawPlayerToken !== undefined && rawPlayerToken.length > SocketGateway.MAX_TOKEN_LENGTH) ||
+          (rawHostToken !== undefined && rawHostToken.length > SocketGateway.MAX_TOKEN_LENGTH)
+        ) {
+          this.sendError(cb, 'INVALID_TOKEN', 'Token không hợp lệ.');
+          return;
+        }
+
+        if (
+          !this.checkRateLimit(
+            `reaction:sock:${socket.id}`,
+            SocketGateway.RATE_LIMIT_REACTION_SOCKET_MAX,
+            SocketGateway.RATE_LIMIT_REACTION_WINDOW_MS
+          )
+        ) {
+          this.sendError(cb, 'RATE_LIMITED', 'Bạn đang thả phản ứng quá nhanh, vui lòng chậm lại.');
+          return;
+        }
 
         this.runInQueue(cleanRoomCode, cb, async (room) => {
           let senderId: PlayerId | null = null;
@@ -1458,6 +1505,10 @@ export class SocketGateway {
           this.sendError(cb, 'INVALID_SETTINGS', 'Dữ liệu hành động đêm không hợp lệ.');
           return;
         }
+        if (!isPlainObject(payload.action)) {
+          this.sendError(cb, 'INVALID_PAYLOAD', 'Dữ liệu hành động đêm không hợp lệ.');
+          return;
+        }
         const typedPayload = payload as unknown as ClientNightActionPayload;
 
         this.runInQueue(typedPayload.roomCode, cb, async (room) => {
@@ -1579,6 +1630,17 @@ export class SocketGateway {
             : undefined;
       if (targetPlayerId === undefined) {
         this.sendError(cb, 'INVALID_TARGET', 'Mục tiêu nháp không hợp lệ.');
+        return;
+      }
+
+      if (
+        !this.checkRateLimit(
+          `wolfDraft:sock:${socket.id}`,
+          SocketGateway.RATE_LIMIT_WOLF_DRAFT_MAX,
+          SocketGateway.RATE_LIMIT_WOLF_DRAFT_WINDOW_MS
+        )
+      ) {
+        this.sendError(cb, 'RATE_LIMITED', 'Bạn đang đổi mục tiêu nháp quá nhanh, vui lòng chậm lại.');
         return;
       }
 
@@ -3266,7 +3328,7 @@ export class SocketGateway {
       room.gameState.phase = 'GAME_OVER';
       room.timers.phase = 'GAME_OVER';
       this.timerManager.clearRoomTimer(room);
-      this.emitAudioCue(room, this.getGameOverAudioKey(winOutcome.winner), 'turn');
+      this.emitAudioCue(room, this.getGameOverAudioKey(winOutcome.winner ?? undefined), 'turn');
       this.broadcastRoom(room);
       return;
     }
@@ -3365,7 +3427,7 @@ export class SocketGateway {
       room.pendingDayVerdict = null;
       nextState.phase = 'GAME_OVER';
       this.timerManager.clearRoomTimer(room);
-      this.emitAudioCue(room, this.getGameOverAudioKey(winOutcome?.winner), 'turn');
+      this.emitAudioCue(room, this.getGameOverAudioKey(winOutcome?.winner ?? undefined), 'turn');
     }
 
     return true;
@@ -3569,7 +3631,7 @@ export class SocketGateway {
       room.gameState.phase = 'GAME_OVER';
       room.timers.phase = 'GAME_OVER';
       this.timerManager.clearRoomTimer(room);
-      this.emitAudioCue(room, this.getGameOverAudioKey(winOutcome.winner), 'turn');
+      this.emitAudioCue(room, this.getGameOverAudioKey(winOutcome.winner ?? undefined), 'turn');
       this.broadcastRoom(room);
       return;
     }
@@ -3654,7 +3716,7 @@ export class SocketGateway {
       room.gameState.phase = 'GAME_OVER';
       room.timers.phase = 'GAME_OVER';
       this.timerManager.clearRoomTimer(room);
-      this.emitAudioCue(room, this.getGameOverAudioKey(winOutcome.winner), 'turn');
+      this.emitAudioCue(room, this.getGameOverAudioKey(winOutcome.winner ?? undefined), 'turn');
       this.broadcastRoom(room);
       return;
     }

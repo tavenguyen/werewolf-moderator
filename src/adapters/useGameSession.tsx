@@ -687,14 +687,21 @@ export function GameSessionProvider({
 
     // Kiểm tra âm thanh Mục Sư ban ngày (tạt trúng Sói / tạt nhầm)
     const priestEvents = (publicView.publicTimeline ?? []).filter(
-      (ev) => ev.actionType === 'PRIEST_HOLY_WATER'
+      (ev) => ev.actionType === 'HOLY_WATER'
     );
     for (const ev of priestEvents) {
       const key = `${gameGeneration}-priest-${ev.id}`;
       if (!prev.playedEventAudioKeys.has(key)) {
         prev.playedEventAudioKeys.add(key);
-        const priestAudioKey =
-          ev.outcome === 'SUCCESS' ? 'day_priest_hit' : 'day_priest_backfire';
+        const isBackfire =
+          ev.text.includes('tử nạn ngược') ||
+          (publicView.deaths ?? []).some(
+            (d) =>
+              d.roundNumber === ev.roundNumber && d.cause === 'PRIEST_BACKFIRE'
+          );
+        const priestAudioKey = isBackfire
+          ? 'day_priest_backfire'
+          : 'day_priest_hit';
         audioController.playTurnNarration(priestAudioKey, undefined, true);
       }
     }
@@ -840,16 +847,23 @@ export function GameSessionProvider({
         } else {
           prev.playedMorningRound = roundNumber;
           const morningQueue: string[] = ['night_end'];
-          const hasNightDeaths = (publicView.deaths ?? []).some(
+          const roundDeaths = (publicView.deaths ?? []).filter(
             (d) => d.roundNumber === roundNumber
           );
-          morningQueue.push(hasNightDeaths ? 'night_casualties' : 'night_peaceful');
+          morningQueue.push(roundDeaths.length > 0 ? 'night_casualties' : 'night_peaceful');
 
           const announcements = publicView.morningAnnouncements ?? [];
-          if (announcements.some((a) => a.actionType === 'COUPLE_HEARTBREAK')) {
+          if (roundDeaths.some((d) => d.cause === 'COUPLE_HEARTBREAK')) {
             morningQueue.push('lovers_heartbreak');
           }
-          if (announcements.some((a) => a.actionType === 'RUSTY_KNIGHT_CURSE')) {
+          if (
+            roundDeaths.some((d) => d.cause === 'TETANUS') ||
+            announcements.some(
+              (a) =>
+                a.actionType === 'TETANUS_DEATH' ||
+                a.actionType === 'RUSTY_KNIGHT_INFECT'
+            )
+          ) {
             morningQueue.push('rusty_knight_curse');
           }
           if (publicView.lunarView?.currentDayEvent) {

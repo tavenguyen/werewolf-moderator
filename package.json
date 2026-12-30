@@ -1,7 +1,7 @@
 {
   "name": "werewolf-moderator",
   "private": true,
-  "version": "3.19.1",
+  "version": "3.20.0",
   "type": "module",
   "author": "Nguyen Nam (tavenguyen), nguyenvohoangnam2006",
   "homepage": "https://github.com/tavenguyen/werewolf-moderator/",
@@ -13,10 +13,15 @@
     "dev": "vite --host 0.0.0.0",
     "prebuild": "bun scripts/pack-audio.mjs",
     "build": "tsc -b && vite build",
+    "typecheck": "tsc -b --noEmit",
     "pack:audio": "bun scripts/pack-audio.mjs",
     "preview": "vite preview --host 0.0.0.0",
     "start": "bun src/server/index.ts",
     "test": "bun test",
+    "test:fast": "bun test src/audio/__tests__/assetParity.test.ts src/audio/__tests__/memeSoundboard.test.ts src/audio/__tests__/fetchEmojigg.test.ts src/assets/roles/__tests__/rolesImages.test.ts src/changelog/__tests__/semverPolicy.test.ts src/engine/__tests__/alchemistRole.test.ts src/engine/__tests__/roleSearch.test.ts src/screens/lobby/__tests__/lobbyValidation.test.ts src/server/__tests__/socketPayloadFuzz.test.ts src/server/__tests__/serverLeakAndPerf.test.ts src/server/__tests__/roomBrowserAndPassword.test.ts src/server/__tests__/reactionsAndSoundboard.test.ts src/server/__tests__/serverTelemetryAndSweep.test.ts src/effects/__tests__/pauseMachine.test.ts src/feedback/__tests__/ src/utils/__tests__/",
+    "test:fuzz": "bun test src/engine/__tests__/matchFuzz.test.ts src/engine/__tests__/targetedDeadlockFuzz.test.ts src/server/__tests__/serverFuzz.test.ts",
+    "audit:presets": "bun scripts/audit-presets.ts",
+    "check:all": "bun run typecheck && bun run release:check && bun run test:fast && bun run build",
     "server:dev": "bun src/server/index.ts",
     "release:check": "bun scripts/release-check.ts",
     "release:bump": "bun scripts/release-bump.ts"
@@ -24,7 +29,6 @@
   "dependencies": {
     "@tailwindcss/oxide-win32-x64-msvc": "^4.3.5",
     "effect": "^4.2.0",
-    "howler": "^2.2.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "socket.io": "^4.8.4",
@@ -33,7 +37,6 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.11",
-    "@types/howler": "^2.2.13",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.7",
     "@vitejs/plugin-react": "^4.7.0",

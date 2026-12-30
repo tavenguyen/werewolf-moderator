@@ -9,7 +9,7 @@ RUN bun install --frozen-lockfile
 COPY . .
 
 # Đóng gói audio (bun scripts/pack-audio.mjs) và build frontend (dist/)
-RUN bun run pack:audio && bunx vite build
+RUN bun run typecheck && bun run pack:audio && bunx vite build
 
 ENV NODE_ENV=production
 ENV HOST=0.0.0.0

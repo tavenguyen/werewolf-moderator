@@ -730,6 +730,9 @@ export function applyAndValidateNightAction(
 ): NightInvestigationResults {
   const { gameState, settings, accumulator: acc, playerId, turnKey, action, mode } = ctx;
   const actor = gameState.players.find((p) => p.id === playerId);
+  if (actor && !actor.isAlive) {
+    throw new NightActionValidationError('Người chơi đã chết không thể hành động.');
+  }
   if (actor && actor.roleId === 'madman' && actor.madmanState) {
     return applyAndValidateMadmanFakeAction(ctx, actor.madmanState.fakeRoleId, actor.madmanState);
   }
@@ -742,6 +745,12 @@ export function applyAndValidateNightAction(
       }
       if (action.target1 === action.target2) {
         throw new NightActionValidationError('Cupid phải chọn hai người khác nhau.');
+      }
+      if (
+        settings.allowCupidSelfMatch === false &&
+        (action.target1 === playerId || action.target2 === playerId)
+      ) {
+        throw new NightActionValidationError('Luật phòng cấm Thần tình yêu tự ghép đôi chính mình.');
       }
       assertAliveTarget(gameState, action.target1, 'Mục tiêu ghép đôi không hợp lệ.');
       assertAliveTarget(gameState, action.target2, 'Mục tiêu ghép đôi không hợp lệ.');
@@ -993,6 +1002,13 @@ export function applyAndValidateNightAction(
       if (action.heal && action.poisonTargetId && !settings.allowWitchBothPotionsSameNight) {
         throw new NightActionValidationError('Không được dùng cả hai bình trong cùng một đêm.');
       }
+      if (
+        action.heal &&
+        settings.allowWitchSelfHeal === false &&
+        action.healTargetId === playerId
+      ) {
+        throw new NightActionValidationError('Không được tự cứu chính mình.');
+      }
       if (action.poisonTargetId) {
         assertAliveTarget(
           gameState,
@@ -1049,6 +1065,9 @@ export function applyAndValidateNightAction(
     case 'wolf_accursed':
     case 'night_wolf_accursed':
       if (action.curseTargetId) {
+        if (gameState.accursedWolfUsed) {
+          throw new NightActionValidationError('Sói nguyền đã dùng lượt nguyền.');
+        }
         const target = assertAliveTarget(
           gameState,
           action.curseTargetId,
@@ -1112,6 +1131,9 @@ export function applyAndValidateNightAction(
         acc.pi = { targetId: null, isSkip: true };
         break;
       }
+      if (gameState.piUsed) {
+        throw new NightActionValidationError('Thám tử đã dùng lượt điều tra.');
+      }
       {
         assertAliveTarget(gameState, action.targetId, 'Mục tiêu Thám Tử không hợp lệ.');
         acc.pi = { targetId: action.targetId };
@@ -1165,6 +1187,9 @@ export function applyAndValidateNightAction(
 
     case 'troublemaker':
     case 'night_troublemaker':
+      if (action.activate && gameState.troublemakerUsed) {
+        throw new NightActionValidationError('Kẻ gây rối đã dùng lượt kích hoạt.');
+      }
       acc.troublemaker = { activate: Boolean(action.activate) };
       break;
 
@@ -1187,9 +1212,15 @@ export function applyAndValidateNightAction(
         break;
       }
       {
-        const targetIds = action.targetIds?.length
+        const rawTargetIds = action.targetIds?.length
           ? action.targetIds
           : [action.target1, action.target2].filter((id): id is PlayerId => Boolean(id));
+        const targetIds = Array.from(new Set(rawTargetIds));
+        if (targetIds.length > 2) {
+          throw new NightActionValidationError(
+            'Người thổi sáo chỉ được chọn tối đa 2 mục tiêu mỗi đêm.'
+          );
+        }
         for (const tid of targetIds) {
           assertAliveTarget(gameState, tid, 'Mục tiêu Thổi Sáo không hợp lệ.', playerId);
         }

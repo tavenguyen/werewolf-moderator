@@ -48,14 +48,27 @@ export default function ReclaimTicketModal({
         padding: '16px',
       }}
       role="presentation"
-      onClick={onClose}
     >
+      <button
+        type="button"
+        aria-label="Đóng hộp thoại"
+        onClick={onClose}
+        style={{
+          position: 'fixed',
+          inset: 0,
+          border: 0,
+          padding: 0,
+          background: 'transparent',
+          cursor: 'default',
+        }}
+      />
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="reclaim-modal-title"
-        onClick={(e) => e.stopPropagation()}
         style={{
+          position: 'relative',
+          zIndex: 1,
           width: 'min(100%, 400px)',
           background: '#141721',
           border: '1.5px solid rgba(56, 189, 248, 0.45)',

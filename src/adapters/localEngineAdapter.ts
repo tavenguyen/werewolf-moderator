@@ -1449,6 +1449,8 @@ export class LocalEngineAdapter implements GameSessionAdapter {
         Math.ceil(((this.roomState.timers.deadlineAt ?? 0) - Date.now()) / 1000)
       );
 
+      let shouldPersist = false;
+
       // Tách đếm voteLockRemainingSeconds giảm độc lập theo giây để +30s không kéo dài khóa vote 60s
       const dayState = this.roomState.gameState?.dayState;
       if (dayState && dayState.voteLocked) {
@@ -1456,6 +1458,7 @@ export class LocalEngineAdapter implements GameSessionAdapter {
         dayState.voteLockRemainingSeconds = nextLock;
         if (nextLock <= 0) {
           dayState.voteLocked = false;
+          shouldPersist = true;
           if (this.roomState.gameState?.phase === 'DAY_DISCUSS') {
             audioController.playTurnNarration('day_vote', undefined, true);
           }
@@ -1464,10 +1467,11 @@ export class LocalEngineAdapter implements GameSessionAdapter {
 
       if (remainingSec <= 0) {
         this.clearDayTimer();
+        shouldPersist = true;
         // Hết giờ thảo luận -> Có thể chốt vote
       }
 
-      this.emitState();
+      this.emitState(shouldPersist);
     }, 1000) as unknown as number;
   }
 

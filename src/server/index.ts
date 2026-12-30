@@ -46,6 +46,7 @@ const MIME_TYPES: Readonly<Record<string, string>> = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
   '.webp': 'image/webp',
   '.ico': 'image/x-icon',
   '.woff': 'font/woff',
@@ -77,14 +78,17 @@ function getCorsHeaders(corsOrigin: string, methods: string): Record<string, str
 }
 
 function extractClientIp(req: http.IncomingMessage): string {
-  const xff = req.headers['x-forwarded-for'];
-  const forwarded =
-    typeof xff === 'string'
-      ? xff.split(',')[0]?.trim()
-      : Array.isArray(xff)
-        ? xff[0]?.split(',')[0]?.trim()
-        : undefined;
-  return forwarded || req.socket.remoteAddress || 'unknown';
+  if (process.env.TRUST_PROXY === 'true') {
+    const xff = req.headers['x-forwarded-for'];
+    const forwarded =
+      typeof xff === 'string'
+        ? xff.split(',')[0]?.trim()
+        : Array.isArray(xff)
+          ? xff[0]?.split(',')[0]?.trim()
+          : undefined;
+    if (forwarded) return forwarded;
+  }
+  return req.socket.remoteAddress || 'unknown';
 }
 
 function readBoundedJsonBody(
@@ -172,6 +176,8 @@ function sendFileResponse(
     headers['Cache-Control'] = 'public, max-age=604800, immutable';
   } else if (isHashedAsset) {
     headers['Cache-Control'] = 'public, max-age=31536000, immutable';
+  } else if (pathname.startsWith('/images/')) {
+    headers['Cache-Control'] = 'public, max-age=86400';
   } else if (isHtml) {
     headers['Cache-Control'] = 'no-cache';
   }
@@ -303,7 +309,17 @@ export function createServerApp(options: ServerAppOptions = {}): ServerAppInstan
         return;
       }
 
-      sendJson(res, 200, { ok: true, rooms: roomService.listPublicRooms() }, corsHeaders);
+      const now = Date.now();
+      const cacheKey = '__werewolfRoomsListCache';
+      const g = globalThis as typeof globalThis & {
+        [cacheKey]?: { at: number; rooms: ReturnType<RoomService['listPublicRooms']> };
+      };
+      let rooms = g[cacheKey]?.rooms;
+      if (!rooms || now - (g[cacheKey]?.at ?? 0) >= 1500) {
+        rooms = roomService.listPublicRooms();
+        g[cacheKey] = { at: now, rooms };
+      }
+      sendJson(res, 200, { ok: true, rooms }, corsHeaders);
       return;
     }
 
@@ -453,6 +469,7 @@ export function createServerApp(options: ServerAppOptions = {}): ServerAppInstan
   });
 
   const io = new SocketIOServer(httpServer, {
+    maxHttpBufferSize: 64 * 1024,
     connectionStateRecovery: {
       maxDisconnectionDuration: 5 * 60 * 1000,
       skipMiddlewares: true,

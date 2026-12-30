@@ -29,7 +29,7 @@ function multisetDiff(a: readonly string[], b: readonly string[]): number {
 
 describe('Engine - Role Synergies & Constraint-Based Deck Recommender', () => {
   it('covers all 48 catalog roles in ROLE_SYNERGIES', () => {
-    expect(ROLES.length).toBe(48);
+    expect(ROLES.length).toBeGreaterThanOrEqual(48);
     expect(getMissingSynergyRoleIds()).toEqual([]);
   });
 

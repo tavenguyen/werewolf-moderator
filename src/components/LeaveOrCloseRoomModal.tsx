@@ -63,9 +63,6 @@ export default function LeaveOrCloseRoomModal({
   return (
     <div
       role="presentation"
-      onClick={() => {
-        if (!isBusy) onClose();
-      }}
       style={{
         position: 'fixed',
         inset: 0,
@@ -78,12 +75,29 @@ export default function LeaveOrCloseRoomModal({
         padding: '16px',
       }}
     >
+      <button
+        type="button"
+        aria-label="Đóng hộp thoại"
+        disabled={isBusy}
+        onClick={() => {
+          if (!isBusy) onClose();
+        }}
+        style={{
+          position: 'fixed',
+          inset: 0,
+          border: 0,
+          padding: 0,
+          background: 'transparent',
+          cursor: 'default',
+        }}
+      />
       <section
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        onClick={(e) => e.stopPropagation()}
         style={{
+          position: 'relative',
+          zIndex: 1,
           width: '100%',
           maxWidth: '390px',
           background: '#131720',

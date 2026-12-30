@@ -1,8 +1,51 @@
 import type { ReleaseNote } from './releaseSchema';
 
-export const APP_VERSION = 'v3.19.1' as const;
+export const APP_VERSION = 'v3.20.0' as const;
 
 export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
+  {
+    version: 'v3.20.0',
+    releaseType: 'minor',
+    date: '2026-12-30',
+    title: 'Tối ưu tốc độ, vá bảo mật & siết chặt kiểm định tự động',
+    items: [
+      {
+        id: 'v3200-ci-and-deterministic-gates',
+        tag: 'update',
+        summary: 'Thiết lập quy trình kiểm tra tự động khi có thay đổi mới (kiểm tra lỗi code nghiêm ngặt, đối chiếu ảnh/âm thanh/manifest, fuzz dữ liệu độc hại vào máy chủ và bắt buộc kiểm tra sạch trước khi đóng gói lên server).',
+      },
+      {
+        id: 'v3200-fix-engine-exploit-and-win-conditions',
+        tag: 'security',
+        summary: 'Vá lỗi nghiêm trọng ở vai Người Thổi Sáo (trước đây có thể chọn hơn 2 mục tiêu trong một đêm để thắng ngay), siết chặt điều kiện kiểm tra lượt hành động đêm, sửa các ca xử thắng/hòa sớm của Đốt Nhà, Kẻ Gieo Dịch, Nhà Giả Kim và Cặp Đôi, đồng thời sửa lỗi Kẻ Song Trùng kế thừa số lượt Sói Trù Yểm.',
+      },
+      {
+        id: 'v3200-fix-server-freeze-and-leaks',
+        tag: 'fix',
+        summary: 'Xử lý triệt để tình trạng máy chủ bị khựng khi nhiều người cùng vào phòng có mật khẩu, vá rò rỉ bộ đếm thời gian khi xóa phòng, chặn gửi cài đặt rác/quá khổ và thêm giới hạn tần suất để phòng chơi luôn mượt khi đông người.',
+      },
+      {
+        id: 'v3200-fix-client-audio-and-type-bugs',
+        tag: 'fix',
+        summary: 'Sửa 4 lỗi âm thanh từng không kêu do lệch tên sự kiện (nước thánh của Mục Sư, cặp đôi tan vỡ và lời nguyền Kỵ Sĩ Gỉ Sắt), đồng bộ hiển thị Sticker trên ghế ở màn Ban Ngày và sửa toàn bộ 25 lỗi kiểm tra mã nguồn.',
+      },
+      {
+        id: 'v3200-slim-assets-and-faster-load',
+        tag: 'ux',
+        summary: 'Giảm hơn 4 MB tài nguyên ảnh dư thừa (nén lại ảnh Thợ Hồ và Sói Mơ từ gần 1.5 MB xuống còn ~59 KB đúng chuẩn WebP, xóa 8 ảnh cũ không dùng), sửa lỗi phân phát file GIF động và thêm bộ nhớ đệm ảnh để vào web qua 4G nhanh hơn hẳn. Cắt bỏ thao tác lưu bộ nhớ thừa mỗi giây trên điện thoại và tách gọn bảng Luật & Vai Trò tải sau khi cần.',
+      },
+      {
+        id: 'v3200-audio-lru-and-server-cache',
+        tag: 'update',
+        summary: 'Giới hạn bộ nhớ đệm âm thanh trên trình duyệt (tối đa 16 mục gần nhất, không ghim nhạc nền nặng trong RAM), thêm bộ nhớ đệm ngắn cho danh sách phòng và nhật ký ván đấu trên máy chủ, đồng thời giảm vẽ lại không cần thiết ở Vòng tròn ghế.',
+      },
+      {
+        id: 'v3200-modal-accessibility-and-leak-gate',
+        tag: 'ux',
+        summary: 'Cải thiện khả năng thao tác bằng bàn phím và trình đọc màn hình trên 5 hộp thoại chính (Rời/Đóng phòng, Kết thúc sớm, Link vào lại ghế, Mẫu bộ bài, Cài đặt luật phòng) và bổ sung bài kiểm tra tự động chống rò rỉ bộ nhớ máy chủ sau nhiều vòng đời phòng.',
+      },
+    ],
+  },
   {
     version: 'v3.19.1',
     releaseType: 'patch',

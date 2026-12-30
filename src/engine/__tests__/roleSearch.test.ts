@@ -136,7 +136,7 @@ describe('roleSearch - 4-Tier Pragmatic Search Engine', () => {
       faction: 'ALL',
       onlyImplemented: true,
     });
-    expect(allWhenEmpty.length).toBe(43);
+    expect(allWhenEmpty.length).toBe(pickableRoles.length);
 
     expect(searchRoles(pickableRoles, 'muc su', { faction: 'ALL', onlyImplemented: true })[0].role.id).toBe('priest');
     expect(searchRoles(pickableRoles, 'soi an minh', { faction: 'ALL', onlyImplemented: true })[0].role.id).toBe('shadow_wolf');

@@ -172,6 +172,46 @@ function repairThreePeats(
 }
 
 /**
+ * Tạo hàm sinh số nguyên CSPRNG theo lô (batch buffer) để tránh gọi
+ * `crypto.getRandomValues` hàng nghìn lần trong mỗi lần chia vai anti-repeat.
+ */
+function createBatchedSecureRandomInt(batchSize = 1024): RandomIntFn {
+  const cryptoObj = globalThis.crypto;
+  if (!cryptoObj || typeof cryptoObj.getRandomValues !== 'function') {
+    return (maxExclusive: number) => {
+      if (!Number.isInteger(maxExclusive) || maxExclusive <= 1) return 0;
+      return Math.floor(Math.random() * maxExclusive);
+    };
+  }
+
+  const size = Math.max(16, batchSize);
+  const pool = new Uint32Array(size);
+  let cursor = size;
+
+  const nextUint32 = (): number => {
+    if (cursor >= pool.length) {
+      cryptoObj.getRandomValues(pool);
+      cursor = 0;
+    }
+    return pool[cursor++]!;
+  };
+
+  return (maxExclusive: number): number => {
+    if (!Number.isInteger(maxExclusive) || maxExclusive <= 1) {
+      return 0;
+    }
+    const maxUint32Range = 0x1_0000_0000;
+    const limit = Math.floor(maxUint32Range / maxExclusive) * maxExclusive;
+    while (true) {
+      const val = nextUint32();
+      if (val < limit) {
+        return val % maxExclusive;
+      }
+    }
+  };
+}
+
+/**
  * Chia vai ngẫu nhiên bằng CSPRNG Fisher-Yates kết hợp Soft Anti-Repeat:
  * - Sinh K hoán vị độc lập, chấm điểm phạt nếu trùng vai/phe 1–3 ván gần nhất.
  * - Với xác suất (100 - pureRandomChancePct)% (mặc định 90%) chọn trong nhóm ít lặp nhất.
@@ -190,7 +230,7 @@ export function assignRolesWithAntiRepeat(
     return [...roleIds];
   }
 
-  const randomIntFn = options.randomIntFn ?? secureRandomInt;
+  const randomIntFn = options.randomIntFn ?? createBatchedSecureRandomInt();
   const preventThreePeat = options.preventThreePeat ?? true;
   const defaultCandidateCount = Math.min(200, Math.max(48, playerIds.length * 10));
   const candidateCount = Math.max(1, options.candidateCount ?? defaultCandidateCount);

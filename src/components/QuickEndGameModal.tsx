@@ -45,9 +45,6 @@ export default function QuickEndGameModal({
   return (
     <div
       role="presentation"
-      onClick={() => {
-        if (!isBusy) onClose();
-      }}
       style={{
         position: 'fixed',
         inset: 0,
@@ -60,12 +57,29 @@ export default function QuickEndGameModal({
         padding: '16px',
       }}
     >
+      <button
+        type="button"
+        aria-label="Đóng hộp thoại"
+        disabled={isBusy}
+        onClick={() => {
+          if (!isBusy) onClose();
+        }}
+        style={{
+          position: 'fixed',
+          inset: 0,
+          border: 0,
+          padding: 0,
+          background: 'transparent',
+          cursor: 'default',
+        }}
+      />
       <section
         role="dialog"
         aria-modal="true"
         aria-labelledby="quick-end-game-title"
-        onClick={(e) => e.stopPropagation()}
         style={{
+          position: 'relative',
+          zIndex: 1,
           width: '100%',
           maxWidth: '380px',
           background: '#131720',
