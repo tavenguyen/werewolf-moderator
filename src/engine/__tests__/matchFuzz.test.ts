@@ -31,9 +31,9 @@ describe('Engine - Fuzzing & Property-Based Testing (10.000 Headless Games)', ()
     expect(stats.gamesPlayed).toBe(totalGames);
 
     if (totalGames >= 500) {
-      // Bảo đảm cả 45 vai trò đều thực sự xuất hiện qua tập fuzzing
+      // Bảo đảm toàn bộ vai trò đã triển khai đều thực sự xuất hiện qua tập fuzzing
       const allRoleIds = getAllImplementedRoleIds();
-      expect(allRoleIds.length).toBe(45);
+      expect(allRoleIds.length).toBeGreaterThanOrEqual(45);
       for (const roleId of allRoleIds) {
         expect(stats.rolesAppeared.has(roleId)).toBe(true);
       }

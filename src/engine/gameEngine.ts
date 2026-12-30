@@ -398,8 +398,8 @@ export function executeNightPhase(
   nightOutput: NightResolutionOutput;
   winOutcome: WinOutcome | null;
 } {
-  const inputWithPhase: GameState = structuredClone(state);
-  inputWithPhase.phase = 'NIGHT';
+  const inputWithPhase: GameState =
+    state.phase === 'NIGHT' ? state : { ...state, phase: 'NIGHT' };
 
   const { nextState, output: nightOutput } = resolveNight(inputWithPhase, actions, randomSeed);
   const hasAlivePlayers = nextState.players.some((p) => p.isAlive);

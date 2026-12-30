@@ -536,6 +536,9 @@ export class TimerManager {
       if (room.currentNightTurnIndex !== expectedTurnIndex) return;
       onTimeout();
     }, Math.max(0, graceSeconds * 1000));
+    if (timer.unref) {
+      timer.unref();
+    }
     this.nightDisconnectGraceTimers.set(room.roomCode, timer);
   }
 

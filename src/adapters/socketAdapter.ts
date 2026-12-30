@@ -120,6 +120,7 @@ export class SocketAdapter implements GameSessionAdapter {
   private static readonly MAX_CLOCK_OFFSET_CLAMP_STEP_MS = 1000;
   private static readonly CLOCK_OFFSET_DAMP_FACTOR = 0.2;
   private hasServerClockOffset = false;
+  private lastSyncedSessionKey: string | null = null;
   private pendingSnapshotPatch: Partial<GameSessionState> | null = null;
   private snapshotFlushScheduled = false;
 
@@ -134,7 +135,7 @@ export class SocketAdapter implements GameSessionAdapter {
       this.hasServerClockOffset = true;
       return { serverClockOffsetMs: rawOffset };
     }
-    const currentOffset = this.state.serverClockOffsetMs;
+    const currentOffset = this.state.serverClockOffsetMs ?? 0;
     const delta = rawOffset - currentOffset;
     if (Math.abs(delta) > SocketAdapter.MAX_CLOCK_OFFSET_JUMP_MS) {
       const dampedStep = Math.sign(delta) * Math.min(
@@ -879,6 +880,11 @@ export class SocketAdapter implements GameSessionAdapter {
       this.clearStoredSession();
       return;
     }
+    const targetRoomCode = roomCode || this.state.roomCode || '';
+    const syncKey = `${phase}|${this.state.isHost}|${this.state.playerId ?? ''}|${this.state.mySeatIndex ?? ''}|${targetRoomCode}`;
+    if (this.lastSyncedSessionKey === syncKey) {
+      return;
+    }
     const existing = this.getStoredSession();
     if (existing) {
       this.saveSession({
@@ -889,9 +895,9 @@ export class SocketAdapter implements GameSessionAdapter {
         playerId: this.state.playerId ?? existing.playerId,
         mySeatIndex: this.state.mySeatIndex ?? existing.mySeatIndex,
       });
+      this.lastSyncedSessionKey = syncKey;
       return;
     }
-    const targetRoomCode = roomCode || this.state.roomCode;
     if (this.token && targetRoomCode) {
       this.saveSession({
         roomCode: targetRoomCode,
@@ -902,10 +908,12 @@ export class SocketAdapter implements GameSessionAdapter {
         mySeatIndex: this.state.mySeatIndex,
         lastPhase: phase,
       });
+      this.lastSyncedSessionKey = syncKey;
     }
   }
 
   public clearStoredSession(): void {
+    this.lastSyncedSessionKey = null;
     if (typeof localStorage !== 'undefined') {
       try {
         localStorage.removeItem(STORAGE_KEY);

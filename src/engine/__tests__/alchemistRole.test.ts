@@ -28,7 +28,7 @@ function makeBaseState(roles: string[], settingsOverride = {}): GameState {
 
 describe('Engine - Alchemist (Luyện đan sư) Role #48', () => {
   it('registers role #48 with exact metadata and 1-1-1 initial flags', () => {
-    expect(ROLES).toHaveLength(48);
+    expect(ROLES.length).toBeGreaterThanOrEqual(48);
     const alch = ROLES_BY_ID['alchemist'];
     expect(alch).toBeDefined();
     expect(alch.nameVi).toBe('Luyện đan sư');

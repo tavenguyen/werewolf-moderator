@@ -128,16 +128,14 @@ export default function ConnectionStatusBar({ screen }: ConnectionStatusBarProps
             </span>
           </div>
           <div className="conn-status-actions">
-            {actionsWithExtensions.forceReconnect && (
-              <button
-                type="button"
-                className="conn-status-btn"
-                disabled={isReconnecting}
-                onClick={() => void handleForceReconnect()}
-              >
-                {isReconnecting ? 'Đang nối lại...' : 'Thử kết nối lại ngay'}
-              </button>
-            )}
+            <button
+              type="button"
+              className="conn-status-btn"
+              disabled={isReconnecting}
+              onClick={() => void handleForceReconnect()}
+            >
+              {isReconnecting ? 'Đang nối lại...' : 'Thử kết nối lại ngay'}
+            </button>
           </div>
           {reconnectError && (
             <div className="conn-status-error" role="alert">

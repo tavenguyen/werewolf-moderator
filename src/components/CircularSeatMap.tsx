@@ -22,7 +22,7 @@ export type SeatReactionBubble = {
   id: string;
   emoji?: string;
   label?: string;
-  kind?: 'EMOJI' | 'MEME';
+  kind?: 'EMOJI' | 'MEME' | 'CUSTOM_EMOJI';
 };
 
 export type CircularSeatMapProps = {

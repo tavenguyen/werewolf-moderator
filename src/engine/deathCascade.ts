@@ -459,6 +459,9 @@ export function processDeathCascade(
             dg.vigilanteBulletsLeft = 2;
             dg.vigilanteGuiltPending = false;
           }
+          if (realRoleId === 'voodoo_wolf') {
+            dg.voodooChargesLeft = state.players.length >= 12 ? 3 : 2;
+          }
           state.historyLogs.push(
             `Nhân bản (${dg.name}) sao chép Kẻ say rượu và thức tỉnh vai thật [${realRoleId}]!`
           );
@@ -538,6 +541,10 @@ export function processDeathCascade(
           if (inheritedRoleId === 'vigilante') {
             dg.vigilanteBulletsLeft = victim.vigilanteBulletsLeft ?? 2;
             dg.vigilanteGuiltPending = false;
+          }
+          if (inheritedRoleId === 'voodoo_wolf') {
+            dg.voodooChargesLeft =
+              victim.voodooChargesLeft ?? (state.players.length >= 12 ? 3 : 2);
           }
           if (
             inheritedRoleId === 'seer' &&

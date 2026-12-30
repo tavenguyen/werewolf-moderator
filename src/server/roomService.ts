@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { promisify } from 'node:util';
 import { DEFAULT_ROOM_SETTINGS, createInitialGameState, executeEmergencyEliminate } from '../engine/gameEngine';
 import { recordWinOutcomeEvent } from '../engine/matchLog';
 import { getSmartPreset } from '../engine/presets';
@@ -45,12 +46,134 @@ function timingSafeEqualString(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+const scryptAsync = promisify(crypto.scrypt);
+
+const ALLOWED_BOOLEAN_SETTINGS_KEYS = [
+  'revealOnDeath',
+  'allowWolfSkip',
+  'allowWolfFriendlyFire',
+  'witchKnowsVictim',
+  'witchWasteHealOnEmpty',
+  'allowWitchSelfHeal',
+  'ghostMode',
+  'hasMayor',
+  'allowBodyguardSelfProtect',
+  'allowWitchBothPotionsSameNight',
+  'witchDoubleProtectKills',
+  'firstNightNoKill',
+  'allowCupidSelfMatch',
+  'autoScaleDayDiscussion',
+  'revealVoterIdentities',
+  'hunterShootsOnPoison',
+  'allowHunterSkipShot',
+  'lunarEventsEnabled',
+  'lunarAllowSpiritism',
+  'arsonistTargetKnowsDoused',
+  'spellcasterAnnounceMutedPublicly',
+] as const;
+
+const ALLOWED_NUMERIC_SETTING_BOUNDS: Readonly<
+  Record<
+    'nightWolfTurnSeconds' | 'nightRoleTurnSeconds' | 'dayDiscussionSeconds' | 'dayVoteLockSeconds',
+    { min: number; max: number }
+  >
+> = {
+  nightWolfTurnSeconds: { min: 15, max: 300 },
+  nightRoleTurnSeconds: { min: 15, max: 300 },
+  dayDiscussionSeconds: { min: 30, max: 1800 },
+  dayVoteLockSeconds: { min: 0, max: 600 },
+};
+
+const MAX_CUSTOM_DECK_KEYS = 50;
+const MAX_CUSTOM_DECK_KEY_LEN = 64;
+
+export function sanitizeRoomSettings(raw: unknown): Partial<RoomSettings> {
+  if (raw === undefined) {
+    return {};
+  }
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    throw new Error('Cài đặt phòng không hợp lệ.');
+  }
+
+  const input = raw as Record<string, unknown>;
+  const sanitized: Partial<RoomSettings> = {};
+
+  for (const key of ALLOWED_BOOLEAN_SETTINGS_KEYS) {
+    if (typeof input[key] === 'boolean') {
+      sanitized[key] = input[key];
+    }
+  }
+
+  if (input.witchHealMode === 'SINGLE' || input.witchHealMode === 'AOE') {
+    sanitized.witchHealMode = input.witchHealMode;
+  }
+  if (input.tieVoteMode === 'ESCAPE' || input.tieVoteMode === 'RUNOFF') {
+    sanitized.tieVoteMode = input.tieVoteMode;
+  }
+  if (input.seerRevealMode === 'FACTION' || input.seerRevealMode === 'EXACT_ROLE') {
+    sanitized.seerRevealMode = input.seerRevealMode;
+  }
+  if (input.lynchThreshold === 'PLURALITY' || input.lynchThreshold === 'MAJORITY') {
+    sanitized.lynchThreshold = input.lynchThreshold;
+  }
+  if (input.lunarEventCadence === 'EVERY_DAY' || input.lunarEventCadence === 'ALTERNATE_DAYS') {
+    sanitized.lunarEventCadence = input.lunarEventCadence;
+  }
+
+  for (const key of Object.keys(ALLOWED_NUMERIC_SETTING_BOUNDS) as Array<
+    keyof typeof ALLOWED_NUMERIC_SETTING_BOUNDS
+  >) {
+    const val = input[key];
+    if (typeof val === 'number' && Number.isFinite(val)) {
+      const { min, max } = ALLOWED_NUMERIC_SETTING_BOUNDS[key];
+      sanitized[key] = Math.min(max, Math.max(min, Math.round(val)));
+    }
+  }
+
+  if (
+    input.customDeck !== undefined &&
+    typeof input.customDeck === 'object' &&
+    input.customDeck !== null &&
+    !Array.isArray(input.customDeck)
+  ) {
+    const deck: Record<string, number> = {};
+    let count = 0;
+    for (const [roleId, qty] of Object.entries(input.customDeck as Record<string, unknown>)) {
+      if (count >= MAX_CUSTOM_DECK_KEYS) break;
+      if (roleId.length === 0 || roleId.length > MAX_CUSTOM_DECK_KEY_LEN) continue;
+      if (typeof qty === 'number' && Number.isFinite(qty)) {
+        deck[roleId] = Math.min(MAX_ROOM_PLAYERS, Math.max(0, Math.round(qty)));
+        count++;
+      }
+    }
+    sanitized.customDeck = deck;
+  }
+
+  return sanitized;
+}
+
 function hashRoomPassword(pin: string, salt: string): string {
   return crypto.scryptSync(pin, salt, 32).toString('hex');
 }
 
 function verifyRoomPasswordHash(pin: string, salt: string, expectedHashHex: string): boolean {
   const derived = crypto.scryptSync(pin, salt, 32);
+  const expected = Buffer.from(expectedHashHex, 'hex');
+  if (derived.length !== expected.length) return false;
+  return crypto.timingSafeEqual(derived, expected);
+}
+
+export async function hashRoomPasswordAsync(pin: string, salt: string): Promise<string> {
+  const derived = (await scryptAsync(pin, salt, 32)) as Buffer;
+  return derived.toString('hex');
+}
+
+export async function verifyRoomPasswordHashAsync(
+  pin: string,
+  salt: string,
+  expectedHashHex: string
+): Promise<boolean> {
+  const derived = (await scryptAsync(pin, salt, 32)) as Buffer;
   const expected = Buffer.from(expectedHashHex, 'hex');
   if (derived.length !== expected.length) return false;
   return crypto.timingSafeEqual(derived, expected);
@@ -320,7 +443,7 @@ export class RoomService {
 
     const mergedSettings: RoomSettings = {
       ...DEFAULT_ROOM_SETTINGS,
-      ...options.settings,
+      ...sanitizeRoomSettings(options.settings),
     };
 
     const playersMap = new Map<PlayerId, RoomPlayer>();
@@ -453,7 +576,7 @@ export class RoomService {
       throw new Error('Ván chơi đã bắt đầu, không thể tham gia lúc này.');
     }
 
-    if (room.isLobbyLocked === true) {
+    if ((room as { isLobbyLocked?: boolean }).isLobbyLocked === true) {
       throw new Error('Phòng hiện đang khóa, không nhận thêm người chơi mới.');
     }
 
@@ -483,6 +606,299 @@ export class RoomService {
           throw new RoomAccessError('INVALID_PASSWORD', 'Mật khẩu phòng chưa đúng.');
         }
       }
+    }
+
+    const cleanName = sanitizeNickname(username);
+    if (!cleanName) {
+      throw new Error('Tên người chơi không được để trống.');
+    }
+
+    const normalized = cleanName.toLowerCase();
+    for (const player of room.players.values()) {
+      if (player.normalizedName === normalized) {
+        throw new Error(`Tên [${cleanName}] đã có người sử dụng trong phòng.`);
+      }
+    }
+
+    const seatIndex = room.players.size;
+    const playerId: PlayerId = `p_${seatIndex + 1}_${crypto.randomBytes(4).toString('hex')}`;
+    const playerToken = this.generateSecureToken();
+
+    const newPlayer: RoomPlayer = {
+      id: playerId,
+      name: cleanName,
+      normalizedName: normalized,
+      playerToken,
+      socketId: null,
+      seatIndex,
+      isAlive: true,
+      isConnected: true,
+      leftRoom: false,
+      disconnectedAt: null,
+    };
+
+    room.players.set(playerId, newPlayer);
+    this.syncRoomConnectionActivity(cleanRoomCode, now);
+    this.touchRoom(cleanRoomCode);
+
+    const result: JoinRoomResult = {
+      playerToken,
+      playerId,
+      seatIndex,
+    };
+
+    if (requestId) {
+      room.recentRequestIds ??= new Map();
+      room.recentRequestIds.set(requestId, { createdAt: now, result });
+    }
+
+    return result;
+  }
+
+  /**
+   * Phiên bản bất đồng bộ của createRoom: dùng crypto.scrypt bất đồng bộ
+   * để không chặn event loop khi phòng có mật khẩu.
+   */
+  public async createRoomAsync(options: {
+    isPlayer: boolean;
+    username?: string;
+    settings?: Partial<RoomSettings>;
+    clientRequestId?: string;
+    password?: string;
+  }): Promise<CreateRoomResult> {
+    const now = Date.now();
+    const requestId =
+      typeof options.clientRequestId === 'string' && options.clientRequestId.trim()
+        ? options.clientRequestId.trim()
+        : undefined;
+
+    if (requestId) {
+      for (const [id, entry] of this.recentCreateRequests.entries()) {
+        if (now - entry.createdAt > RECENT_REQUEST_TTL_MS) {
+          this.recentCreateRequests.delete(id);
+        }
+      }
+      const existing = this.recentCreateRequests.get(requestId);
+      if (existing && this.rooms.has(existing.result.roomCode)) {
+        return existing.result;
+      }
+    }
+
+    if (this.rooms.size >= MAX_ACTIVE_ROOMS) {
+      throw new Error(
+        `Máy chủ hiện đã đạt giới hạn tối đa ${MAX_ACTIVE_ROOMS} phòng đang hoạt động, vui lòng thử lại sau ít phút.`
+      );
+    }
+
+    let roomPasswordSalt: string | null = null;
+    let roomPasswordHash: string | null = null;
+    let hostRoomPassword: string | null = null;
+    let invitePassToken: string | null = null;
+
+    if (options.password !== undefined) {
+      if (typeof options.password !== 'string') {
+        throw new Error('Mật khẩu phòng phải gồm đúng 4 chữ số.');
+      }
+      const trimmedPin = options.password.trim();
+      if (trimmedPin.length > 0) {
+        if (!/^\d{4}$/.test(trimmedPin)) {
+          throw new Error('Mật khẩu phòng phải gồm đúng 4 chữ số.');
+        }
+        roomPasswordSalt = crypto.randomBytes(16).toString('hex');
+        roomPasswordHash = await hashRoomPasswordAsync(trimmedPin, roomPasswordSalt);
+        hostRoomPassword = trimmedPin;
+        invitePassToken = crypto.randomBytes(12).toString('base64url');
+      }
+    }
+
+    if (this.rooms.size >= MAX_ACTIVE_ROOMS) {
+      throw new Error(
+        `Máy chủ hiện đã đạt giới hạn tối đa ${MAX_ACTIVE_ROOMS} phòng đang hoạt động, vui lòng thử lại sau ít phút.`
+      );
+    }
+
+    const roomCode = this.generateUniqueRoomCode();
+    const hostToken = this.generateSecureToken();
+
+    const mergedSettings: RoomSettings = {
+      ...DEFAULT_ROOM_SETTINGS,
+      ...sanitizeRoomSettings(options.settings),
+    };
+
+    const playersMap = new Map<PlayerId, RoomPlayer>();
+    let playerToken: string | undefined = undefined;
+    let hostPlayerId: PlayerId | undefined = undefined;
+
+    if (options.isPlayer) {
+      const cleanName = sanitizeNickname(options.username ?? '');
+      if (!cleanName) {
+        throw new Error('Host kiêm người chơi bắt buộc phải nhập tên người chơi.');
+      }
+
+      hostPlayerId = `p_1_${crypto.randomBytes(4).toString('hex')}`;
+      playerToken = this.generateSecureToken();
+
+      playersMap.set(hostPlayerId, {
+        id: hostPlayerId,
+        name: cleanName,
+        normalizedName: cleanName.toLowerCase(),
+        playerToken,
+        socketId: null,
+        seatIndex: 0,
+        isAlive: true,
+        isConnected: true,
+        leftRoom: false,
+        disconnectedAt: null,
+      });
+    }
+
+    const roomState: RoomState = {
+      roomCode,
+      createdAt: now,
+      lastActivityAt: now,
+      gameGeneration: 1,
+      host: {
+        hostToken,
+        socketId: null,
+        isPlayer: options.isPlayer,
+        playerId: hostPlayerId,
+      },
+      players: playersMap,
+      settings: mergedSettings,
+      gameState: null,
+      currentNightTurnIndex: 0,
+      nightTurnPlan: [],
+      nightActionsAccumulator: {},
+      nightActionAcks: new Set<PlayerId>(),
+      wolfPackDraftTargets: {},
+      wolfPackFinalConfirmIds: new Set<PlayerId>(),
+      hostTransferPending: false,
+      isLobbyLocked: false,
+      reactionsDisabled: false,
+      roomPasswordSalt,
+      roomPasswordHash,
+      hostRoomPassword,
+      invitePassToken,
+      allDisconnectedSince: null,
+      audioCueSeq: 0,
+      roleRevealAcks: new Set<PlayerId>(),
+      nightIntroUntil: null,
+      nightIntroRemainingMs: null,
+      currentNightTurnStartedAt: null,
+      nightPostActionPending: false,
+      forcedEndReason: null,
+      publicHistoryLogs: [],
+      reclaimTickets: new Map(),
+      recentRequestIds: new Map(),
+      timers: {
+        timerId: null,
+        deadlineAt: null,
+        serverCutoffAt: null,
+        isPaused: false,
+        phase: 'LOBBY',
+      },
+    };
+
+    this.rooms.set(roomCode, roomState);
+    this.commandQueues.set(roomCode, new CommandQueue());
+
+    const result: CreateRoomResult = {
+      roomCode,
+      hostToken,
+      playerToken,
+      playerId: hostPlayerId,
+    };
+
+    if (requestId) {
+      this.recentCreateRequests.set(requestId, { createdAt: now, result });
+    }
+
+    return result;
+  }
+
+  /**
+   * Phiên bản bất đồng bộ của joinRoom: dùng crypto.scrypt bất đồng bộ
+   * khi kiểm tra mật khẩu phòng.
+   */
+  public async joinRoomAsync(
+    roomCode: string,
+    username: string,
+    clientRequestId?: string,
+    access?: { password?: string; inviteToken?: string }
+  ): Promise<JoinRoomResult> {
+    const cleanRoomCode = roomCode.trim();
+    const room = this.rooms.get(cleanRoomCode);
+    if (!room) {
+      throw new Error('Bàn chưa tồn tại hoặc đã kết thúc.');
+    }
+
+    const now = Date.now();
+    const requestId =
+      typeof clientRequestId === 'string' && clientRequestId.trim()
+        ? clientRequestId.trim()
+        : undefined;
+
+    if (requestId) {
+      room.recentRequestIds ??= new Map();
+      for (const [id, entry] of room.recentRequestIds.entries()) {
+        if (now - entry.createdAt > RECENT_REQUEST_TTL_MS) {
+          room.recentRequestIds.delete(id);
+        }
+      }
+      const cached = room.recentRequestIds.get(requestId);
+      if (cached) {
+        return cached.result as JoinRoomResult;
+      }
+    }
+
+    if (room.gameState && room.gameState.phase !== 'LOBBY') {
+      throw new Error('Ván chơi đã bắt đầu, không thể tham gia lúc này.');
+    }
+
+    if ((room as { isLobbyLocked?: boolean }).isLobbyLocked === true) {
+      throw new Error('Phòng hiện đang khóa, không nhận thêm người chơi mới.');
+    }
+
+    if (room.players.size >= MAX_ROOM_PLAYERS) {
+      throw new Error('Phòng đã đủ số lượng tối đa 16 người chơi.');
+    }
+
+    if (room.roomPasswordHash) {
+      const providedInvite =
+        typeof access?.inviteToken === 'string' ? access.inviteToken.trim() : '';
+      const hasValidInvite =
+        Boolean(providedInvite) &&
+        Boolean(room.invitePassToken) &&
+        timingSafeEqualString(providedInvite, room.invitePassToken!);
+
+      if (!hasValidInvite) {
+        const rawPassword = typeof access?.password === 'string' ? access.password.trim() : '';
+        const normalizedPin = normalizeRoomPin(rawPassword);
+        if (!rawPassword || !normalizedPin) {
+          throw new RoomAccessError('PASSWORD_REQUIRED', 'Phòng này yêu cầu mật khẩu 4 số.');
+        }
+        if (!/^\d{4}$/.test(rawPassword) || !room.roomPasswordSalt) {
+          throw new RoomAccessError('INVALID_PASSWORD', 'Mật khẩu phòng chưa đúng.');
+        }
+        const matched = await verifyRoomPasswordHashAsync(
+          rawPassword,
+          room.roomPasswordSalt,
+          room.roomPasswordHash
+        );
+        if (!matched) {
+          throw new RoomAccessError('INVALID_PASSWORD', 'Mật khẩu phòng chưa đúng.');
+        }
+      }
+    }
+
+    if (room.gameState && room.gameState.phase !== 'LOBBY') {
+      throw new Error('Ván chơi đã bắt đầu, không thể tham gia lúc này.');
+    }
+    if ((room as { isLobbyLocked?: boolean }).isLobbyLocked === true) {
+      throw new Error('Phòng hiện đang khóa, không nhận thêm người chơi mới.');
+    }
+    if (room.players.size >= MAX_ROOM_PLAYERS) {
+      throw new Error('Phòng đã đủ số lượng tối đa 16 người chơi.');
     }
 
     const cleanName = sanitizeNickname(username);
@@ -1194,6 +1610,10 @@ export class RoomService {
     if (room.host.hostToken !== hostToken) throw new Error('Chỉ Host mới có quyền thay đổi cài đặt.');
     if (room.gameState !== null) throw new Error('Không thể thay đổi cài đặt khi ván chơi đã bắt đầu.');
 
+    if (typeof settings !== 'object' || settings === null || Array.isArray(settings)) {
+      throw new Error('Cài đặt phòng không hợp lệ.');
+    }
+
     if (settings.nightWolfTurnSeconds !== undefined) {
       const v = settings.nightWolfTurnSeconds;
       if (typeof v !== 'number' || !Number.isFinite(v) || !Number.isInteger(v) || v < 15 || v > 300) {
@@ -1219,7 +1639,8 @@ export class RoomService {
       throw new Error('Cài đặt công bố người bị câm lặng không hợp lệ.');
     }
 
-    room.settings = { ...room.settings, ...settings, lynchThreshold: 'MAJORITY' };
+    const sanitizedSettings = sanitizeRoomSettings(settings);
+    room.settings = { ...room.settings, ...sanitizedSettings, lynchThreshold: 'MAJORITY' };
     this.touchRoom(roomCode);
     return room.settings;
   }
@@ -1445,6 +1866,12 @@ export class RoomService {
     const now = Date.now();
     let cleanedCount = 0;
 
+    for (const [id, entry] of this.recentCreateRequests.entries()) {
+      if (now - entry.createdAt > RECENT_REQUEST_TTL_MS) {
+        this.recentCreateRequests.delete(id);
+      }
+    }
+
     for (const [code, room] of Array.from(this.rooms.entries())) {
       if (now - room.lastActivityAt > ROOM_IDLE_TIMEOUT_MS) {
         for (const hook of this.roomExpiredHooks) {
@@ -1503,5 +1930,6 @@ export class RoomService {
     this.rooms.clear();
     this.socketToRoom.clear();
     this.commandQueues.clear();
+    this.recentCreateRequests.clear();
   }
 }

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ScreenName } from '../../navigation';
-import RulesAndRolesDrawer from '../../components/RulesAndRolesDrawer';
 import ReleaseNotesModal from '../../components/ReleaseNotesModal';
 import FeedbackModal from '../../components/FeedbackModal';
 import SpeakerAmplifierControl from '../../components/SpeakerAmplifierControl';
@@ -133,7 +132,6 @@ export default function HomeScreen({ onNavigate: _onNavigate, onPlayerJoined, on
   const { state, presence, actions, pendingResumePrompt } = useGameSession();
 
   const [activeModal, setActiveModal] = useState<'join' | 'create' | null>(null);
-  const [fallbackDrawerOpen, setFallbackDrawerOpen] = useState(false);
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [isTestingSpeaker, setIsTestingSpeaker] = useState(false);
@@ -455,11 +453,7 @@ export default function HomeScreen({ onNavigate: _onNavigate, onPlayerJoined, on
 
   const handleOpenRules = () => {
     triggerHaptic();
-    if (onOpenRules) {
-      onOpenRules('roles');
-    } else {
-      setFallbackDrawerOpen(true);
-    }
+    onOpenRules?.('roles');
   };
 
   const handleCancelSubmit = () => {
@@ -855,7 +849,6 @@ export default function HomeScreen({ onNavigate: _onNavigate, onPlayerJoined, on
 
   const isModalOpen =
     activeModal !== null ||
-    fallbackDrawerOpen ||
     Boolean(isRulesOpen) ||
     releaseNotesOpen ||
     feedbackOpen;
@@ -1709,7 +1702,7 @@ export default function HomeScreen({ onNavigate: _onNavigate, onPlayerJoined, on
                       </button>
                     )}
 
-                    {canRequestReclaim && actionsWithReclaim.requestSeatReclaim && !reclaimRequestMessage && (
+                    {canRequestReclaim && !reclaimRequestMessage && (
                       <button
                         type="button"
                         className="home-button"
@@ -2001,15 +1994,6 @@ export default function HomeScreen({ onNavigate: _onNavigate, onPlayerJoined, on
             </form>
           </div>
         </div>
-      )}
-
-      {/* Fallback Drawer */}
-      {!onOpenRules && (
-        <RulesAndRolesDrawer
-          isOpen={fallbackDrawerOpen}
-          onClose={() => setFallbackDrawerOpen(false)}
-          initialTab="roles"
-        />
       )}
 
       <ReleaseNotesModal

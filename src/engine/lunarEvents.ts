@@ -546,7 +546,7 @@ export function drawLunarEventIfNeeded(
         roundNumber: nextState.roundNumber,
         stage: 'DAY_ANNOUNCEMENT',
         actionType: 'LUNAR_MIRACLE',
-        visibility: 'PRIVATE',
+        visibility: 'SECRET_NIGHT',
         actor: null,
         targets: [snapshotPlayer(savedPlayer)],
         outcome: 'SUCCESS',
@@ -985,7 +985,7 @@ export function emitExecutionerRevealIfNeeded(
     roundNumber: state.roundNumber,
     stage: 'DAY_VOTE',
     actionType: 'LUNAR_EXECUTIONER_REVEAL',
-    visibility: 'PRIVATE',
+    visibility: 'SECRET_NIGHT',
     actor: snapshotPlayer(execPlayer),
     targets: [snapshotPlayer(executedPlayer)],
     outcome: 'SUCCESS',
@@ -1176,7 +1176,10 @@ export function submitNightmarePoint(
 
   const tally = tallyDayVotes(nextState);
   if (tally.outcome.type === 'EXECUTE') {
-    return executeDayVote(tally.nextState, [tally.outcome.targetPlayerId]).nextState;
+    return executeDayVote(
+      tally.nextState,
+      tally.outcome.targetPlayerId ? [tally.outcome.targetPlayerId] : null
+    ).nextState;
   }
   if (tally.outcome.type === 'RUNOFF') {
     return tally.nextState;
