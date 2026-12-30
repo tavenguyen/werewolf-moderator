@@ -18,7 +18,7 @@
     "preview": "vite preview --host 0.0.0.0",
     "start": "bun src/server/index.ts",
     "test": "bun test",
-    "test:fast": "bun test --timeout 15000",
+    "test:fast": "bun test src/audio/__tests__/assetParity.test.ts src/audio/__tests__/memeSoundboard.test.ts src/audio/__tests__/fetchEmojigg.test.ts src/assets/roles/__tests__/rolesImages.test.ts src/changelog/__tests__/semverPolicy.test.ts src/engine/__tests__/alchemistRole.test.ts src/engine/__tests__/roleSearch.test.ts src/screens/lobby/__tests__/lobbyValidation.test.ts src/server/__tests__/socketPayloadFuzz.test.ts src/server/__tests__/roomBrowserAndPassword.test.ts src/server/__tests__/reactionsAndSoundboard.test.ts src/server/__tests__/serverTelemetryAndSweep.test.ts src/effects/__tests__/pauseMachine.test.ts src/feedback/__tests__/ src/utils/__tests__/",
     "test:fuzz": "bun test src/engine/__tests__/matchFuzz.test.ts src/engine/__tests__/targetedDeadlockFuzz.test.ts src/server/__tests__/serverFuzz.test.ts",
     "audit:presets": "bun scripts/audit-presets.ts",
     "check:all": "bun run typecheck && bun run release:check && bun run test:fast && bun run build",
