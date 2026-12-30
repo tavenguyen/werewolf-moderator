@@ -265,14 +265,26 @@ export default function PresetSelectorModal({
     <div
       className="preset-modal-backdrop"
       role="presentation"
-      onClick={onClose}
     >
+      <button
+        type="button"
+        aria-label="Đóng mẫu bộ bài"
+        onClick={onClose}
+        style={{
+          position: 'fixed',
+          inset: 0,
+          border: 0,
+          padding: 0,
+          background: 'transparent',
+          cursor: 'default',
+        }}
+      />
       <div
         className="preset-modal-container"
         role="dialog"
         aria-modal="true"
         aria-labelledby="preset-modal-title"
-        onClick={(e) => e.stopPropagation()}
+        style={{ position: 'relative', zIndex: 1 }}
       >
         {/* Header 1 dòng phẳng */}
         <div className="preset-modal-header">

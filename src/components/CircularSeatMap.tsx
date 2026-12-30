@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { PlayerId } from '../engine/types';
 import { GameIcon } from './GameIcons';
 import {
@@ -50,7 +50,7 @@ export type CircularSeatMapProps = {
  * hiển thị rõ "(Bạn)" tại vị trí của người chơi, trạng thái sống/chết,
  * huy hiệu Trưởng làng, dấu hiệu dính dầu và các hiệu ứng trăng.
  */
-export default function CircularSeatMap({
+function CircularSeatMap({
   targets = [],
   players,
   selectedIds = [],
@@ -451,3 +451,5 @@ export default function CircularSeatMap({
     </div>
   );
 }
+
+export default memo(CircularSeatMap);

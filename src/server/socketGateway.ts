@@ -613,7 +613,7 @@ export class SocketGateway {
       ) {
         const logRoom =
           isPlainObject(payload) && typeof payload.roomCode === 'string' && payload.roomCode.trim()
-            ? payload.roomCode.trim()
+            ? payload.roomCode.trim().slice(0, 16)
             : 'unknown';
         // eslint-disable-next-line no-console
         console.info(`[ResumeFailed] room=${logRoom} code=INVALID_PAYLOAD`);

@@ -309,7 +309,17 @@ export function createServerApp(options: ServerAppOptions = {}): ServerAppInstan
         return;
       }
 
-      sendJson(res, 200, { ok: true, rooms: roomService.listPublicRooms() }, corsHeaders);
+      const now = Date.now();
+      const cacheKey = '__werewolfRoomsListCache';
+      const g = globalThis as typeof globalThis & {
+        [cacheKey]?: { at: number; rooms: ReturnType<RoomService['listPublicRooms']> };
+      };
+      let rooms = g[cacheKey]?.rooms;
+      if (!rooms || now - (g[cacheKey]?.at ?? 0) >= 1500) {
+        rooms = roomService.listPublicRooms();
+        g[cacheKey] = { at: now, rooms };
+      }
+      sendJson(res, 200, { ok: true, rooms }, corsHeaders);
       return;
     }
 

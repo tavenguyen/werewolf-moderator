@@ -743,6 +743,7 @@ export interface AudioCuePayload {
 
 export class AudioController {
   private static readonly MAX_BUFFER_CACHE_ENTRIES = 12;
+  private static readonly MAX_DECODED_BYTES_CACHE_ENTRIES = 16;
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private bgmGain: GainNode | null = null;
@@ -2305,7 +2306,7 @@ export class AudioController {
   private async fetchDecodedAudioBytes(
     audioKey: string
   ): Promise<{ readonly ok: true; readonly bytes: ArrayBuffer } | { readonly ok: false; readonly error: AudioFetchError | AudioDecodeError }> {
-    const cachedBytes = this.decodedBytesCache.get(audioKey);
+    const cachedBytes = this.getCachedDecodedBytes(audioKey);
     if (cachedBytes) {
       return { ok: true, bytes: cachedBytes };
     }
@@ -2355,7 +2356,7 @@ export class AudioController {
         const packed = await response.arrayBuffer();
         try {
           const decoded = decodePackedAudio(packed, entry.seed);
-          this.decodedBytesCache.set(audioKey, decoded);
+          this.setCachedDecodedBytes(audioKey, decoded);
           return { ok: true, bytes: decoded };
         } catch (decodeCause) {
           return {
@@ -2392,6 +2393,31 @@ export class AudioController {
           message: `Failed to fetch audio "${audioKey}".`,
         }),
     };
+  }
+
+  private getCachedDecodedBytes(audioKey: string): ArrayBuffer | undefined {
+    const cached = this.decodedBytesCache.get(audioKey);
+    if (cached !== undefined) {
+      this.decodedBytesCache.delete(audioKey);
+      this.decodedBytesCache.set(audioKey, cached);
+    }
+    return cached;
+  }
+
+  private setCachedDecodedBytes(audioKey: string, bytes: ArrayBuffer): void {
+    if (audioKey === 'bgm_lobby' || audioKey === 'bgm_night') {
+      this.decodedBytesCache.delete(audioKey);
+      return;
+    }
+    if (this.decodedBytesCache.has(audioKey)) {
+      this.decodedBytesCache.delete(audioKey);
+    }
+    this.decodedBytesCache.set(audioKey, bytes);
+    while (this.decodedBytesCache.size > AudioController.MAX_DECODED_BYTES_CACHE_ENTRIES) {
+      const oldestKey = this.decodedBytesCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.decodedBytesCache.delete(oldestKey);
+    }
   }
 
   private getCachedBuffer(audioKey: string): AudioBuffer | undefined {
@@ -3832,7 +3858,7 @@ export class AudioController {
         }
 
         // Layer 2: HTML5 <audio> MP3 Blob Fallback
-        const cachedBytes = this.decodedBytesCache.get(trimmedKey) ?? null;
+        const cachedBytes = this.getCachedDecodedBytes(trimmedKey) ?? null;
         const bytesResult = cachedBytes
           ? { ok: true as const, bytes: cachedBytes }
           : await this.fetchDecodedAudioBytes(trimmedKey);
@@ -4104,7 +4130,7 @@ export class AudioController {
         const fallbackBytes =
           bytesResult && bytesResult.ok
             ? bytesResult.bytes
-            : this.decodedBytesCache.get(audioKey) ?? null;
+            : this.getCachedDecodedBytes(audioKey) ?? null;
         if (fallbackBytes) {
           const htmlStarted = await this.playHtmlAudioFallback(
             audioKey,

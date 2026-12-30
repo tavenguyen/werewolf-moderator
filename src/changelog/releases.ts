@@ -34,6 +34,16 @@ export const RAW_RELEASE_NOTES: ReadonlyArray<ReleaseNote> = [
         tag: 'ux',
         summary: 'Giảm hơn 4 MB tài nguyên ảnh dư thừa (nén lại ảnh Thợ Hồ và Sói Mơ từ gần 1.5 MB xuống còn ~59 KB đúng chuẩn WebP, xóa 8 ảnh cũ không dùng), sửa lỗi phân phát file GIF động và thêm bộ nhớ đệm ảnh để vào web qua 4G nhanh hơn hẳn. Cắt bỏ thao tác lưu bộ nhớ thừa mỗi giây trên điện thoại và tách gọn bảng Luật & Vai Trò tải sau khi cần.',
       },
+      {
+        id: 'v3200-audio-lru-and-server-cache',
+        tag: 'update',
+        summary: 'Giới hạn bộ nhớ đệm âm thanh trên trình duyệt (tối đa 16 mục gần nhất, không ghim nhạc nền nặng trong RAM), thêm bộ nhớ đệm ngắn cho danh sách phòng và nhật ký ván đấu trên máy chủ, đồng thời giảm vẽ lại không cần thiết ở Vòng tròn ghế.',
+      },
+      {
+        id: 'v3200-modal-accessibility-and-leak-gate',
+        tag: 'ux',
+        summary: 'Cải thiện khả năng thao tác bằng bàn phím và trình đọc màn hình trên 5 hộp thoại chính (Rời/Đóng phòng, Kết thúc sớm, Link vào lại ghế, Mẫu bộ bài, Cài đặt luật phòng) và bổ sung bài kiểm tra tự động chống rò rỉ bộ nhớ máy chủ sau nhiều vòng đời phòng.',
+      },
     ],
   },
   {

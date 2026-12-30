@@ -191,14 +191,26 @@ export default function RoomSettingsModal({
     <div
       className="room-settings-backdrop"
       role="presentation"
-      onClick={onClose}
     >
+      <button
+        type="button"
+        aria-label="Đóng cài đặt luật phòng"
+        onClick={onClose}
+        style={{
+          position: 'fixed',
+          inset: 0,
+          border: 0,
+          padding: 0,
+          background: 'transparent',
+          cursor: 'default',
+        }}
+      />
       <div
         className="room-settings-container"
         role="dialog"
         aria-modal="true"
         aria-labelledby="room-settings-title"
-        onClick={(e) => e.stopPropagation()}
+        style={{ position: 'relative', zIndex: 1 }}
       >
         {/* Header */}
         <div className="room-settings-header">
